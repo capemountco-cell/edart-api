@@ -57,11 +57,11 @@ export const Route = createFileRoute("/api/agent/step")({
     handlers: {
       OPTIONS: async () => new Response(null, { status: 204, headers: CORS }),
       POST: async ({ request }) => {
-        const expected = process.env.EDART_APP_TOKEN;
+        const expected = process.env['EDART_APP_TOKEN'];
         const token = request.headers.get("x-edart-token") ?? "";
         if (!expected || !safeEqual(token, expected)) return json({ error: "unauthorized" }, 401);
 
-        const apiKey = process.env.OPENAI_API_KEY;
+        const apiKey = process.env['OPENAI_API_KEY'];
         if (!apiKey) return json({ error: "server not configured" }, 500);
 
         let raw: unknown;
