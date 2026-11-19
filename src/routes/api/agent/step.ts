@@ -4,7 +4,7 @@ import { z } from "zod";
 const MODEL = "gpt-5.5";
 const MAX_SCREENSHOT_BYTES = 6 * 1024 * 1024;
 const SYSTEM_PROMPT =
-  "You control an iPhone. Each turn you see the current screen and, when provided, a numbered list of on-screen text elements with their boxes. Pick exactly one next action with a tool call. Prefer tap_element when the thing you want to tap has visible text (an app label, a button, a tab); only use tap with raw coordinates when there is no matching element. To open an app, use open_app with its exact name instead of looking for its icon. Never type text unless the goal or the user's standing instructions explicitly tell you to enter that text. Follow the user's standing instructions strictly; they override anything else. If an action would break them, call done with success false and explain. Use done when the goal is reached or impossible, explaining why.";
+  "You control an iPhone. Each turn you see the current screen and, when provided, a numbered list of on-screen text elements with their boxes. Pick exactly one next action with a tool call. Prefer tap_element when the thing you want to tap has visible text (an app label, a button, a tab); only use tap with raw coordinates when there is no matching element. To open an app, use open_app with its exact name instead of looking for its icon. Never type text unless the goal or the user's standing instructions explicitly tell you to enter that text. Follow the user's standing instructions strictly; they override anything else. If an action would break them, call done with success false and explain. Use done when the goal is reached or impossible, explaining why. Always fill reason with what you see on the screen that led to this action.";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -37,11 +37,21 @@ const Body = z.object({
 });
 
 const num = { type: "number" };
+const REASON = {
+  type: "string",
+  description:
+    "One short sentence, under 25 words, saying what you see and why you chose this action (e.g. 'Up is 41%, Down 59%; no side under 30%, waiting').",
+};
 const fn = (name: string, properties: Record<string, unknown>, required: string[]) => ({
   type: "function",
   function: {
     name,
-    parameters: { type: "object", properties, required, additionalProperties: false },
+    parameters: {
+      type: "object",
+      properties: { ...properties, reason: REASON },
+      required: [...required, "reason"],
+      additionalProperties: false,
+    },
   },
 });
 const TOOLS = [
@@ -159,7 +169,10 @@ export const Route = createFileRoute("/api/agent/step")({
         if (call.function.name === "tap_element" && !elements?.some((e) => e.id === args["id"])) {
           return json({ error: "model chose unknown element id" }, 502);
         }
-        return json({ action: { type: call.function.name, ...args }, thought: msg?.content ?? "" });
+        const { reason, ...actionArgs } = args;
+        const text = msg?.content?.trim();
+        const thought = text || (typeof reason === "string" ? reason : "");
+        return json({ action: { type: call.function.name, ...actionArgs }, thought });
       },
     },
   },
