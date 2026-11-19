@@ -1,10 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 
-const MODEL = "gpt-4.1";
+const MODEL = "gpt-5.5";
 const MAX_SCREENSHOT_BYTES = 6 * 1024 * 1024;
 const SYSTEM_PROMPT =
-  "You control an iPhone. Each turn you see the current screen. Coordinates are in screenshot pixels, origin top-left. Pick exactly one next action with a tool call. Use done when the goal is reached or impossible, explaining why.";
+  "You control an iPhone. Each turn you see the current screen and, when provided, a numbered list of on-screen text elements with their boxes. Pick exactly one next action with a tool call. Prefer tap_element when the thing you want to tap has visible text (an app label, a button, a tab); only use tap with raw coordinates when there is no matching element. To open an app, use open_app with its exact name instead of looking for its icon. Never type text unless the goal or the user's standing instructions explicitly tell you to enter that text. Follow the user's standing instructions strictly; they override anything else. If an action would break them, call done with success false and explain. Use done when the goal is reached or impossible, explaining why.";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -20,6 +20,20 @@ const Body = z.object({
     .max(200),
   screenshot: z.string().min(1).regex(/^[A-Za-z0-9+/=\s]+$/),
   screen: z.object({ width: z.number().positive(), height: z.number().positive() }),
+  elements: z
+    .array(
+      z.object({
+        id: z.number(),
+        text: z.string().max(200),
+        x: z.number(),
+        y: z.number(),
+        w: z.number(),
+        h: z.number(),
+      }),
+    )
+    .max(400)
+    .optional(),
+  instructions: z.string().max(8000).optional(),
 });
 
 const num = { type: "number" };
@@ -38,6 +52,8 @@ const TOOLS = [
   fn("type_text", { text: { type: "string" } }, ["text"]),
   fn("press_home", {}, []),
   fn("wait", { ms: num }, ["ms"]),
+  fn("tap_element", { id: num }, ["id"]),
+  fn("open_app", { name: { type: "string" } }, ["name"]),
   fn("done", { success: { type: "boolean" }, summary: { type: "string" } }, ["success", "summary"]),
 ];
 const TOOL_NAMES = new Set(TOOLS.map((t) => t.function.name));
@@ -72,19 +88,32 @@ export const Route = createFileRoute("/api/agent/step")({
         }
         const parsed = Body.safeParse(raw);
         if (!parsed.success) return json({ error: "invalid input", issues: parsed.error.issues }, 400);
-        const { goal, history, screenshot, screen } = parsed.data;
+        const { goal, history, screenshot, screen, elements, instructions } = parsed.data;
         const b64 = screenshot.replace(/\s/g, "");
         const bytes = Math.floor((b64.length * 3) / 4) - (b64.endsWith("==") ? 2 : b64.endsWith("=") ? 1 : 0);
         if (bytes > MAX_SCREENSHOT_BYTES) return json({ error: "screenshot too large" }, 400);
 
         const messages = [
           { role: "system", content: SYSTEM_PROMPT },
+          ...(instructions !== undefined
+            ? [{ role: "system", content: "User's standing instructions (always obey):\n" + instructions }]
+            : []),
           { role: "user", content: `Goal: ${goal}` },
           ...history,
           {
             role: "user",
             content: [
               { type: "text", text: `Current screen (${screen.width}x${screen.height} px).` },
+              ...(elements
+                ? [
+                    {
+                      type: "text",
+                      text: elements
+                        .map((e) => `#${e.id} ${JSON.stringify(e.text)} at (${e.x},${e.y},${e.w}x${e.h})`)
+                        .join("\n"),
+                    },
+                  ]
+                : []),
               { type: "image_url", image_url: { url: `data:image/jpeg;base64,${b64}` } },
             ],
           },
@@ -126,6 +155,9 @@ export const Route = createFileRoute("/api/agent/step")({
           args = call.function.arguments ? JSON.parse(call.function.arguments) : {};
         } catch {
           return json({ error: "invalid action arguments from model" }, 502);
+        }
+        if (call.function.name === "tap_element" && !elements?.some((e) => e.id === args["id"])) {
+          return json({ error: "model chose unknown element id" }, 502);
         }
         return json({ action: { type: call.function.name, ...args }, thought: msg?.content ?? "" });
       },
