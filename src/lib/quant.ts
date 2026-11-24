@@ -133,6 +133,35 @@ export function realizedSigma(samples: Sample[]): { sigma: number; pairs: number
   return { sigma: Math.sqrt(num / den), pairs, span: s[0]!.secondsLeft - now };
 }
 
+/** How many usable pairs of samples there are, for the "collecting" count. */
+export function samplePairs(samples: Sample[]): number {
+  const s = [...samples].sort((x, y) => y.secondsLeft - x.secondsLeft);
+  let pairs = 0;
+  for (let i = 1; i < s.length; i++) {
+    const dt = s[i - 1]!.secondsLeft - s[i]!.secondsLeft;
+    if (dt > 0 && dt <= 120) pairs++;
+  }
+  return pairs;
+}
+
+/** Shortest and longest pause between looks. */
+export const LOOK_MS: [number, number] = [500, 10_000];
+/** The pause while there aren't enough samples yet: fill them fast. */
+const COLLECT_MS = 1000;
+
+/**
+ * How long until the verdict could change: the time for a typical
+ * (one standard deviation) price move to shift the fair value by `gap`
+ * probability points. Fair value moves phi(z)/sqrt(t) per sqrt-second of
+ * price noise, so that time is (gap * sqrt(t) / phi(z))^2 seconds.
+ */
+export function lookAfterMs(gap: number, z: number, secondsLeft: number): number {
+  if (!(gap > 0)) return LOOK_MS[0];
+  const density = Math.exp(-(z * z) / 2) / Math.sqrt(2 * Math.PI);
+  const seconds = Math.pow((gap * Math.sqrt(Math.max(secondsLeft, 1))) / Math.max(density, 1e-6), 2);
+  return Math.round(Math.min(Math.max(seconds * 1000, LOOK_MS[0]), LOOK_MS[1]));
+}
+
 export type Quant = {
   sigma: number | null;
   source: "measured" | "market" | "blend" | "none";
@@ -144,6 +173,8 @@ export type Quant = {
   sellAt: number | null;
   bidHeld: number | null;
   verdict: string;
+  /** When to look again, in milliseconds. */
+  lookMs: number;
 };
 
 const r1 = (x: number) => Math.round(x * 10) / 10;
@@ -168,6 +199,7 @@ function minSell(fairCents: number, stake: number): number {
 export function analyse(now: Readings, history: Sample[], stake: number): Quant {
   const none = (verdict: string): Quant => ({
     sigma: null, source: "none", fairUp: null, buyUpMax: null, buyDownMax: null, sellAt: null, bidHeld: null, verdict,
+    lookMs: COLLECT_MS,
   });
   const { zec_price: price, target, seconds_left: t, up_cents: up, down_cents: down } = now;
   if (!(price > 0 && target > 0 && t >= 0 && up > 0 && down > 0)) return none("market numbers not readable");
@@ -197,7 +229,8 @@ export function analyse(now: Readings, history: Sample[], stake: number): Quant 
 
   if (sigma === null || source === "market") {
     // Only the market's own view: no independent edge to trade on yet.
-    const q = none(`collecting price samples (${realized?.pairs ?? 0}/${MIN_PAIRS})`);
+    const have = Math.min(samplePairs([...same, { price, target, secondsLeft: t }]), MIN_PAIRS);
+    const q = none(`collecting price samples (${have}/${MIN_PAIRS})`);
     if (held !== "none" && t <= EXIT_BY_SECONDS) q.verdict = "SELL NOW: under a minute left";
     return { ...q, sigma, source, bidHeld };
   }
@@ -230,7 +263,21 @@ export function analyse(now: Readings, history: Sample[], stake: number): Quant 
   } else {
     verdict = "NO BUY: prices are at or above fair value after fees";
   }
-  return { sigma, source, fairUp: f, buyUpMax, buyDownMax, sellAt, bidHeld, verdict };
+  // Look again when the verdict could have changed: the gap, in
+  // probability points, between where prices are and the nearest limit.
+  const z = Math.log(price / target) / (sigma * Math.sqrt(Math.max(t, 1)));
+  let gap = 0;
+  if (verdict.startsWith("SELL NOW") || verdict.startsWith("BUY")) gap = 0;
+  else if (held !== "none" && sellAt !== null && bidHeld !== null) gap = (sellAt - bidHeld) / 100;
+  else if (canEnter) {
+    const gaps = [buyUpMax !== null ? up - buyUpMax : 100, buyDownMax !== null ? down - buyDownMax : 100];
+    gap = Math.min(...gaps) / 100;
+  } else gap = 1;
+  let lookMs = lookAfterMs(gap, z, t);
+  // Never sleep past the moment a time rule starts to apply.
+  const untilRule = held !== "none" ? t - EXIT_BY_SECONDS : t - MIN_ENTRY_SECONDS;
+  if (untilRule > 0) lookMs = Math.min(lookMs, Math.max(untilRule * 1000, LOOK_MS[0]));
+  return { sigma, source, fairUp: f, buyUpMax, buyDownMax, sellAt, bidHeld, verdict, lookMs };
 }
 
 /** The line added under each step: readable in the chat, and parsed back from history. */
@@ -246,6 +293,7 @@ export function quantLine(now: Readings, q: Quant): string {
   if (now.held_side !== "none") parts.push(`holding ${now.held_side === "up" ? "Up" : "Down"} @${now.entry_cents}¢`);
   if ((now.balance_dollars ?? -1) >= 0) parts.push(`bal $${now.balance_dollars!.toFixed(2)}`);
   parts.push(`→ ${q.verdict}`);
+  parts.push(`next look ${(q.lookMs / 1000).toFixed(1)}s`);
   return parts.join(" · ");
 }
 
