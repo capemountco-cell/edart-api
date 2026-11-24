@@ -1,0 +1,62 @@
+import { describe, expect, it } from "vitest";
+import { analyse, fairUp, feePoints, fromHistory, impliedSigma, phi, phiInv, quantLine, stakeFrom, type Readings } from "./quant";
+
+const base: Readings = { zec_price: 0, target: 907.7, seconds_left: 0, up_cents: 32, down_cents: 70, held_side: "none", entry_cents: -1 };
+const history = [
+  [540, 905.9],
+  [535, 906.1],
+  [530, 906.0],
+  [525, 906.3],
+  [520, 906.2],
+  [515, 906.5],
+].map(([t, p]) => ({ role: "assistant", content: `reason\n📊 ZEC ${p} / target 907.7 · ${t}s · Up 30¢ Down 72¢ → x\nAction: Wait 3.0s` }));
+
+describe("pricing", () => {
+  it("has a correct normal distribution", () => {
+    expect(phi(0)).toBeCloseTo(0.5, 6);
+    expect(phi(1.96)).toBeCloseTo(0.975, 3);
+    expect(phiInv(0.975)).toBeCloseTo(1.96, 2);
+  });
+
+  it("charges Kalshi's rounded-up fee, heavier on small stakes", () => {
+    expect(feePoints(30, 0.1)).toBeCloseTo(3, 5);
+    expect(feePoints(30, 100)).toBeLessThan(1.5);
+  });
+
+  it("recovers the market's own volatility from its price", () => {
+    const sigma = impliedSigma(906.44, 907.7, 480, 32)!;
+    expect(fairUp(906.44, 907.7, 480, sigma)).toBeCloseTo(0.32, 6);
+  });
+
+  it("never trades without its own price samples", () => {
+    const now = { ...base, zec_price: 906.6, seconds_left: 510 };
+    const q = analyse(now, [], 0.1);
+    expect(q.buyUpMax).toBeNull();
+    expect(q.verdict).toMatch(/collecting/);
+  });
+
+  it("does not buy a fairly priced market", () => {
+    const { samples } = fromHistory(history);
+    const now = { ...base, zec_price: 906.6, seconds_left: 510 };
+    const q = analyse(now, samples, 0.1);
+    const fair = Math.round(100 * q.fairUp!);
+    const fairly = analyse({ ...now, up_cents: fair + 1, down_cents: 100 - fair + 1 }, samples, 0.1);
+    expect(fairly.verdict).toMatch(/NO BUY/);
+  });
+
+  it("sells once the edge is used up, and in the last minute", () => {
+    const { samples } = fromHistory(history);
+    const held: Readings = { ...base, zec_price: 907.9, seconds_left: 510, up_cents: 62, down_cents: 40, held_side: "up", entry_cents: 32 };
+    expect(analyse(held, samples, 0.1).verdict).toMatch(/^SELL NOW: bid/);
+    expect(analyse({ ...held, seconds_left: 50 }, samples, 0.1).verdict).toMatch(/under a minute/);
+  });
+
+  it("reads its own lines and the stake back", () => {
+    const { samples } = fromHistory(history);
+    const held: Readings = { ...base, zec_price: 907.9, seconds_left: 510, up_cents: 62, down_cents: 40, held_side: "up", entry_cents: 32 };
+    const line = quantLine(held, analyse(held, samples, 0.1));
+    expect(fromHistory([{ role: "assistant", content: `r\n${line}` }]).lastHeld).toEqual({ side: "up", entry: 32 });
+    expect(stakeFrom("- Every buy exactly $1.00: the order")).toBe(1);
+    expect(stakeFrom(undefined)).toBe(0.1);
+  });
+});
