@@ -13,6 +13,29 @@ export type Readings = {
   entry_cents: number;
 };
 
+/**
+ * The model's readings, checked: numbers that aren't finite become -1 and
+ * an unknown side becomes "none". Null when there is nothing to read.
+ */
+export function readingsFrom(value: unknown): Readings | null {
+  if (!value || typeof value !== "object") return null;
+  const v = value as Record<string, unknown>;
+  const n = (key: string) => {
+    const x = typeof v[key] === "string" ? Number(v[key]) : v[key];
+    return typeof x === "number" && Number.isFinite(x) ? x : -1;
+  };
+  const side = v["held_side"];
+  return {
+    zec_price: n("zec_price"),
+    target: n("target"),
+    seconds_left: n("seconds_left"),
+    up_cents: n("up_cents"),
+    down_cents: n("down_cents"),
+    held_side: side === "up" || side === "down" ? side : "none",
+    entry_cents: n("entry_cents"),
+  };
+}
+
 /** One earlier reading, recovered from the run's history. */
 export type Sample = { price: number; target: number; secondsLeft: number };
 

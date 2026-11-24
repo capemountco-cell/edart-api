@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analyse, fairUp, feePoints, fromHistory, impliedSigma, phi, phiInv, quantLine, stakeFrom, type Readings } from "./quant";
+import { analyse, fairUp, feePoints, fromHistory, impliedSigma, phi, phiInv, quantLine, readingsFrom, stakeFrom, type Readings } from "./quant";
 
 const base: Readings = { zec_price: 0, target: 907.7, seconds_left: 0, up_cents: 32, down_cents: 70, held_side: "none", entry_cents: -1 };
 const history = [
@@ -58,5 +58,13 @@ describe("pricing", () => {
     expect(fromHistory([{ role: "assistant", content: `r\n${line}` }]).lastHeld).toEqual({ side: "up", entry: 32 });
     expect(stakeFrom("- Every buy exactly $1.00: the order")).toBe(1);
     expect(stakeFrom(undefined)).toBe(0.1);
+  });
+
+  it("checks the model's readings instead of trusting them", () => {
+    expect(readingsFrom(undefined)).toBeNull();
+    expect(readingsFrom({ zec_price: "740.6", target: 740.9, seconds_left: 114, up_cents: 21, down_cents: 79, held_side: "sideways" })).toEqual({
+      zec_price: 740.6, target: 740.9, seconds_left: 114, up_cents: 21, down_cents: 79, held_side: "none", entry_cents: -1,
+    });
+    expect(readingsFrom({ zec_price: null, held_side: "up", entry_cents: 30 })?.zec_price).toBe(-1);
   });
 });

@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
-import { analyse, fromHistory, quantLine, stakeFrom, type Readings } from "@/lib/quant";
+import { analyse, fromHistory, quantLine, readingsFrom, stakeFrom } from "@/lib/quant";
 
 const MODEL = "claude-opus-5-5";
 const MAX_SCREENSHOT_BYTES = 5 * 1024 * 1024;
@@ -111,10 +111,15 @@ const MARKET = {
   required: ["zec_price", "target", "seconds_left", "up_cents", "down_cents", "held_side", "entry_cents"],
   additionalProperties: false,
 };
+// Not strict: strict mode compiles every schema into one grammar, and ten
+// actions each carrying the market object make it too large for the API
+// ("The compiled grammar is too large"). The readings are checked in code
+// instead (readingsFrom), and the app checks every action it is sent.
 const TRADING_TOOLS: Anthropic.Tool[] = TOOLS.map((t) => {
   const schema = t.input_schema as { properties: Record<string, unknown>; required: string[] };
   return {
     ...t,
+    strict: false,
     input_schema: {
       ...t.input_schema,
       properties: { ...schema.properties, market: MARKET },
@@ -245,8 +250,8 @@ export const Route = createFileRoute("/api/agent/step")({
         }
         const { reason, market, ...actionArgs } = args;
         let thought = typeof reason === "string" && reason ? reason : text;
-        if (trading && market && typeof market === "object") {
-          const now = market as Readings;
+        const now = trading ? readingsFrom(market) : null;
+        if (now) {
           if (now.held_side !== "none" && !(now.entry_cents > 0) && past.lastHeld?.side === now.held_side) {
             now.entry_cents = past.lastHeld.entry;
           }
