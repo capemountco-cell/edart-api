@@ -1,10 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
+import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 
-const MODEL = "gpt-5.5";
-const MAX_SCREENSHOT_BYTES = 6 * 1024 * 1024;
+const MODEL = "claude-opus-5-5";
+const MAX_SCREENSHOT_BYTES = 5 * 1024 * 1024;
 const SYSTEM_PROMPT =
-  "You control an iPhone. Each turn you see the current screen and, when provided, a numbered list of on-screen text elements with their boxes. Pick exactly one next action with a tool call. Prefer tap_element when the thing you want to tap has visible text (an app label, a button, a tab); only use tap with raw coordinates when there is no matching element. To open an app, use open_app with its exact name instead of looking for its icon. Never type text unless the goal or the user's standing instructions explicitly tell you to enter that text. Follow the user's standing instructions strictly; they override anything else. If an action would break them, call done with success false and explain. Use done when the goal is reached or impossible, explaining why. Always fill reason with what you see on the screen that led to this action.";
+  "You control an iPhone. Each turn you see the current screen and, when provided, a numbered list of on-screen text elements with their boxes. Pick exactly one next action by calling exactly one tool; never answer with text alone. Prefer tap_element when the thing you want to tap has visible text (an app label, a button, a tab); only use tap with raw coordinates when there is no matching element. To open an app, use open_app with its exact name instead of looking for its icon. Never type text unless the goal or the user's standing instructions explicitly tell you to enter that text. Follow the user's standing instructions strictly; they override anything else. If an action would break them, call done with success false and explain. Use done when the goal is reached or impossible, explaining why. Always fill reason with what you see on the screen that led to this action.";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -40,33 +41,49 @@ const num = { type: "number" };
 const REASON = {
   type: "string",
   description:
-    "One short sentence, under 25 words, saying what you see and why you chose this action (e.g. 'Up is 41%, Down 59%; no side under 30%, waiting').",
+    "One short sentence, under 25 words, saying what you see and why you chose this action (e.g. 'Up is 41%, Down 59%; no edge yet, waiting').",
 };
-const fn = (name: string, properties: Record<string, unknown>, required: string[]) => ({
-  type: "function",
-  function: {
-    name,
-    parameters: {
-      type: "object",
-      properties: { ...properties, reason: REASON },
-      required: [...required, "reason"],
-      additionalProperties: false,
-    },
+const tool = (
+  name: string,
+  description: string,
+  properties: Record<string, unknown>,
+  required: string[],
+): Anthropic.Tool => ({
+  name,
+  description,
+  strict: true,
+  input_schema: {
+    type: "object",
+    properties: { ...properties, reason: REASON },
+    required: [...required, "reason"],
+    additionalProperties: false,
   },
 });
-const TOOLS = [
-  fn("tap", { x: num, y: num }, ["x", "y"]),
-  fn("double_tap", { x: num, y: num }, ["x", "y"]),
-  fn("long_press", { x: num, y: num, ms: num }, ["x", "y"]),
-  fn("swipe", { from_x: num, from_y: num, to_x: num, to_y: num, ms: num }, ["from_x", "from_y", "to_x", "to_y"]),
-  fn("type_text", { text: { type: "string" } }, ["text"]),
-  fn("press_home", {}, []),
-  fn("wait", { ms: num }, ["ms"]),
-  fn("tap_element", { id: num }, ["id"]),
-  fn("open_app", { name: { type: "string" } }, ["name"]),
-  fn("done", { success: { type: "boolean" }, summary: { type: "string" } }, ["success", "summary"]),
+const TOOLS: Anthropic.Tool[] = [
+  tool("tap", "Tap a point on the screen, in screen pixels.", { x: num, y: num }, ["x", "y"]),
+  tool("double_tap", "Double-tap a point on the screen.", { x: num, y: num }, ["x", "y"]),
+  tool("long_press", "Press and hold a point; ms is how long.", { x: num, y: num, ms: num }, ["x", "y"]),
+  tool(
+    "swipe",
+    "Swipe from one point to another; ms is how long.",
+    { from_x: num, from_y: num, to_x: num, to_y: num, ms: num },
+    ["from_x", "from_y", "to_x", "to_y"],
+  ),
+  tool("type_text", "Type text into the focused field.", { text: { type: "string" } }, ["text"]),
+  tool("press_home", "Go to the Home Screen.", {}, []),
+  tool("wait", "Wait before looking again; ms is how long.", { ms: num }, ["ms"]),
+  tool("tap_element", "Tap the on-screen text element with this id.", { id: num }, ["id"]),
+  tool("open_app", "Open an app by its exact name.", { name: { type: "string" } }, ["name"]),
+  tool(
+    "done",
+    "Finish: the goal is reached or impossible.",
+    { success: { type: "boolean" }, summary: { type: "string" } },
+    ["success", "summary"],
+  ),
 ];
-const TOOL_NAMES = new Set(TOOLS.map((t) => t.function.name));
+// The tool list never changes, so it is cached with the system prompt.
+TOOLS[TOOLS.length - 1] = { ...TOOLS[TOOLS.length - 1], cache_control: { type: "ephemeral" } };
+const TOOL_NAMES = new Set(TOOLS.map((t) => t.name));
 
 function safeEqual(a: string, b: string) {
   const enc = new TextEncoder();
@@ -83,11 +100,11 @@ export const Route = createFileRoute("/api/agent/step")({
     handlers: {
       OPTIONS: async () => new Response(null, { status: 204, headers: CORS }),
       POST: async ({ request }) => {
-        const expected = process.env['EDART_APP_TOKEN'];
+        const expected = process.env["EDART_APP_TOKEN"];
         const token = request.headers.get("x-edart-token") ?? "";
         if (!expected || !safeEqual(token, expected)) return json({ error: "unauthorized" }, 401);
 
-        const apiKey = process.env['OPENAI_API_KEY'];
+        const apiKey = process.env["ANTHROPIC_API_KEY"];
         if (!apiKey) return json({ error: "server not configured" }, 500);
 
         let raw: unknown;
@@ -103,11 +120,19 @@ export const Route = createFileRoute("/api/agent/step")({
         const bytes = Math.floor((b64.length * 3) / 4) - (b64.endsWith("==") ? 2 : b64.endsWith("=") ? 1 : 0);
         if (bytes > MAX_SCREENSHOT_BYTES) return json({ error: "screenshot too large" }, 400);
 
-        const messages = [
-          { role: "system", content: SYSTEM_PROMPT },
+        const system: Anthropic.TextBlockParam[] = [
+          { type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral" } },
           ...(instructions !== undefined
-            ? [{ role: "system", content: "User's standing instructions (always obey):\n" + instructions }]
+            ? [
+                {
+                  type: "text" as const,
+                  text: "User's standing instructions (always obey):\n" + instructions,
+                  cache_control: { type: "ephemeral" as const },
+                },
+              ]
             : []),
+        ];
+        const messages: Anthropic.MessageParam[] = [
           { role: "user", content: `Goal: ${goal}` },
           ...history,
           {
@@ -117,62 +142,61 @@ export const Route = createFileRoute("/api/agent/step")({
               ...(elements
                 ? [
                     {
-                      type: "text",
+                      type: "text" as const,
                       text: elements
                         .map((e) => `#${e.id} ${JSON.stringify(e.text)} at (${e.x},${e.y},${e.w}x${e.h})`)
                         .join("\n"),
                     },
                   ]
                 : []),
-              { type: "image_url", image_url: { url: `data:image/jpeg;base64,${b64}` } },
+              { type: "image", source: { type: "base64", media_type: "image/jpeg", data: b64 } },
             ],
           },
         ];
 
-        let res: Response;
+        const client = new Anthropic({ apiKey });
+        let response: Anthropic.Beta.BetaMessage;
         try {
-          res = await fetch("https://api.openai.com/v1/chat/completions", {
-            method: "POST",
-            headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
-            body: JSON.stringify({
-              model: MODEL,
-              messages,
-              tools: TOOLS,
-              tool_choice: "required",
-              parallel_tool_calls: false,
-            }),
+          response = await client.beta.messages.create({
+            model: MODEL,
+            max_tokens: 16000,
+            output_config: { effort: "medium" },
+            // If a safety check declines the request, the server retries it on a fallback model.
+            betas: ["server-side-fallback-2026-07-01"],
+            fallbacks: "default",
+            system,
+            messages,
+            tools: TOOLS,
+            // Forced tool choice is not available on this model: auto, one call at most.
+            tool_choice: { type: "auto", disable_parallel_tool_use: true },
           });
-        } catch {
-          return json({ error: "openai request failed" }, 502);
-        }
-        if (!res.ok) {
-          let msg = `openai error ${res.status}`;
-          try {
-            const e = (await res.json()) as { error?: { message?: string } };
-            if (e?.error?.message) msg = e.error.message.replaceAll(apiKey, "[redacted]").slice(0, 200);
-          } catch {}
+        } catch (error) {
+          let msg = "claude request failed";
+          if (error instanceof Anthropic.APIError) {
+            msg = `claude error ${error.status ?? ""}: ${error.message}`.replaceAll(apiKey, "[redacted]").slice(0, 200);
+          }
           return json({ error: msg }, 502);
         }
 
-        const data = (await res.json()) as {
-          choices?: { message?: { content?: string | null; tool_calls?: { function: { name: string; arguments: string } }[] } }[];
-        };
-        const msg = data.choices?.[0]?.message;
-        const call = msg?.tool_calls?.[0];
-        if (!call || !TOOL_NAMES.has(call.function.name)) return json({ error: "no valid action from model" }, 502);
-        let args: Record<string, unknown> = {};
-        try {
-          args = call.function.arguments ? JSON.parse(call.function.arguments) : {};
-        } catch {
-          return json({ error: "invalid action arguments from model" }, 502);
+        if (response.stop_reason === "refusal") {
+          return json({ error: "Claude declined this step" }, 502);
         }
-        if (call.function.name === "tap_element" && !elements?.some((e) => e.id === args["id"])) {
+        const call = response.content.find((b): b is Anthropic.Beta.BetaToolUseBlock => b.type === "tool_use");
+        const text = response.content
+          .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text")
+          .map((b) => b.text)
+          .join(" ")
+          .trim();
+        if (!call || !TOOL_NAMES.has(call.name)) {
+          return json({ error: text ? `no action from model: ${text.slice(0, 160)}` : "no valid action from model" }, 502);
+        }
+        const args = (call.input ?? {}) as Record<string, unknown>;
+        if (call.name === "tap_element" && !elements?.some((e) => e.id === args["id"])) {
           return json({ error: "model chose unknown element id" }, 502);
         }
         const { reason, ...actionArgs } = args;
-        const text = msg?.content?.trim();
-        const thought = text || (typeof reason === "string" ? reason : "");
-        return json({ action: { type: call.function.name, ...actionArgs }, thought });
+        const thought = typeof reason === "string" && reason ? reason : text;
+        return json({ action: { type: call.name, ...actionArgs }, thought });
       },
     },
   },
