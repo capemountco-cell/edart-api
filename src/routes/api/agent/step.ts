@@ -82,7 +82,7 @@ const TOOLS: Anthropic.Tool[] = [
   ),
 ];
 // The tool list never changes, so it is cached with the system prompt.
-TOOLS[TOOLS.length - 1] = { ...TOOLS[TOOLS.length - 1], cache_control: { type: "ephemeral" } };
+TOOLS[TOOLS.length - 1] = { ...TOOLS[TOOLS.length - 1]!, cache_control: { type: "ephemeral" } };
 const TOOL_NAMES = new Set(TOOLS.map((t) => t.name));
 
 function safeEqual(a: string, b: string) {
