@@ -60,10 +60,20 @@ describe("pricing", () => {
     expect(stakeFrom(undefined)).toBe(0.1);
   });
 
+  it("uses the live balance: shown, carried in the history, and never overspent", () => {
+    const { samples } = fromHistory(history);
+    const now: Readings = { ...base, zec_price: 906.6, seconds_left: 510, up_cents: 5, down_cents: 97, balance_dollars: 0.6 };
+    const q = analyse(now, samples, 1);
+    expect(q.verdict).toMatch(/NO BUY: balance \$0\.60/);
+    const line = quantLine({ ...now, balance_dollars: 16.25 }, q);
+    expect(line).toContain("bal $16.25");
+    expect(fromHistory([{ role: "assistant", content: `r\n${line}` }]).lastBalance).toBe(16.25);
+  });
+
   it("checks the model's readings instead of trusting them", () => {
     expect(readingsFrom(undefined)).toBeNull();
     expect(readingsFrom({ zec_price: "740.6", target: 740.9, seconds_left: 114, up_cents: 21, down_cents: 79, held_side: "sideways" })).toEqual({
-      zec_price: 740.6, target: 740.9, seconds_left: 114, up_cents: 21, down_cents: 79, held_side: "none", entry_cents: -1,
+      zec_price: 740.6, target: 740.9, seconds_left: 114, up_cents: 21, down_cents: 79, held_side: "none", entry_cents: -1, balance_dollars: -1,
     });
     expect(readingsFrom({ zec_price: null, held_side: "up", entry_cents: 30 })?.zec_price).toBe(-1);
   });

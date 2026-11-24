@@ -11,6 +11,8 @@ export type Readings = {
   down_cents: number;
   held_side: "up" | "down" | "none";
   entry_cents: number;
+  /** Cash balance in dollars when it is on screen, else -1. */
+  balance_dollars?: number;
 };
 
 /**
@@ -33,6 +35,7 @@ export function readingsFrom(value: unknown): Readings | null {
     down_cents: n("down_cents"),
     held_side: side === "up" || side === "down" ? side : "none",
     entry_cents: n("entry_cents"),
+    balance_dollars: n("balance_dollars"),
   };
 }
 
@@ -218,6 +221,8 @@ export function analyse(now: Readings, history: Sample[], stake: number): Quant 
     else verdict = `HOLD: sell when the ${held === "up" ? "Up" : "Down"} bid reaches ${sellAt}¢ (now ${bidHeld}¢)${plText}`;
   } else if (!canEnter) {
     verdict = "NO BUY: under 3 minutes left";
+  } else if ((now.balance_dollars ?? -1) >= 0 && now.balance_dollars! < stake) {
+    verdict = `NO BUY: balance $${now.balance_dollars!.toFixed(2)} is below the $${stake.toFixed(2)} buy`;
   } else if (buyUpMax !== null && up <= buyUpMax) {
     verdict = `BUY UP: ask ${up}¢ ≤ ${buyUpMax}¢ (fair ${r1(fairUpC)}%)`;
   } else if (buyDownMax !== null && down <= buyDownMax) {
@@ -239,20 +244,24 @@ export function quantLine(now: Readings, q: Quant): string {
   if (q.buyUpMax !== null) parts.push(`buy Up ≤ ${q.buyUpMax}¢`);
   if (q.buyDownMax !== null) parts.push(`buy Down ≤ ${q.buyDownMax}¢`);
   if (now.held_side !== "none") parts.push(`holding ${now.held_side === "up" ? "Up" : "Down"} @${now.entry_cents}¢`);
+  if ((now.balance_dollars ?? -1) >= 0) parts.push(`bal $${now.balance_dollars!.toFixed(2)}`);
   parts.push(`→ ${q.verdict}`);
   return parts.join(" · ");
 }
 
 const LINE = /📊 ZEC ([\d.]+) \/ target ([\d.]+) · (\d+)s/;
 const HOLD = /holding (Up|Down) @(-?[\d.]+)¢/;
+const BALANCE = /bal \$([\d.]+)/;
 
 /** Earlier samples and the last known position, read back from the history. */
 export function fromHistory(history: { role: string; content: string }[]): {
   samples: Sample[];
   lastHeld: { side: "up" | "down"; entry: number } | null;
   lastLine: string | null;
+  lastBalance: number | null;
 } {
   const samples: Sample[] = [];
+  let lastBalance: number | null = null;
   let lastHeld: { side: "up" | "down"; entry: number } | null = null;
   let lastLine: string | null = null;
   for (const m of history) {
@@ -264,8 +273,10 @@ export function fromHistory(history: { role: string; content: string }[]): {
     if (x) samples.push({ price: Number(x[1]), target: Number(x[2]), secondsLeft: Number(x[3]) });
     const h = HOLD.exec(line);
     lastHeld = h ? { side: h[1] === "Up" ? "up" : "down", entry: Number(h[2]) } : null;
+    const b = BALANCE.exec(line);
+    if (b) lastBalance = Number(b[1]);
   }
-  return { samples, lastHeld, lastLine };
+  return { samples, lastHeld, lastLine, lastBalance };
 }
 
 /** The stake per buy, from the app's hard limits ("Every buy exactly $0.10"). */

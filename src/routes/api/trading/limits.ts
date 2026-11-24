@@ -6,8 +6,10 @@ import { createFileRoute } from "@tanstack/react-router";
 // ignores the whole answer. Leave a field out to keep the Mac's value.
 const TRADING_LIMITS = {
   stakeCents: 100, // $1.00 a buy
-  maxTradesPerDay: 30,
-  maxSpentCentsPerDay: 1500, // $15.00 a day
+  // The app's highest values, so the live Kalshi balance is the real limit
+  // and profits can be traded again (the daily figure counts every buy).
+  maxTradesPerDay: 100,
+  maxSpentCentsPerDay: 10000, // $100.00 a day
   maxSteps: 300, // a whole 15-minute market
 };
 
