@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiAgentStepRouteImport } from './routes/api/agent/step'
+import { Route as ApiTradingLimitsRouteImport } from './routes/api/trading/limits'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -28,35 +29,45 @@ const ApiAgentStepRoute = ApiAgentStepRouteImport.update({
   path: '/api/agent/step',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiTradingLimitsRoute = ApiTradingLimitsRouteImport.update({
+  id: '/api/trading/limits',
+  path: '/api/trading/limits',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/api/health': typeof ApiHealthRoute
   '/api/agent/step': typeof ApiAgentStepRoute
+  '/api/trading/limits': typeof ApiTradingLimitsRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/api/health': typeof ApiHealthRoute
   '/api/agent/step': typeof ApiAgentStepRoute
+  '/api/trading/limits': typeof ApiTradingLimitsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/api/health': typeof ApiHealthRoute
   '/api/agent/step': typeof ApiAgentStepRoute
+  '/api/trading/limits': typeof ApiTradingLimitsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/api/health' | '/api/agent/step'
+  fullPaths: '/' | '/api/health' | '/api/agent/step' | '/api/trading/limits'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/api/health' | '/api/agent/step'
-  id: '__root__' | '/' | '/api/health' | '/api/agent/step'
+  to: '/' | '/api/health' | '/api/agent/step' | '/api/trading/limits'
+  id:
+    '__root__' | '/' | '/api/health' | '/api/agent/step' | '/api/trading/limits'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ApiHealthRoute: typeof ApiHealthRoute
   ApiAgentStepRoute: typeof ApiAgentStepRoute
+  ApiTradingLimitsRoute: typeof ApiTradingLimitsRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -82,6 +93,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAgentStepRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/trading/limits': {
+      id: '/api/trading/limits'
+      path: '/api/trading/limits'
+      fullPath: '/api/trading/limits'
+      preLoaderRoute: typeof ApiTradingLimitsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -89,6 +107,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ApiHealthRoute: ApiHealthRoute,
   ApiAgentStepRoute: ApiAgentStepRoute,
+  ApiTradingLimitsRoute: ApiTradingLimitsRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
