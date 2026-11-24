@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analyse, fairUp, feePoints, fromHistory, impliedSigma, phi, phiInv, quantLine, readingsFrom, stakeFrom, type Readings } from "./quant";
+import { analyse, fairUp, feePoints, fromHistory, impliedSigma, lookAfterMs, phi, phiInv, quantLine, readingsFrom, stakeFrom, type Readings } from "./quant";
 
 const base: Readings = { zec_price: 0, target: 907.7, seconds_left: 0, up_cents: 32, down_cents: 70, held_side: "none", entry_cents: -1 };
 const history = [
@@ -68,6 +68,25 @@ describe("pricing", () => {
     const line = quantLine({ ...now, balance_dollars: 16.25 }, q);
     expect(line).toContain("bal $16.25");
     expect(fromHistory([{ role: "assistant", content: `r\n${line}` }]).lastBalance).toBe(16.25);
+  });
+
+  it("counts samples while collecting and looks again quickly", () => {
+    const q = analyse({ ...base, zec_price: 738.2, target: 740.1, seconds_left: 727, up_cents: 30, down_cents: 70 }, [
+      { price: 738.34, target: 740.1, secondsLeft: 740 },
+      { price: 738.28, target: 740.1, secondsLeft: 734 },
+    ], 1);
+    expect(q.verdict).toBe("collecting price samples (2/3)");
+    expect(q.lookMs).toBe(1000);
+  });
+
+  it("looks again sooner the closer the prices are to a limit", () => {
+    expect(lookAfterMs(0.01, 0, 720)).toBeLessThan(lookAfterMs(0.05, 0, 720));
+    expect(lookAfterMs(0.05, -0.5, 720)).toBeGreaterThan(9000);
+    expect(lookAfterMs(0.001, 0, 720)).toBe(500);
+    expect(lookAfterMs(1, 0, 720)).toBe(10000);
+    const { samples } = fromHistory(history);
+    const line = quantLine({ ...base, zec_price: 906.6, seconds_left: 510 }, analyse({ ...base, zec_price: 906.6, seconds_left: 510 }, samples, 0.1));
+    expect(line).toMatch(/next look \d+\.\ds$/);
   });
 
   it("checks the model's readings instead of trusting them", () => {
