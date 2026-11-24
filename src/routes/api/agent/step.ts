@@ -1,11 +1,19 @@
 import { createFileRoute } from "@tanstack/react-router";
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
+import { analyse, fromHistory, quantLine, stakeFrom, type Readings } from "@/lib/quant";
 
 const MODEL = "claude-opus-5-5";
 const MAX_SCREENSHOT_BYTES = 5 * 1024 * 1024;
 const SYSTEM_PROMPT =
   "You control an iPhone. Each turn you see the current screen and, when provided, a numbered list of on-screen text elements with their boxes. Pick exactly one next action by calling exactly one tool; never answer with text alone. Prefer tap_element when the thing you want to tap has visible text (an app label, a button, a tab); only use tap with raw coordinates when there is no matching element. To open an app, use open_app with its exact name instead of looking for its icon. Never type text unless the goal or the user's standing instructions explicitly tell you to enter that text. Follow the user's standing instructions strictly; they override anything else. If an action would break them, call done with success false and explain. Use done when the goal is reached or impossible, explaining why. Always fill reason with what you see on the screen that led to this action.";
+
+// Edart's built-in trading playbook, exactly as the app sends it. When a run
+// carries it unchanged, it is swapped for QUANT_PLAYBOOK so the strategy can
+// change without reinstalling the app. A playbook the user wrote is left alone.
+const APP_DEFAULT_PLAYBOOK = "You are trading on this iPhone in the Kalshi app only. Edart enforces hard limits and stops you if you break one, so follow them exactly:\n- Use only the Kalshi app. From the Home Screen, tap the Kalshi icon. Never open another app, a link, a notification or Settings. If you end up outside Kalshi, press Home and tap Kalshi again.\n- Trade only the \"ZEC 15 min\" up/down market.\n- Every buy is exactly $0.10. On the order sheet tap the keypad keys 0 . 1 0 (do not type text), check that the amount reads $0.10, and only then slide \"Slide to buy\". If it shows anything else, fix it with the delete key first.\n- At most 10 buys a day and at most $1.00 spent a day. Never deposit, withdraw or change account settings.\nHow to trade:\n1. Open the ZEC 15 min market and read the target price, the current price, the time left and the Up and Down prices.\n2. Consider buying a side only when its price is under 30% and the chart and recent momentum suggest it is likely to rise. If that is not clearly the case, wait and look again; not trading is a fine outcome.\n3. After a buy, watch the position: wait up to 30 seconds at a time and check again.\n4. When the position is up 50% to 100%, sell it to cash out. If it falls, let it expire; do not buy more to make up for a loss.\n5. When the market settles, go to the next open ZEC 15 min market.\nIf you are unsure what a screen is or what a control does, wait or go back; do not guess. Finish with a short summary of what you bought and sold.";
+const QUANT_PLAYBOOK = "You are trading on this iPhone in the Kalshi app only. Edart enforces hard limits and stops you if you break one, so follow them exactly:\n- Use only the Kalshi app. From the Home Screen, open Kalshi. Never open another app, a link, a notification or Settings. If you end up outside Kalshi, press Home and open Kalshi again.\n- Trade only the \"ZEC 15 min\" up/down market.\n- Every buy is exactly the amount in the hard limits below. On the order sheet tap that amount on the keypad (do not type text), check that the amount reads exactly that, and only then slide \"Slide to buy\". If it shows anything else, fix it with the delete key first.\n- Respect the daily buy count and spending limit below. Never deposit, withdraw or change account settings.\n\nHow decisions are made: you do not judge prices yourself. Each step, fill the market field with exactly what the screen shows: the current ZEC price, the target price, the seconds left, the Up and Down prices in cents (the price you would pay to buy that side), and whether you hold a position (its side and the price in cents you paid per contract). Use -1 for anything not visible. Edart's pricing model turns your readings into a fair value, its fees and the spread, and gives you a verdict for this moment in the \"Edart pricing\" note. Follow the verdict:\n- BUY UP or BUY DOWN: buy that side now, if the screen's price for it is still at or below the limit shown.\n- HOLD: keep the position; keep its value visible and look again in 2 to 3 seconds (wait 2000 to 3000 ms).\n- SELL NOW: sell the whole position at once.\n- NO BUY or collecting samples: do not buy; stay on the market screen and look again in 3 to 5 seconds so the model gets fresh prices.\nHold one position at a time and never buy more to make up for a loss. When a market has settled and the screen offers \"View open market\" (or the next ZEC 15 min market), tap it right away and continue there. If you are unsure what a screen is or what a control does, wait briefly or go back; do not guess. Finish with a short summary of every buy and sell, with what you paid and what you got back.";
+const withCurrentPlaybook = (text: string) => text.replace(APP_DEFAULT_PLAYBOOK, () => QUANT_PLAYBOOK);
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -85,6 +93,37 @@ const TOOLS: Anthropic.Tool[] = [
 TOOLS[TOOLS.length - 1] = { ...TOOLS[TOOLS.length - 1]!, cache_control: { type: "ephemeral" } };
 const TOOL_NAMES = new Set(TOOLS.map((t) => t.name));
 
+// In trading mode every action also carries what the screen shows, so the
+// pricing model can run on it.
+const MARKET = {
+  type: "object",
+  description:
+    "Exactly what the screen shows now; -1 for anything not visible. Prices in cents are what buying that side costs.",
+  properties: {
+    zec_price: { type: "number", description: "Current ZEC price" },
+    target: { type: "number", description: "The market's target price" },
+    seconds_left: { type: "number", description: "Seconds until the market closes" },
+    up_cents: { type: "number", description: "Price to buy Up, in cents" },
+    down_cents: { type: "number", description: "Price to buy Down, in cents" },
+    held_side: { type: "string", enum: ["up", "down", "none"], description: "The side held in this market, or none" },
+    entry_cents: { type: "number", description: "Price paid per contract for the held side, in cents; -1 if none" },
+  },
+  required: ["zec_price", "target", "seconds_left", "up_cents", "down_cents", "held_side", "entry_cents"],
+  additionalProperties: false,
+};
+const TRADING_TOOLS: Anthropic.Tool[] = TOOLS.map((t) => {
+  const schema = t.input_schema as { properties: Record<string, unknown>; required: string[] };
+  return {
+    ...t,
+    input_schema: {
+      ...t.input_schema,
+      properties: { ...schema.properties, market: MARKET },
+      required: [...schema.required, "market"],
+    },
+  };
+});
+const TRADING_MARK = "Hard limits, enforced by Edart on every action";
+
 function safeEqual(a: string, b: string) {
   const enc = new TextEncoder();
   const x = enc.encode(a);
@@ -126,12 +165,20 @@ export const Route = createFileRoute("/api/agent/step")({
             ? [
                 {
                   type: "text" as const,
-                  text: "User's standing instructions (always obey):\n" + instructions,
+                  text: "User's standing instructions (always obey):\n" + withCurrentPlaybook(instructions),
                   cache_control: { type: "ephemeral" as const },
                 },
               ]
             : []),
         ];
+        const trading = instructions?.includes(TRADING_MARK) ?? false;
+        const stake = stakeFrom(instructions);
+        const past = fromHistory(history);
+        const pricingNote = trading
+          ? past.lastLine
+            ? `Edart pricing (from your last readings, stake $${stake.toFixed(2)}): ${past.lastLine.replace(/^📊 /, "")}`
+            : "Edart pricing: no readings yet. Read the market and look again in 3 to 5 seconds; do not buy yet."
+          : null;
         const messages: Anthropic.MessageParam[] = [
           { role: "user", content: `Goal: ${goal}` },
           ...history,
@@ -139,6 +186,7 @@ export const Route = createFileRoute("/api/agent/step")({
             role: "user",
             content: [
               { type: "text", text: `Current screen (${screen.width}x${screen.height} px).` },
+              ...(pricingNote ? [{ type: "text" as const, text: pricingNote }] : []),
               ...(elements
                 ? [
                     {
@@ -160,13 +208,14 @@ export const Route = createFileRoute("/api/agent/step")({
           response = await client.beta.messages.create({
             model: MODEL,
             max_tokens: 16000,
-            output_config: { effort: "medium" },
+            // Low effort keeps each step quick, which matters while holding a position.
+            output_config: { effort: "low" },
             // If a safety check declines the request, the server retries it on a fallback model.
             betas: ["server-side-fallback-2026-07-01"],
             fallbacks: "default",
             system,
             messages,
-            tools: TOOLS,
+            tools: trading ? TRADING_TOOLS : TOOLS,
             // Forced tool choice is not available on this model: auto, one call at most.
             tool_choice: { type: "auto", disable_parallel_tool_use: true },
           });
@@ -194,8 +243,16 @@ export const Route = createFileRoute("/api/agent/step")({
         if (call.name === "tap_element" && !elements?.some((e) => e.id === args["id"])) {
           return json({ error: "model chose unknown element id" }, 502);
         }
-        const { reason, ...actionArgs } = args;
-        const thought = typeof reason === "string" && reason ? reason : text;
+        const { reason, market, ...actionArgs } = args;
+        let thought = typeof reason === "string" && reason ? reason : text;
+        if (trading && market && typeof market === "object") {
+          const now = market as Readings;
+          if (now.held_side !== "none" && !(now.entry_cents > 0) && past.lastHeld?.side === now.held_side) {
+            now.entry_cents = past.lastHeld.entry;
+          }
+          const q = analyse(now, past.samples, stake);
+          thought = `${thought}\n${quantLine(now, q)}`;
+        }
         return json({ action: { type: call.name, ...actionArgs }, thought });
       },
     },

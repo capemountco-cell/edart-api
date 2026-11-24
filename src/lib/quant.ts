@@ -1,0 +1,253 @@
+// Pricing for Kalshi's "ZEC 15 min" up/down markets: what a side is worth,
+// what it costs to trade, and from that the prices worth buying and selling
+// at. Pure functions; every input comes from the agent's screen readings.
+
+/** What the agent read off the screen this step. -1 means not visible. */
+export type Readings = {
+  zec_price: number;
+  target: number;
+  seconds_left: number;
+  up_cents: number;
+  down_cents: number;
+  held_side: "up" | "down" | "none";
+  entry_cents: number;
+};
+
+/** One earlier reading, recovered from the run's history. */
+export type Sample = { price: number; target: number; secondsLeft: number };
+
+/** No buying with less time left than this: too little time to get out. */
+export const MIN_ENTRY_SECONDS = 180;
+/** Sell whatever is held with this little time left. */
+export const EXIT_BY_SECONDS = 60;
+/** Edge kept back for model error, in price points, after fees. */
+export const SAFETY_POINTS = 3;
+/** Earlier samples count as much as this many pseudo-samples at the market's own volatility. */
+const PRIOR_WEIGHT = 6;
+/** Older samples fade with this half-life, in seconds of market time. */
+const HALF_LIFE_S = 180;
+const MIN_PAIRS = 3;
+
+/** Standard normal CDF (Abramowitz-Stegun 7.1.26, error < 1.5e-7). */
+export function phi(x: number): number {
+  const t = 1 / (1 + 0.3275911 * Math.abs(x) / Math.SQRT2);
+  const y =
+    1 -
+    ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) *
+      t *
+      Math.exp(-(x * x) / 2);
+  return x >= 0 ? (1 + y) / 2 : (1 - y) / 2;
+}
+
+/** Inverse standard normal CDF (Acklam, relative error < 1.2e-9). */
+export function phiInv(p: number): number {
+  const a = [-39.69683028665376, 220.9460984245205, -275.9285104469687, 138.357751867269, -30.66479806614716, 2.506628277459239];
+  const b = [-54.47609879822406, 161.5858368580409, -155.6989798598866, 66.80131188771972, -13.28068155288572];
+  const c = [-0.007784894002430293, -0.3223964580411365, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783];
+  const d = [0.007784695709041462, 0.3224671290700398, 2.445134137142996, 3.754408661907416];
+  const lo = 0.02425;
+  if (p <= 0) return -Infinity;
+  if (p >= 1) return Infinity;
+  if (p < lo) {
+    const q = Math.sqrt(-2 * Math.log(p));
+    return (((((c[0]! * q + c[1]!) * q + c[2]!) * q + c[3]!) * q + c[4]!) * q + c[5]!) / ((((d[0]! * q + d[1]!) * q + d[2]!) * q + d[3]!) * q + 1);
+  }
+  if (p > 1 - lo) return -phiInv(1 - p);
+  const q = p - 0.5;
+  const r = q * q;
+  return ((((((a[0]! * r + a[1]!) * r + a[2]!) * r + a[3]!) * r + a[4]!) * r + a[5]!) * q) / (((((b[0]! * r + b[1]!) * r + b[2]!) * r + b[3]!) * r + b[4]!) * r + 1);
+}
+
+/** Probability that ZEC ends above the target, with volatility `sigma` per √second. */
+export function fairUp(price: number, target: number, secondsLeft: number, sigma: number): number {
+  const spread = sigma * Math.sqrt(Math.max(secondsLeft, 1));
+  if (!(spread > 0)) return price > target ? 1 : price < target ? 0 : 0.5;
+  return phi(Math.log(price / target) / spread);
+}
+
+/**
+ * Kalshi's trading fee for one order, in price points per contract:
+ * 7% x C x P x (1 - P) dollars, rounded up to the cent, spread over the
+ * C contracts that `stakeDollars` buys at `cents`.
+ */
+export function feePoints(cents: number, stakeDollars: number): number {
+  const p = Math.min(Math.max(cents, 1), 99) / 100;
+  const contracts = stakeDollars / p;
+  const feeCents = Math.ceil(7 * contracts * p * (1 - p) - 1e-9);
+  return feeCents / contracts;
+}
+
+/** Volatility the market's own Up price implies, per √second; null when it can't be told. */
+export function impliedSigma(price: number, target: number, secondsLeft: number, upMid: number): number | null {
+  const p = upMid / 100;
+  if (!(p > 0.02 && p < 0.98) || secondsLeft <= 0) return null;
+  const z = phiInv(p);
+  const move = Math.log(price / target);
+  if (Math.abs(z) < 0.05 || Math.abs(move) < 1e-7 || Math.sign(z) !== Math.sign(move)) return null;
+  return move / z / Math.sqrt(secondsLeft);
+}
+
+/** Realized volatility per √second from samples of the current market, recency-weighted. */
+export function realizedSigma(samples: Sample[]): { sigma: number; pairs: number; span: number } | null {
+  const s = [...samples].sort((x, y) => y.secondsLeft - x.secondsLeft);
+  const now = s.length ? s[s.length - 1]!.secondsLeft : 0;
+  let num = 0;
+  let den = 0;
+  let pairs = 0;
+  for (let i = 1; i < s.length; i++) {
+    const dt = s[i - 1]!.secondsLeft - s[i]!.secondsLeft;
+    if (dt <= 0 || dt > 120) continue;
+    const r = Math.log(s[i]!.price / s[i - 1]!.price);
+    const w = Math.pow(0.5, (s[i]!.secondsLeft - now) / HALF_LIFE_S);
+    num += w * r * r;
+    den += w * dt;
+    pairs++;
+  }
+  if (pairs < MIN_PAIRS || den <= 0) return null;
+  return { sigma: Math.sqrt(num / den), pairs, span: s[0]!.secondsLeft - now };
+}
+
+export type Quant = {
+  sigma: number | null;
+  source: "measured" | "market" | "blend" | "none";
+  fairUp: number | null;
+  /** Highest ask worth paying for each side now; null when there is no buy. */
+  buyUpMax: number | null;
+  buyDownMax: number | null;
+  /** For a held side: sell once its bid reaches this. */
+  sellAt: number | null;
+  bidHeld: number | null;
+  verdict: string;
+};
+
+const r1 = (x: number) => Math.round(x * 10) / 10;
+
+/** Highest whole-cent ask a with a <= fair - fees(a) both ways - safety, within 5..90. */
+function maxBuy(fairCents: number, stake: number): number | null {
+  for (let a = 90; a >= 5; a--) {
+    if (a <= fairCents - 2 * feePoints(a, stake) - SAFETY_POINTS) return a;
+  }
+  return null;
+}
+
+/** Lowest whole-cent bid b with b - fee(b) >= fair: selling now is worth at least holding. */
+function minSell(fairCents: number, stake: number): number {
+  for (let b = 1; b <= 99; b++) {
+    if (b - feePoints(b, stake) >= fairCents) return b;
+  }
+  return 99;
+}
+
+/** Everything the agent needs to act on this market now. */
+export function analyse(now: Readings, history: Sample[], stake: number): Quant {
+  const none = (verdict: string): Quant => ({
+    sigma: null, source: "none", fairUp: null, buyUpMax: null, buyDownMax: null, sellAt: null, bidHeld: null, verdict,
+  });
+  const { zec_price: price, target, seconds_left: t, up_cents: up, down_cents: down } = now;
+  if (!(price > 0 && target > 0 && t >= 0 && up > 0 && down > 0)) return none("market numbers not readable");
+
+  const same = history.filter((h) => Math.abs(h.target - target) < 1e-9);
+  const realized = realizedSigma([...same, { price, target, secondsLeft: t }]);
+  const upMid = (up + (100 - down)) / 2;
+  const implied = impliedSigma(price, target, t, upMid);
+  let sigma: number | null = null;
+  let source: Quant["source"] = "none";
+  if (realized && implied) {
+    const n = realized.pairs;
+    sigma = Math.sqrt((n * realized.sigma ** 2 + PRIOR_WEIGHT * implied ** 2) / (n + PRIOR_WEIGHT));
+    source = "blend";
+  } else if (realized) {
+    sigma = realized.sigma;
+    source = "measured";
+  } else if (implied) {
+    sigma = implied;
+    source = "market";
+  }
+
+  const held = now.held_side;
+  const bidUp = 100 - down;
+  const bidDown = 100 - up;
+  const bidHeld = held === "up" ? bidUp : held === "down" ? bidDown : null;
+
+  if (sigma === null || source === "market") {
+    // Only the market's own view: no independent edge to trade on yet.
+    const q = none(`collecting price samples (${realized?.pairs ?? 0}/${MIN_PAIRS})`);
+    if (held !== "none" && t <= EXIT_BY_SECONDS) q.verdict = "SELL NOW: under a minute left";
+    return { ...q, sigma, source, bidHeld };
+  }
+
+  const f = fairUp(price, target, t, sigma);
+  const fairUpC = 100 * f;
+  const fairDownC = 100 - fairUpC;
+  const canEnter = t >= MIN_ENTRY_SECONDS;
+  const buyUpMax = canEnter ? maxBuy(fairUpC, stake) : null;
+  const buyDownMax = canEnter ? maxBuy(fairDownC, stake) : null;
+
+  let sellAt: number | null = null;
+  let verdict: string;
+  if (held !== "none") {
+    const fairHeld = held === "up" ? fairUpC : fairDownC;
+    sellAt = minSell(fairHeld, stake);
+    const pl = now.entry_cents > 0 && bidHeld !== null ? bidHeld - feePoints(bidHeld, stake) - now.entry_cents : null;
+    const plText = pl === null ? "" : ` (${pl >= 0 ? "+" : ""}${r1(pl)}¢ per contract after fees)`;
+    if (t <= EXIT_BY_SECONDS) verdict = `SELL NOW: under a minute left${plText}`;
+    else if (bidHeld !== null && bidHeld >= sellAt) verdict = `SELL NOW: bid ${bidHeld}¢ ≥ ${sellAt}¢, the edge is used up${plText}`;
+    else verdict = `HOLD: sell when the ${held === "up" ? "Up" : "Down"} bid reaches ${sellAt}¢ (now ${bidHeld}¢)${plText}`;
+  } else if (!canEnter) {
+    verdict = "NO BUY: under 3 minutes left";
+  } else if (buyUpMax !== null && up <= buyUpMax) {
+    verdict = `BUY UP: ask ${up}¢ ≤ ${buyUpMax}¢ (fair ${r1(fairUpC)}%)`;
+  } else if (buyDownMax !== null && down <= buyDownMax) {
+    verdict = `BUY DOWN: ask ${down}¢ ≤ ${buyDownMax}¢ (fair ${r1(fairDownC)}%)`;
+  } else {
+    verdict = "NO BUY: prices are at or above fair value after fees";
+  }
+  return { sigma, source, fairUp: f, buyUpMax, buyDownMax, sellAt, bidHeld, verdict };
+}
+
+/** The line added under each step: readable in the chat, and parsed back from history. */
+export function quantLine(now: Readings, q: Quant): string {
+  if (!(now.zec_price > 0 && now.target > 0 && now.seconds_left >= 0)) return `📊 ${q.verdict}`;
+  const parts = [
+    `📊 ZEC ${now.zec_price} / target ${now.target} · ${Math.round(now.seconds_left)}s`,
+    `Up ${now.up_cents}¢ Down ${now.down_cents}¢`,
+  ];
+  if (q.fairUp !== null) parts.push(`fair Up ${r1(100 * q.fairUp)}%`);
+  if (q.buyUpMax !== null) parts.push(`buy Up ≤ ${q.buyUpMax}¢`);
+  if (q.buyDownMax !== null) parts.push(`buy Down ≤ ${q.buyDownMax}¢`);
+  if (now.held_side !== "none") parts.push(`holding ${now.held_side === "up" ? "Up" : "Down"} @${now.entry_cents}¢`);
+  parts.push(`→ ${q.verdict}`);
+  return parts.join(" · ");
+}
+
+const LINE = /📊 ZEC ([\d.]+) \/ target ([\d.]+) · (\d+)s/;
+const HOLD = /holding (Up|Down) @(-?[\d.]+)¢/;
+
+/** Earlier samples and the last known position, read back from the history. */
+export function fromHistory(history: { role: string; content: string }[]): {
+  samples: Sample[];
+  lastHeld: { side: "up" | "down"; entry: number } | null;
+  lastLine: string | null;
+} {
+  const samples: Sample[] = [];
+  let lastHeld: { side: "up" | "down"; entry: number } | null = null;
+  let lastLine: string | null = null;
+  for (const m of history) {
+    if (m.role !== "assistant") continue;
+    const line = m.content.split("\n").find((l) => l.startsWith("📊"));
+    if (!line) continue;
+    lastLine = line;
+    const x = LINE.exec(line);
+    if (x) samples.push({ price: Number(x[1]), target: Number(x[2]), secondsLeft: Number(x[3]) });
+    const h = HOLD.exec(line);
+    lastHeld = h ? { side: h[1] === "Up" ? "up" : "down", entry: Number(h[2]) } : null;
+  }
+  return { samples, lastHeld, lastLine };
+}
+
+/** The stake per buy, from the app's hard limits ("Every buy exactly $0.10"). */
+export function stakeFrom(instructions: string | undefined): number {
+  const m = /Every buy exactly \$([\d.]+)/.exec(instructions ?? "");
+  const v = m ? Number(m[1]) : NaN;
+  return v > 0 ? v : 0.1;
+}
