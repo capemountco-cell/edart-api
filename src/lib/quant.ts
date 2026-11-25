@@ -280,6 +280,23 @@ export function analyse(now: Readings, history: Sample[], stake: number): Quant 
   return { sigma, source, fairUp: f, buyUpMax, buyDownMax, sellAt, bidHeld, verdict, lookMs };
 }
 
+/** What the user should do now, for signal mode; null when there is nothing to do. */
+export function signalFor(now: Readings, q: Quant, stake: number): string | null {
+  const amount = `$${stake.toFixed(2)}`;
+  if (q.verdict.startsWith("BUY UP") && q.buyUpMax !== null) {
+    return `📣 BUY UP ${amount} now. Pay at most ${q.buyUpMax}¢ (now ${now.up_cents}¢, fair ${q.fairUp !== null ? (100 * q.fairUp).toFixed(1) : "?"}%).`;
+  }
+  if (q.verdict.startsWith("BUY DOWN") && q.buyDownMax !== null) {
+    return `📣 BUY DOWN ${amount} now. Pay at most ${q.buyDownMax}¢ (now ${now.down_cents}¢, fair ${q.fairUp !== null ? (100 - 100 * q.fairUp).toFixed(1) : "?"}%).`;
+  }
+  if (q.verdict.startsWith("SELL NOW") && now.held_side !== "none") {
+    const side = now.held_side === "up" ? "Up" : "Down";
+    const why = q.verdict.includes("under a minute") ? "under a minute left" : "the price has reached fair value";
+    return `📣 SELL your whole ${side} position now (${why}${q.bidHeld !== null ? `, sell price about ${q.bidHeld}¢` : ""}).`;
+  }
+  return null;
+}
+
 /** The line added under each step: readable in the chat, and parsed back from history. */
 export function quantLine(now: Readings, q: Quant): string {
   if (!(now.zec_price > 0 && now.target > 0 && now.seconds_left >= 0)) return `📊 ${q.verdict}`;
