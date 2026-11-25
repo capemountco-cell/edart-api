@@ -129,6 +129,24 @@ export async function sign(pem: string, timestampMs: string, method: string, pat
 
 export type KalshiCredentials = { keyId: string; privateKey: string };
 
+/**
+ * The shape of the stored private key, for diagnosing a bad paste: counts
+ * and markers only, nothing that could rebuild or use the key.
+ */
+export function keyShape(value: string | undefined) {
+  if (!value) return { present: false };
+  return {
+    present: true,
+    chars: value.length,
+    lines: value.split(/\r?\n/).length,
+    literalBackslashN: value.includes("\\n"),
+    begin: /-----BEGIN [A-Z ]*PRIVATE KEY-----/i.test(value),
+    end: /-----END [A-Z ]*PRIVATE KEY-----/i.test(value),
+    base64Chars: value.replace(/-----[^-]*-----/g, "").replace(/[^A-Za-z0-9+/=]/g, "").length,
+    keyIdChars: process.env["KALSHI_API_KEY_ID"]?.trim().length ?? 0,
+  };
+}
+
 export function credentialsFromEnv(): KalshiCredentials | null {
   const keyId = process.env["KALSHI_API_KEY_ID"]?.trim();
   const privateKey = process.env["KALSHI_PRIVATE_KEY"];

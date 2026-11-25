@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { balanceCents, credentialsFromEnv, currentZecMarket } from "@/lib/kalshi";
+import { balanceCents, credentialsFromEnv, currentZecMarket, keyShape } from "@/lib/kalshi";
 
 // Public status. `kalshi` says only whether the Kalshi API key signs in
 // ("ok", "missing" or the error); no balance or other account data.
@@ -23,7 +23,9 @@ export const Route = createFileRoute("/api/health")({
         } catch {
           market = null;
         }
-        return Response.json({ ok: true, kalshi, market }, { headers: { "Cache-Control": "no-store" } });
+        // While the key doesn't work, say what shape the stored value has.
+        const shape = kalshi === "ok" ? undefined : keyShape(process.env["KALSHI_PRIVATE_KEY"]);
+        return Response.json({ ok: true, kalshi, market, keyShape: shape }, { headers: { "Cache-Control": "no-store" } });
       },
     },
   },
