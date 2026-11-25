@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { expectedReturn, MIN_RETURN, signalFor, analyse, fairUp, feePoints, fromHistory, impliedSigma, lookAfterMs, phi, phiInv, quantLine, readingsFrom, stakeFrom, type Readings } from "./quant";
+import { expectedReturn, MIN_RETURN, MIN_ENTRY_CENTS, MAX_ENTRY_CENTS, signalFor, analyse, fairUp, feePoints, fromHistory, impliedSigma, lookAfterMs, phi, phiInv, quantLine, readingsFrom, stakeFrom, type Readings } from "./quant";
 
 const base: Readings = { zec_price: 0, target: 907.7, seconds_left: 0, up_cents: 32, down_cents: 70, held_side: "none", entry_cents: -1 };
 const history = [
@@ -146,6 +146,20 @@ describe("pricing", () => {
     // Holding: keep watching closely to sell.
     const held = analyse({ ...late, held_side: "up", entry_cents: 30 }, samples, 1);
     expect(held.lookMs).toBeLessThanOrEqual(10000);
+  });
+
+  it("never signals a long shot, an expensive side, or one valued at many times its price", () => {
+    // The real case: Up bought at about 2c; it ended near worthless.
+    const { samples } = fromHistory(history);
+    const longShot: Readings = { ...base, zec_price: 905.0, seconds_left: 300, up_cents: 2, down_cents: 99 };
+    const q = analyse(longShot, samples, 1);
+    expect(q.verdict.startsWith("BUY")).toBe(false);
+    expect(signalFor(longShot, q, 1)).toBeNull();
+    // Buy limits stay inside 10c..75c.
+    const mid = analyse({ ...base, zec_price: 906.6, seconds_left: 510 }, samples, 1);
+    for (const limit of [mid.buyUpMax, mid.buyDownMax]) {
+      if (limit !== null) expect(limit >= MIN_ENTRY_CENTS && limit <= MAX_ENTRY_CENTS).toBe(true);
+    }
   });
 
   it("checks the model's readings instead of trusting them", () => {
