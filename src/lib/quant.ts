@@ -59,6 +59,15 @@ const MIN_PAIRS = 3;
  * allowed below this share of the volatility the market's own price implies.
  */
 const SIGMA_FLOOR = 0.75;
+/**
+ * Buys only between these prices. Below 10c a side is a long shot: the
+ * model is least reliable in the tails and the position barely moves, so
+ * there is nothing to sell into. Above 75c the upside is too small.
+ */
+export const MIN_ENTRY_CENTS = 10;
+export const MAX_ENTRY_CENTS = 75;
+/** A side the model values at more than this many times the market's price is not trusted. */
+export const MAX_RATIO = 2;
 /** A fair value further than this from the market's (points) is not trusted: no buy. */
 export const MAX_DISAGREEMENT = 25;
 
@@ -214,7 +223,7 @@ export function expectedReturn(fairCents: number, ask: number, stake: number): n
  * MIN_RETURN.
  */
 function maxBuy(fairCents: number, stake: number): number | null {
-  for (let a = 90; a >= 5; a--) {
+  for (let a = MAX_ENTRY_CENTS; a >= MIN_ENTRY_CENTS; a--) {
     if (a <= fairCents - 2 * feePoints(a, stake) - SAFETY_POINTS && expectedReturn(fairCents, a, stake) >= MIN_RETURN) {
       return a;
     }
@@ -228,6 +237,11 @@ function minSell(fairCents: number, stake: number): number {
     if (b - feePoints(b, stake) >= fairCents) return b;
   }
   return 99;
+}
+
+/** Whether a side may be bought at `ask`: inside the price range, and not valued at many times the market's price. */
+function sideTrusted(ask: number, sideMid: number, fairCents: number): boolean {
+  return ask >= MIN_ENTRY_CENTS && ask <= MAX_ENTRY_CENTS && fairCents <= MAX_RATIO * Math.max(sideMid, 0.5);
 }
 
 /** Everything the agent needs to act on this market now. */
@@ -299,10 +313,12 @@ export function analyse(now: Readings, history: Sample[], stake: number): Quant 
     verdict = `NO BUY: model says Up ${r1(fairUpC)}%, market ${r1(upMid)}%; too far apart to trust`;
   } else if ((now.balance_dollars ?? -1) >= 0 && now.balance_dollars! < stake) {
     verdict = `NO BUY: balance $${now.balance_dollars!.toFixed(2)} is below the $${stake.toFixed(2)} buy`;
-  } else if (buyUpMax !== null && up <= buyUpMax) {
+  } else if (buyUpMax !== null && up <= buyUpMax && sideTrusted(up, upMid, fairUpC)) {
     verdict = `BUY UP: ask ${up}¢ ≤ ${buyUpMax}¢ (fair ${r1(fairUpC)}%)`;
-  } else if (buyDownMax !== null && down <= buyDownMax) {
+  } else if (buyDownMax !== null && down <= buyDownMax && sideTrusted(down, 100 - upMid, fairDownC)) {
     verdict = `BUY DOWN: ask ${down}¢ ≤ ${buyDownMax}¢ (fair ${r1(fairDownC)}%)`;
+  } else if (up < MIN_ENTRY_CENTS || down < MIN_ENTRY_CENTS) {
+    verdict = `NO BUY: the cheap side is a long shot (under ${MIN_ENTRY_CENTS}¢) and the other costs too much`;
   } else {
     verdict = "NO BUY: no side is cheap enough for a 15% expected return after fees";
   }
