@@ -42,8 +42,22 @@ describe("Kalshi request signing", () => {
     }
   });
 
+  it("signs with an Ed25519 key, as Kalshi issues by default, with or without PEM lines", async () => {
+    const ed = generateKeyPairSync("ed25519");
+    const edPem = ed.privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+    const edPublic = ed.publicKey.export({ type: "spki", format: "pem" }).toString();
+    const bare = edPem.replace(/-----[^-]+-----/g, "").replace(/\s+/g, "");
+    expect(bare.length).toBe(64);
+    const ts = "1764039600003";
+    for (const key of [edPem, bare]) {
+      const sig = await sign(key, ts, "GET", "/trade-api/v2/portfolio/balance?limit=5");
+      const ok = verify(null, Buffer.from(`${ts}GET/trade-api/v2/portfolio/balance`), edPublic, Buffer.from(sig, "base64"));
+      expect(ok).toBe(true);
+    }
+  });
+
   it("explains a value that isn't a private key", () => {
-    expect(() => privateKeyDer("not a key")).toThrow(/too short/);
     expect(() => privateKeyDer("A".repeat(400))).toThrow(/isn't a private key/);
+    expect(() => privateKeyDer("abc")).toThrow(/too short/);
   });
 });
