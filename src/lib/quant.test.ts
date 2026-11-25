@@ -134,6 +134,20 @@ describe("pricing", () => {
     expect(expectedReturn(40, 30, 1)).toBeGreaterThan(MIN_RETURN);
   });
 
+  it("idles until the next market when nothing is held and buying is over", () => {
+    const { samples } = fromHistory(history);
+    const late: Readings = { ...base, zec_price: 906.6, seconds_left: 150, up_cents: 30, down_cents: 72 };
+    const q = analyse(late, samples, 1);
+    expect(q.verdict).toMatch(/idle until the next market/);
+    expect(q.lookMs).toBe(30000);
+    // Even before the samples are in (the 19 s case seen live).
+    const q2 = analyse({ ...late, seconds_left: 19, up_cents: 99.9, down_cents: 0.1 }, [], 1);
+    expect(q2.lookMs).toBe(22000);
+    // Holding: keep watching closely to sell.
+    const held = analyse({ ...late, held_side: "up", entry_cents: 30 }, samples, 1);
+    expect(held.lookMs).toBeLessThanOrEqual(10000);
+  });
+
   it("checks the model's readings instead of trusting them", () => {
     expect(readingsFrom(undefined)).toBeNull();
     expect(readingsFrom({ zec_price: "740.6", target: 740.9, seconds_left: 114, up_cents: 21, down_cents: 79, held_side: "sideways" })).toEqual({
