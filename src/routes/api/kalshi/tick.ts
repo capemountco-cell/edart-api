@@ -15,7 +15,7 @@ import {
   type Position,
 } from "@/lib/apitrade";
 import { balanceCents, COINS, credentialsFromEnv, currentMarket, ZEC_15M_SERIES, type Coin, type ZecMarket } from "@/lib/kalshi";
-import { MIN_ENTRY_SECONDS } from "@/lib/quant";
+import { RULES } from "@/lib/rules";
 import { record } from "@/lib/activity";
 
 // One step of an API trading run, called by Edart about once a second.
@@ -140,7 +140,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           );
           if (pinned.length === 0) {
             const rest = open.filter((o) => !named.includes(o));
-            const buying = open[0]!.market.secondsLeft >= MIN_ENTRY_SECONDS;
+            const buying = open[0]!.market.secondsLeft >= RULES.minEntrySeconds;
             candidates.push(...(await look(buying ? rest : rest.filter((o) => o === open[0]))));
             candidates.sort((a, b) => COINS.indexOf(a.coin) - COINS.indexOf(b.coin));
           }

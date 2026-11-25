@@ -1,0 +1,96 @@
+// The trading rules the live decisions use, in one place. The values live in
+// rules.json so the automatic rule check (scripts/tune.ts) can change one of
+// them after a replay of recent markets shows the change does better; every
+// change is written to rules-log.md. Anything missing or out of range falls
+// back to the default, so a bad file can never make the bot trade wildly.
+
+import live from "./rules.json";
+
+export type StopLoss = {
+  /** Sell a held side once its bid is below this share of the price paid (0..1). */
+  belowFractionOfEntry: number;
+  /** ...while at least this many seconds are left (later, the last-minute exit decides). */
+  minSecondsLeft: number;
+};
+
+export type Rules = {
+  /** No buying a side cheaper than this (cents): long shots below it are left alone. */
+  minEntryCents: number;
+  /** No buying a side dearer than this (cents): the upside is too small. */
+  maxEntryCents: number;
+  /** Least expected return after fees for a buy, as a share of the price (0.15 = 15%). */
+  minReturn: number;
+  /** Edge kept back for model error, in price points, after fees. */
+  safetyPoints: number;
+  /** No new buys with less time left than this (seconds). */
+  minEntrySeconds: number;
+  /** Share of the Kelly bet used (1 = full Kelly). */
+  kellyFraction: number;
+  /** Most per buy (cents), under the backend's hard cap. */
+  maxBetCents: number;
+  /** Cut a losing position early; null = off (hold to fair value or the last minute). */
+  stopLoss: StopLoss | null;
+};
+
+/** The hard ceiling per buy (cents) whatever the rules say. */
+export const HARD_MAX_BET_CENTS = 1000;
+
+export const DEFAULT_RULES: Rules = {
+  minEntryCents: 10,
+  maxEntryCents: 75,
+  minReturn: 0.15,
+  safetyPoints: 3,
+  minEntrySeconds: 300,
+  kellyFraction: 1,
+  maxBetCents: 1000,
+  stopLoss: null,
+};
+
+/** Allowed range for each number: [lowest, highest]. */
+export const RULE_RANGES = {
+  minEntryCents: [1, 50],
+  maxEntryCents: [50, 95],
+  minReturn: [0, 1],
+  safetyPoints: [0, 15],
+  minEntrySeconds: [60, 840],
+  kellyFraction: [0.05, 1],
+  maxBetCents: [10, HARD_MAX_BET_CENTS],
+} as const satisfies Record<Exclude<keyof Rules, "stopLoss">, readonly [number, number]>;
+
+const inRange = (v: unknown, [lo, hi]: readonly [number, number]): v is number =>
+  typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi;
+
+function stopLossFrom(v: unknown): StopLoss | null | undefined {
+  if (v === null) return null;
+  if (typeof v !== "object" || v === undefined) return undefined;
+  const s = v as Record<string, unknown>;
+  if (inRange(s["belowFractionOfEntry"], [0.05, 0.95]) && inRange(s["minSecondsLeft"], [60, 840])) {
+    return { belowFractionOfEntry: s["belowFractionOfEntry"], minSecondsLeft: s["minSecondsLeft"] };
+  }
+  return undefined;
+}
+
+/** Rules from any value: each field that is missing or out of range takes its default. */
+export function parseRules(value: unknown): Rules {
+  const v = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
+  const out: Rules = { ...DEFAULT_RULES };
+  for (const key of Object.keys(RULE_RANGES) as (keyof typeof RULE_RANGES)[]) {
+    if (inRange(v[key], RULE_RANGES[key])) out[key] = v[key];
+  }
+  if (out.minEntryCents >= out.maxEntryCents) {
+    out.minEntryCents = DEFAULT_RULES.minEntryCents;
+    out.maxEntryCents = DEFAULT_RULES.maxEntryCents;
+  }
+  const stop = stopLossFrom(v["stopLoss"]);
+  out.stopLoss = stop === undefined ? DEFAULT_RULES.stopLoss : stop;
+  return out;
+}
+
+/** The live rules. */
+export const RULES: Rules = parseRules(live);
+
+/** "5 minutes", "4.5 minutes". */
+export function minutesText(seconds: number): string {
+  const m = Math.round((seconds / 60) * 10) / 10;
+  return `${m} minute${m === 1 ? "" : "s"}`;
+}

@@ -4,7 +4,8 @@
 // model as signal mode. `decide` is pure; the rest talks to the network.
 
 import { kalshi, type Coin, type KalshiCredentials, type ZecMarket } from "./kalshi";
-import { analyse, expectedReturn, MIN_RETURN, quantLine, signalFor, type Quant, type Readings } from "./quant";
+import { analyse, EXIT_BY_SECONDS, expectedReturn, quantLine, signalFor, type Quant, type Readings } from "./quant";
+import { HARD_MAX_BET_CENTS, RULES, type Rules } from "./rules";
 
 /**
  * Bets are sized by the Kelly rule: buying at price c a side whose real
@@ -18,11 +19,11 @@ export const KELLY_FRACTION = 1;
 export const MIN_STAKE_CENTS = 10;
 
 /** The bet for one buy, in cents, before the user's cap. */
-export function kellyCents(fairCents: number, priceCents: number, balanceCents: number): number {
+export function kellyCents(fairCents: number, priceCents: number, balanceCents: number, fraction = KELLY_FRACTION): number {
   const p = fairCents / 100;
   const c = priceCents / 100;
   if (!(c > 0 && c < 1) || p <= c) return 0;
-  return Math.floor(((p - c) / (1 - c)) * KELLY_FRACTION * balanceCents);
+  return Math.floor(((p - c) / (1 - c)) * fraction * balanceCents);
 }
 
 /**
@@ -36,7 +37,7 @@ export const SLIPPAGE_CENTS = 3;
 /** A position worth less than this (cents) is dust: unsellable, ignored. */
 export const DUST_CENTS = 1;
 /** The most one buy may cost, whatever the request says (the app's own cap). */
-export const HARD_MAX_STAKE_CENTS = 1000;
+export const HARD_MAX_STAKE_CENTS = HARD_MAX_BET_CENTS;
 
 export type Limits = { stakeCents: number; maxTradesPerDay: number; maxSpentCentsPerDay: number };
 export type Position = { side: "up" | "down" | "none"; contracts: number; entryCents: number };
@@ -99,6 +100,7 @@ export function decide(
   day: Day,
   limits: Limits,
   coin = "ZEC",
+  rules: Rules = RULES,
 ): Decision {
   // A sliver left from an earlier sale (worth under a cent) can't be sold
   // and isn't a position: trade as if flat.
@@ -118,9 +120,21 @@ export function decide(
   // The most per buy, never more than the balance: the pricing model refuses
   // every buy while the balance is under the most per buy, so a $10 cap
   // with $9 left would stop all buying. Kelly sizing picks the bet below it.
-  const stakeCents = Math.max(1, Math.min(limits.stakeCents, HARD_MAX_STAKE_CENTS, Math.floor(balanceCents)));
+  const stakeCents = Math.max(1, Math.min(limits.stakeCents, HARD_MAX_STAKE_CENTS, rules.maxBetCents, Math.floor(balanceCents)));
   const stake = stakeCents / 100;
-  const quant = analyse(readings, [], stake, sigma ?? undefined);
+  const quant = analyse(readings, [], stake, sigma ?? undefined, rules);
+  // Cutting a loss early (when the rules turn it on): a held side whose bid
+  // has fallen under a share of the price paid, with time still left, is
+  // sold now rather than held to fair value or the last minute.
+  const stop = rules.stopLoss;
+  if (stop && position.side !== "none" && position.entryCents > 0 && !quant.verdict.startsWith("SELL NOW")) {
+    const bid = position.side === "up" ? market.upBid : market.downBid;
+    const left = market.secondsLeft;
+    if (bid !== null && bid >= 1 && left >= stop.minSecondsLeft && left > EXIT_BY_SECONDS && bid < stop.belowFractionOfEntry * position.entryCents) {
+      quant.verdict = `SELL NOW: cut the loss, bid ${Math.floor(bid)}¢ under ${Math.round(stop.belowFractionOfEntry * 100)}% of the ${Math.round(position.entryCents * 10) / 10}¢ paid`;
+      quant.sellAt = null;
+    }
+  }
   const line = quantLine(readings, quant, null, coin);
   let signal = signalFor(readings, quant, stake);
   let order: Order | null = null;
@@ -133,7 +147,7 @@ export function decide(
       // In the last minute get out at nearly any price; otherwise never
       // below what holding is worth (sellAt).
       const floor = Math.max(1, Math.floor(bid) - SLIPPAGE_CENTS);
-      const lastMinute = quant.verdict.includes("under a minute left");
+      const lastMinute = quant.verdict.includes("under a minute left") || quant.verdict.includes("cut the loss");
       order = {
         ticker: market.ticker,
         outcome: position.side === "up" ? "yes" : "no",
@@ -148,7 +162,7 @@ export function decide(
     if (ask !== null && ask >= 1) {
       const price = Math.ceil(ask);
       const fair = quant.fairUp === null ? 0 : up ? 100 * quant.fairUp : 100 - 100 * quant.fairUp;
-      const kelly = kellyCents(fair, price, balanceCents);
+      const kelly = kellyCents(fair, price, balanceCents, rules.kellyFraction);
       const betCents = Math.min(stakeCents, kelly);
       // The order's limit: a few cents past the ask for the price to move,
       // never past the most worth paying. Fills happen at the best prices
@@ -160,7 +174,7 @@ export function decide(
       const cost = Math.round(count * limit * 100) / 100;
       if (betCents < MIN_STAKE_CENTS)
         refused = `the edge only justifies a $${(Math.max(kelly, 0) / 100).toFixed(2)} bet, under the $${(MIN_STAKE_CENTS / 100).toFixed(2)} minimum`;
-      else if (expectedReturn(fair, price, betCents / 100) < MIN_RETURN)
+      else if (expectedReturn(fair, price, betCents / 100) < rules.minReturn)
         refused = `at a $${(betCents / 100).toFixed(2)} bet, Kalshi's rounded-up fees eat the edge`;
       else if (count < 0.01) refused = "the buy amount is too small for one hundredth of a contract";
       else if (day.buys >= limits.maxTradesPerDay) refused = `today's ${limits.maxTradesPerDay} buys are used`;
