@@ -82,3 +82,19 @@ describe("retrying when Kalshi says too many requests", () => {
     expect(sent).toBe(1);
   });
 });
+
+describe("live prices from the order book", () => {
+  it("takes the best YES and NO bids and flips them into asks", async () => {
+    const { bookPrices } = await import("./kalshi");
+    const p = bookPrices({
+      yes_dollars: [["0.6300", "152.03"], ["0.6400", "69.15"], ["0.6500", "515.25"]],
+      no_dollars: [["0.3200", "9.00"], ["0.3300", "3.00"], ["0.3400", "1.08"]],
+    });
+    expect(p).toEqual({ upBid: 65, upAsk: 66, downBid: 34, downAsk: 35 });
+  });
+
+  it("ignores empty levels and says null for an empty side", async () => {
+    const { bookPrices } = await import("./kalshi");
+    expect(bookPrices({ yes_dollars: [["0.5000", "0.00"]], no_dollars: [] })).toEqual({ upBid: null, upAsk: null, downBid: null, downAsk: null });
+  });
+});

@@ -43,10 +43,27 @@ describe("API trading decisions", () => {
     if (d.order) expect(d.order.count * d.order.priceCents).toBeLessThanOrEqual(1000);
   });
 
-  it("sells the whole position in the last minute, at the bid", () => {
+  it("sells the whole position in the last minute, at up to 3 cents under the bid so it fills", () => {
     const held: Position = { side: "down", contracts: 1.37, entryCents: 60 };
     const d = decide(market({ secondsLeft: 45, downBid: 66, downAsk: 68, upBid: 32, upAsk: 34 }), 729, sigma, held, 1500, fresh, limits);
-    expect(d.order).toEqual({ ticker: "KXZEC15M-TEST", outcome: "no", action: "sell", count: 1.37, priceCents: 66 });
+    expect(d.order).toEqual({ ticker: "KXZEC15M-TEST", outcome: "no", action: "sell", count: 1.37, priceCents: 63 });
+  });
+
+  it("sells into a bounce no lower than what holding is worth", () => {
+    const held: Position = { side: "up", contracts: 2, entryCents: 25 };
+    const d = decide(market({ secondsLeft: 500, upBid: 60, upAsk: 62, downBid: 38, downAsk: 40 }), 730, sigma, held, 1500, fresh, limits);
+    expect(d.order?.action).toBe("sell");
+    expect(d.order!.priceCents).toBeGreaterThanOrEqual(d.quant.sellAt!);
+    expect(d.order!.priceCents).toBeGreaterThanOrEqual(57);
+    expect(d.order!.priceCents).toBeLessThanOrEqual(60);
+  });
+
+  it("lets a buy pay a little past the ask, never past the most worth paying, and keeps the bet's size", () => {
+    const d = decide(market({ upAsk: 30, upBid: 28, downAsk: 72, downBid: 70 }), 729.88, sigma, flat, 1500, fresh, limits);
+    expect(d.order?.action).toBe("buy");
+    expect(d.order!.priceCents).toBeGreaterThanOrEqual(30);
+    expect(d.order!.priceCents).toBeLessThanOrEqual(Math.min(33, d.quant.buyUpMax!));
+    expect(d.order!.count * d.order!.priceCents).toBeLessThanOrEqual(100);
   });
 
   it("ignores a sliver under a cent instead of trying to sell it over and over", () => {

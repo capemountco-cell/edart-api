@@ -25,6 +25,14 @@ export function kellyCents(fairCents: number, priceCents: number, balanceCents: 
   return Math.floor(((p - c) / (1 - c)) * KELLY_FRACTION * balanceCents);
 }
 
+/**
+ * Prices move between reading the book and the order arriving, and an
+ * immediate-or-cancel order at exactly the quoted price then fills nothing.
+ * Orders may go this many cents past the quote, but never past the most
+ * the model would pay (buys) or below what holding is worth (sells).
+ */
+export const SLIPPAGE_CENTS = 3;
+
 /** A position worth less than this (cents) is dust: unsellable, ignored. */
 export const DUST_CENTS = 1;
 /** The most one buy may cost, whatever the request says (the app's own cap). */
@@ -119,12 +127,16 @@ export function decide(
   if (quant.verdict.startsWith("SELL NOW") && position.side !== "none" && position.contracts > 0) {
     const bid = position.side === "up" ? market.upBid : market.downBid;
     if (bid !== null && bid >= 1) {
+      // In the last minute get out at nearly any price; otherwise never
+      // below what holding is worth (sellAt).
+      const floor = Math.max(1, Math.floor(bid) - SLIPPAGE_CENTS);
+      const lastMinute = quant.verdict.includes("under a minute left");
       order = {
         ticker: market.ticker,
         outcome: position.side === "up" ? "yes" : "no",
         action: "sell",
         count: roundDown2(position.contracts),
-        priceCents: Math.floor(bid),
+        priceCents: lastMinute || quant.sellAt === null ? floor : Math.max(floor, Math.min(Math.floor(bid), quant.sellAt)),
       };
     }
   } else if (quant.verdict.startsWith("BUY") && position.side === "none") {
@@ -135,8 +147,14 @@ export function decide(
       const fair = quant.fairUp === null ? 0 : up ? 100 * quant.fairUp : 100 - 100 * quant.fairUp;
       const kelly = kellyCents(fair, price, balanceCents);
       const betCents = Math.min(stakeCents, kelly);
-      const count = roundDown2(betCents / price);
-      const cost = Math.round(count * price * 100) / 100;
+      // The order's limit: a few cents past the ask for the price to move,
+      // never past the most worth paying. Fills happen at the best prices
+      // on offer, so it usually costs the ask; the count keeps the bet
+      // within its size even at the limit.
+      const most = (up ? quant.buyUpMax : quant.buyDownMax) ?? price;
+      const limit = Math.max(price, Math.min(price + SLIPPAGE_CENTS, most));
+      const count = roundDown2(betCents / limit);
+      const cost = Math.round(count * limit * 100) / 100;
       if (betCents < MIN_STAKE_CENTS)
         refused = `the edge only justifies a $${(Math.max(kelly, 0) / 100).toFixed(2)} bet, under the $${(MIN_STAKE_CENTS / 100).toFixed(2)} minimum`;
       else if (expectedReturn(fair, price, betCents / 100) < MIN_RETURN)
@@ -147,7 +165,7 @@ export function decide(
         refused = `it would pass today's $${(limits.maxSpentCentsPerDay / 100).toFixed(2)} spending limit`;
       else if (cost > balanceCents) refused = "the balance can't cover it";
       else {
-        order = { ticker: market.ticker, outcome: up ? "yes" : "no", action: "buy", count, priceCents: price };
+        order = { ticker: market.ticker, outcome: up ? "yes" : "no", action: "buy", count, priceCents: limit };
         edge = expectedReturn(fair, price, betCents / 100);
         // The signal names the sized bet, not the cap.
         signal = signalFor(readings, quant, betCents / 100);
