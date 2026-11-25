@@ -100,6 +100,18 @@ describe("pricing", () => {
     expect(quiet.verdict.startsWith("BUY") || quiet.verdict.startsWith("SELL") ? "x" : signalFor(flat, quiet, 1)).toBeNull();
   });
 
+  it("tracks the run's real result from the balance, even off the market screen", () => {
+    const offMarket: Readings = { ...base, zec_price: -1, target: -1, seconds_left: -1, up_cents: -1, down_cents: -1, balance_dollars: 15.23 };
+    const first = quantLine(offMarket, analyse(offMarket, [], 1));
+    expect(first).toContain("bal $15.23 · start $15.23 · run +$0.00");
+    const past = fromHistory([{ role: "assistant", content: `r\n${first}` }]);
+    expect(past.lastBalance).toBe(15.23);
+    const later = quantLine({ ...offMarket, balance_dollars: 15.35 }, analyse(offMarket, [], 1), past.startBalance);
+    expect(later).toContain("bal $15.35 · start $15.23 · run +$0.12");
+    const down = quantLine({ ...offMarket, balance_dollars: 15.1 }, analyse(offMarket, [], 1), 15.23);
+    expect(down).toContain("run -$0.13");
+  });
+
   it("checks the model's readings instead of trusting them", () => {
     expect(readingsFrom(undefined)).toBeNull();
     expect(readingsFrom({ zec_price: "740.6", target: 740.9, seconds_left: 114, up_cents: 21, down_cents: 79, held_side: "sideways" })).toEqual({

@@ -297,9 +297,28 @@ export function signalFor(now: Readings, q: Quant, stake: number): string | null
   return null;
 }
 
+/**
+ * The balance and the run's result so far: "bal $15.35", "start $15.23",
+ * "run +$0.12". The result is the change in the real Kalshi balance, so it
+ * includes fees and every trade the user made.
+ */
+function balanceParts(now: Readings, startBalance: number | null): string[] {
+  const bal = now.balance_dollars ?? -1;
+  if (!(bal >= 0)) return [];
+  const parts = [`bal $${bal.toFixed(2)}`];
+  const start = startBalance ?? bal;
+  parts.push(`start $${start.toFixed(2)}`);
+  const run = bal - start;
+  parts.push(`run ${run >= 0 ? "+" : "-"}$${Math.abs(run).toFixed(2)}`);
+  return parts;
+}
+
 /** The line added under each step: readable in the chat, and parsed back from history. */
-export function quantLine(now: Readings, q: Quant): string {
-  if (!(now.zec_price > 0 && now.target > 0 && now.seconds_left >= 0)) return `📊 ${q.verdict}`;
+export function quantLine(now: Readings, q: Quant, startBalance: number | null = null): string {
+  const money = balanceParts(now, startBalance);
+  if (!(now.zec_price > 0 && now.target > 0 && now.seconds_left >= 0)) {
+    return [`📊 ${q.verdict}`, ...money].join(" · ");
+  }
   const parts = [
     `📊 ZEC ${now.zec_price} / target ${now.target} · ${Math.round(now.seconds_left)}s`,
     `Up ${now.up_cents}¢ Down ${now.down_cents}¢`,
@@ -308,7 +327,7 @@ export function quantLine(now: Readings, q: Quant): string {
   if (q.buyUpMax !== null) parts.push(`buy Up ≤ ${q.buyUpMax}¢`);
   if (q.buyDownMax !== null) parts.push(`buy Down ≤ ${q.buyDownMax}¢`);
   if (now.held_side !== "none") parts.push(`holding ${now.held_side === "up" ? "Up" : "Down"} @${now.entry_cents}¢`);
-  if ((now.balance_dollars ?? -1) >= 0) parts.push(`bal $${now.balance_dollars!.toFixed(2)}`);
+  parts.push(...money);
   parts.push(`→ ${q.verdict}`);
   parts.push(`next look ${(q.lookMs / 1000).toFixed(1)}s`);
   return parts.join(" · ");
@@ -317,6 +336,7 @@ export function quantLine(now: Readings, q: Quant): string {
 const LINE = /📊 ZEC ([\d.]+) \/ target ([\d.]+) · (\d+)s/;
 const HOLD = /holding (Up|Down) @(-?[\d.]+)¢/;
 const BALANCE = /bal \$([\d.]+)/;
+const START = /start \$([\d.]+)/;
 
 /** Earlier samples and the last known position, read back from the history. */
 export function fromHistory(history: { role: string; content: string }[]): {
@@ -324,9 +344,11 @@ export function fromHistory(history: { role: string; content: string }[]): {
   lastHeld: { side: "up" | "down"; entry: number } | null;
   lastLine: string | null;
   lastBalance: number | null;
+  startBalance: number | null;
 } {
   const samples: Sample[] = [];
   let lastBalance: number | null = null;
+  let startBalance: number | null = null;
   let lastHeld: { side: "up" | "down"; entry: number } | null = null;
   let lastLine: string | null = null;
   for (const m of history) {
@@ -340,8 +362,10 @@ export function fromHistory(history: { role: string; content: string }[]): {
     lastHeld = h ? { side: h[1] === "Up" ? "up" : "down", entry: Number(h[2]) } : null;
     const b = BALANCE.exec(line);
     if (b) lastBalance = Number(b[1]);
+    const st = START.exec(line);
+    if (st && startBalance === null) startBalance = Number(st[1]);
   }
-  return { samples, lastHeld, lastLine, lastBalance };
+  return { samples, lastHeld, lastLine, lastBalance, startBalance };
 }
 
 /** The stake per buy, from the app's hard limits ("Every buy exactly $0.10"). */
