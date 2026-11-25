@@ -187,10 +187,28 @@ export type Quant = {
 
 const r1 = (x: number) => Math.round(x * 10) / 10;
 
-/** Highest whole-cent ask a with a <= fair - fees(a) both ways - safety, within 5..90. */
+/**
+ * Least expected return worth a buy: the expected gain after fees, if the
+ * price moves to its fair value, as a share of what is paid. A side that
+ * costs 90c can make at most 11%, so it never qualifies, however sure.
+ */
+export const MIN_RETURN = 0.15;
+
+/** Expected return after fees, as a share of the price paid, buying at `ask`. */
+export function expectedReturn(fairCents: number, ask: number, stake: number): number {
+  return (fairCents - ask - 2 * feePoints(ask, stake)) / ask;
+}
+
+/**
+ * Highest whole-cent ask worth paying, within 5..90: fair after fees both
+ * ways, with the safety margin, and an expected return of at least
+ * MIN_RETURN.
+ */
 function maxBuy(fairCents: number, stake: number): number | null {
   for (let a = 90; a >= 5; a--) {
-    if (a <= fairCents - 2 * feePoints(a, stake) - SAFETY_POINTS) return a;
+    if (a <= fairCents - 2 * feePoints(a, stake) - SAFETY_POINTS && expectedReturn(fairCents, a, stake) >= MIN_RETURN) {
+      return a;
+    }
   }
   return null;
 }
@@ -273,7 +291,7 @@ export function analyse(now: Readings, history: Sample[], stake: number): Quant 
   } else if (buyDownMax !== null && down <= buyDownMax) {
     verdict = `BUY DOWN: ask ${down}¢ ≤ ${buyDownMax}¢ (fair ${r1(fairDownC)}%)`;
   } else {
-    verdict = "NO BUY: prices are at or above fair value after fees";
+    verdict = "NO BUY: no side is cheap enough for a 15% expected return after fees";
   }
   // Look again when the verdict could have changed: the gap, in
   // probability points, between where prices are and the nearest limit.
@@ -292,14 +310,16 @@ export function analyse(now: Readings, history: Sample[], stake: number): Quant 
   return { sigma, source, fairUp: f, buyUpMax, buyDownMax, sellAt, bidHeld, verdict, lookMs };
 }
 
+const pct = (x: number) => `${x >= 0 ? "+" : ""}${Math.round(100 * x)}%`;
+
 /** What the user should do now, for signal mode; null when there is nothing to do. */
 export function signalFor(now: Readings, q: Quant, stake: number): string | null {
   const amount = `$${stake.toFixed(2)}`;
   if (q.verdict.startsWith("BUY UP") && q.buyUpMax !== null) {
-    return `🟡 TRADE: BUY 🟢 UP ${amount} now. Pay at most ${q.buyUpMax}¢ (now ${now.up_cents}¢, fair ${q.fairUp !== null ? (100 * q.fairUp).toFixed(1) : "?"}%).`;
+    return `🟡 TRADE: BUY 🟢 UP ${amount} now. Pay at most ${q.buyUpMax}¢ (now ${now.up_cents}¢, fair ${q.fairUp !== null ? (100 * q.fairUp).toFixed(1) : "?"}%, expected ${q.fairUp !== null ? pct(expectedReturn(100 * q.fairUp, now.up_cents, stake)) : "?"} after fees).`;
   }
   if (q.verdict.startsWith("BUY DOWN") && q.buyDownMax !== null) {
-    return `🟡 TRADE: BUY 🔴 DOWN ${amount} now. Pay at most ${q.buyDownMax}¢ (now ${now.down_cents}¢, fair ${q.fairUp !== null ? (100 - 100 * q.fairUp).toFixed(1) : "?"}%).`;
+    return `🟡 TRADE: BUY 🔴 DOWN ${amount} now. Pay at most ${q.buyDownMax}¢ (now ${now.down_cents}¢, fair ${q.fairUp !== null ? (100 - 100 * q.fairUp).toFixed(1) : "?"}%, expected ${q.fairUp !== null ? pct(expectedReturn(100 - 100 * q.fairUp, now.down_cents, stake)) : "?"} after fees).`;
   }
   if (q.verdict.startsWith("SELL NOW") && now.held_side !== "none") {
     const side = now.held_side === "up" ? "🟢 UP" : "🔴 DOWN";
