@@ -154,6 +154,15 @@ export function samplePairs(samples: Sample[]): number {
 
 /** Shortest and longest pause between looks. */
 export const LOOK_MS: [number, number] = [500, 10_000];
+/**
+ * With nothing held and too little time left to buy, nothing can happen
+ * until the next market: wait as long as one step may (the app allows 30 s)
+ * instead of spending a model call every few seconds.
+ */
+export const IDLE_MAX_MS = 30_000;
+export function idleMs(secondsLeft: number): number {
+  return Math.round(Math.min(Math.max((secondsLeft + 3) * 1000, LOOK_MS[0]), IDLE_MAX_MS));
+}
 /** The pause while there aren't enough samples yet: fill them fast. */
 const COLLECT_MS = 1000;
 
@@ -259,6 +268,10 @@ export function analyse(now: Readings, history: Sample[], stake: number): Quant 
     const have = Math.min(samplePairs([...same, { price, target, secondsLeft: t }]), MIN_PAIRS);
     const q = none(`collecting price samples (${have}/${MIN_PAIRS})`);
     if (held !== "none" && t <= EXIT_BY_SECONDS) q.verdict = "SELL NOW: under a minute left";
+    if (held === "none" && t < MIN_ENTRY_SECONDS) {
+      q.verdict = "NO BUY: under 3 minutes left; idle until the next market";
+      q.lookMs = idleMs(t);
+    }
     return { ...q, sigma, source, bidHeld };
   }
 
@@ -281,7 +294,7 @@ export function analyse(now: Readings, history: Sample[], stake: number): Quant 
     else if (bidHeld !== null && bidHeld >= sellAt) verdict = `SELL NOW: bid ${bidHeld}¢ ≥ ${sellAt}¢, the edge is used up${plText}`;
     else verdict = `HOLD: sell when the ${held === "up" ? "Up" : "Down"} bid reaches ${sellAt}¢ (now ${bidHeld}¢)${plText}`;
   } else if (!canEnter) {
-    verdict = "NO BUY: under 3 minutes left";
+    verdict = "NO BUY: under 3 minutes left; idle until the next market";
   } else if (Math.abs(fairUpC - upMid) > MAX_DISAGREEMENT) {
     verdict = `NO BUY: model says Up ${r1(fairUpC)}%, market ${r1(upMid)}%; too far apart to trust`;
   } else if ((now.balance_dollars ?? -1) >= 0 && now.balance_dollars! < stake) {
@@ -307,6 +320,8 @@ export function analyse(now: Readings, history: Sample[], stake: number): Quant 
   // Never sleep past the moment a time rule starts to apply.
   const untilRule = held !== "none" ? t - EXIT_BY_SECONDS : t - MIN_ENTRY_SECONDS;
   if (untilRule > 0) lookMs = Math.min(lookMs, Math.max(untilRule * 1000, LOOK_MS[0]));
+  // Nothing held and no time to buy: idle until the next market.
+  if (held === "none" && !canEnter) lookMs = idleMs(t);
   return { sigma, source, fairUp: f, buyUpMax, buyDownMax, sellAt, bidHeld, verdict, lookMs };
 }
 
