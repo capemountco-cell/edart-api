@@ -61,3 +61,24 @@ describe("Kalshi request signing", () => {
     expect(() => privateKeyDer("abc")).toThrow(/too short/);
   });
 });
+
+describe("retrying when Kalshi says too many requests", () => {
+  it("sends again after a 429 and stops at the first other answer", async () => {
+    const { withRetry } = await import("./kalshi");
+    const answers = [429, 429, 200];
+    let sent = 0;
+    const res = await withRetry(async () => new Response(null, { status: answers[sent++]! }), [1, 1, 1]);
+    expect(res.status).toBe(200);
+    expect(sent).toBe(3);
+  });
+
+  it("gives up after the last wait and never retries other errors", async () => {
+    const { withRetry } = await import("./kalshi");
+    let sent = 0;
+    expect((await withRetry(async () => (sent++, new Response(null, { status: 429 })), [1, 1])).status).toBe(429);
+    expect(sent).toBe(3);
+    sent = 0;
+    expect((await withRetry(async () => (sent++, new Response(null, { status: 500 })), [1, 1])).status).toBe(500);
+    expect(sent).toBe(1);
+  });
+});

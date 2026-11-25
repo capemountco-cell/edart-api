@@ -199,22 +199,45 @@ export class KalshiError extends Error {
   }
 }
 
+/**
+ * Kalshi answers 429 ("too many requests") to bursts, often because the
+ * backend shares its outgoing address with other apps. A 429 means the
+ * request wasn't processed, so it is sent again after a short wait.
+ */
+export const RETRY_WAITS_MS = [250, 600, 1200];
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** `send` again while Kalshi answers 429, a few times. `send` must build a fresh request each time. */
+export async function withRetry(send: () => Promise<Response>, waits = RETRY_WAITS_MS): Promise<Response> {
+  let res = await send();
+  for (const ms of waits) {
+    if (res.status !== 429) break;
+    await wait(ms + Math.random() * 100);
+    res = await send();
+  }
+  return res;
+}
+
 /** One signed request. `path` starts after /trade-api/v2, e.g. "/portfolio/balance". */
 export async function kalshi<T>(creds: KalshiCredentials, method: "GET" | "POST" | "DELETE", path: string, body?: unknown): Promise<T> {
   const fullPath = API_PREFIX + path;
-  const timestamp = String(Date.now());
-  const signature = await sign(creds.privateKey, timestamp, method, fullPath);
-  const headers: Record<string, string> = {
-    "KALSHI-ACCESS-KEY": creds.keyId,
-    "KALSHI-ACCESS-TIMESTAMP": timestamp,
-    "KALSHI-ACCESS-SIGNATURE": signature,
-  };
-  const init: RequestInit = { method, headers };
-  if (body !== undefined) {
-    headers["Content-Type"] = "application/json";
-    init.body = JSON.stringify(body);
-  }
-  const res = await fetch(KALSHI_BASE + fullPath, init);
+  // Signed afresh on every try: the signature covers the timestamp. Orders
+  // carry a client order id, so a retried order can't be placed twice.
+  const res = await withRetry(async () => {
+    const timestamp = String(Date.now());
+    const signature = await sign(creds.privateKey, timestamp, method, fullPath);
+    const headers: Record<string, string> = {
+      "KALSHI-ACCESS-KEY": creds.keyId,
+      "KALSHI-ACCESS-TIMESTAMP": timestamp,
+      "KALSHI-ACCESS-SIGNATURE": signature,
+    };
+    const init: RequestInit = { method, headers };
+    if (body !== undefined) {
+      headers["Content-Type"] = "application/json";
+      init.body = JSON.stringify(body);
+    }
+    return fetch(KALSHI_BASE + fullPath, init);
+  });
   const text = await res.text();
   if (!res.ok) {
     let message = `Kalshi answered ${res.status}`;
@@ -274,7 +297,7 @@ export function currentZecMarket(now = Date.now()): Promise<ZecMarket | null> {
 
 /** The market of a 15-minute series that closes next (public data; no key needed). */
 export async function currentMarket(series: string, now = Date.now()): Promise<ZecMarket | null> {
-  const res = await fetch(`${KALSHI_BASE}${API_PREFIX}/markets?series_ticker=${series}&status=open&limit=20`);
+  const res = await withRetry(() => fetch(`${KALSHI_BASE}${API_PREFIX}/markets?series_ticker=${series}&status=open&limit=20`));
   if (!res.ok) throw new KalshiError(`Kalshi market data answered ${res.status}`, res.status);
   const data = (await res.json()) as { markets?: RawMarket[] };
   const open = (data.markets ?? [])
