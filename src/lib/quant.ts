@@ -53,6 +53,14 @@ const PRIOR_WEIGHT = 6;
 /** Older samples fade with this half-life, in seconds of market time. */
 const HALF_LIFE_S = 180;
 const MIN_PAIRS = 3;
+/**
+ * Prices read off the screen move in steps and lag, so volatility measured
+ * from them runs low and makes fair values overconfident. It is never
+ * allowed below this share of the volatility the market's own price implies.
+ */
+const SIGMA_FLOOR = 0.75;
+/** A fair value further than this from the market's (points) is not trusted: no buy. */
+export const MAX_DISAGREEMENT = 25;
 
 /** Standard normal CDF (Abramowitz-Stegun 7.1.26, error < 1.5e-7). */
 export function phi(x: number): number {
@@ -221,6 +229,7 @@ export function analyse(now: Readings, history: Sample[], stake: number): Quant 
     sigma = implied;
     source = "market";
   }
+  if (sigma !== null && implied !== null) sigma = Math.max(sigma, SIGMA_FLOOR * implied);
 
   const held = now.held_side;
   const bidUp = 100 - down;
@@ -239,8 +248,9 @@ export function analyse(now: Readings, history: Sample[], stake: number): Quant 
   const fairUpC = 100 * f;
   const fairDownC = 100 - fairUpC;
   const canEnter = t >= MIN_ENTRY_SECONDS;
-  const buyUpMax = canEnter ? maxBuy(fairUpC, stake) : null;
-  const buyDownMax = canEnter ? maxBuy(fairDownC, stake) : null;
+  const trusted = Math.abs(fairUpC - upMid) <= MAX_DISAGREEMENT;
+  const buyUpMax = canEnter && trusted ? maxBuy(fairUpC, stake) : null;
+  const buyDownMax = canEnter && trusted ? maxBuy(fairDownC, stake) : null;
 
   let sellAt: number | null = null;
   let verdict: string;
@@ -254,6 +264,8 @@ export function analyse(now: Readings, history: Sample[], stake: number): Quant 
     else verdict = `HOLD: sell when the ${held === "up" ? "Up" : "Down"} bid reaches ${sellAt}¢ (now ${bidHeld}¢)${plText}`;
   } else if (!canEnter) {
     verdict = "NO BUY: under 3 minutes left";
+  } else if (Math.abs(fairUpC - upMid) > MAX_DISAGREEMENT) {
+    verdict = `NO BUY: model says Up ${r1(fairUpC)}%, market ${r1(upMid)}%; too far apart to trust`;
   } else if ((now.balance_dollars ?? -1) >= 0 && now.balance_dollars! < stake) {
     verdict = `NO BUY: balance $${now.balance_dollars!.toFixed(2)} is below the $${stake.toFixed(2)} buy`;
   } else if (buyUpMax !== null && up <= buyUpMax) {
@@ -284,15 +296,15 @@ export function analyse(now: Readings, history: Sample[], stake: number): Quant 
 export function signalFor(now: Readings, q: Quant, stake: number): string | null {
   const amount = `$${stake.toFixed(2)}`;
   if (q.verdict.startsWith("BUY UP") && q.buyUpMax !== null) {
-    return `📣 BUY UP ${amount} now. Pay at most ${q.buyUpMax}¢ (now ${now.up_cents}¢, fair ${q.fairUp !== null ? (100 * q.fairUp).toFixed(1) : "?"}%).`;
+    return `🟡 TRADE: BUY 🟢 UP ${amount} now. Pay at most ${q.buyUpMax}¢ (now ${now.up_cents}¢, fair ${q.fairUp !== null ? (100 * q.fairUp).toFixed(1) : "?"}%).`;
   }
   if (q.verdict.startsWith("BUY DOWN") && q.buyDownMax !== null) {
-    return `📣 BUY DOWN ${amount} now. Pay at most ${q.buyDownMax}¢ (now ${now.down_cents}¢, fair ${q.fairUp !== null ? (100 - 100 * q.fairUp).toFixed(1) : "?"}%).`;
+    return `🟡 TRADE: BUY 🔴 DOWN ${amount} now. Pay at most ${q.buyDownMax}¢ (now ${now.down_cents}¢, fair ${q.fairUp !== null ? (100 - 100 * q.fairUp).toFixed(1) : "?"}%).`;
   }
   if (q.verdict.startsWith("SELL NOW") && now.held_side !== "none") {
-    const side = now.held_side === "up" ? "Up" : "Down";
+    const side = now.held_side === "up" ? "🟢 UP" : "🔴 DOWN";
     const why = q.verdict.includes("under a minute") ? "under a minute left" : "the price has reached fair value";
-    return `📣 SELL your whole ${side} position now (${why}${q.bidHeld !== null ? `, sell price about ${q.bidHeld}¢` : ""}).`;
+    return `🟡 TRADE: SELL your whole ${side} position now (${why}${q.bidHeld !== null ? `, sell price about ${q.bidHeld}¢` : ""}).`;
   }
   return null;
 }

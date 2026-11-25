@@ -92,10 +92,10 @@ describe("pricing", () => {
   it("turns verdicts into signals for the user", () => {
     const { samples } = fromHistory(history);
     const held: Readings = { ...base, zec_price: 907.9, seconds_left: 510, up_cents: 62, down_cents: 40, held_side: "up", entry_cents: 32 };
-    expect(signalFor(held, analyse(held, samples, 1), 1)).toMatch(/^📣 SELL your whole Up position now/);
+    expect(signalFor(held, analyse(held, samples, 1), 1)).toMatch(/^🟡 TRADE: SELL your whole 🟢 UP position now/);
     const flat: Readings = { ...base, zec_price: 906.6, seconds_left: 510, up_cents: 3, down_cents: 97 };
     const q = analyse(flat, samples, 1);
-    if (q.verdict.startsWith("BUY")) expect(signalFor(flat, q, 1)).toMatch(/^📣 BUY (UP|DOWN) \$1\.00 now\. Pay at most \d+¢/);
+    if (q.verdict.startsWith("BUY")) expect(signalFor(flat, q, 1)).toMatch(/^🟡 TRADE: BUY (🟢 UP|🔴 DOWN) \$1\.00 now\. Pay at most \d+¢/);
     const quiet = analyse({ ...flat, up_cents: 30, down_cents: 72 }, samples, 1);
     expect(quiet.verdict.startsWith("BUY") || quiet.verdict.startsWith("SELL") ? "x" : signalFor(flat, quiet, 1)).toBeNull();
   });
@@ -110,6 +110,16 @@ describe("pricing", () => {
     expect(later).toContain("bal $15.35 · start $15.23 · run +$0.12");
     const down = quantLine({ ...offMarket, balance_dollars: 15.1 }, analyse(offMarket, [], 1), 15.23);
     expect(down).toContain("run -$0.13");
+  });
+
+  it("never trusts a fair value far from the market's", () => {
+    // Prices that barely moved make measured volatility tiny; the floor at
+    // the market's own volatility and the disagreement cap stop a false buy.
+    const flatHistory = [540, 535, 530, 525, 520, 515].map((t) => ({ price: 736.23, target: 735.08, secondsLeft: t }));
+    const now: Readings = { ...base, zec_price: 736.23, target: 735.08, seconds_left: 510, up_cents: 46, down_cents: 56 };
+    const q = analyse(now, flatHistory, 1);
+    expect(q.verdict).not.toMatch(/^BUY/);
+    expect(signalFor(now, q, 1)).toBeNull();
   });
 
   it("checks the model's readings instead of trusting them", () => {

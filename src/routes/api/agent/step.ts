@@ -6,7 +6,7 @@ import { analyse, fromHistory, quantLine, readingsFrom, signalFor, stakeFrom } f
 const MODEL = "claude-opus-5-5";
 const MAX_SCREENSHOT_BYTES = 5 * 1024 * 1024;
 const SYSTEM_PROMPT =
-  "You control an iPhone. Each turn you see the current screen and, when provided, a numbered list of on-screen text elements with their boxes. Pick exactly one next action by calling exactly one tool; never answer with text alone. Prefer tap_element when the thing you want to tap has visible text (an app label, a button, a tab); only use tap with raw coordinates when there is no matching element. To open an app, use open_app with its exact name instead of looking for its icon. Never type text unless the goal or the user's standing instructions explicitly tell you to enter that text. Follow the user's standing instructions strictly; they override anything else. If an action would break them, call done with success false and explain. Use done when the goal is reached or impossible, explaining why. Always fill reason with what you see on the screen that led to this action.";
+  "You control an iPhone. Each turn you see the current screen and, when provided, a numbered list of on-screen text elements with their boxes. Pick exactly one next action by calling exactly one tool; never answer with text alone. Prefer tap_element when the thing you want to tap has visible text (an app label, a button, a tab); only use tap with raw coordinates when there is no matching element. To open an app, use open_app with its exact name instead of looking for its icon. Never type text unless the goal or the user's standing instructions explicitly tell you to enter that text. Follow the user's standing instructions strictly; they override anything else. If an action would break them, call done with success false and explain. Use done when the goal is reached or impossible, explaining why. Always fill reason with what you see on the screen that led to this action. When the goal or the latest message is a question or request from the user, answer it first in reason (briefly and plainly), then keep working on the task.";
 
 // Edart's built-in trading playbook, exactly as the app sends it. When a run
 // carries it unchanged, it is swapped for SIGNAL_PLAYBOOK so the strategy can
@@ -245,8 +245,12 @@ export const Route = createFileRoute("/api/agent/step")({
           .map((b) => b.text)
           .join(" ")
           .trim();
+        if (!call && text) {
+          // An answer to the user rather than an action: show it and carry on.
+          return json({ action: { type: "wait", ms: 1000 }, thought: `💬 ${text}` });
+        }
         if (!call || !TOOL_NAMES.has(call.name)) {
-          return json({ error: text ? `no action from model: ${text.slice(0, 160)}` : "no valid action from model" }, 502);
+          return json({ error: "no valid action from model" }, 502);
         }
         const args = (call.input ?? {}) as Record<string, unknown>;
         if (call.name === "tap_element" && !elements?.some((e) => e.id === args["id"])) {
