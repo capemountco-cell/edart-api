@@ -344,6 +344,19 @@ export function orderBody(order: Order, clientOrderId: string) {
 
 export type Placed = { orderId: string; filled: number; remaining: number; averagePrice: string | null };
 
+/**
+ * Kalshi reports an order's average fill price on the YES side, whichever
+ * outcome was traded; the app reads it as the price of the outcome bought
+ * or sold. A DOWN (no) trade's price is 1 minus the YES price: a DOWN buy
+ * filled at YES 70.5c cost 29.5c.
+ */
+export function outcomeAverage(order: Pick<Order, "outcome">, yesAverage: string | null | undefined): string | null {
+  if (yesAverage === undefined || yesAverage === null || yesAverage === "") return null;
+  const yes = Number(yesAverage);
+  if (!Number.isFinite(yes)) return null;
+  return (order.outcome === "no" ? 1 - yes : yes).toFixed(4);
+}
+
 export async function place(creds: KalshiCredentials, order: Order): Promise<Placed> {
   const id = `edart-${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
   const r = await kalshi<{
@@ -356,7 +369,7 @@ export async function place(creds: KalshiCredentials, order: Order): Promise<Pla
     orderId: r.order_id,
     filled: Number(r.fill_count ?? 0),
     remaining: Number(r.remaining_count ?? 0),
-    averagePrice: r.average_fill_price ?? null,
+    averagePrice: outcomeAverage(order, r.average_fill_price),
   };
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { choose, decide, fillIsBuy, kellyCents, orderBody, sigmaFromCloses, type Candidate, type Day, type Limits, type Position } from "./apitrade";
+import { choose, decide, outcomeAverage, fillIsBuy, kellyCents, orderBody, sigmaFromCloses, type Candidate, type Day, type Limits, type Position } from "./apitrade";
 import { COINS } from "./kalshi";
 import type { ZecMarket } from "./kalshi";
 
@@ -152,5 +152,15 @@ describe("volatility from one-minute closes", () => {
     const s = sigmaFromCloses(closes)!;
     expect(s * Math.sqrt(60)).toBeCloseTo(0.0007, 4);
     expect(sigmaFromCloses(closes.slice(0, 10))).toBeNull();
+  });
+});
+
+describe("fill prices for the app", () => {
+  it("turns Kalshi's YES-side average into the price of the outcome traded", () => {
+    // The DOGE trade: DOWN bought at YES 70.5c (29.5c), sold at YES 52c (48c).
+    expect(outcomeAverage({ outcome: "no" }, "0.7050")).toBe("0.2950");
+    expect(outcomeAverage({ outcome: "no" }, "0.5200")).toBe("0.4800");
+    expect(outcomeAverage({ outcome: "yes" }, "0.4100")).toBe("0.4100");
+    expect(outcomeAverage({ outcome: "yes" }, null)).toBeNull();
   });
 });
