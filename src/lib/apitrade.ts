@@ -115,7 +115,10 @@ export function decide(
     entry_cents: position.side === "none" ? -1 : Math.round(position.entryCents * 10) / 10,
     balance_dollars: balanceCents / 100,
   };
-  const stakeCents = Math.min(limits.stakeCents, HARD_MAX_STAKE_CENTS);
+  // The most per buy, never more than the balance: the pricing model refuses
+  // every buy while the balance is under the most per buy, so a $10 cap
+  // with $9 left would stop all buying. Kelly sizing picks the bet below it.
+  const stakeCents = Math.max(1, Math.min(limits.stakeCents, HARD_MAX_STAKE_CENTS, Math.floor(balanceCents)));
   const stake = stakeCents / 100;
   const quant = analyse(readings, [], stake, sigma ?? undefined);
   const line = quantLine(readings, quant, null, coin);
