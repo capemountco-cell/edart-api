@@ -93,13 +93,27 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           const limits = { ...body, stakeCents: HARD_MAX_STAKE_CENTS };
           const now = Date.now();
           const [found, held, balance, day] = await Promise.all([
-            Promise.all(COINS.map((c) => currentMarket(c.series, now).catch(() => null))),
+            Promise.all(COINS.map((c) => currentMarket(c.series, now).catch((e: unknown) => (e instanceof Error ? e : new Error(String(e)))))),
             positions(creds),
             balanceCents(creds),
             today(creds, body.daySinceSec),
           ]);
-          const open = COINS.flatMap((coin, i) => (found[i] ? [{ coin, market: found[i]! as ZecMarket }] : []));
-          if (open.length === 0) return json({ line: "📊 No 15-minute market is open right now.", nextLookMs: 15000 });
+          const open = COINS.flatMap((coin, i) => {
+            const m = found[i];
+            return m && !(m instanceof Error) ? [{ coin, market: m as ZecMarket }] : [];
+          });
+          if (open.length === 0) {
+            // Every lookup failed: say so (the app shows it as a problem and
+            // tries again) instead of claiming no market is open.
+            const failed = found.find((m): m is Error => m instanceof Error);
+            if (failed) {
+              record({ coin: null, ticker: null, secondsLeft: null, verdict: null, order: null, placed: null, problem: failed.message });
+              return json({ error: `Kalshi's market list didn't answer (${failed.message})` }, 502);
+            }
+            // Between markets: the next one opens on the quarter hour, so
+            // look again in two seconds rather than missing its start.
+            return json({ line: "📊 Between markets: the next 15-minute market opens in a moment.", nextLookMs: 2000 });
+          }
 
           const look = async (list: typeof open): Promise<Candidate[]> =>
             (
