@@ -34,8 +34,15 @@ describe("API trading decisions", () => {
     expect(decide(m, 729.88, sigma, flat, 1500, { buys: 30, spentCents: 0 }, limits).refused).toMatch(/30 buys/);
     expect(decide(m, 729.88, sigma, flat, 1500, { buys: 0, spentCents: 1450 }, limits).refused).toMatch(/spending limit/);
     const broke = decide(m, 729.88, sigma, flat, 50, fresh, limits);
-    expect(broke.order).toBeNull();
-    expect(broke.quant.verdict).toMatch(/balance \$0\.50 is below/);
+    // A small balance still trades, sized within it.
+    expect(broke.order!.count * broke.order!.priceCents).toBeLessThanOrEqual(50);
+  });
+
+  it("keeps buying when the balance is under the most per buy", () => {
+    const d = decide(market(), 729.88, sigma, flat, 900, fresh, { ...limits, stakeCents: 1000 });
+    expect(d.quant.verdict).not.toMatch(/balance .* is below/);
+    expect(d.order?.action).toBe("buy");
+    expect(d.order!.count * d.order!.priceCents).toBeLessThanOrEqual(900);
   });
 
   it("never stakes more than the hard cap, whatever it is asked", () => {
