@@ -16,6 +16,7 @@ import {
 } from "@/lib/apitrade";
 import { balanceCents, COINS, credentialsFromEnv, currentMarket, ZEC_15M_SERIES, type Coin, type ZecMarket } from "@/lib/kalshi";
 import { MIN_ENTRY_SECONDS } from "@/lib/quant";
+import { record } from "@/lib/activity";
 
 // One step of an API trading run, called by Edart about once a second.
 // Every coin in COINS is looked at: a held position is managed first;
@@ -156,6 +157,15 @@ export const Route = createFileRoute("/api/kalshi/tick")({
               orderError = message(e);
             }
           }
+          record({
+            coin: coin.coin,
+            ticker: market.ticker,
+            secondsLeft: market.secondsLeft,
+            verdict: d.refused ? `${d.quant.verdict} (refused: ${d.refused})` : d.quant.verdict,
+            order: d.order ? describe(d.order) : null,
+            placed: placed ? { filled: placed.filled, remaining: placed.remaining } : null,
+            problem: orderError,
+          });
           return json({
             ticker: market.ticker,
             secondsLeft: market.secondsLeft,
@@ -192,6 +202,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
             },
           });
         } catch (e) {
+          record({ coin: null, ticker: null, secondsLeft: null, verdict: null, order: null, placed: null, problem: message(e) });
           return json({ error: message(e) }, 502);
         }
       },

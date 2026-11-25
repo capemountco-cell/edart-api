@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiAgentStepRouteImport } from './routes/api/agent/step'
+import { Route as ApiKalshiActivityRouteImport } from './routes/api/kalshi/activity'
 import { Route as ApiKalshiCheckRouteImport } from './routes/api/kalshi/check'
 import { Route as ApiKalshiTickRouteImport } from './routes/api/kalshi/tick'
 import { Route as ApiTradingLimitsRouteImport } from './routes/api/trading/limits'
@@ -29,6 +30,11 @@ const ApiHealthRoute = ApiHealthRouteImport.update({
 const ApiAgentStepRoute = ApiAgentStepRouteImport.update({
   id: '/api/agent/step',
   path: '/api/agent/step',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiKalshiActivityRoute = ApiKalshiActivityRouteImport.update({
+  id: '/api/kalshi/activity',
+  path: '/api/kalshi/activity',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiKalshiCheckRoute = ApiKalshiCheckRouteImport.update({
@@ -51,6 +57,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/api/health': typeof ApiHealthRoute
   '/api/agent/step': typeof ApiAgentStepRoute
+  '/api/kalshi/activity': typeof ApiKalshiActivityRoute
   '/api/kalshi/check': typeof ApiKalshiCheckRoute
   '/api/kalshi/tick': typeof ApiKalshiTickRoute
   '/api/trading/limits': typeof ApiTradingLimitsRoute
@@ -59,6 +66,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/api/health': typeof ApiHealthRoute
   '/api/agent/step': typeof ApiAgentStepRoute
+  '/api/kalshi/activity': typeof ApiKalshiActivityRoute
   '/api/kalshi/check': typeof ApiKalshiCheckRoute
   '/api/kalshi/tick': typeof ApiKalshiTickRoute
   '/api/trading/limits': typeof ApiTradingLimitsRoute
@@ -68,6 +76,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/api/health': typeof ApiHealthRoute
   '/api/agent/step': typeof ApiAgentStepRoute
+  '/api/kalshi/activity': typeof ApiKalshiActivityRoute
   '/api/kalshi/check': typeof ApiKalshiCheckRoute
   '/api/kalshi/tick': typeof ApiKalshiTickRoute
   '/api/trading/limits': typeof ApiTradingLimitsRoute
@@ -78,6 +87,7 @@ export interface FileRouteTypes {
     | '/'
     | '/api/health'
     | '/api/agent/step'
+    | '/api/kalshi/activity'
     | '/api/kalshi/check'
     | '/api/kalshi/tick'
     | '/api/trading/limits'
@@ -86,6 +96,7 @@ export interface FileRouteTypes {
     | '/'
     | '/api/health'
     | '/api/agent/step'
+    | '/api/kalshi/activity'
     | '/api/kalshi/check'
     | '/api/kalshi/tick'
     | '/api/trading/limits'
@@ -94,6 +105,7 @@ export interface FileRouteTypes {
     | '/'
     | '/api/health'
     | '/api/agent/step'
+    | '/api/kalshi/activity'
     | '/api/kalshi/check'
     | '/api/kalshi/tick'
     | '/api/trading/limits'
@@ -103,6 +115,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ApiHealthRoute: typeof ApiHealthRoute
   ApiAgentStepRoute: typeof ApiAgentStepRoute
+  ApiKalshiActivityRoute: typeof ApiKalshiActivityRoute
   ApiKalshiCheckRoute: typeof ApiKalshiCheckRoute
   ApiKalshiTickRoute: typeof ApiKalshiTickRoute
   ApiTradingLimitsRoute: typeof ApiTradingLimitsRoute
@@ -129,6 +142,13 @@ declare module '@tanstack/react-router' {
       path: '/api/agent/step'
       fullPath: '/api/agent/step'
       preLoaderRoute: typeof ApiAgentStepRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/kalshi/activity': {
+      id: '/api/kalshi/activity'
+      path: '/api/kalshi/activity'
+      fullPath: '/api/kalshi/activity'
+      preLoaderRoute: typeof ApiKalshiActivityRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/kalshi/check': {
@@ -159,6 +179,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ApiHealthRoute: ApiHealthRoute,
   ApiAgentStepRoute: ApiAgentStepRoute,
+  ApiKalshiActivityRoute: ApiKalshiActivityRoute,
   ApiKalshiCheckRoute: ApiKalshiCheckRoute,
   ApiKalshiTickRoute: ApiKalshiTickRoute,
   ApiTradingLimitsRoute: ApiTradingLimitsRoute,
