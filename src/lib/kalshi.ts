@@ -299,7 +299,37 @@ export function currentZecMarket(now = Date.now()): Promise<ZecMarket | null> {
   return currentMarket(ZEC_15M_SERIES, now);
 }
 
-/** The market of a 15-minute series that closes next (public data; no key needed). */
+/**
+ * Best prices from an order book, in cents. The book lists YES bids and NO
+ * bids, each [price in dollars, size]; buying YES takes the best NO bid
+ * (YES ask = 100 - best NO bid) and buying NO takes the best YES bid.
+ */
+export function bookPrices(book: { yes_dollars?: [string, string][]; no_dollars?: [string, string][] } | undefined) {
+  const best = (levels: [string, string][] | undefined) => {
+    const prices = (levels ?? []).filter(([, size]) => Number(size) > 0).map(([p]) => Number(p));
+    const top = prices.length ? Math.max(...prices) : NaN;
+    return Number.isFinite(top) && top > 0 ? Math.round(top * 10000) / 100 : null;
+  };
+  const yesBid = best(book?.yes_dollars);
+  const noBid = best(book?.no_dollars);
+  const flip = (c: number | null) => (c === null ? null : Math.round((100 - c) * 100) / 100);
+  return { upBid: yesBid, upAsk: flip(noBid), downBid: noBid, downAsk: flip(yesBid) };
+}
+
+/** A market's live best prices from its order book; null when it can't be read. */
+export async function liveQuote(ticker: string): Promise<ReturnType<typeof bookPrices> | null> {
+  const res = await withRetry(() => fetch(`${KALSHI_BASE}${API_PREFIX}/markets/${encodeURIComponent(ticker)}/orderbook?depth=5`));
+  if (!res.ok) return null;
+  const data = (await res.json()) as { orderbook_fp?: Parameters<typeof bookPrices>[0] };
+  return data.orderbook_fp ? bookPrices(data.orderbook_fp) : null;
+}
+
+/**
+ * The market of a 15-minute series that closes next (public data; no key
+ * needed). Kalshi's market list serves prices that can be a minute old
+ * (measured: stuck at 56c while the book moved between 60c and 65c), so the
+ * list only names the market and the prices come from its live order book.
+ */
 export async function currentMarket(series: string, now = Date.now()): Promise<ZecMarket | null> {
   const res = await withRetry(() => fetch(`${KALSHI_BASE}${API_PREFIX}/markets?series_ticker=${series}&status=open&limit=20`));
   if (!res.ok) throw new KalshiError(`Kalshi market data answered ${res.status}`, res.status);
@@ -309,14 +339,17 @@ export async function currentMarket(series: string, now = Date.now()): Promise<Z
     .sort((a, b) => Date.parse(a.close_time) - Date.parse(b.close_time));
   const m = open[0];
   if (!m) return null;
+  const live = await liveQuote(m.ticker).catch(() => null);
   return {
     ticker: m.ticker,
     target: m.floor_strike!,
     closeTime: m.close_time,
     secondsLeft: Math.max(0, Math.round((Date.parse(m.close_time) - now) / 1000)),
-    upBid: cents(m.yes_bid_dollars),
-    upAsk: cents(m.yes_ask_dollars),
-    downBid: cents(m.no_bid_dollars),
-    downAsk: cents(m.no_ask_dollars),
+    ...(live ?? {
+      upBid: cents(m.yes_bid_dollars),
+      upAsk: cents(m.yes_ask_dollars),
+      downBid: cents(m.no_bid_dollars),
+      downAsk: cents(m.no_ask_dollars),
+    }),
   };
 }
