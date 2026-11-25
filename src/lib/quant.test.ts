@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analyse, fairUp, feePoints, fromHistory, impliedSigma, lookAfterMs, phi, phiInv, quantLine, readingsFrom, stakeFrom, type Readings } from "./quant";
+import { signalFor, analyse, fairUp, feePoints, fromHistory, impliedSigma, lookAfterMs, phi, phiInv, quantLine, readingsFrom, stakeFrom, type Readings } from "./quant";
 
 const base: Readings = { zec_price: 0, target: 907.7, seconds_left: 0, up_cents: 32, down_cents: 70, held_side: "none", entry_cents: -1 };
 const history = [
@@ -87,6 +87,17 @@ describe("pricing", () => {
     const { samples } = fromHistory(history);
     const line = quantLine({ ...base, zec_price: 906.6, seconds_left: 510 }, analyse({ ...base, zec_price: 906.6, seconds_left: 510 }, samples, 0.1));
     expect(line).toMatch(/next look \d+\.\ds$/);
+  });
+
+  it("turns verdicts into signals for the user", () => {
+    const { samples } = fromHistory(history);
+    const held: Readings = { ...base, zec_price: 907.9, seconds_left: 510, up_cents: 62, down_cents: 40, held_side: "up", entry_cents: 32 };
+    expect(signalFor(held, analyse(held, samples, 1), 1)).toMatch(/^📣 SELL your whole Up position now/);
+    const flat: Readings = { ...base, zec_price: 906.6, seconds_left: 510, up_cents: 3, down_cents: 97 };
+    const q = analyse(flat, samples, 1);
+    if (q.verdict.startsWith("BUY")) expect(signalFor(flat, q, 1)).toMatch(/^📣 BUY (UP|DOWN) \$1\.00 now\. Pay at most \d+¢/);
+    const quiet = analyse({ ...flat, up_cents: 30, down_cents: 72 }, samples, 1);
+    expect(quiet.verdict.startsWith("BUY") || quiet.verdict.startsWith("SELL") ? "x" : signalFor(flat, quiet, 1)).toBeNull();
   });
 
   it("checks the model's readings instead of trusting them", () => {
