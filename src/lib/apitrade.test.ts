@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { decide, fillIsBuy, kellyCents, orderBody, sigmaFromCloses, type Day, type Limits, type Position } from "./apitrade";
+import { choose, decide, fillIsBuy, kellyCents, orderBody, sigmaFromCloses, type Candidate, type Day, type Limits, type Position } from "./apitrade";
+import { COINS } from "./kalshi";
 import type { ZecMarket } from "./kalshi";
 
 const limits: Limits = { stakeCents: 100, maxTradesPerDay: 30, maxSpentCentsPerDay: 1500 };
@@ -70,6 +71,40 @@ describe("API trading decisions", () => {
   it("does nothing on a fairly priced market", () => {
     const d = decide(market({ upAsk: 51, upBid: 49, downAsk: 51, downBid: 49 }), 730, sigma, flat, 1500, fresh, limits);
     expect(d.order).toBeNull();
+  });
+});
+
+describe("choosing a coin", () => {
+  const cand = (i: number, over: Partial<ZecMarket>, spot: number, held: Position = flat): Candidate => {
+    const m = market({ ticker: `${COINS[i]!.series}-T`, ...over });
+    return { coin: COINS[i]!, market: m, spot, sigma, decision: decide(m, spot, sigma, held, 1500, fresh, limits, COINS[i]!.coin) };
+  };
+  const fair = { upAsk: 51, upBid: 49, downAsk: 51, downBid: 49 };
+
+  it("shows the first coin (ZEC) when nothing is worth buying", () => {
+    const c = choose([cand(0, fair, 730), cand(1, fair, 730)]);
+    expect(c?.coin.coin).toBe("ZEC");
+    expect(c?.decision.line).toMatch(/^📊 ZEC /);
+  });
+
+  it("trades another coin when it has the only buy, and names it", () => {
+    const c = choose([cand(0, fair, 730), cand(1, {}, 729.88)]);
+    expect(c?.coin.coin).toBe("BTC");
+    expect(c?.decision.order?.action).toBe("buy");
+    expect(c?.decision.line).toMatch(/^📊 BTC /);
+  });
+
+  it("keeps managing a held position before looking at new buys", () => {
+    const held: Position = { side: "up", contracts: 2, entryCents: 30 };
+    const c = choose([cand(0, {}, 729.88), cand(2, fair, 730, held)]);
+    expect(c?.coin.coin).toBe("ETH");
+  });
+
+  it("picks the buy with the best expected return", () => {
+    const a = cand(0, {}, 729.88);
+    const b = cand(1, { upAsk: 25, upBid: 23, downAsk: 77, downBid: 75 }, 729.88);
+    const best = [a, b].filter((x) => x.decision.edge !== null).sort((x, y) => y.decision.edge! - x.decision.edge!)[0];
+    expect(choose([a, b])).toBe(best);
   });
 });
 

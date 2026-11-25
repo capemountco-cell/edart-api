@@ -12,6 +12,19 @@ const API_PREFIX = "/trade-api/v2";
 /** Kalshi's series of 15-minute ZEC up/down markets. */
 export const ZEC_15M_SERIES = "KXZEC15M";
 
+/** A coin Edart trades: its Kalshi 15-minute series and its Coinbase product. */
+export type Coin = { coin: string; series: string; coinbase: string };
+/**
+ * The coins traded, ZEC first (the one shown when nothing else is on). Each
+ * was backtested on a day of its settled markets with the same rules and
+ * made money; coins that didn't, or that Coinbase doesn't list, are left out.
+ */
+export const COINS: Coin[] = [
+  { coin: "ZEC", series: ZEC_15M_SERIES, coinbase: "ZEC-USD" },
+  { coin: "BTC", series: "KXBTC15M", coinbase: "BTC-USD" },
+  { coin: "ETH", series: "KXETH15M", coinbase: "ETH-USD" },
+];
+
 // --- PEM and DER ------------------------------------------------------------
 
 function base64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
@@ -255,8 +268,13 @@ const cents = (dollars: string | undefined): number | null => {
 };
 
 /** The ZEC 15-minute market that closes next (public data; no key needed). */
-export async function currentZecMarket(now = Date.now()): Promise<ZecMarket | null> {
-  const res = await fetch(`${KALSHI_BASE}${API_PREFIX}/markets?series_ticker=${ZEC_15M_SERIES}&status=open&limit=20`);
+export function currentZecMarket(now = Date.now()): Promise<ZecMarket | null> {
+  return currentMarket(ZEC_15M_SERIES, now);
+}
+
+/** The market of a 15-minute series that closes next (public data; no key needed). */
+export async function currentMarket(series: string, now = Date.now()): Promise<ZecMarket | null> {
+  const res = await fetch(`${KALSHI_BASE}${API_PREFIX}/markets?series_ticker=${series}&status=open&limit=20`);
   if (!res.ok) throw new KalshiError(`Kalshi market data answered ${res.status}`, res.status);
   const data = (await res.json()) as { markets?: RawMarket[] };
   const open = (data.markets ?? [])

@@ -1,9 +1,9 @@
-// Trading ZEC 15-minute markets through Kalshi's API: the market, the
-// position and the money come from Kalshi, the ZEC price and its
-// volatility from exchange prices, and the decision from the same pricing
+// Trading 15-minute crypto markets (ZEC first) through Kalshi's API: the
+// market, the position and the money come from Kalshi, the coin's price and
+// its volatility from exchange prices, and the decision from the same pricing
 // model as signal mode. `decide` is pure; the rest talks to the network.
 
-import { kalshi, type KalshiCredentials, type ZecMarket } from "./kalshi";
+import { kalshi, type Coin, type KalshiCredentials, type ZecMarket } from "./kalshi";
 import { analyse, expectedReturn, MIN_RETURN, quantLine, signalFor, type Quant, type Readings } from "./quant";
 
 /**
@@ -55,9 +55,30 @@ export type Decision = {
   position: Position;
   /** A sliver under a cent was held and ignored. */
   dust: boolean;
+  /** For a buy: its expected return after fees, as a share of the price (ranks coins). */
+  edge: number | null;
 };
 
 const roundDown2 = (x: number) => Math.floor(x * 100 + 1e-9) / 100;
+
+/** One coin's market, looked at now. */
+export type Candidate = { coin: Coin; market: ZecMarket; spot: number; sigma: number | null; decision: Decision };
+
+/**
+ * Which coin to act on: the one an approval names; else one with a position
+ * (one position at a time: it is managed until it is sold or settles); else
+ * the buy with the best expected return; else the first (ZEC), to show.
+ */
+export function choose(candidates: Candidate[], approveTicker?: string): Candidate | null {
+  if (candidates.length === 0) return null;
+  const approved = approveTicker ? candidates.find((c) => c.market.ticker === approveTicker) : undefined;
+  if (approved) return approved;
+  const held = candidates.find((c) => c.decision.position.side !== "none");
+  if (held) return held;
+  const buys = candidates.filter((c) => c.decision.order?.action === "buy" && c.decision.edge !== null);
+  if (buys.length > 0) return buys.reduce((best, c) => (c.decision.edge! > best.decision.edge! ? c : best));
+  return candidates[0]!;
+}
 
 /** What to do now. Pure: everything it needs is passed in. */
 export function decide(
@@ -68,6 +89,7 @@ export function decide(
   balanceCents: number,
   day: Day,
   limits: Limits,
+  coin = "ZEC",
 ): Decision {
   // A sliver left from an earlier sale (worth under a cent) can't be sold
   // and isn't a position: trade as if flat.
@@ -87,10 +109,11 @@ export function decide(
   const stakeCents = Math.min(limits.stakeCents, HARD_MAX_STAKE_CENTS);
   const stake = stakeCents / 100;
   const quant = analyse(readings, [], stake, sigma ?? undefined);
-  const line = quantLine(readings, quant);
+  const line = quantLine(readings, quant, null, coin);
   let signal = signalFor(readings, quant, stake);
   let order: Order | null = null;
   let refused: string | null = null;
+  let edge: number | null = null;
 
   if (quant.verdict.startsWith("SELL NOW") && position.side !== "none" && position.contracts > 0) {
     const bid = position.side === "up" ? market.upBid : market.downBid;
@@ -124,13 +147,14 @@ export function decide(
       else if (cost > balanceCents) refused = "the balance can't cover it";
       else {
         order = { ticker: market.ticker, outcome: up ? "yes" : "no", action: "buy", count, priceCents: price };
+        edge = expectedReturn(fair, price, betCents / 100);
         // The signal names the sized bet, not the cap.
         signal = signalFor(readings, quant, betCents / 100);
       }
     }
   }
   if (refused) signal = null;
-  return { readings, quant, line, signal, order, refused, position, dust };
+  return { readings, quant, line, signal, order, refused, position, dust, edge };
 }
 
 // --- Exchange prices --------------------------------------------------------
@@ -179,6 +203,22 @@ export function sigmaFromCloses(closesNewestFirst: number[]): number | null {
   return Math.sqrt(num / den / 60);
 }
 
+/**
+ * Another coin's price (Coinbase's live ticker, the middle of bid and ask)
+ * and volatility (one-minute candles). The candles lag minutes behind, so
+ * they never give the price.
+ */
+export async function coinbaseSpotSigma(product: string): Promise<{ spot: number; sigma: number | null }> {
+  const base = `https://api.exchange.coinbase.com/products/${product}`;
+  const [ticker, candles] = await Promise.all([
+    json<{ bid: string; ask: string }>(`${base}/ticker`),
+    json<number[][]>(`${base}/candles?granularity=60`).catch(() => null),
+  ]);
+  const spot = (Number(ticker.bid) + Number(ticker.ask)) / 2;
+  if (!(spot > 0)) throw new Error(`no exchange price for ${product} right now`);
+  return { spot, sigma: candles ? sigmaFromCloses(candles.slice(0, 61).map((c) => c[4]!)) : null };
+}
+
 export async function zecSigma(): Promise<number | null> {
   const candles = await json<number[][]>("https://api.exchange.coinbase.com/products/ZEC-USD/candles?granularity=60");
   return sigmaFromCloses(candles.slice(0, 61).map((c) => c[4]!));
@@ -186,14 +226,26 @@ export async function zecSigma(): Promise<number | null> {
 
 // --- Kalshi account ---------------------------------------------------------
 
+type RawPosition = { ticker: string; position_fp?: string; market_exposure_dollars?: string };
+
 /** The position in one market: side, contracts, and the average price paid. */
 export async function position(creds: KalshiCredentials, ticker: string): Promise<Position> {
-  const r = await kalshi<{ market_positions?: { ticker: string; position_fp?: string; market_exposure_dollars?: string }[] }>(
-    creds,
-    "GET",
-    `/portfolio/positions?ticker=${encodeURIComponent(ticker)}`,
-  );
-  const p = (r.market_positions ?? []).find((m) => m.ticker === ticker);
+  const r = await kalshi<{ market_positions?: RawPosition[] }>(creds, "GET", `/portfolio/positions?ticker=${encodeURIComponent(ticker)}`);
+  return positionFrom((r.market_positions ?? []).find((m) => m.ticker === ticker));
+}
+
+/** Every open position, by market ticker. */
+export async function positions(creds: KalshiCredentials): Promise<Map<string, Position>> {
+  const r = await kalshi<{ market_positions?: RawPosition[] }>(creds, "GET", "/portfolio/positions?count_filter=position&limit=1000");
+  const out = new Map<string, Position>();
+  for (const p of r.market_positions ?? []) {
+    const pos = positionFrom(p);
+    if (pos.side !== "none") out.set(p.ticker, pos);
+  }
+  return out;
+}
+
+export function positionFrom(p: RawPosition | undefined): Position {
   const signed = Number(p?.position_fp ?? 0);
   if (!p || !Number.isFinite(signed) || Math.abs(signed) < 0.01) return { side: "none", contracts: 0, entryCents: 0 };
   const contracts = Math.abs(signed);
