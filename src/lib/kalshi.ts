@@ -144,6 +144,10 @@ export function keyShape(value: string | undefined) {
     end: /-----END [A-Z ]*PRIVATE KEY-----/i.test(value),
     base64Chars: value.replace(/-----[^-]*-----/g, "").replace(/[^A-Za-z0-9+/=]/g, "").length,
     keyIdChars: process.env["KALSHI_API_KEY_ID"]?.trim().length ?? 0,
+    // Format, from fixed patterns only: hex digits, or the standard
+    // header of an Ed25519 PKCS#8 key (identical for every such key).
+    hexOnly: /^[0-9a-f]+$/i.test(value.trim()),
+    ed25519Pkcs8: value.trim().startsWith("MC4CAQAwBQYDK2Vw"),
   };
 }
 
