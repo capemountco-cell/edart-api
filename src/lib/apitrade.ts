@@ -9,10 +9,10 @@ import { analyse, expectedReturn, MIN_RETURN, quantLine, signalFor, type Quant, 
 /**
  * Bets are sized by the Kelly rule: buying at price c a side whose real
  * chance is p, the growth-optimal share of the balance is (p - c) / (1 - c).
- * A quarter of that is used (the model's p is an estimate), never more than
+ * Half of that is used (the model's p is an estimate; the user chose more risk than the usual quarter), never more than
  * the amount per buy the user set.
  */
-export const KELLY_FRACTION = 0.25;
+export const KELLY_FRACTION = 0.5;
 /** Smaller bets aren't worth Kalshi's rounded-up fees: skipped. */
 export const MIN_STAKE_CENTS = 10;
 

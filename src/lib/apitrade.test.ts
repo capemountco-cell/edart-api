@@ -57,9 +57,9 @@ describe("API trading decisions", () => {
     expect(d.position.side).toBe("none");
   });
 
-  it("sizes each bet by its edge (quarter Kelly), never above the cap", () => {
-    // The live case: DOWN at 14c, model 22%: (0.22-0.14)/0.86 * 1/4 * $15.19 = $0.35.
-    expect(kellyCents(22, 14, 1519)).toBe(35);
+  it("sizes each bet by its edge (half Kelly), never above the cap", () => {
+    // The live case: DOWN at 14c, model 22%: (0.22-0.14)/0.86 * 1/2 * $15.19 = $0.70.
+    expect(kellyCents(22, 14, 1519)).toBe(70);
     // A strong edge on a mid-priced side wants more than $1: capped at $1 by decide().
     expect(kellyCents(62, 40, 1519)).toBeGreaterThan(100);
     // No edge, no bet.

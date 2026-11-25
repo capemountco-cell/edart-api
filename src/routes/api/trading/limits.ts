@@ -5,7 +5,7 @@ import { createFileRoute } from "@tanstack/react-router";
 // $5.00 a buy, 100 buys and $100.00 a day, 10 to 300 steps), or the app
 // ignores the whole answer. Leave a field out to keep the Mac's value.
 const TRADING_LIMITS = {
-  stakeCents: 100, // $1.00 a buy
+  stakeCents: 500, // $5.00 a buy (the user asked for bigger bets); Kelly sizing usually bets less
   // The app's highest values, so the live Kalshi balance is the real limit
   // and profits can be traded again (the daily figure counts every buy).
   maxTradesPerDay: 100,
