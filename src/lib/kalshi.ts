@@ -68,15 +68,38 @@ export function pkcs1ToPkcs8(pkcs1: Uint8Array): Uint8Array<ArrayBuffer> {
   return der(0x30, concat(version, RSA_ALGORITHM, der(0x04, pkcs1)));
 }
 
-/** The PKCS#8 DER bytes of a PEM private key, PKCS#1 or PKCS#8. */
+/**
+ * Whether DER bytes are a PKCS#1 RSAPrivateKey rather than PKCS#8: both
+ * start SEQUENCE, INTEGER 0; then PKCS#1 has the modulus (INTEGER, 0x02)
+ * where PKCS#8 has the algorithm (SEQUENCE, 0x30).
+ */
+function isPkcs1(der: Uint8Array): boolean {
+  if (der[0] !== 0x30) return false;
+  let i = 2;
+  if (der[1]! & 0x80) i += der[1]! & 0x7f;
+  // version: 02 01 00
+  if (der[i] !== 0x02 || der[i + 1] !== 0x01) return false;
+  return der[i + 3] === 0x02;
+}
+
+/**
+ * The PKCS#8 DER bytes of a private key, PKCS#1 or PKCS#8. Accepts a PEM
+ * file as Kalshi gives it, and also the base64 alone: pasting into a form
+ * often drops the BEGIN/END lines, line breaks, or turns them into "\n".
+ */
 export function privateKeyDer(pem: string): Uint8Array<ArrayBuffer> {
-  // Secrets pasted into a form sometimes lose their line breaks or gain
-  // literal "\n"s; only the base64 between the markers matters.
   const text = pem.replace(/\\n/g, "\n").trim();
-  const m = /-----BEGIN ((?:RSA )?PRIVATE KEY)-----([\s\S]*?)-----END \1-----/.exec(text);
-  if (!m) throw new Error("KALSHI_PRIVATE_KEY isn't a PEM private key (no BEGIN/END PRIVATE KEY lines)");
-  const body = base64ToBytes(m[2]!.replace(/[^A-Za-z0-9+/=]/g, ""));
-  return m[1] === "RSA PRIVATE KEY" ? pkcs1ToPkcs8(body) : body;
+  const marked = /-----BEGIN [A-Z ]*PRIVATE KEY-----([\s\S]*?)-----END [A-Z ]*PRIVATE KEY-----/i.exec(text);
+  const b64 = (marked ? marked[1]! : text.replace(/-----[^-]*-----/g, "")).replace(/[^A-Za-z0-9+/=]/g, "");
+  if (b64.length < 200) throw new Error("KALSHI_PRIVATE_KEY doesn't look like a private key (too short)");
+  let body: Uint8Array<ArrayBuffer>;
+  try {
+    body = base64ToBytes(b64);
+  } catch {
+    throw new Error("KALSHI_PRIVATE_KEY isn't valid base64");
+  }
+  if (body[0] !== 0x30) throw new Error("KALSHI_PRIVATE_KEY isn't a private key");
+  return isPkcs1(body) ? pkcs1ToPkcs8(body) : body;
 }
 
 let cachedKey: { pem: string; key: CryptoKey } | null = null;

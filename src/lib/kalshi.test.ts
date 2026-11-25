@@ -33,7 +33,17 @@ describe("Kalshi request signing", () => {
     expect(verifies(await sign(squashed, ts, "GET", "/trade-api/v2/markets"), `${ts}GET/trade-api/v2/markets`)).toBe(true);
   });
 
+  it("accepts the key without its BEGIN/END lines, in either format", async () => {
+    const ts = "1764039600002";
+    for (const pem of [pkcs1Pem, pkcs8Pem]) {
+      const bare = pem.replace(/-----[^-]+-----/g, "").replace(/\s+/g, "");
+      const sig = await sign(bare, ts, "GET", "/trade-api/v2/portfolio/balance");
+      expect(verifies(sig, `${ts}GET/trade-api/v2/portfolio/balance`)).toBe(true);
+    }
+  });
+
   it("explains a value that isn't a private key", () => {
-    expect(() => privateKeyDer("not a key")).toThrow(/BEGIN\/END PRIVATE KEY/);
+    expect(() => privateKeyDer("not a key")).toThrow(/too short/);
+    expect(() => privateKeyDer("A".repeat(400))).toThrow(/isn't a private key/);
   });
 });
