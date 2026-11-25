@@ -53,6 +53,8 @@ const PRIOR_WEIGHT = 6;
 /** Older samples fade with this half-life, in seconds of market time. */
 const HALF_LIFE_S = 180;
 const MIN_PAIRS = 3;
+/** How much volatility measured from an hour of one-minute exchange prices weighs against the market's own view. */
+const MEASURED_WEIGHT = 30;
 /**
  * Prices read off the screen move in steps and lag, so volatility measured
  * from them runs low and makes fair values overconfident. It is never
@@ -245,7 +247,7 @@ function sideTrusted(ask: number, sideMid: number, fairCents: number): boolean {
 }
 
 /** Everything the agent needs to act on this market now. */
-export function analyse(now: Readings, history: Sample[], stake: number): Quant {
+export function analyse(now: Readings, history: Sample[], stake: number, measuredSigma?: number): Quant {
   const none = (verdict: string): Quant => ({
     sigma: null, source: "none", fairUp: null, buyUpMax: null, buyDownMax: null, sellAt: null, bidHeld: null, verdict,
     lookMs: COLLECT_MS,
@@ -254,7 +256,12 @@ export function analyse(now: Readings, history: Sample[], stake: number): Quant 
   if (!(price > 0 && target > 0 && t >= 0 && up > 0 && down > 0)) return none("market numbers not readable");
 
   const same = history.filter((h) => Math.abs(h.target - target) < 1e-9);
-  const realized = realizedSigma([...same, { price, target, secondsLeft: t }]);
+  // Volatility measured from real exchange prices (API trading) beats one
+  // measured from prices read off the screen.
+  const realized =
+    measuredSigma !== undefined && measuredSigma > 0
+      ? { sigma: measuredSigma, pairs: MEASURED_WEIGHT, span: 0 }
+      : realizedSigma([...same, { price, target, secondsLeft: t }]);
   const upMid = (up + (100 - down)) / 2;
   const implied = impliedSigma(price, target, t, upMid);
   let sigma: number | null = null;

@@ -1,0 +1,239 @@
+// Trading ZEC 15-minute markets through Kalshi's API: the market, the
+// position and the money come from Kalshi, the ZEC price and its
+// volatility from exchange prices, and the decision from the same pricing
+// model as signal mode. `decide` is pure; the rest talks to the network.
+
+import { kalshi, type KalshiCredentials, type ZecMarket } from "./kalshi";
+import { analyse, quantLine, signalFor, type Quant, type Readings } from "./quant";
+
+/** The most one buy may cost, whatever the request says (the app's own cap). */
+export const HARD_MAX_STAKE_CENTS = 500;
+
+export type Limits = { stakeCents: number; maxTradesPerDay: number; maxSpentCentsPerDay: number };
+export type Position = { side: "up" | "down" | "none"; contracts: number; entryCents: number };
+export type Day = { buys: number; spentCents: number };
+
+export type Order = {
+  ticker: string;
+  outcome: "yes" | "no";
+  action: "buy" | "sell";
+  /** Contracts, to 0.01. */
+  count: number;
+  /** Price of the outcome bought or sold, in whole cents. */
+  priceCents: number;
+};
+
+export type Decision = {
+  readings: Readings;
+  quant: Quant;
+  line: string;
+  signal: string | null;
+  order: Order | null;
+  /** Why a buy the model wanted isn't allowed. */
+  refused: string | null;
+};
+
+const roundDown2 = (x: number) => Math.floor(x * 100 + 1e-9) / 100;
+
+/** What to do now. Pure: everything it needs is passed in. */
+export function decide(
+  market: ZecMarket,
+  spot: number,
+  sigma: number | null,
+  position: Position,
+  balanceCents: number,
+  day: Day,
+  limits: Limits,
+): Decision {
+  const readings: Readings = {
+    zec_price: Math.round(spot * 10000) / 10000,
+    target: market.target,
+    seconds_left: market.secondsLeft,
+    up_cents: market.upAsk ?? -1,
+    down_cents: market.downAsk ?? -1,
+    held_side: position.side,
+    entry_cents: position.side === "none" ? -1 : Math.round(position.entryCents * 10) / 10,
+    balance_dollars: balanceCents / 100,
+  };
+  const stakeCents = Math.min(limits.stakeCents, HARD_MAX_STAKE_CENTS);
+  const stake = stakeCents / 100;
+  const quant = analyse(readings, [], stake, sigma ?? undefined);
+  const line = quantLine(readings, quant);
+  let signal = signalFor(readings, quant, stake);
+  let order: Order | null = null;
+  let refused: string | null = null;
+
+  if (quant.verdict.startsWith("SELL NOW") && position.side !== "none" && position.contracts > 0) {
+    const bid = position.side === "up" ? market.upBid : market.downBid;
+    if (bid !== null && bid >= 1) {
+      order = {
+        ticker: market.ticker,
+        outcome: position.side === "up" ? "yes" : "no",
+        action: "sell",
+        count: roundDown2(position.contracts),
+        priceCents: Math.floor(bid),
+      };
+    }
+  } else if (quant.verdict.startsWith("BUY") && position.side === "none") {
+    const up = quant.verdict.startsWith("BUY UP");
+    const ask = up ? market.upAsk : market.downAsk;
+    if (ask !== null && ask >= 1) {
+      const price = Math.ceil(ask);
+      const count = roundDown2(stakeCents / price);
+      const cost = Math.round(count * price * 100) / 100;
+      if (count < 0.01) refused = "the buy amount is too small for one hundredth of a contract";
+      else if (day.buys >= limits.maxTradesPerDay) refused = `today's ${limits.maxTradesPerDay} buys are used`;
+      else if (day.spentCents + cost > limits.maxSpentCentsPerDay)
+        refused = `it would pass today's $${(limits.maxSpentCentsPerDay / 100).toFixed(2)} spending limit`;
+      else if (cost > balanceCents) refused = "the balance can't cover it";
+      else order = { ticker: market.ticker, outcome: up ? "yes" : "no", action: "buy", count, priceCents: price };
+    }
+  }
+  if (refused) signal = null;
+  return { readings, quant, line, signal, order, refused };
+}
+
+// --- Exchange prices --------------------------------------------------------
+
+async function json<T>(url: string): Promise<T> {
+  const res = await fetch(url, { headers: { Accept: "application/json" } });
+  if (!res.ok) throw new Error(`${new URL(url).host} answered ${res.status}`);
+  return (await res.json()) as T;
+}
+
+/** ZEC's price now: the average of Coinbase's and Kraken's mid prices (Kalshi settles on an index of such exchanges). */
+export async function zecSpot(): Promise<number> {
+  const results = await Promise.allSettled([
+    json<{ bid: string; ask: string }>("https://api.exchange.coinbase.com/products/ZEC-USD/ticker").then(
+      (t) => (Number(t.bid) + Number(t.ask)) / 2,
+    ),
+    json<{ result: Record<string, { a: string[]; b: string[] }> }>("https://api.kraken.com/0/public/Ticker?pair=ZECUSD").then(
+      (t) => {
+        const v = Object.values(t.result)[0]!;
+        return (Number(v.a[0]) + Number(v.b[0])) / 2;
+      },
+    ),
+  ]);
+  const prices = results.flatMap((r) => (r.status === "fulfilled" && r.value > 0 ? [r.value] : []));
+  if (prices.length === 0) throw new Error("no exchange price for ZEC right now");
+  return prices.reduce((a, b) => a + b, 0) / prices.length;
+}
+
+/**
+ * ZEC's volatility per square-root second, from the last hour of one-minute
+ * Coinbase candles, recent minutes weighted more (half-life 20 minutes).
+ */
+export function sigmaFromCloses(closesNewestFirst: number[]): number | null {
+  const closes = [...closesNewestFirst].reverse();
+  let num = 0;
+  let den = 0;
+  for (let i = 1; i < closes.length; i++) {
+    const r = Math.log(closes[i]! / closes[i - 1]!);
+    if (!Number.isFinite(r)) continue;
+    const age = closes.length - 1 - i;
+    const w = Math.pow(0.5, age / 20);
+    num += w * r * r;
+    den += w;
+  }
+  if (den === 0 || closes.length < 15) return null;
+  return Math.sqrt(num / den / 60);
+}
+
+export async function zecSigma(): Promise<number | null> {
+  const candles = await json<number[][]>("https://api.exchange.coinbase.com/products/ZEC-USD/candles?granularity=60");
+  return sigmaFromCloses(candles.slice(0, 61).map((c) => c[4]!));
+}
+
+// --- Kalshi account ---------------------------------------------------------
+
+/** The position in one market: side, contracts, and the average price paid. */
+export async function position(creds: KalshiCredentials, ticker: string): Promise<Position> {
+  const r = await kalshi<{ market_positions?: { ticker: string; position_fp?: string; market_exposure_dollars?: string }[] }>(
+    creds,
+    "GET",
+    `/portfolio/positions?ticker=${encodeURIComponent(ticker)}`,
+  );
+  const p = (r.market_positions ?? []).find((m) => m.ticker === ticker);
+  const signed = Number(p?.position_fp ?? 0);
+  if (!p || !Number.isFinite(signed) || Math.abs(signed) < 0.01) return { side: "none", contracts: 0, entryCents: 0 };
+  const contracts = Math.abs(signed);
+  const exposure = Number(p.market_exposure_dollars ?? 0);
+  return { side: signed > 0 ? "up" : "down", contracts, entryCents: contracts > 0 ? (exposure * 100) / contracts : 0 };
+}
+
+type Fill = {
+  count_fp?: string;
+  yes_price_dollars?: string;
+  no_price_dollars?: string;
+  outcome_side?: "yes" | "no";
+  book_side?: "bid" | "ask";
+  action?: "buy" | "sell";
+  side?: "yes" | "no";
+};
+
+/** Whether a fill bought (YES bid = buy yes; YES ask on the no side = buy no). */
+export function fillIsBuy(f: Fill): boolean {
+  if (f.action) return f.action === "buy";
+  const outcome = f.outcome_side ?? f.side;
+  return (outcome === "yes" && f.book_side === "bid") || (outcome === "no" && f.book_side === "ask");
+}
+
+/** Buys and money spent on buys since `sinceSec` (the start of the user's day). */
+export async function today(creds: KalshiCredentials, sinceSec: number): Promise<Day> {
+  const r = await kalshi<{ fills?: Fill[] }>(creds, "GET", `/portfolio/fills?min_ts=${Math.floor(sinceSec)}&limit=1000`);
+  let buys = 0;
+  let spentCents = 0;
+  for (const f of r.fills ?? []) {
+    if (!fillIsBuy(f)) continue;
+    buys++;
+    const outcome = f.outcome_side ?? f.side;
+    const price = Number(outcome === "no" ? f.no_price_dollars : f.yes_price_dollars);
+    spentCents += Number(f.count_fp ?? 0) * price * 100;
+  }
+  return { buys, spentCents: Math.round(spentCents * 100) / 100 };
+}
+
+/**
+ * The V2 order body for an order: the book is the YES side only, so buying
+ * YES is a bid at the YES price, buying NO is an ask at 100 minus the NO
+ * price, and selling is the reverse.
+ */
+export function orderBody(order: Order, clientOrderId: string) {
+  const yesSide = order.outcome === "yes";
+  const bid = (order.action === "buy") === yesSide;
+  const yesPriceCents = yesSide ? order.priceCents : 100 - order.priceCents;
+  return {
+    ticker: order.ticker,
+    side: bid ? "bid" : "ask",
+    count: order.count.toFixed(2),
+    price: (yesPriceCents / 100).toFixed(4),
+    time_in_force: "immediate_or_cancel",
+    self_trade_prevention_type: "taker_at_cross",
+    client_order_id: clientOrderId,
+    ...(order.action === "sell" ? { reduce_only: true } : {}),
+  };
+}
+
+export type Placed = { orderId: string; filled: number; remaining: number; averagePrice: string | null };
+
+export async function place(creds: KalshiCredentials, order: Order): Promise<Placed> {
+  const id = `edart-${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
+  const r = await kalshi<{
+    order_id: string;
+    fill_count?: string;
+    remaining_count?: string;
+    average_fill_price?: string;
+  }>(creds, "POST", "/portfolio/events/orders", orderBody(order, id));
+  return {
+    orderId: r.order_id,
+    filled: Number(r.fill_count ?? 0),
+    remaining: Number(r.remaining_count ?? 0),
+    averagePrice: r.average_fill_price ?? null,
+  };
+}
+
+export function describe(order: Order): string {
+  const side = order.outcome === "yes" ? "🟢 UP" : "🔴 DOWN";
+  const verb = order.action === "buy" ? "BUY" : "SELL";
+  return `${verb} ${side} ${order.count.toFixed(2)} contracts at ${order.priceCents}¢ ($${((order.count * order.priceCents) / 100).toFixed(2)})`;
+}
