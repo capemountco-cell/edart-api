@@ -1,0 +1,85 @@
+import { describe, expect, it } from "vitest";
+import { decide, fillIsBuy, orderBody, sigmaFromCloses, type Day, type Limits, type Position } from "./apitrade";
+import type { ZecMarket } from "./kalshi";
+
+const limits: Limits = { stakeCents: 100, maxTradesPerDay: 30, maxSpentCentsPerDay: 1500 };
+const flat: Position = { side: "none", contracts: 0, entryCents: 0 };
+const fresh: Day = { buys: 0, spentCents: 0 };
+const market = (over: Partial<ZecMarket> = {}): ZecMarket => ({
+  ticker: "KXZEC15M-TEST",
+  target: 730,
+  closeTime: "2026-11-25T04:00:00Z",
+  secondsLeft: 600,
+  upBid: 28,
+  upAsk: 30,
+  downBid: 70,
+  downAsk: 72,
+  ...over,
+});
+// About 0.07% per minute: a typical ZEC hour.
+const sigma = 0.0007 / Math.sqrt(60);
+
+describe("API trading decisions", () => {
+  it("buys the cheap side when the price is just below the target with a modest edge, inside every limit", () => {
+    const d = decide(market({ upAsk: 30, upBid: 28, downAsk: 72, downBid: 70 }), 729.88, sigma, flat, 1500, fresh, limits);
+    expect(d.order?.action).toBe("buy");
+    expect(d.order?.outcome).toBe("yes");
+    expect(d.order!.count * d.order!.priceCents).toBeLessThanOrEqual(100);
+    expect(d.signal).toMatch(/🟡 TRADE: BUY 🟢 UP/);
+  });
+
+  it("refuses a buy past a daily limit or the balance, and says why", () => {
+    const m = market();
+    expect(decide(m, 729.88, sigma, flat, 1500, { buys: 30, spentCents: 0 }, limits).refused).toMatch(/30 buys/);
+    expect(decide(m, 729.88, sigma, flat, 1500, { buys: 0, spentCents: 1450 }, limits).refused).toMatch(/spending limit/);
+    const broke = decide(m, 729.88, sigma, flat, 50, fresh, limits);
+    expect(broke.order).toBeNull();
+    expect(broke.quant.verdict).toMatch(/balance \$0\.50 is below/);
+  });
+
+  it("never stakes more than the hard cap, whatever it is asked", () => {
+    const d = decide(market(), 729.88, sigma, flat, 100000, fresh, { ...limits, stakeCents: 100000, maxSpentCentsPerDay: 1e6 });
+    if (d.order) expect(d.order.count * d.order.priceCents).toBeLessThanOrEqual(500);
+  });
+
+  it("sells the whole position in the last minute, at the bid", () => {
+    const held: Position = { side: "down", contracts: 1.37, entryCents: 60 };
+    const d = decide(market({ secondsLeft: 45, downBid: 66, downAsk: 68, upBid: 32, upAsk: 34 }), 729, sigma, held, 1500, fresh, limits);
+    expect(d.order).toEqual({ ticker: "KXZEC15M-TEST", outcome: "no", action: "sell", count: 1.37, priceCents: 66 });
+  });
+
+  it("does nothing on a fairly priced market", () => {
+    const d = decide(market({ upAsk: 51, upBid: 49, downAsk: 51, downBid: 49 }), 730, sigma, flat, 1500, fresh, limits);
+    expect(d.order).toBeNull();
+  });
+});
+
+describe("Kalshi V2 order bodies (the book is the YES side only)", () => {
+  const base = { ticker: "T", count: 3.33, priceCents: 30 };
+  it("maps buy and sell of each outcome to the right YES-side order", () => {
+    expect(orderBody({ ...base, outcome: "yes", action: "buy" }, "id")).toMatchObject({ side: "bid", price: "0.3000", count: "3.33" });
+    expect(orderBody({ ...base, outcome: "no", action: "buy" }, "id")).toMatchObject({ side: "ask", price: "0.7000" });
+    expect(orderBody({ ...base, outcome: "yes", action: "sell" }, "id")).toMatchObject({ side: "ask", price: "0.3000", reduce_only: true });
+    expect(orderBody({ ...base, outcome: "no", action: "sell" }, "id")).toMatchObject({ side: "bid", price: "0.7000", reduce_only: true });
+    expect(orderBody({ ...base, outcome: "yes", action: "buy" }, "id")).toMatchObject({
+      time_in_force: "immediate_or_cancel",
+      self_trade_prevention_type: "taker_at_cross",
+    });
+  });
+
+  it("counts buys from fills, old and new field names", () => {
+    expect(fillIsBuy({ action: "buy" })).toBe(true);
+    expect(fillIsBuy({ outcome_side: "yes", book_side: "bid" })).toBe(true);
+    expect(fillIsBuy({ outcome_side: "no", book_side: "ask" })).toBe(true);
+    expect(fillIsBuy({ outcome_side: "yes", book_side: "ask" })).toBe(false);
+  });
+});
+
+describe("volatility from one-minute closes", () => {
+  it("measures per-second volatility and needs enough minutes", () => {
+    const closes = Array.from({ length: 61 }, (_, i) => 730 * Math.exp(0.0007 * (i % 2 === 0 ? 1 : -1) * 0.5));
+    const s = sigmaFromCloses(closes)!;
+    expect(s * Math.sqrt(60)).toBeCloseTo(0.0007, 4);
+    expect(sigmaFromCloses(closes.slice(0, 10))).toBeNull();
+  });
+});

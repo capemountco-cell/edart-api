@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiAgentStepRouteImport } from './routes/api/agent/step'
 import { Route as ApiKalshiCheckRouteImport } from './routes/api/kalshi/check'
+import { Route as ApiKalshiTickRouteImport } from './routes/api/kalshi/tick'
 import { Route as ApiTradingLimitsRouteImport } from './routes/api/trading/limits'
 
 const IndexRoute = IndexRouteImport.update({
@@ -35,6 +36,11 @@ const ApiKalshiCheckRoute = ApiKalshiCheckRouteImport.update({
   path: '/api/kalshi/check',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiKalshiTickRoute = ApiKalshiTickRouteImport.update({
+  id: '/api/kalshi/tick',
+  path: '/api/kalshi/tick',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiTradingLimitsRoute = ApiTradingLimitsRouteImport.update({
   id: '/api/trading/limits',
   path: '/api/trading/limits',
@@ -46,6 +52,7 @@ export interface FileRoutesByFullPath {
   '/api/health': typeof ApiHealthRoute
   '/api/agent/step': typeof ApiAgentStepRoute
   '/api/kalshi/check': typeof ApiKalshiCheckRoute
+  '/api/kalshi/tick': typeof ApiKalshiTickRoute
   '/api/trading/limits': typeof ApiTradingLimitsRoute
 }
 export interface FileRoutesByTo {
@@ -53,6 +60,7 @@ export interface FileRoutesByTo {
   '/api/health': typeof ApiHealthRoute
   '/api/agent/step': typeof ApiAgentStepRoute
   '/api/kalshi/check': typeof ApiKalshiCheckRoute
+  '/api/kalshi/tick': typeof ApiKalshiTickRoute
   '/api/trading/limits': typeof ApiTradingLimitsRoute
 }
 export interface FileRoutesById {
@@ -61,6 +69,7 @@ export interface FileRoutesById {
   '/api/health': typeof ApiHealthRoute
   '/api/agent/step': typeof ApiAgentStepRoute
   '/api/kalshi/check': typeof ApiKalshiCheckRoute
+  '/api/kalshi/tick': typeof ApiKalshiTickRoute
   '/api/trading/limits': typeof ApiTradingLimitsRoute
 }
 export interface FileRouteTypes {
@@ -70,6 +79,7 @@ export interface FileRouteTypes {
     | '/api/health'
     | '/api/agent/step'
     | '/api/kalshi/check'
+    | '/api/kalshi/tick'
     | '/api/trading/limits'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -77,6 +87,7 @@ export interface FileRouteTypes {
     | '/api/health'
     | '/api/agent/step'
     | '/api/kalshi/check'
+    | '/api/kalshi/tick'
     | '/api/trading/limits'
   id:
     | '__root__'
@@ -84,6 +95,7 @@ export interface FileRouteTypes {
     | '/api/health'
     | '/api/agent/step'
     | '/api/kalshi/check'
+    | '/api/kalshi/tick'
     | '/api/trading/limits'
   fileRoutesById: FileRoutesById
 }
@@ -92,6 +104,7 @@ export interface RootRouteChildren {
   ApiHealthRoute: typeof ApiHealthRoute
   ApiAgentStepRoute: typeof ApiAgentStepRoute
   ApiKalshiCheckRoute: typeof ApiKalshiCheckRoute
+  ApiKalshiTickRoute: typeof ApiKalshiTickRoute
   ApiTradingLimitsRoute: typeof ApiTradingLimitsRoute
 }
 
@@ -125,6 +138,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiKalshiCheckRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/kalshi/tick': {
+      id: '/api/kalshi/tick'
+      path: '/api/kalshi/tick'
+      fullPath: '/api/kalshi/tick'
+      preLoaderRoute: typeof ApiKalshiTickRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/trading/limits': {
       id: '/api/trading/limits'
       path: '/api/trading/limits'
@@ -140,6 +160,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiHealthRoute: ApiHealthRoute,
   ApiAgentStepRoute: ApiAgentStepRoute,
   ApiKalshiCheckRoute: ApiKalshiCheckRoute,
+  ApiKalshiTickRoute: ApiKalshiTickRoute,
   ApiTradingLimitsRoute: ApiTradingLimitsRoute,
 }
 export const routeTree = rootRouteImport
