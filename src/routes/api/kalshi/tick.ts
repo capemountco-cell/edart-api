@@ -21,9 +21,9 @@ import { MIN_ENTRY_SECONDS } from "@/lib/quant";
 // Every coin in COINS is looked at: a held position is managed first;
 // otherwise, while buying is allowed, the coin with the best buy is traded,
 // and the first coin (ZEC) is shown when nothing is worth buying.
-// "watch" only reports; "trade" places the order the model decides on; an
-// `approve` places an order the user confirmed, if a fresh look still
-// decides on the same order. Limits are checked on every order.
+// The order the model decides on is placed in either mode: "watch" used to
+// wait for the user's approval, and the user asked for none. Limits are
+// checked on every order.
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -138,7 +138,10 @@ export const Route = createFileRoute("/api/kalshi/tick")({
             d.order.ticker === body.approve.ticker &&
             d.order.outcome === body.approve.outcome &&
             d.order.action === body.approve.action;
-          const shouldPlace = d.order !== null && (body.mode === "trade" || matchesApproval);
+          // The user chose fully automatic trading: "watch" (which the app
+          // sends while it wants a buy approved) places too, so a run never
+          // waits on anyone. Every limit in decide() still applies.
+          const shouldPlace = d.order !== null;
 
           let placed = null;
           let orderError: string | null = null;
