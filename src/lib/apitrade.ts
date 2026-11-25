@@ -4,7 +4,25 @@
 // model as signal mode. `decide` is pure; the rest talks to the network.
 
 import { kalshi, type KalshiCredentials, type ZecMarket } from "./kalshi";
-import { analyse, quantLine, signalFor, type Quant, type Readings } from "./quant";
+import { analyse, expectedReturn, MIN_RETURN, quantLine, signalFor, type Quant, type Readings } from "./quant";
+
+/**
+ * Bets are sized by the Kelly rule: buying at price c a side whose real
+ * chance is p, the growth-optimal share of the balance is (p - c) / (1 - c).
+ * A quarter of that is used (the model's p is an estimate), never more than
+ * the amount per buy the user set.
+ */
+export const KELLY_FRACTION = 0.25;
+/** Smaller bets aren't worth Kalshi's rounded-up fees: skipped. */
+export const MIN_STAKE_CENTS = 10;
+
+/** The bet for one buy, in cents, before the user's cap. */
+export function kellyCents(fairCents: number, priceCents: number, balanceCents: number): number {
+  const p = fairCents / 100;
+  const c = priceCents / 100;
+  if (!(c > 0 && c < 1) || p <= c) return 0;
+  return Math.floor(((p - c) / (1 - c)) * KELLY_FRACTION * balanceCents);
+}
 
 /** A position worth less than this (cents) is dust: unsellable, ignored. */
 export const DUST_CENTS = 1;
@@ -90,14 +108,25 @@ export function decide(
     const ask = up ? market.upAsk : market.downAsk;
     if (ask !== null && ask >= 1) {
       const price = Math.ceil(ask);
-      const count = roundDown2(stakeCents / price);
+      const fair = quant.fairUp === null ? 0 : up ? 100 * quant.fairUp : 100 - 100 * quant.fairUp;
+      const kelly = kellyCents(fair, price, balanceCents);
+      const betCents = Math.min(stakeCents, kelly);
+      const count = roundDown2(betCents / price);
       const cost = Math.round(count * price * 100) / 100;
-      if (count < 0.01) refused = "the buy amount is too small for one hundredth of a contract";
+      if (betCents < MIN_STAKE_CENTS)
+        refused = `the edge only justifies a $${(Math.max(kelly, 0) / 100).toFixed(2)} bet, under the $${(MIN_STAKE_CENTS / 100).toFixed(2)} minimum`;
+      else if (expectedReturn(fair, price, betCents / 100) < MIN_RETURN)
+        refused = `at a $${(betCents / 100).toFixed(2)} bet, Kalshi's rounded-up fees eat the edge`;
+      else if (count < 0.01) refused = "the buy amount is too small for one hundredth of a contract";
       else if (day.buys >= limits.maxTradesPerDay) refused = `today's ${limits.maxTradesPerDay} buys are used`;
       else if (day.spentCents + cost > limits.maxSpentCentsPerDay)
         refused = `it would pass today's $${(limits.maxSpentCentsPerDay / 100).toFixed(2)} spending limit`;
       else if (cost > balanceCents) refused = "the balance can't cover it";
-      else order = { ticker: market.ticker, outcome: up ? "yes" : "no", action: "buy", count, priceCents: price };
+      else {
+        order = { ticker: market.ticker, outcome: up ? "yes" : "no", action: "buy", count, priceCents: price };
+        // The signal names the sized bet, not the cap.
+        signal = signalFor(readings, quant, betCents / 100);
+      }
     }
   }
   if (refused) signal = null;
