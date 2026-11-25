@@ -6,6 +6,8 @@
 import { kalshi, type KalshiCredentials, type ZecMarket } from "./kalshi";
 import { analyse, quantLine, signalFor, type Quant, type Readings } from "./quant";
 
+/** A position worth less than this (cents) is dust: unsellable, ignored. */
+export const DUST_CENTS = 1;
 /** The most one buy may cost, whatever the request says (the app's own cap). */
 export const HARD_MAX_STAKE_CENTS = 500;
 
@@ -31,6 +33,10 @@ export type Decision = {
   order: Order | null;
   /** Why a buy the model wanted isn't allowed. */
   refused: string | null;
+  /** The position traded on (dust left out). */
+  position: Position;
+  /** A sliver under a cent was held and ignored. */
+  dust: boolean;
 };
 
 const roundDown2 = (x: number) => Math.floor(x * 100 + 1e-9) / 100;
@@ -40,11 +46,16 @@ export function decide(
   market: ZecMarket,
   spot: number,
   sigma: number | null,
-  position: Position,
+  held: Position,
   balanceCents: number,
   day: Day,
   limits: Limits,
 ): Decision {
+  // A sliver left from an earlier sale (worth under a cent) can't be sold
+  // and isn't a position: trade as if flat.
+  const heldBid = held.side === "up" ? market.upBid : held.side === "down" ? market.downBid : null;
+  const dust = held.side !== "none" && held.contracts * (heldBid ?? held.entryCents) < DUST_CENTS;
+  const position: Position = dust ? { side: "none", contracts: 0, entryCents: 0 } : held;
   const readings: Readings = {
     zec_price: Math.round(spot * 10000) / 10000,
     target: market.target,
@@ -90,7 +101,7 @@ export function decide(
     }
   }
   if (refused) signal = null;
-  return { readings, quant, line, signal, order, refused };
+  return { readings, quant, line, signal, order, refused, position, dust };
 }
 
 // --- Exchange prices --------------------------------------------------------
