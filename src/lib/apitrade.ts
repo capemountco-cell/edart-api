@@ -208,16 +208,33 @@ export function sigmaFromCloses(closesNewestFirst: number[]): number | null {
  * and volatility (one-minute candles). The candles lag minutes behind, so
  * they never give the price.
  */
-export async function coinbaseSpotSigma(product: string): Promise<{ spot: number; sigma: number | null }> {
+export async function coinbaseSpotSigma(product: string, now = Date.now()): Promise<{ spot: number; sigma: number | null }> {
   const base = `https://api.exchange.coinbase.com/products/${product}`;
-  const [ticker, candles] = await Promise.all([
+  const cached = SIGMA_CACHE.get(product);
+  const [ticker, sigma] = await Promise.all([
     json<{ bid: string; ask: string }>(`${base}/ticker`),
-    json<number[][]>(`${base}/candles?granularity=60`).catch(() => null),
+    cached && now - cached.at < SIGMA_TTL_MS
+      ? cached.sigma
+      : json<number[][]>(`${base}/candles?granularity=60`)
+          .then((candles) => {
+            const s = sigmaFromCloses(candles.slice(0, 61).map((c) => c[4]!));
+            SIGMA_CACHE.set(product, { at: now, sigma: s });
+            return s;
+          })
+          .catch(() => null),
   ]);
   const spot = (Number(ticker.bid) + Number(ticker.ask)) / 2;
   if (!(spot > 0)) throw new Error(`no exchange price for ${product} right now`);
-  return { spot, sigma: candles ? sigmaFromCloses(candles.slice(0, 61).map((c) => c[4]!)) : null };
+  return { spot, sigma };
 }
+
+/**
+ * Volatility from an hour of one-minute candles barely moves in 30 seconds,
+ * so it is kept that long (while the server stays warm) to spare Coinbase's
+ * request limit, which six coins a second would otherwise strain.
+ */
+const SIGMA_TTL_MS = 30_000;
+const SIGMA_CACHE = new Map<string, { at: number; sigma: number | null }>();
 
 export async function zecSigma(): Promise<number | null> {
   const candles = await json<number[][]>("https://api.exchange.coinbase.com/products/ZEC-USD/candles?granularity=60");

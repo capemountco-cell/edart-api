@@ -16,13 +16,17 @@ export const ZEC_15M_SERIES = "KXZEC15M";
 export type Coin = { coin: string; series: string; coinbase: string };
 /**
  * The coins traded, ZEC first (the one shown when nothing else is on). Each
- * was backtested on a day of its settled markets with the same rules and
- * made money; coins that didn't, or that Coinbase doesn't list, are left out.
+ * was backtested on its settled markets with the same rules (Nov 24-25:
+ * about 34 hours each) and came out ahead overall; days differ a lot, and
+ * coins Coinbase doesn't list are left out.
  */
 export const COINS: Coin[] = [
   { coin: "ZEC", series: ZEC_15M_SERIES, coinbase: "ZEC-USD" },
   { coin: "BTC", series: "KXBTC15M", coinbase: "BTC-USD" },
   { coin: "ETH", series: "KXETH15M", coinbase: "ETH-USD" },
+  { coin: "SOL", series: "KXSOL15M", coinbase: "SOL-USD" },
+  { coin: "XRP", series: "KXXRP15M", coinbase: "XRP-USD" },
+  { coin: "DOGE", series: "KXDOGE15M", coinbase: "DOGE-USD" },
 ];
 
 // --- PEM and DER ------------------------------------------------------------
