@@ -86,6 +86,10 @@ export const Route = createFileRoute("/api/kalshi/tick")({
         const body = parsed.data;
 
         try {
+          // The user asked for bets up to $10 whatever the app's amount per
+          // buy says (the installed app can't be set above $5): Kelly sizing
+          // picks the bet, up to the hard cap. The app's daily limits apply.
+          const limits = { ...body, stakeCents: HARD_MAX_STAKE_CENTS };
           const now = Date.now();
           const [found, held, balance, day] = await Promise.all([
             Promise.all(COINS.map((c) => currentMarket(c.series, now).catch(() => null))),
@@ -103,7 +107,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
                   try {
                     const { spot, sigma } = await spotSigma(coin);
                     const pos = held.get(market.ticker) ?? FLAT;
-                    return { coin, market, spot, sigma, decision: decide(market, spot, sigma, pos, balance, day, body, coin.coin) };
+                    return { coin, market, spot, sigma, decision: decide(market, spot, sigma, pos, balance, day, limits, coin.coin) };
                   } catch {
                     return null;
                   }

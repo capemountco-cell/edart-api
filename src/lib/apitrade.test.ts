@@ -40,7 +40,7 @@ describe("API trading decisions", () => {
 
   it("never stakes more than the hard cap, whatever it is asked", () => {
     const d = decide(market(), 729.88, sigma, flat, 100000, fresh, { ...limits, stakeCents: 100000, maxSpentCentsPerDay: 1e6 });
-    if (d.order) expect(d.order.count * d.order.priceCents).toBeLessThanOrEqual(500);
+    if (d.order) expect(d.order.count * d.order.priceCents).toBeLessThanOrEqual(1000);
   });
 
   it("sells the whole position in the last minute, at the bid", () => {
@@ -57,9 +57,9 @@ describe("API trading decisions", () => {
     expect(d.position.side).toBe("none");
   });
 
-  it("sizes each bet by its edge (half Kelly), never above the cap", () => {
-    // The live case: DOWN at 14c, model 22%: (0.22-0.14)/0.86 * 1/2 * $15.19 = $0.70.
-    expect(kellyCents(22, 14, 1519)).toBe(70);
+  it("sizes each bet by its edge (full Kelly), never above the cap", () => {
+    // The live case: DOWN at 14c, model 22%: (0.22-0.14)/0.86 * $15.19 = $1.41.
+    expect(kellyCents(22, 14, 1519)).toBe(141);
     // A strong edge on a mid-priced side wants more than $1: capped at $1 by decide().
     expect(kellyCents(62, 40, 1519)).toBeGreaterThan(100);
     // No edge, no bet.

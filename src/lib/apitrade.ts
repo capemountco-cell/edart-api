@@ -9,10 +9,11 @@ import { analyse, expectedReturn, MIN_RETURN, quantLine, signalFor, type Quant, 
 /**
  * Bets are sized by the Kelly rule: buying at price c a side whose real
  * chance is p, the growth-optimal share of the balance is (p - c) / (1 - c).
- * Half of that is used (the model's p is an estimate; the user chose more risk than the usual quarter), never more than
- * the amount per buy the user set.
+ * The full amount is used: the user wants the fastest growth and accepts the
+ * swings (betting more than this would lower long-run growth, not raise
+ * it). Never more than the most per buy.
  */
-export const KELLY_FRACTION = 0.5;
+export const KELLY_FRACTION = 1;
 /** Smaller bets aren't worth Kalshi's rounded-up fees: skipped. */
 export const MIN_STAKE_CENTS = 10;
 
@@ -27,7 +28,7 @@ export function kellyCents(fairCents: number, priceCents: number, balanceCents: 
 /** A position worth less than this (cents) is dust: unsellable, ignored. */
 export const DUST_CENTS = 1;
 /** The most one buy may cost, whatever the request says (the app's own cap). */
-export const HARD_MAX_STAKE_CENTS = 500;
+export const HARD_MAX_STAKE_CENTS = 1000;
 
 export type Limits = { stakeCents: number; maxTradesPerDay: number; maxSpentCentsPerDay: number };
 export type Position = { side: "up" | "down" | "none"; contracts: number; entryCents: number };
