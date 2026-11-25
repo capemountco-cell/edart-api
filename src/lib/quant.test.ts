@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { signalFor, analyse, fairUp, feePoints, fromHistory, impliedSigma, lookAfterMs, phi, phiInv, quantLine, readingsFrom, stakeFrom, type Readings } from "./quant";
+import { expectedReturn, MIN_RETURN, signalFor, analyse, fairUp, feePoints, fromHistory, impliedSigma, lookAfterMs, phi, phiInv, quantLine, readingsFrom, stakeFrom, type Readings } from "./quant";
 
 const base: Readings = { zec_price: 0, target: 907.7, seconds_left: 0, up_cents: 32, down_cents: 70, held_side: "none", entry_cents: -1 };
 const history = [
@@ -120,6 +120,18 @@ describe("pricing", () => {
     const q = analyse(now, flatHistory, 1);
     expect(q.verdict).not.toMatch(/^BUY/);
     expect(signalFor(now, q, 1)).toBeNull();
+  });
+
+  it("never signals a buy whose upside is too small", () => {
+    // The real case: Down at 90c with a fair value of 97%: about +6%.
+    expect(expectedReturn(97.1, 90, 1)).toBeLessThan(MIN_RETURN);
+    const { samples } = fromHistory(history);
+    const pricey: Readings = { ...base, zec_price: 905, seconds_left: 510, up_cents: 10, down_cents: 90 };
+    const q = analyse(pricey, samples, 1);
+    expect(q.buyDownMax === null || q.buyDownMax < 90).toBe(true);
+    expect(q.verdict.startsWith("BUY DOWN")).toBe(false);
+    // A cheap side with a real edge still qualifies, and shows its return.
+    expect(expectedReturn(40, 30, 1)).toBeGreaterThan(MIN_RETURN);
   });
 
   it("checks the model's readings instead of trusting them", () => {
