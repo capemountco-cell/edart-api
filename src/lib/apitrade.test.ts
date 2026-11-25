@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decide, fillIsBuy, orderBody, sigmaFromCloses, type Day, type Limits, type Position } from "./apitrade";
+import { decide, fillIsBuy, kellyCents, orderBody, sigmaFromCloses, type Day, type Limits, type Position } from "./apitrade";
 import type { ZecMarket } from "./kalshi";
 
 const limits: Limits = { stakeCents: 100, maxTradesPerDay: 30, maxSpentCentsPerDay: 1500 };
@@ -54,6 +54,17 @@ describe("API trading decisions", () => {
     expect(d.dust).toBe(true);
     expect(d.order?.action === "sell").toBe(false);
     expect(d.position.side).toBe("none");
+  });
+
+  it("sizes each bet by its edge (quarter Kelly), never above the cap", () => {
+    // The live case: DOWN at 14c, model 22%: (0.22-0.14)/0.86 * 1/4 * $15.19 = $0.35.
+    expect(kellyCents(22, 14, 1519)).toBe(35);
+    // A strong edge on a mid-priced side wants more than $1: capped at $1 by decide().
+    expect(kellyCents(62, 40, 1519)).toBeGreaterThan(100);
+    // No edge, no bet.
+    expect(kellyCents(30, 30, 1519)).toBe(0);
+    const d = decide(market(), 729.88, sigma, flat, 1500, fresh, limits);
+    if (d.order) expect(d.order.count * d.order.priceCents).toBeLessThanOrEqual(100);
   });
 
   it("does nothing on a fairly priced market", () => {

@@ -42,8 +42,8 @@ export function readingsFrom(value: unknown): Readings | null {
 /** One earlier reading, recovered from the run's history. */
 export type Sample = { price: number; target: number; secondsLeft: number };
 
-/** No buying with less time left than this: too little time to get out. */
-export const MIN_ENTRY_SECONDS = 180;
+/** No buying with less time left than this: too little time to get out (5 minutes). */
+export const MIN_ENTRY_SECONDS = 300;
 /** Sell whatever is held with this little time left. */
 export const EXIT_BY_SECONDS = 60;
 /** Edge kept back for model error, in price points, after fees. */
@@ -290,7 +290,7 @@ export function analyse(now: Readings, history: Sample[], stake: number, measure
     const q = none(`collecting price samples (${have}/${MIN_PAIRS})`);
     if (held !== "none" && t <= EXIT_BY_SECONDS) q.verdict = "SELL NOW: under a minute left";
     if (held === "none" && t < MIN_ENTRY_SECONDS) {
-      q.verdict = "NO BUY: under 3 minutes left; idle until the next market";
+      q.verdict = "NO BUY: under 5 minutes left; idle until the next market";
       q.lookMs = idleMs(t);
     }
     return { ...q, sigma, source, bidHeld };
@@ -315,7 +315,7 @@ export function analyse(now: Readings, history: Sample[], stake: number, measure
     else if (bidHeld !== null && bidHeld >= sellAt) verdict = `SELL NOW: bid ${bidHeld}¢ ≥ ${sellAt}¢, the edge is used up${plText}`;
     else verdict = `HOLD: sell when the ${held === "up" ? "Up" : "Down"} bid reaches ${sellAt}¢ (now ${bidHeld}¢)${plText}`;
   } else if (!canEnter) {
-    verdict = "NO BUY: under 3 minutes left; idle until the next market";
+    verdict = "NO BUY: under 5 minutes left; idle until the next market";
   } else if (Math.abs(fairUpC - upMid) > MAX_DISAGREEMENT) {
     verdict = `NO BUY: model says Up ${r1(fairUpC)}%, market ${r1(upMid)}%; too far apart to trust`;
   } else if ((now.balance_dollars ?? -1) >= 0 && now.balance_dollars! < stake) {
