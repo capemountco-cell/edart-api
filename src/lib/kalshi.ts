@@ -91,7 +91,7 @@ export function privateKeyDer(pem: string): Uint8Array<ArrayBuffer> {
   const text = pem.replace(/\\n/g, "\n").trim();
   const marked = /-----BEGIN [A-Z ]*PRIVATE KEY-----([\s\S]*?)-----END [A-Z ]*PRIVATE KEY-----/i.exec(text);
   const b64 = (marked ? marked[1]! : text.replace(/-----[^-]*-----/g, "")).replace(/[^A-Za-z0-9+/=]/g, "");
-  if (b64.length < 200) throw new Error("KALSHI_PRIVATE_KEY doesn't look like a private key (too short)");
+  if (b64.length < 60) throw new Error("KALSHI_PRIVATE_KEY doesn't look like a private key (too short)");
   let body: Uint8Array<ArrayBuffer>;
   try {
     body = base64ToBytes(b64);
@@ -102,26 +102,46 @@ export function privateKeyDer(pem: string): Uint8Array<ArrayBuffer> {
   return isPkcs1(body) ? pkcs1ToPkcs8(body) : body;
 }
 
-let cachedKey: { pem: string; key: CryptoKey } | null = null;
+/** The Ed25519 algorithm identifier (OID 1.3.101.112) as it appears in a PKCS#8 key. */
+const ED25519_OID = [0x06, 0x03, 0x2b, 0x65, 0x70];
 
-async function signingKey(pem: string): Promise<CryptoKey> {
-  if (cachedKey?.pem === pem) return cachedKey.key;
-  const key = await crypto.subtle.importKey(
-    "pkcs8",
-    privateKeyDer(pem),
-    { name: "RSA-PSS", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-  cachedKey = { pem, key };
-  return key;
+/**
+ * Which kind of key PKCS#8 DER bytes hold. Kalshi issues Ed25519 keys by
+ * default and RSA keys on request; the PEM header doesn't tell them apart,
+ * the algorithm inside the key does.
+ */
+export function keyType(pkcs8: Uint8Array): "ed25519" | "rsa" {
+  const head = Array.from(pkcs8.slice(0, 16));
+  for (let i = 0; i + ED25519_OID.length <= head.length; i++) {
+    if (ED25519_OID.every((b, j) => head[i + j] === b)) return "ed25519";
+  }
+  return "rsa";
 }
 
-/** The signature Kalshi expects for one request. */
+type Signer = { type: "ed25519" | "rsa"; key: CryptoKey };
+let cachedKey: { pem: string; signer: Signer } | null = null;
+
+async function signer(pem: string): Promise<Signer> {
+  if (cachedKey?.pem === pem) return cachedKey.signer;
+  const der = privateKeyDer(pem);
+  const type = keyType(der);
+  const algorithm = type === "ed25519" ? { name: "Ed25519" } : { name: "RSA-PSS", hash: "SHA-256" };
+  const key = await crypto.subtle.importKey("pkcs8", der, algorithm, false, ["sign"]);
+  const made = { type, key };
+  cachedKey = { pem, signer: made };
+  return made;
+}
+
+/**
+ * The signature Kalshi expects for one request: over timestamp + method +
+ * path (no query string), Ed25519 for an Ed25519 key, RSA-PSS (SHA-256,
+ * salt 32) for an RSA key; base64.
+ */
 export async function sign(pem: string, timestampMs: string, method: string, path: string): Promise<string> {
-  const key = await signingKey(pem);
+  const { type, key } = await signer(pem);
   const message = new TextEncoder().encode(timestampMs + method.toUpperCase() + path.split("?")[0]);
-  const signature = await crypto.subtle.sign({ name: "RSA-PSS", saltLength: 32 }, key, message);
+  const algorithm = type === "ed25519" ? { name: "Ed25519" } : { name: "RSA-PSS", saltLength: 32 };
+  const signature = await crypto.subtle.sign(algorithm, key, message);
   return bytesToBase64(new Uint8Array(signature));
 }
 
