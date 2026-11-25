@@ -384,13 +384,13 @@ function balanceParts(now: Readings, startBalance: number | null): string[] {
 }
 
 /** The line added under each step: readable in the chat, and parsed back from history. */
-export function quantLine(now: Readings, q: Quant, startBalance: number | null = null): string {
+export function quantLine(now: Readings, q: Quant, startBalance: number | null = null, coin = "ZEC"): string {
   const money = balanceParts(now, startBalance);
   if (!(now.zec_price > 0 && now.target > 0 && now.seconds_left >= 0)) {
     return [`📊 ${q.verdict}`, ...money].join(" · ");
   }
   const parts = [
-    `📊 ZEC ${now.zec_price} / target ${now.target} · ${Math.round(now.seconds_left)}s`,
+    `📊 ${coin} ${now.zec_price} / target ${now.target} · ${Math.round(now.seconds_left)}s`,
     `Up ${now.up_cents}¢ Down ${now.down_cents}¢`,
   ];
   if (q.fairUp !== null) parts.push(`fair Up ${r1(100 * q.fairUp)}%`);

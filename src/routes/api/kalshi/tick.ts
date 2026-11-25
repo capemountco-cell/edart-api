@@ -1,9 +1,26 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
-import { decide, describe, place, position, today, zecSigma, zecSpot, HARD_MAX_STAKE_CENTS } from "@/lib/apitrade";
-import { balanceCents, credentialsFromEnv, currentZecMarket } from "@/lib/kalshi";
+import {
+  choose,
+  coinbaseSpotSigma,
+  decide,
+  describe,
+  place,
+  positions,
+  today,
+  zecSigma,
+  zecSpot,
+  HARD_MAX_STAKE_CENTS,
+  type Candidate,
+  type Position,
+} from "@/lib/apitrade";
+import { balanceCents, COINS, credentialsFromEnv, currentMarket, ZEC_15M_SERIES, type Coin, type ZecMarket } from "@/lib/kalshi";
+import { MIN_ENTRY_SECONDS } from "@/lib/quant";
 
 // One step of an API trading run, called by Edart about once a second.
+// Every coin in COINS is looked at: a held position is managed first;
+// otherwise, while buying is allowed, the coin with the best buy is traded,
+// and the first coin (ZEC) is shown when nothing is worth buying.
 // "watch" only reports; "trade" places the order the model decides on; an
 // `approve` places an order the user confirmed, if a fresh look still
 // decides on the same order. Limits are checked on every order.
@@ -37,6 +54,15 @@ function safeEqual(a: string, b: string) {
 }
 
 const message = (e: unknown) => (e instanceof Error ? e.message : "unknown error");
+const FLAT: Position = { side: "none", contracts: 0, entryCents: 0 };
+
+async function spotSigma(coin: Coin): Promise<{ spot: number; sigma: number | null }> {
+  if (coin.series === ZEC_15M_SERIES) {
+    const [spot, sigma] = await Promise.all([zecSpot(), zecSigma().catch(() => null)]);
+    return { spot, sigma };
+  }
+  return coinbaseSpotSigma(coin.coinbase);
+}
 
 export const Route = createFileRoute("/api/kalshi/tick")({
   server: {
@@ -60,17 +86,51 @@ export const Route = createFileRoute("/api/kalshi/tick")({
         const body = parsed.data;
 
         try {
-          const market = await currentZecMarket();
-          if (!market) return json({ line: "📊 No ZEC 15-minute market is open right now.", nextLookMs: 15000 });
-          const [spot, sigma, pos, balance, day] = await Promise.all([
-            zecSpot(),
-            zecSigma().catch(() => null),
-            position(creds, market.ticker),
+          const now = Date.now();
+          const [found, held, balance, day] = await Promise.all([
+            Promise.all(COINS.map((c) => currentMarket(c.series, now).catch(() => null))),
+            positions(creds),
             balanceCents(creds),
             today(creds, body.daySinceSec),
           ]);
-          const d = decide(market, spot, sigma, pos, balance, day, body);
-          const lookMs = Math.max(1000, d.quant.lookMs);
+          const open = COINS.flatMap((coin, i) => (found[i] ? [{ coin, market: found[i]! as ZecMarket }] : []));
+          if (open.length === 0) return json({ line: "📊 No 15-minute market is open right now.", nextLookMs: 15000 });
+
+          const look = async (list: typeof open): Promise<Candidate[]> =>
+            (
+              await Promise.all(
+                list.map(async ({ coin, market }): Promise<Candidate | null> => {
+                  try {
+                    const { spot, sigma } = await spotSigma(coin);
+                    const pos = held.get(market.ticker) ?? FLAT;
+                    return { coin, market, spot, sigma, decision: decide(market, spot, sigma, pos, balance, day, body, coin.coin) };
+                  } catch {
+                    return null;
+                  }
+                }),
+              )
+            ).filter((c): c is Candidate => c !== null);
+
+          // First the coins with a position or named by an approval: one of
+          // those is acted on. Otherwise every coin while buying is allowed
+          // (the best buy wins), else just the first coin, to show.
+          const named = open.filter((o) => held.has(o.market.ticker) || o.market.ticker === body.approve?.ticker);
+          const candidates = await look(named);
+          const pinned = candidates.filter(
+            (c) => c.decision.position.side !== "none" || c.market.ticker === body.approve?.ticker,
+          );
+          if (pinned.length === 0) {
+            const rest = open.filter((o) => !named.includes(o));
+            const buying = open[0]!.market.secondsLeft >= MIN_ENTRY_SECONDS;
+            candidates.push(...(await look(buying ? rest : rest.filter((o) => o === open[0]))));
+            candidates.sort((a, b) => COINS.indexOf(a.coin) - COINS.indexOf(b.coin));
+          }
+          const chosen = choose(pinned.length > 0 ? pinned : candidates, body.approve?.ticker);
+          if (!chosen) return json({ error: "no exchange price right now" }, 502);
+          const { coin, market, spot, sigma, decision: d } = chosen;
+          // While nothing is bought, look again as soon as any coin might qualify.
+          const soonest = chosen.decision.order ? d.quant.lookMs : Math.min(...candidates.map((c) => c.decision.quant.lookMs));
+          const lookMs = Math.max(1000, soonest);
 
           const matchesApproval =
             body.approve !== undefined &&
@@ -102,7 +162,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
             nextLookMs: lookMs,
             // Structured numbers for the app's charts and panels.
             state: {
-              coin: "ZEC",
+              coin: coin.coin,
               ticker: market.ticker,
               closeTime: market.closeTime,
               secondsLeft: market.secondsLeft,
