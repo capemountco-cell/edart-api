@@ -48,6 +48,14 @@ describe("API trading decisions", () => {
     expect(d.order).toEqual({ ticker: "KXZEC15M-TEST", outcome: "no", action: "sell", count: 1.37, priceCents: 66 });
   });
 
+  it("ignores a sliver under a cent instead of trying to sell it over and over", () => {
+    const dust: Position = { side: "down", contracts: 0.01, entryCents: 19 };
+    const d = decide(market({ secondsLeft: 225, downBid: 14, downAsk: 16, upBid: 84, upAsk: 86 }), 729.8, sigma, dust, 1519, fresh, limits);
+    expect(d.dust).toBe(true);
+    expect(d.order?.action === "sell").toBe(false);
+    expect(d.position.side).toBe("none");
+  });
+
   it("does nothing on a fairly priced market", () => {
     const d = decide(market({ upAsk: 51, upBid: 49, downAsk: 51, downBid: 49 }), 730, sigma, flat, 1500, fresh, limits);
     expect(d.order).toBeNull();

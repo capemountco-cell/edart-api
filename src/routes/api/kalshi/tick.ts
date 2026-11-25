@@ -100,6 +100,29 @@ export const Route = createFileRoute("/api/kalshi/tick")({
             orderError,
             approvalExpired: body.approve !== undefined && !matchesApproval,
             nextLookMs: lookMs,
+            // Structured numbers for the app's charts and panels.
+            state: {
+              coin: "ZEC",
+              ticker: market.ticker,
+              closeTime: market.closeTime,
+              secondsLeft: market.secondsLeft,
+              target: market.target,
+              spot,
+              upAsk: market.upAsk,
+              upBid: market.upBid,
+              downAsk: market.downAsk,
+              downBid: market.downBid,
+              fairUp: d.quant.fairUp,
+              sigmaPerMin: sigma === null ? null : sigma * Math.sqrt(60),
+              verdict: d.quant.verdict,
+              buyUpMax: d.quant.buyUpMax,
+              buyDownMax: d.quant.buyDownMax,
+              sellAt: d.quant.sellAt,
+              position: d.position,
+              dustIgnored: d.dust,
+              balanceCents: balance,
+              day,
+            },
           });
         } catch (e) {
           return json({ error: message(e) }, 502);
