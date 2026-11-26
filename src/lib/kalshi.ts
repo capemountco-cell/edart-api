@@ -290,12 +290,6 @@ type RawMarket = {
   no_ask_dollars?: string;
 };
 
-const cents = (dollars: string | undefined): number | null => {
-  if (dollars === undefined || dollars === null || dollars === "") return null;
-  const v = Number(dollars);
-  return Number.isFinite(v) && v > 0 ? Math.round(v * 10000) / 100 : null;
-};
-
 /** The ZEC 15-minute market that closes next (public data; no key needed). */
 export function currentZecMarket(now = Date.now()): Promise<ZecMarket | null> {
   return currentMarket(ZEC_15M_SERIES, now);
@@ -365,16 +359,14 @@ export async function currentMarket(series: string, now = Date.now()): Promise<Z
   const m = open[0];
   if (!m) return null;
   const live = await liveQuote(m.ticker).catch(() => null);
+  // When the book can't be read (Kalshi answers "too many requests" at
+  // times), the list's prices are not a stand-in: orders sent at a price a
+  // minute old fill nothing. No prices means no trade until the next look.
   return {
     ticker: m.ticker,
     target: m.floor_strike!,
     closeTime: m.close_time,
     secondsLeft: Math.max(0, Math.round((Date.parse(m.close_time) - now) / 1000)),
-    ...(live ?? {
-      upBid: cents(m.yes_bid_dollars),
-      upAsk: cents(m.yes_ask_dollars),
-      downBid: cents(m.no_bid_dollars),
-      downAsk: cents(m.no_ask_dollars),
-    }),
+    ...(live ?? { upBid: null, upAsk: null, downBid: null, downAsk: null }),
   };
 }
