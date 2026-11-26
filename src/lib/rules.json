@@ -5,8 +5,14 @@
   "safetyPoints": 3,
   "minEntrySeconds": 300,
   "kellyFraction": 0.5,
-  "maxBetCents": 1000,
+  "maxBetCents": 200,
   "maxBetFraction": 0.25,
   "stopLoss": null,
-  "exitMarketWeight": 0.25
+  "exitMarketWeight": 0.25,
+  "onlyWithTrend": true,
+  "noBuyHoursET": [
+    6,
+    12
+  ],
+  "dailyLossLimitCents": 600
 }

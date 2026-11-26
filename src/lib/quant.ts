@@ -106,10 +106,23 @@ export function phiInv(p: number): number {
 }
 
 /** Probability that ZEC ends above the target, with volatility `sigma` per √second. */
-export function fairUp(price: number, target: number, secondsLeft: number, sigma: number): number {
-  const spread = sigma * Math.sqrt(Math.max(secondsLeft, 1));
-  if (!(spread > 0)) return price > target ? 1 : price < target ? 0 : 0.5;
-  return phi(Math.log(price / target) / spread);
+export function fairUp(price: number, target: number, secondsLeft: number, sigma: number, drift = 0): number {
+  const t = Math.max(secondsLeft, 1);
+  const spread = sigma * Math.sqrt(t);
+  // `drift`: expected log move per second (the coin's recent direction,
+  // weighted by the rules); 0 = no view on direction.
+  const move = Math.log(price / target) + (Number.isFinite(drift) ? drift : 0) * t;
+  if (!(spread > 0)) return move > 0 ? 1 : move < 0 ? 0 : 0.5;
+  return phi(move / spread);
+}
+
+/**
+ * The coin's recent direction: log change per second from `then` (the price
+ * `minutes` ago) to `now`; 0 when it can't be told.
+ */
+export function driftPerSecond(now: number | null, then: number | null, minutes: number): number {
+  if (!(now !== null && then !== null && now > 0 && then > 0 && minutes > 0)) return 0;
+  return Math.log(now / then) / (minutes * 60);
 }
 
 /**
@@ -249,7 +262,7 @@ function sideTrusted(ask: number, sideMid: number, fairCents: number, rules: Rul
 }
 
 /** Everything the agent needs to act on this market now. */
-export function analyse(now: Readings, history: Sample[], stake: number, measuredSigma?: number, rules: Rules = RULES): Quant {
+export function analyse(now: Readings, history: Sample[], stake: number, measuredSigma?: number, rules: Rules = RULES, recentDrift = 0): Quant {
   const idleText = `NO BUY: under ${minutesText(rules.minEntrySeconds)} left; idle until the next market`;
   const none = (verdict: string): Quant => ({
     sigma: null, source: "none", fairUp: null, buyUpMax: null, buyDownMax: null, sellAt: null, bidHeld: null, verdict,
@@ -299,7 +312,7 @@ export function analyse(now: Readings, history: Sample[], stake: number, measure
     return { ...q, sigma, source, bidHeld };
   }
 
-  const f = fairUp(price, target, t, sigma);
+  const f = fairUp(price, target, t, sigma, rules.trendWeight * recentDrift);
   const fairUpC = 100 * f;
   const fairDownC = 100 - fairUpC;
   const canEnter = t >= rules.minEntrySeconds;

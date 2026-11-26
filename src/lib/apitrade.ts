@@ -4,8 +4,8 @@
 // model as signal mode. `decide` is pure; the rest talks to the network.
 
 import { kalshi, onOfferUpTo, type Coin, type KalshiCredentials, type ZecMarket } from "./kalshi";
-import { analyse, EXIT_BY_SECONDS, expectedReturn, quantLine, signalFor, type Quant, type Readings } from "./quant";
-import { HARD_MAX_BET_CENTS, RULES, type Rules } from "./rules";
+import { analyse, driftPerSecond, EXIT_BY_SECONDS, expectedReturn, quantLine, signalFor, type Quant, type Readings } from "./quant";
+import { buyGuard, HARD_MAX_BET_CENTS, RULES, type Rules } from "./rules";
 
 /**
  * Bets are sized by the Kelly rule: buying at price c a side whose real
@@ -74,7 +74,7 @@ export type Decision = {
 const roundDown2 = (x: number) => Math.floor(x * 100 + 1e-9) / 100;
 
 /** One coin's market, looked at now. */
-export type Candidate = { coin: Coin; market: ZecMarket; spot: number; sigma: number | null; decision: Decision };
+export type Candidate = { coin: Coin; market: ZecMarket; spot: number; sigma: number | null; drift?: number; decision: Decision };
 
 /**
  * Which coin to act on: the one an approval names; else one with a position
@@ -103,6 +103,10 @@ export function decide(
   limits: Limits,
   coin = "ZEC",
   rules: Rules = RULES,
+  /** The coin's recent direction (log change per second over rules.trendMinutes); 0 = unknown. */
+  recentDrift = 0,
+  /** Now, and today's closed-trade profit (Kalshi's numbers), for the rules' guards. */
+  context: { nowMs?: number; dayProfitCents?: number | null } = {},
 ): Decision {
   // A sliver left from an earlier sale (worth under a cent) can't be sold
   // and isn't a position: trade as if flat.
@@ -129,7 +133,7 @@ export function decide(
     Math.min(limits.stakeCents, HARD_MAX_STAKE_CENTS, rules.maxBetCents, Math.floor(balanceCents), Math.floor(balanceCents * rules.maxBetFraction)),
   );
   const stake = stakeCents / 100;
-  const quant = analyse(readings, [], stake, sigma ?? undefined, rules);
+  const quant = analyse(readings, [], stake, sigma ?? undefined, rules, recentDrift);
   // Cutting a loss early (when the rules turn it on): a held side whose bid
   // has fallen under a share of the price paid, with time still left, is
   // sold now rather than held to fair value or the last minute.
@@ -167,7 +171,9 @@ export function decide(
   } else if (quant.verdict.startsWith("BUY") && position.side === "none") {
     const up = quant.verdict.startsWith("BUY UP");
     const ask = up ? market.upAsk : market.downAsk;
-    if (ask !== null && ask >= 1) {
+    const guard = buyGuard(rules, up ? "up" : "down", recentDrift, context.nowMs ?? Date.now(), context.dayProfitCents ?? null);
+    if (guard) refused = guard;
+    else if (ask !== null && ask >= 1) {
       const price = Math.ceil(ask);
       const fair = quant.fairUp === null ? 0 : up ? 100 * quant.fairUp : 100 - 100 * quant.fairUp;
       const kelly = kellyCents(fair, price, balanceCents, rules.kellyFraction);
@@ -258,38 +264,57 @@ export function sigmaFromCloses(closesNewestFirst: number[]): number | null {
   return Math.sqrt(num / den / 60);
 }
 
+/** One-minute closes, newest first: [start time (unix s), close]. */
+export type Closes = [number, number][];
+
 /**
- * Another coin's price (Coinbase's live ticker, the middle of bid and ask)
- * and volatility (one-minute candles). The candles lag minutes behind, so
- * they never give the price.
+ * A coin's volatility and recent closes from Coinbase's one-minute candles,
+ * kept 30 seconds (while the server stays warm): an hour of candles barely
+ * moves in that time, and six coins a second would strain Coinbase's limit.
+ * The candles lag a few minutes, so they never give the price.
  */
-export async function coinbaseSpotSigma(product: string, now = Date.now()): Promise<{ spot: number; sigma: number | null }> {
-  const base = `https://api.exchange.coinbase.com/products/${product}`;
+export async function candleInfo(product: string, now = Date.now()): Promise<{ sigma: number | null; closes: Closes }> {
   const cached = SIGMA_CACHE.get(product);
-  const [ticker, sigma] = await Promise.all([
-    json<{ bid: string; ask: string }>(`${base}/ticker`),
-    cached && now - cached.at < SIGMA_TTL_MS
-      ? cached.sigma
-      : json<number[][]>(`${base}/candles?granularity=60`)
-          .then((candles) => {
-            const s = sigmaFromCloses(candles.slice(0, 61).map((c) => c[4]!));
-            SIGMA_CACHE.set(product, { at: now, sigma: s });
-            return s;
-          })
-          .catch(() => null),
+  if (cached && now - cached.at < SIGMA_TTL_MS) return cached;
+  try {
+    const candles = await json<number[][]>(`https://api.exchange.coinbase.com/products/${product}/candles?granularity=60`);
+    const closes: Closes = candles.slice(0, 120).map((c) => [c[0]!, c[4]!]);
+    const info = { at: now, sigma: sigmaFromCloses(closes.slice(0, 61).map((c) => c[1])), closes };
+    SIGMA_CACHE.set(product, info);
+    return info;
+  } catch {
+    return { sigma: null, closes: [] };
+  }
+}
+
+/** The close of the candle that started at or just before `unix`; null if none is near. */
+export function closeAt(closes: Closes, unix: number): number | null {
+  for (const [t, c] of closes) if (t <= unix) return unix - t <= 180 ? c : null;
+  return null;
+}
+
+/** The coin's recent direction: log change per second from `minutes` ago to `spot`. */
+export function recentDrift(spot: number, closes: Closes, minutes: number, nowMs = Date.now()): number {
+  return driftPerSecond(spot, closeAt(closes, Math.floor(nowMs / 1000) - minutes * 60), minutes);
+}
+
+/** Another coin's price (Coinbase's live ticker, the middle of bid and ask), volatility and recent direction. */
+export async function coinbaseSpotSigma(
+  product: string,
+  now = Date.now(),
+  trendMinutes = RULES.trendMinutes,
+): Promise<{ spot: number; sigma: number | null; drift: number }> {
+  const [ticker, info] = await Promise.all([
+    json<{ bid: string; ask: string }>(`https://api.exchange.coinbase.com/products/${product}/ticker`),
+    candleInfo(product, now),
   ]);
   const spot = (Number(ticker.bid) + Number(ticker.ask)) / 2;
   if (!(spot > 0)) throw new Error(`no exchange price for ${product} right now`);
-  return { spot, sigma };
+  return { spot, sigma: info.sigma, drift: recentDrift(spot, info.closes, trendMinutes, now) };
 }
 
-/**
- * Volatility from an hour of one-minute candles barely moves in 30 seconds,
- * so it is kept that long (while the server stays warm) to spare Coinbase's
- * request limit, which six coins a second would otherwise strain.
- */
 const SIGMA_TTL_MS = 30_000;
-const SIGMA_CACHE = new Map<string, { at: number; sigma: number | null }>();
+const SIGMA_CACHE = new Map<string, { at: number; sigma: number | null; closes: Closes }>();
 
 export async function zecSigma(): Promise<number | null> {
   const candles = await json<number[][]>("https://api.exchange.coinbase.com/products/ZEC-USD/candles?granularity=60");

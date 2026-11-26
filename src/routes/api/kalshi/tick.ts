@@ -1,13 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import {
+  candleInfo,
   choose,
   coinbaseSpotSigma,
   decide,
   describe,
   place,
   positions,
-  zecSigma,
+  recentDrift,
   zecSpot,
   HARD_MAX_STAKE_CENTS,
   type Candidate,
@@ -59,10 +60,10 @@ function safeEqual(a: string, b: string) {
 const message = (e: unknown) => (e instanceof Error ? e.message : "unknown error");
 const FLAT: Position = { side: "none", contracts: 0, entryCents: 0 };
 
-async function spotSigma(coin: Coin): Promise<{ spot: number; sigma: number | null }> {
+async function spotSigma(coin: Coin): Promise<{ spot: number; sigma: number | null; drift: number }> {
   if (coin.series === ZEC_15M_SERIES) {
-    const [spot, sigma] = await Promise.all([zecSpot(), zecSigma().catch(() => null)]);
-    return { spot, sigma };
+    const [spot, info] = await Promise.all([zecSpot(), candleInfo(coin.coinbase)]);
+    return { spot, sigma: info.sigma, drift: recentDrift(spot, info.closes, RULES.trendMinutes) };
   }
   return coinbaseSpotSigma(coin.coinbase);
 }
@@ -124,9 +125,9 @@ export const Route = createFileRoute("/api/kalshi/tick")({
               await Promise.all(
                 list.map(async ({ coin, market }): Promise<Candidate | null> => {
                   try {
-                    const { spot, sigma } = await spotSigma(coin);
+                    const { spot, sigma, drift } = await spotSigma(coin);
                     const pos = held.get(market.ticker) ?? FLAT;
-                    return { coin, market, spot, sigma, decision: decide(market, spot, sigma, pos, balance, day, limits, coin.coin) };
+                    return { coin, market, spot, sigma, drift, decision: decide(market, spot, sigma, pos, balance, day, limits, coin.coin, RULES, drift, { dayProfitCents: ledger.profitCents }) };
                   } catch {
                     return null;
                   }
@@ -150,7 +151,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           }
           const chosen = choose(pinned.length > 0 ? pinned : candidates, body.approve?.ticker);
           if (!chosen) return json({ error: "no exchange price right now" }, 502);
-          const { coin, market, spot, sigma, decision: d } = chosen;
+          const { coin, market, spot, sigma, drift, decision: d } = chosen;
           // While nothing is bought, look again as soon as any coin might qualify.
           const soonest = chosen.decision.order ? d.quant.lookMs : Math.min(...candidates.map((c) => c.decision.quant.lookMs));
           const lookMs = Math.max(1000, soonest);
@@ -192,7 +193,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
               let heldNow: Parameters<typeof planResting>[0] = null;
               if (d.order?.action === "buy" && placed && placed.filled > 0) {
                 const bought: Position = { side: d.order.outcome === "yes" ? "up" : "down", contracts: placed.filled, entryCents: d.order.priceCents };
-                const after = decide(market, spot, sigma, bought, balance, day, limits, coin.coin);
+                const after = decide(market, spot, sigma, bought, balance, day, limits, coin.coin, RULES, drift ?? 0, { dayProfitCents: ledger.profitCents });
                 heldNow = { ticker: market.ticker, position: bought, sellAtCents: after.quant.sellAt, secondsLeft: market.secondsLeft };
               } else if (d.position.side !== "none") {
                 const left = d.order?.action === "sell" && placed ? d.position.contracts - placed.filled : d.position.contracts;
