@@ -218,13 +218,40 @@ async function allPages<T>(creds: KalshiCredentials, path: string, key: string, 
   return out;
 }
 
-/** Today's trades from Kalshi: fills and settlements since `sinceSec` (the start of the user's day). */
-export async function dayLedger(creds: KalshiCredentials, sinceSec: number): Promise<Today> {
-  const since = Math.floor(sinceSec);
-  const [fills, settlements] = await Promise.all([
-    allPages<RawFill>(creds, `/portfolio/fills?min_ts=${since}&limit=1000`, "fills"),
-    allPages<RawSettlement>(creds, `/portfolio/settlements?min_ts=${since}&limit=1000`, "settlements"),
+/** An order as Kalshi returns it (only the fields used here). */
+export type RawOrder = { order_id?: string; client_order_id?: string; ticker?: string };
+
+/** Orders Monemetrics places carry a client order id starting with this (see apitrade.ts place()). */
+export const OWN_ORDER_PREFIX = "edart-";
+
+/**
+ * Only Monemetrics' trading: the fills and settlements of markets where at
+ * least one of its own orders filled. The account may also hold the user's
+ * own trades from the Kalshi app, or older trades from before Monemetrics,
+ * which are not its record. A market it traded keeps every fill, so a
+ * position it opened and the user closed by hand still adds up.
+ */
+export function onlyOwn(fills: RawFill[], settlements: RawSettlement[], orders: RawOrder[]): { fills: RawFill[]; settlements: RawSettlement[] } {
+  const own = new Set(orders.filter((o) => (o.client_order_id ?? "").startsWith(OWN_ORDER_PREFIX)).map((o) => o.order_id));
+  const tickers = new Set(fills.filter((f) => f.order_id !== undefined && own.has(f.order_id)).map((f) => f.ticker ?? f.market_ticker));
+  return {
+    fills: fills.filter((f) => tickers.has(f.ticker ?? f.market_ticker)),
+    settlements: settlements.filter((x) => tickers.has(x.ticker)),
+  };
+}
+
+async function ownRecords(creds: KalshiCredentials, fromSec: number, maxPages: number) {
+  const [fills, settlements, orders] = await Promise.all([
+    allPages<RawFill>(creds, `/portfolio/fills?min_ts=${fromSec}&limit=1000`, "fills", maxPages),
+    allPages<RawSettlement>(creds, `/portfolio/settlements?min_ts=${fromSec}&limit=1000`, "settlements", maxPages),
+    allPages<RawOrder>(creds, `/portfolio/orders?min_ts=${fromSec}&limit=1000`, "orders", maxPages),
   ]);
+  return onlyOwn(fills, settlements, orders);
+}
+
+/** Today's trades from Kalshi (Monemetrics' own): fills and settlements since `sinceSec` (the start of the user's day). */
+export async function dayLedger(creds: KalshiCredentials, sinceSec: number): Promise<Today> {
+  const { fills, settlements } = await ownRecords(creds, Math.floor(sinceSec), 10);
   return todayFrom(fills, settlements);
 }
 
@@ -287,9 +314,6 @@ export async function historyLedger(creds: KalshiCredentials, days: number, tz: 
   const sinceMs = nowMs - days * 86_400_000;
   // A day earlier, so trades that opened just before the window are whole.
   const from = Math.floor(sinceMs / 1000) - 86_400;
-  const [fills, settlements] = await Promise.all([
-    allPages<RawFill>(creds, `/portfolio/fills?min_ts=${from}&limit=1000`, "fills", 60),
-    allPages<RawSettlement>(creds, `/portfolio/settlements?min_ts=${from}&limit=1000`, "settlements", 60),
-  ]);
+  const { fills, settlements } = await ownRecords(creds, from, 60);
   return historyFrom(fills, settlements, sinceMs, tz);
 }
