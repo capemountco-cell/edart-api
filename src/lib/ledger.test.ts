@@ -164,3 +164,23 @@ describe("history over many days", () => {
     expect(zoneOrDefault("Not/AZone")).toBe("America/Los_Angeles");
   });
 });
+
+describe("only Monemetrics' own trading", () => {
+  it("keeps markets where one of its orders filled, and drops the user's other trades", async () => {
+    const { onlyOwn } = await import("./ledger");
+    const fills = [
+      { ticker: "KXDOGE15M-A", order_id: "o1", book_side: "ask" as const, count_fp: "5", yes_price_dollars: "0.70" },
+      { ticker: "KXDOGE15M-A", order_id: "manual", book_side: "bid" as const, count_fp: "5", yes_price_dollars: "0.52" },
+      { ticker: "KXZEC15M-OLD", order_id: "old", book_side: "bid" as const, count_fp: "3", yes_price_dollars: "0.40" },
+    ];
+    const settlements = [{ ticker: "KXZEC15M-OLD", market_result: "no" }, { ticker: "KXDOGE15M-A", market_result: "yes" }];
+    const orders = [
+      { order_id: "o1", client_order_id: "edart-1-2" },
+      { order_id: "manual", client_order_id: "" },
+      { order_id: "old", client_order_id: "" },
+    ];
+    const own = onlyOwn(fills, settlements, orders);
+    expect(own.fills.map((f) => f.order_id)).toEqual(["o1", "manual"]);
+    expect(own.settlements.map((x) => x.ticker)).toEqual(["KXDOGE15M-A"]);
+  });
+});
