@@ -18,3 +18,10 @@ Object.defineProperty(window, "matchMedia", {
     dispatchEvent: () => {},
   }),
 });
+
+// Tests decide under the default rules, not whatever the automatic rule check
+// last wrote to rules.json (rules.test.ts checks the real file separately).
+vi.mock("@/lib/rules.json", async () => {
+  const { DEFAULT_RULES } = await vi.importActual<typeof import("@/lib/rules")>("@/lib/rules");
+  return { default: DEFAULT_RULES };
+});

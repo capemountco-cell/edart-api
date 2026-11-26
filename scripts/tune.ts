@@ -150,32 +150,49 @@ async function coinbaseCloses(
   return closes;
 }
 
+/** Batch size for Kalshi's candlestick endpoint: it serves at most 10,000 candles a request. */
+const BATCH = 20;
+
 async function load(coin: Coin, from: number, to: number): Promise<CoinData> {
-  const raw = await settledMarkets(coin.series, from, to);
-  const markets: MarketData[] = [];
-  for (const m of raw.sort((a, b) => Date.parse(a.close_time) - Date.parse(b.close_time))) {
-    const open = Date.parse(m.open_time) / 1000;
-    const close = Date.parse(m.close_time) / 1000;
-    let d: { candlesticks?: Candle[] };
+  const raw = (await settledMarkets(coin.series, from, to)).sort(
+    (a, b) => Date.parse(a.close_time) - Date.parse(b.close_time),
+  );
+  const cacheFile = (ticker: string) => join(CACHE, `k-${ticker}.json`);
+  const candlesOf = new Map<string, Candle[]>();
+  const missing: RawMarket[] = [];
+  for (const m of raw) {
+    if (existsSync(cacheFile(m.ticker)))
+      candlesOf.set(m.ticker, JSON.parse(readFileSync(cacheFile(m.ticker), "utf8")) as Candle[]);
+    else missing.push(m);
+  }
+  // Settled markets never change, so each is fetched once (20 at a time) and cached.
+  for (let i = 0; i < missing.length; i += BATCH) {
+    const chunk = missing.slice(i, i + BATCH);
+    const start = Math.min(...chunk.map((m) => Date.parse(m.open_time) / 1000));
+    const end = Math.max(...chunk.map((m) => Date.parse(m.close_time) / 1000));
     try {
-      d = await getJson<{ candlesticks?: Candle[] }>(
-        `${KALSHI}/series/${coin.series}/markets/${m.ticker}/candlesticks?start_ts=${open}&end_ts=${close}&period_interval=1`,
-        `k-${m.ticker}`,
+      const d = await getJson<{ markets?: { market_ticker: string; candlesticks?: Candle[] }[] }>(
+        `${KALSHI}/markets/candlesticks?market_tickers=${chunk.map((m) => m.ticker).join(",")}&start_ts=${start}&end_ts=${end}&period_interval=1`,
       );
-    } catch (e) {
-      // Kalshi kept refusing: leave this market out rather than give up.
-      skipped.push(m.ticker);
-      continue;
+      for (const m of d.markets ?? []) {
+        candlesOf.set(m.market_ticker, m.candlesticks ?? []);
+        writeFileSync(cacheFile(m.market_ticker), JSON.stringify(m.candlesticks ?? []));
+      }
+    } catch {
+      // Kalshi kept refusing: leave these markets out rather than give up.
+      skipped.push(...chunk.map((m) => m.ticker));
     }
-    markets.push({
+  }
+  const markets: MarketData[] = raw
+    .filter((m) => candlesOf.has(m.ticker))
+    .map((m) => ({
       ticker: m.ticker,
-      open,
-      close,
+      open: Date.parse(m.open_time) / 1000,
+      close: Date.parse(m.close_time) / 1000,
       target: m.floor_strike!,
       result: m.result as "yes" | "no",
-      candles: d.candlesticks ?? [],
-    });
-  }
+      candles: candlesOf.get(m.ticker)!,
+    }));
   const closes = await coinbaseCloses(coin.coinbase, from - 75 * 60, to);
   return { coin, markets, closes };
 }

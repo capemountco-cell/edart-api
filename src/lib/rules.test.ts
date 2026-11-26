@@ -9,7 +9,8 @@ import {
   SAFETY_POINTS,
 } from "./quant";
 import { DEFAULT_RULES, minutesText, parseRules, RULES, type Rules } from "./rules";
-import live from "./rules.json";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 const limits = { stakeCents: 1000, maxTradesPerDay: 100, maxSpentCentsPerDay: 10000 };
 const fresh = { buys: 0, spentCents: 0 };
@@ -40,9 +41,13 @@ describe("the rules file", () => {
     });
   });
 
-  it("the live file parses cleanly (nothing falls back)", () => {
-    expect(parseRules(live)).toEqual({ ...DEFAULT_RULES, ...(live as Partial<Rules>) });
-    expect(RULES).toEqual(parseRules(live));
+  it("tests run under the default rules, whatever the live file says", () => {
+    expect(RULES).toEqual(DEFAULT_RULES);
+  });
+
+  it("the live file on disk parses cleanly (nothing falls back)", () => {
+    const real = JSON.parse(readFileSync(join(__dirname, "rules.json"), "utf8")) as Partial<Rules>;
+    expect(parseRules(real)).toEqual({ ...DEFAULT_RULES, ...real });
   });
 
   it("falls back to the default for anything missing, mistyped or out of range", () => {

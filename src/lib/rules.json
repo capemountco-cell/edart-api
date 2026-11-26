@@ -1,7 +1,7 @@
 {
   "minEntryCents": 10,
   "maxEntryCents": 75,
-  "minReturn": 0.15,
+  "minReturn": 0.2,
   "safetyPoints": 3,
   "minEntrySeconds": 300,
   "kellyFraction": 1,
