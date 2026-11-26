@@ -4,7 +4,7 @@
 // model as signal mode. `decide` is pure; the rest talks to the network.
 
 import { kalshi, onOfferUpTo, type Coin, type KalshiCredentials, type ZecMarket } from "./kalshi";
-import { analyse, driftPerSecond, EXIT_BY_SECONDS, expectedReturn, quantLine, signalFor, type Quant, type Readings } from "./quant";
+import { analyse, driftPerSecond, maxBuy, EXIT_BY_SECONDS, expectedReturn, quantLine, signalFor, type Quant, type Readings } from "./quant";
 import { buyGuard, HARD_MAX_BET_CENTS, RULES, type Rules } from "./rules";
 
 /**
@@ -200,7 +200,13 @@ export function decide(
       // never past the most worth paying. Fills happen at the best prices
       // on offer, so it usually costs the ask; the count keeps the bet
       // within its size even at the limit.
-      const most = (up ? buyQuant.buyUpMax : buyQuant.buyDownMax) ?? price;
+      // When the ask is already at the most worth paying, a one-cent move
+      // as the order goes out cancels it (most missed buys looked like
+      // that). Allow a little more, as long as even that price keeps half
+      // the required return; the order still fills at the best price on offer.
+      const strict = (up ? buyQuant.buyUpMax : buyQuant.buyDownMax) ?? price;
+      const loose = maxBuy(fair, betCents / 100, { ...rules, minReturn: rules.minReturn / 2 });
+      const most = Math.max(strict, loose ?? strict);
       const limit = Math.max(price, Math.min(price + SLIPPAGE_CENTS, most));
       let count = roundDown2(betCents / limit);
       // Never ask for more than is on offer up to the limit: past that the

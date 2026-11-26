@@ -239,7 +239,7 @@ export function expectedReturn(fairCents: number, ask: number, stake: number): n
  * ways, with the safety margin, and an expected return of at least
  * MIN_RETURN.
  */
-function maxBuy(fairCents: number, stake: number, rules: Rules): number | null {
+export function maxBuy(fairCents: number, stake: number, rules: Rules): number | null {
   for (let a = rules.maxEntryCents; a >= rules.minEntryCents; a--) {
     if (a <= fairCents - 2 * feePoints(a, stake) - rules.safetyPoints && expectedReturn(fairCents, a, stake) >= rules.minReturn) {
       return a;
