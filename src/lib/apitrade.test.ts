@@ -81,8 +81,17 @@ describe("API trading decisions", () => {
     const d = decide(market({ upAsk: 30, upBid: 28, downAsk: 72, downBid: 70 }), 729.88, sigma, flat, 1500, fresh, limits);
     expect(d.order?.action).toBe("buy");
     expect(d.order!.priceCents).toBeGreaterThanOrEqual(30);
-    expect(d.order!.priceCents).toBeLessThanOrEqual(Math.min(33, d.quant.buyUpMax!));
+    expect(d.order!.priceCents).toBeLessThanOrEqual(33);
     expect(d.order!.count * d.order!.priceCents).toBeLessThanOrEqual(100);
+  });
+
+  it("leaves room for a one-cent move even when the ask is at the most worth paying", () => {
+    const first = decide(market({ upAsk: 30, upBid: 28, downAsk: 72, downBid: 70 }), 729.88, sigma, flat, 1500, fresh, limits);
+    const atMost = first.quant.buyUpMax!;
+    const d = decide(market({ upAsk: atMost, upBid: atMost - 2, downAsk: 102 - atMost, downBid: 100 - atMost }), 729.88, sigma, flat, 1500, fresh, limits);
+    expect(d.order?.action).toBe("buy");
+    expect(d.order!.priceCents).toBeGreaterThan(atMost);
+    expect(d.order!.priceCents).toBeLessThanOrEqual(atMost + 3);
   });
 
   it("ignores a sliver under a cent instead of trying to sell it over and over", () => {
