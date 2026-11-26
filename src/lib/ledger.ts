@@ -165,7 +165,11 @@ export function tradesFrom(fills: RawFill[], settlements: RawSettlement[]): Trad
       }
     }
   }
-  return out.sort((a, b) => Date.parse(b.closedAt) - Date.parse(a.closedAt));
+  // A sliver left over from an earlier sale (worth under a cent either way)
+  // isn't a trade anyone made: leave it out of the record.
+  return out
+    .filter((t) => !(t.costCents < 1 && Math.abs(t.profitCents) < 1))
+    .sort((a, b) => Date.parse(b.closedAt) - Date.parse(a.closedAt));
 }
 
 /** Today from closed trades, plus buys and spending for the daily limits (every opening order counts). */
