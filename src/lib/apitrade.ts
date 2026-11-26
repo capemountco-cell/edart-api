@@ -130,7 +130,9 @@ export function decide(
   // the balance on one buy.
   const stakeCents = Math.max(
     1,
-    Math.min(limits.stakeCents, HARD_MAX_STAKE_CENTS, rules.maxBetCents, Math.floor(balanceCents), Math.floor(balanceCents * rules.maxBetFraction)),
+    rules.fixedBetCents !== null
+      ? Math.min(rules.fixedBetCents, HARD_MAX_STAKE_CENTS, Math.floor(balanceCents))
+      : Math.min(limits.stakeCents, HARD_MAX_STAKE_CENTS, rules.maxBetCents, Math.floor(balanceCents), Math.floor(balanceCents * rules.maxBetFraction)),
   );
   const stake = stakeCents / 100;
   const quant = analyse(readings, [], stake, sigma ?? undefined, rules, recentDrift);
@@ -195,7 +197,8 @@ export function decide(
       const fair = buyQuant.fairUp === null ? 0 : up ? 100 * buyQuant.fairUp : 100 - 100 * buyQuant.fairUp;
       const kelly = kellyCents(fair, price, balanceCents, rules.kellyFraction);
       // Topping up counts what is already held against the bet's size.
-      const betCents = Math.min(room, kelly - heldCostCents);
+      // A flat bet (when the rules set one) on any buy with an edge.
+      const betCents = rules.fixedBetCents !== null ? (kelly > 0 ? room : 0) : Math.min(room, kelly - heldCostCents);
       // The order's limit: a few cents past the ask for the price to move,
       // never past the most worth paying. Fills happen at the best prices
       // on offer, so it usually costs the ask; the count keeps the bet

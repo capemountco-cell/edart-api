@@ -30,6 +30,12 @@ export type Rules = {
   maxBetCents: number;
   /** Most per buy as a share of the balance (0.25 = a quarter), so the ceiling grows with the money. */
   maxBetFraction: number;
+  /**
+   * A flat bet (cents) on every buy with an edge, instead of Kelly sizing
+   * (kellyFraction and maxBetFraction then don't apply); never past the hard
+   * cap or the balance. null = Kelly sizing.
+   */
+  fixedBetCents: number | null;
   /** Cut a losing position early; null = off (hold to fair value or the last minute). */
   stopLoss: StopLoss | null;
   /**
@@ -70,6 +76,7 @@ export const DEFAULT_RULES: Rules = {
   kellyFraction: 1,
   maxBetCents: 1000,
   maxBetFraction: 0.25,
+  fixedBetCents: null,
   stopLoss: null,
   exitMarketWeight: 0,
   trendWeight: 0,
@@ -92,7 +99,7 @@ export const RULE_RANGES = {
   exitMarketWeight: [0, 1],
   trendWeight: [0, 3],
   trendMinutes: [3, 60],
-} as const satisfies Record<Exclude<keyof Rules, "stopLoss" | "onlyWithTrend" | "noBuyHoursET" | "dailyLossLimitCents">, readonly [number, number]>;
+} as const satisfies Record<Exclude<keyof Rules, "stopLoss" | "onlyWithTrend" | "noBuyHoursET" | "dailyLossLimitCents" | "fixedBetCents">, readonly [number, number]>;
 
 const inRange = (v: unknown, [lo, hi]: readonly [number, number]): v is number =>
   typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi;
@@ -125,6 +132,8 @@ export function parseRules(value: unknown): Rules {
   }
   const limit = v["dailyLossLimitCents"];
   if (typeof limit === "number" && Number.isFinite(limit) && limit >= 50 && limit <= 100_000) out.dailyLossLimitCents = limit;
+  const fixed = v["fixedBetCents"];
+  if (typeof fixed === "number" && Number.isFinite(fixed) && fixed >= 10 && fixed <= HARD_MAX_BET_CENTS) out.fixedBetCents = Math.round(fixed);
   const stop = stopLossFrom(v["stopLoss"]);
   out.stopLoss = stop === undefined ? DEFAULT_RULES.stopLoss : stop;
   return out;

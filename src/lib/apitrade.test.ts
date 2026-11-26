@@ -41,6 +41,19 @@ describe("API trading decisions", () => {
     expect(decide(m, 729.88, sigma, { side: "down", contracts: 0.6, entryCents: 72 }, 1500, fresh, limits).order?.action).not.toBe("buy");
   });
 
+  it("bets a flat amount when the rules set one, never past the balance", async () => {
+    const { DEFAULT_RULES } = await import("./rules");
+    const m = market({ upAsk: 30, upBid: 28, downAsk: 72, downBid: 70 });
+    const flatRules = { ...DEFAULT_RULES, fixedBetCents: 500 };
+    const d = decide(m, 729.88, sigma, flat, 1900, fresh, limits, "ZEC", flatRules);
+    expect(d.order?.action).toBe("buy");
+    // About $5 (the count is rounded down to hundredths at the limit price).
+    expect(d.order!.count * d.order!.priceCents).toBeGreaterThan(480);
+    expect(d.order!.count * d.order!.priceCents).toBeLessThanOrEqual(500);
+    const poor = decide(m, 729.88, sigma, flat, 300, fresh, limits, "ZEC", flatRules);
+    expect(poor.order!.count * poor.order!.priceCents).toBeLessThanOrEqual(300);
+  });
+
   it("refuses a buy past a daily limit or the balance, and says why", () => {
     const m = market();
     expect(decide(m, 729.88, sigma, flat, 1500, { buys: 30, spentCents: 0 }, limits).refused).toMatch(/30 buys/);
