@@ -56,6 +56,15 @@ export type Rules = {
   noBuyHoursET: [number, number] | null;
   /** No new buys once the day's closed trades are down this much (cents, Kalshi's numbers); null = no limit. */
   dailyLossLimitCents: number | null;
+  /**
+   * Manual mode: Monemetrics buys nothing on its own; the user trades by hand
+   * and it only sells a held position once its bid is up takeProfit over the
+   * price paid (a standing sell waits there too). No early sells, no loss
+   * cutting: a position that never gets there is held to the end.
+   */
+  manualMode: boolean;
+  /** Manual mode's profit target: 0.5 = sell once the bid is 50% over the price paid. */
+  takeProfit: number;
 };
 
 /** The hard ceiling per buy (cents) whatever the rules say. */
@@ -77,6 +86,8 @@ export const DEFAULT_RULES: Rules = {
   onlyWithTrend: false,
   noBuyHoursET: null,
   dailyLossLimitCents: null,
+  manualMode: false,
+  takeProfit: 0.5,
 };
 
 /** Allowed range for each number: [lowest, highest]. */
@@ -92,7 +103,8 @@ export const RULE_RANGES = {
   exitMarketWeight: [0, 1],
   trendWeight: [0, 3],
   trendMinutes: [3, 60],
-} as const satisfies Record<Exclude<keyof Rules, "stopLoss" | "onlyWithTrend" | "noBuyHoursET" | "dailyLossLimitCents">, readonly [number, number]>;
+  takeProfit: [0.05, 5],
+} as const satisfies Record<Exclude<keyof Rules, "stopLoss" | "onlyWithTrend" | "noBuyHoursET" | "dailyLossLimitCents" | "manualMode">, readonly [number, number]>;
 
 const inRange = (v: unknown, [lo, hi]: readonly [number, number]): v is number =>
   typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi;
@@ -119,6 +131,7 @@ export function parseRules(value: unknown): Rules {
     out.maxEntryCents = DEFAULT_RULES.maxEntryCents;
   }
   if (typeof v["onlyWithTrend"] === "boolean") out.onlyWithTrend = v["onlyWithTrend"];
+  if (typeof v["manualMode"] === "boolean") out.manualMode = v["manualMode"];
   const hours = v["noBuyHoursET"];
   if (Array.isArray(hours) && hours.length === 2 && hours.every((h) => Number.isInteger(h) && h >= 0 && h <= 24) && hours[0] < hours[1]) {
     out.noBuyHoursET = [hours[0], hours[1]];

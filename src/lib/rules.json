@@ -14,5 +14,7 @@
     6,
     12
   ],
-  "dailyLossLimitCents": 600
+  "dailyLossLimitCents": 600,
+  "manualMode": true,
+  "takeProfit": 0.5
 }
