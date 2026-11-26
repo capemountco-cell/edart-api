@@ -184,3 +184,11 @@ describe("only Monemetrics' own trading", () => {
     expect(own.settlements.map((x) => x.ticker)).toEqual(["KXDOGE15M-A"]);
   });
 });
+
+describe("slivers", () => {
+  it("leaves out a leftover worth under a cent", () => {
+    const fills: RawFill[] = [{ ticker: "KXDOGE15M-X", order_id: "a", book_side: "bid", count_fp: "0.01", yes_price_dollars: "0.10", created_time: "2026-11-26T10:44:00Z" }];
+    const trades = tradesFrom(fills, [{ ticker: "KXDOGE15M-X", market_result: "no", settled_time: "2026-11-26T10:45:05Z" }]);
+    expect(trades).toEqual([]);
+  });
+});
