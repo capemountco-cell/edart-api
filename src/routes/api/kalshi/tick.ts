@@ -178,14 +178,19 @@ export const Route = createFileRoute("/api/kalshi/tick")({
               // trade against that standing sell.)
               if (d.order.action === "sell" || held.has(d.order.ticker)) await cancelAllResting(creds, d.order.ticker);
               let toPlace: typeof d.order | null = d.order;
+              let askedAt = Date.now();
               if (d.order.action === "buy") {
                 // These markets can move several cents in a second, and a
                 // buy-or-cancel order at a price that has already gone fills
                 // nothing. Re-read this market's book right before sending
                 // and decide again on it: send only if it is still a buy, at
                 // the fresh price.
+                askedAt = Date.now();
                 const fresh = await liveQuote(market.ticker).catch(() => null);
-                if (fresh) {
+                if (!fresh) {
+                  toPlace = null;
+                  orderError = "couldn't re-read the price right before buying; not sent";
+                } else {
                   const again = decide(
                     { ...market, ...fresh },
                     spot,
@@ -203,7 +208,8 @@ export const Route = createFileRoute("/api/kalshi/tick")({
                   if (!toPlace) orderError = "the price moved before the order went out; not sent";
                 }
               }
-              if (toPlace) placed = await place(creds, toPlace);
+              // Tag: milliseconds from asking for the fresh price to sending the order.
+              if (toPlace) placed = await place(creds, toPlace, toPlace.action === "buy" ? `q${Date.now() - askedAt}` : undefined);
             } catch (e) {
               orderError = message(e);
             }

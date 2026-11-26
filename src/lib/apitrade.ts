@@ -449,8 +449,10 @@ export function outcomeAverage(order: Pick<Order, "outcome">, yesAverage: string
   return (order.outcome === "no" ? 1 - yes : yes).toFixed(4);
 }
 
-export async function place(creds: KalshiCredentials, order: Order): Promise<Placed> {
-  const id = `edart-${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
+export async function place(creds: KalshiCredentials, order: Order, tag?: string): Promise<Placed> {
+  // The tag (e.g. how old the price was when the order went out) is kept on
+  // Kalshi's order record, so a buy that filled nothing can be explained later.
+  const id = `edart-${Date.now()}-${Math.floor(Math.random() * 1e6)}${tag ? `-${tag}` : ""}`;
   const r = await kalshi<{
     order_id: string;
     fill_count?: string;
