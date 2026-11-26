@@ -253,10 +253,25 @@ async function ownRecords(creds: KalshiCredentials, fromSec: number, maxPages: n
   return onlyOwn(fills, settlements, orders);
 }
 
+/**
+ * Today's ledger is read on every trading step but changes only when a trade
+ * fills; reading Kalshi's fills, settlements and orders each time slowed the
+ * step between seeing a price and sending the order. Kept 20 seconds (while
+ * the server stays warm).
+ */
+const DAY_TTL_MS = 20_000;
+const dayCache = new Map<number, { at: number; today: Today }>();
+
 /** Today's trades from Kalshi (Monemetrics' own): fills and settlements since `sinceSec` (the start of the user's day). */
-export async function dayLedger(creds: KalshiCredentials, sinceSec: number): Promise<Today> {
-  const { fills, settlements } = await ownRecords(creds, Math.floor(sinceSec), 10);
-  return todayFrom(fills, settlements);
+export async function dayLedger(creds: KalshiCredentials, sinceSec: number, nowMs = Date.now()): Promise<Today> {
+  const key = Math.floor(sinceSec);
+  const hit = dayCache.get(key);
+  if (hit && nowMs - hit.at < DAY_TTL_MS) return hit.today;
+  const { fills, settlements } = await ownRecords(creds, key, 10);
+  const today = todayFrom(fills, settlements);
+  dayCache.clear();
+  dayCache.set(key, { at: nowMs, today });
+  return today;
 }
 
 // --- History: closed trades over many days ---------------------------------

@@ -14,7 +14,7 @@ import {
   type Candidate,
   type Position,
 } from "@/lib/apitrade";
-import { balanceCents, COINS, credentialsFromEnv, currentMarket, ZEC_15M_SERIES, type Coin, type ZecMarket } from "@/lib/kalshi";
+import { balanceCents, COINS, credentialsFromEnv, currentMarket, liveQuote, ZEC_15M_SERIES, type Coin, type ZecMarket } from "@/lib/kalshi";
 import { RULES } from "@/lib/rules";
 import { record } from "@/lib/activity";
 import { dayLedger } from "@/lib/ledger";
@@ -175,7 +175,33 @@ export const Route = createFileRoute("/api/kalshi/tick")({
               // can't make it reduce-only, so both filling would open a
               // position the other way. If it can't be cancelled, wait.
               if (d.order.action === "sell") await cancelAllResting(creds, d.order.ticker);
-              placed = await place(creds, d.order);
+              let toPlace: typeof d.order | null = d.order;
+              if (d.order.action === "buy") {
+                // These markets can move several cents in a second, and a
+                // buy-or-cancel order at a price that has already gone fills
+                // nothing. Re-read this market's book right before sending
+                // and decide again on it: send only if it is still a buy, at
+                // the fresh price.
+                const fresh = await liveQuote(market.ticker).catch(() => null);
+                if (fresh) {
+                  const again = decide(
+                    { ...market, ...fresh },
+                    spot,
+                    sigma,
+                    held.get(market.ticker) ?? FLAT,
+                    balance,
+                    day,
+                    limits,
+                    coin.coin,
+                    RULES,
+                    drift ?? 0,
+                    { dayProfitCents: ledger.profitCents },
+                  );
+                  toPlace = again.order?.action === "buy" ? again.order : null;
+                  if (!toPlace) orderError = "the price moved before the order went out; not sent";
+                }
+              }
+              if (toPlace) placed = await place(creds, toPlace);
             } catch (e) {
               orderError = message(e);
             }
