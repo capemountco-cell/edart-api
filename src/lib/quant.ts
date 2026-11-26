@@ -310,7 +310,12 @@ export function analyse(now: Readings, history: Sample[], stake: number, measure
   let sellAt: number | null = null;
   let verdict: string;
   if (held !== "none") {
-    const fairHeld = held === "up" ? fairUpC : fairDownC;
+    // What holding is worth: the model's value, leaning on the market's own
+    // mid price by exitMarketWeight (rules.ts explains why).
+    const modelHeld = held === "up" ? fairUpC : fairDownC;
+    const marketHeld = held === "up" ? upMid : 100 - upMid;
+    const w = rules.exitMarketWeight;
+    const fairHeld = (1 - w) * modelHeld + w * marketHeld;
     sellAt = minSell(fairHeld, stake);
     const pl = now.entry_cents > 0 && bidHeld !== null ? bidHeld - feePoints(bidHeld, stake) - now.entry_cents : null;
     const plText = pl === null ? "" : ` (${pl >= 0 ? "+" : ""}${r1(pl)}¢ per contract after fees)`;
