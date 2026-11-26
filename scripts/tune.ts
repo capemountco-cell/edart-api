@@ -364,6 +364,9 @@ function candidates(base: Rules): { name: string; rules: Rules }[] {
   add({ stopLoss: null });
   add({ stopLoss: { belowFractionOfEntry: 0.5, minSecondsLeft: 120 } });
   add({ stopLoss: { belowFractionOfEntry: 0.5, minSecondsLeft: 240 } });
+  add({ exitMarketWeight: Math.max(0, Math.round((base.exitMarketWeight - 0.25) * 100) / 100) });
+  add({ exitMarketWeight: Math.min(1, Math.round((base.exitMarketWeight + 0.25) * 100) / 100) });
+  add({ exitMarketWeight: 0.5 });
   add({ safetyPoints: base.safetyPoints - 2 });
   add({ safetyPoints: base.safetyPoints + 2 });
   for (const e of EXTRA) add(e);

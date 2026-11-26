@@ -179,3 +179,22 @@ describe("decisions under the rules", () => {
     if (d.order) expect(d.order.count * d.order.priceCents).toBeLessThanOrEqual(200);
   });
 });
+
+describe("exits that lean on the market's price", () => {
+  it("sells a losing position sooner when the market prices it lower than the model", () => {
+    // Held DOWN at 22c; the price is above the target, so the market prices DOWN at ~15c,
+    // while the model still says more. Model only: hold. Leaning on the market: sell.
+    const held: Position = { side: "down", contracts: 12, entryCents: 22 };
+    const m = market({ secondsLeft: 300, upBid: 84, upAsk: 85, downBid: 15, downAsk: 16 });
+    const modelOnly = decide(m, 730.6, sigma, held, 1500, fresh, limits, "ETH", DEFAULT_RULES);
+    const leaning = decide(m, 730.6, sigma, held, 1500, fresh, limits, "ETH", { ...DEFAULT_RULES, exitMarketWeight: 0.75 });
+    expect(leaning.quant.sellAt!).toBeLessThan(modelOnly.quant.sellAt!);
+    expect(leaning.quant.sellAt!).toBeGreaterThanOrEqual(15);
+  });
+
+  it("is off by default and kept within 0..1", () => {
+    expect(DEFAULT_RULES.exitMarketWeight).toBe(0);
+    expect(parseRules({ exitMarketWeight: 2 }).exitMarketWeight).toBe(0);
+    expect(parseRules({ exitMarketWeight: 0.5 }).exitMarketWeight).toBe(0.5);
+  });
+});

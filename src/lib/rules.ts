@@ -30,6 +30,15 @@ export type Rules = {
   maxBetCents: number;
   /** Cut a losing position early; null = off (hold to fair value or the last minute). */
   stopLoss: StopLoss | null;
+  /**
+   * How much a held position's worth leans on the market's own price
+   * instead of the model alone (0 = model only, 1 = market only). When the
+   * market keeps pricing a held side lower than the model does, the market
+   * is often right; leaning on it lowers the sell price, so a trade that is
+   * going wrong is sold sooner, by how far the two disagree, not by a fixed
+   * stop.
+   */
+  exitMarketWeight: number;
 };
 
 /** The hard ceiling per buy (cents) whatever the rules say. */
@@ -44,6 +53,7 @@ export const DEFAULT_RULES: Rules = {
   kellyFraction: 1,
   maxBetCents: 1000,
   stopLoss: null,
+  exitMarketWeight: 0,
 };
 
 /** Allowed range for each number: [lowest, highest]. */
@@ -55,6 +65,7 @@ export const RULE_RANGES = {
   minEntrySeconds: [60, 840],
   kellyFraction: [0.05, 1],
   maxBetCents: [10, HARD_MAX_BET_CENTS],
+  exitMarketWeight: [0, 1],
 } as const satisfies Record<Exclude<keyof Rules, "stopLoss">, readonly [number, number]>;
 
 const inRange = (v: unknown, [lo, hi]: readonly [number, number]): v is number =>

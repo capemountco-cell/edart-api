@@ -6,5 +6,6 @@
   "minEntrySeconds": 300,
   "kellyFraction": 0.5,
   "maxBetCents": 1000,
-  "stopLoss": null
+  "stopLoss": null,
+  "exitMarketWeight": 0.25
 }
