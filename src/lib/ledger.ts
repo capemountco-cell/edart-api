@@ -206,10 +206,10 @@ export function todayFrom(fills: RawFill[], settlements: RawSettlement[]): Today
   };
 }
 
-async function allPages<T>(creds: KalshiCredentials, path: string, key: string): Promise<T[]> {
+async function allPages<T>(creds: KalshiCredentials, path: string, key: string, maxPages = 10): Promise<T[]> {
   const out: T[] = [];
   let cursor = "";
-  for (let page = 0; page < 10; page++) {
+  for (let page = 0; page < maxPages; page++) {
     const r = await kalshi<Record<string, unknown>>(creds, "GET", `${path}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
     out.push(...((r[key] as T[] | undefined) ?? []));
     cursor = (r["cursor"] as string | undefined) ?? "";
@@ -226,4 +226,70 @@ export async function dayLedger(creds: KalshiCredentials, sinceSec: number): Pro
     allPages<RawSettlement>(creds, `/portfolio/settlements?min_ts=${since}&limit=1000`, "settlements"),
   ]);
   return todayFrom(fills, settlements);
+}
+
+// --- History: closed trades over many days ---------------------------------
+
+export type Day = { date: string; profitCents: number; feesCents: number; trades: number; wins: number; losses: number };
+export type History = {
+  trades: Trade[];
+  days: Day[];
+  totals: { profitCents: number; feesCents: number; trades: number; wins: number; losses: number };
+};
+
+/** "YYYY-MM-DD" of an instant in a time zone (falls back to UTC for an unknown zone). */
+export function dateIn(iso: string, tz: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  try {
+    return new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+  } catch {
+    return d.toISOString().slice(0, 10);
+  }
+}
+
+/**
+ * Closed trades that ended at or after `sinceMs`, newest first, and one row
+ * per day (in `tz`) with profit, fees and wins: Kalshi's own numbers, fees
+ * included. Fills from before the window may be passed in so a trade opened
+ * just before it is rebuilt whole; only its close time decides the window.
+ */
+export function historyFrom(fills: RawFill[], settlements: RawSettlement[], sinceMs: number, tz: string): History {
+  const trades = tradesFrom(fills, settlements).filter((t) => Date.parse(t.closedAt) >= sinceMs);
+  const byDay = new Map<string, Day>();
+  for (const t of trades) {
+    const date = dateIn(t.closedAt, tz);
+    const d = byDay.get(date) ?? { date, profitCents: 0, feesCents: 0, trades: 0, wins: 0, losses: 0 };
+    d.profitCents = r2(d.profitCents + t.profitCents);
+    d.feesCents = r2(d.feesCents + t.feesCents);
+    d.trades += 1;
+    if (t.profitCents > 0) d.wins += 1;
+    else d.losses += 1;
+    byDay.set(date, d);
+  }
+  const days = [...byDay.values()].sort((a, b) => (a.date < b.date ? 1 : -1));
+  const sum = (k: "profitCents" | "feesCents") => r2(days.reduce((s, d) => s + d[k], 0));
+  return {
+    trades,
+    days,
+    totals: {
+      profitCents: sum("profitCents"),
+      feesCents: sum("feesCents"),
+      trades: trades.length,
+      wins: trades.filter((t) => t.profitCents > 0).length,
+      losses: trades.filter((t) => t.profitCents <= 0).length,
+    },
+  };
+}
+
+/** The last `days` days of closed trades from Kalshi (fills and settlements, every page). */
+export async function historyLedger(creds: KalshiCredentials, days: number, tz: string, nowMs = Date.now()): Promise<History> {
+  const sinceMs = nowMs - days * 86_400_000;
+  // A day earlier, so trades that opened just before the window are whole.
+  const from = Math.floor(sinceMs / 1000) - 86_400;
+  const [fills, settlements] = await Promise.all([
+    allPages<RawFill>(creds, `/portfolio/fills?min_ts=${from}&limit=1000`, "fills", 60),
+    allPages<RawSettlement>(creds, `/portfolio/settlements?min_ts=${from}&limit=1000`, "settlements", 60),
+  ]);
+  return historyFrom(fills, settlements, sinceMs, tz);
 }

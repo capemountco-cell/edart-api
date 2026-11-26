@@ -122,3 +122,45 @@ describe("plain words", () => {
     expect(soldText("ETH", "up", 5, { orderId: "o", filled: 0, remaining: 0, averagePrice: null })).toMatch(/Couldn't sell UP on Ethereum/);
   });
 });
+
+describe("history over many days", () => {
+  it("groups closed trades by day in the user's time zone, fees included, newest first", async () => {
+    const { historyFrom, dateIn } = await import("./ledger");
+    const T2 = "KXETH15M-26NOV260345-45";
+    // An UP trade just after midnight Pacific on Nov 26 (08:30Z), lost: bought 40c, sold 30c.
+    const eth: RawFill[] = [
+      { ticker: T2, order_id: "c", book_side: "bid", count_fp: "5.00", yes_price_dollars: "0.4000", fee_cost: "0.0900", created_time: "2026-11-26T08:30:00Z" },
+      { ticker: T2, order_id: "d", book_side: "ask", count_fp: "5.00", yes_price_dollars: "0.3000", fee_cost: "0.0800", created_time: "2026-11-26T08:31:00Z" },
+    ];
+    const h = historyFrom([...doge, ...eth], [], Date.parse("2026-11-25T00:00:00Z"), "America/Los_Angeles");
+    expect(h.days.map((d) => d.date)).toEqual(["2026-11-26", "2026-11-25"]);
+    expect(h.days[1]).toMatchObject({ trades: 1, wins: 1, losses: 0 });
+    expect(h.days[1]!.profitCents).toBeCloseTo(204.98, 1);
+    expect(h.days[0]).toMatchObject({ trades: 1, wins: 0, losses: 1 });
+    // 5 x (30c - 40c) - 17c of fees = -$0.67.
+    expect(h.days[0]!.profitCents).toBeCloseTo(-67, 1);
+    expect(h.totals).toMatchObject({ trades: 2, wins: 1, losses: 1 });
+    expect(h.totals.profitCents).toBeCloseTo(204.98 - 67, 1);
+    expect(h.trades[0]!.ticker).toBe(T2);
+    // In UTC both trades fall on different days too, but the ETH one is Nov 26 08:30.
+    expect(dateIn("2026-11-26T07:59:00Z", "America/Los_Angeles")).toBe("2026-11-25");
+    expect(dateIn("2026-11-26T08:00:00Z", "America/Los_Angeles")).toBe("2026-11-26");
+  });
+
+  it("leaves out trades that closed before the window, even when their fills are passed in", async () => {
+    const { historyFrom } = await import("./ledger");
+    const h = historyFrom(doge, [], Date.parse("2026-11-26T00:00:00Z"), "America/Los_Angeles");
+    expect(h.trades).toEqual([]);
+    expect(h.totals).toMatchObject({ trades: 0, profitCents: 0 });
+  });
+
+  it("keeps the asked period and time zone sane", async () => {
+    const { daysOrDefault, zoneOrDefault } = await import("../routes/api/kalshi/history");
+    expect(daysOrDefault(null)).toBe(30);
+    expect(daysOrDefault("0")).toBe(1);
+    expect(daysOrDefault("9999")).toBe(365);
+    expect(daysOrDefault("abc")).toBe(30);
+    expect(zoneOrDefault("America/New_York")).toBe("America/New_York");
+    expect(zoneOrDefault("Not/AZone")).toBe("America/Los_Angeles");
+  });
+});
