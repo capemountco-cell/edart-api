@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { recent } from "@/lib/activity";
-import { dayLedger } from "@/lib/ledger";
+import { dayLedger, historyLedger } from "@/lib/ledger";
 import { restingOrders } from "@/lib/resting";
 import { balanceCents, credentialsFromEnv, kalshi, KalshiError } from "@/lib/kalshi";
 
@@ -74,7 +74,13 @@ export const Route = createFileRoute("/api/kalshi/activity")({
           read(() => dayLedger(creds, since)),
           read(() => restingOrders(creds)),
         ]);
-        return json({ now: new Date().toISOString(), since, balanceCents: balance, positions, orders, fills, settlements, today, resting, steps: recent(100) });
+        // The app's history, as /api/kalshi/history computes it, when `?historyDays=` is given.
+        const historyDays = Number(new URL(request.url).searchParams.get("historyDays"));
+        const history =
+          Number.isFinite(historyDays) && historyDays >= 1
+            ? await read(() => historyLedger(creds, Math.min(365, Math.floor(historyDays)), new URL(request.url).searchParams.get("tz") ?? "America/Los_Angeles"))
+            : undefined;
+        return json({ now: new Date().toISOString(), since, balanceCents: balance, positions, orders, fills, settlements, today, resting, history, steps: recent(100) });
       },
     },
   },

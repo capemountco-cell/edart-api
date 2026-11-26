@@ -14,6 +14,7 @@ import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiAgentStepRouteImport } from './routes/api/agent/step'
 import { Route as ApiKalshiActivityRouteImport } from './routes/api/kalshi/activity'
 import { Route as ApiKalshiCheckRouteImport } from './routes/api/kalshi/check'
+import { Route as ApiKalshiHistoryRouteImport } from './routes/api/kalshi/history'
 import { Route as ApiKalshiSellRouteImport } from './routes/api/kalshi/sell'
 import { Route as ApiKalshiTickRouteImport } from './routes/api/kalshi/tick'
 import { Route as ApiTradingLimitsRouteImport } from './routes/api/trading/limits'
@@ -43,6 +44,11 @@ const ApiKalshiCheckRoute = ApiKalshiCheckRouteImport.update({
   path: '/api/kalshi/check',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiKalshiHistoryRoute = ApiKalshiHistoryRouteImport.update({
+  id: '/api/kalshi/history',
+  path: '/api/kalshi/history',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiKalshiSellRoute = ApiKalshiSellRouteImport.update({
   id: '/api/kalshi/sell',
   path: '/api/kalshi/sell',
@@ -65,6 +71,7 @@ export interface FileRoutesByFullPath {
   '/api/agent/step': typeof ApiAgentStepRoute
   '/api/kalshi/activity': typeof ApiKalshiActivityRoute
   '/api/kalshi/check': typeof ApiKalshiCheckRoute
+  '/api/kalshi/history': typeof ApiKalshiHistoryRoute
   '/api/kalshi/sell': typeof ApiKalshiSellRoute
   '/api/kalshi/tick': typeof ApiKalshiTickRoute
   '/api/trading/limits': typeof ApiTradingLimitsRoute
@@ -75,6 +82,7 @@ export interface FileRoutesByTo {
   '/api/agent/step': typeof ApiAgentStepRoute
   '/api/kalshi/activity': typeof ApiKalshiActivityRoute
   '/api/kalshi/check': typeof ApiKalshiCheckRoute
+  '/api/kalshi/history': typeof ApiKalshiHistoryRoute
   '/api/kalshi/sell': typeof ApiKalshiSellRoute
   '/api/kalshi/tick': typeof ApiKalshiTickRoute
   '/api/trading/limits': typeof ApiTradingLimitsRoute
@@ -86,6 +94,7 @@ export interface FileRoutesById {
   '/api/agent/step': typeof ApiAgentStepRoute
   '/api/kalshi/activity': typeof ApiKalshiActivityRoute
   '/api/kalshi/check': typeof ApiKalshiCheckRoute
+  '/api/kalshi/history': typeof ApiKalshiHistoryRoute
   '/api/kalshi/sell': typeof ApiKalshiSellRoute
   '/api/kalshi/tick': typeof ApiKalshiTickRoute
   '/api/trading/limits': typeof ApiTradingLimitsRoute
@@ -98,6 +107,7 @@ export interface FileRouteTypes {
     | '/api/agent/step'
     | '/api/kalshi/activity'
     | '/api/kalshi/check'
+    | '/api/kalshi/history'
     | '/api/kalshi/sell'
     | '/api/kalshi/tick'
     | '/api/trading/limits'
@@ -108,6 +118,7 @@ export interface FileRouteTypes {
     | '/api/agent/step'
     | '/api/kalshi/activity'
     | '/api/kalshi/check'
+    | '/api/kalshi/history'
     | '/api/kalshi/sell'
     | '/api/kalshi/tick'
     | '/api/trading/limits'
@@ -118,6 +129,7 @@ export interface FileRouteTypes {
     | '/api/agent/step'
     | '/api/kalshi/activity'
     | '/api/kalshi/check'
+    | '/api/kalshi/history'
     | '/api/kalshi/sell'
     | '/api/kalshi/tick'
     | '/api/trading/limits'
@@ -129,6 +141,7 @@ export interface RootRouteChildren {
   ApiAgentStepRoute: typeof ApiAgentStepRoute
   ApiKalshiActivityRoute: typeof ApiKalshiActivityRoute
   ApiKalshiCheckRoute: typeof ApiKalshiCheckRoute
+  ApiKalshiHistoryRoute: typeof ApiKalshiHistoryRoute
   ApiKalshiSellRoute: typeof ApiKalshiSellRoute
   ApiKalshiTickRoute: typeof ApiKalshiTickRoute
   ApiTradingLimitsRoute: typeof ApiTradingLimitsRoute
@@ -171,6 +184,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiKalshiCheckRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/kalshi/history': {
+      id: '/api/kalshi/history'
+      path: '/api/kalshi/history'
+      fullPath: '/api/kalshi/history'
+      preLoaderRoute: typeof ApiKalshiHistoryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/kalshi/sell': {
       id: '/api/kalshi/sell'
       path: '/api/kalshi/sell'
@@ -201,6 +221,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAgentStepRoute: ApiAgentStepRoute,
   ApiKalshiActivityRoute: ApiKalshiActivityRoute,
   ApiKalshiCheckRoute: ApiKalshiCheckRoute,
+  ApiKalshiHistoryRoute: ApiKalshiHistoryRoute,
   ApiKalshiSellRoute: ApiKalshiSellRoute,
   ApiKalshiTickRoute: ApiKalshiTickRoute,
   ApiTradingLimitsRoute: ApiTradingLimitsRoute,
