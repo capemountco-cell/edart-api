@@ -41,6 +41,15 @@ export type Rules = {
    * stop.
    */
   exitMarketWeight: number;
+  /**
+   * How much the coin's recent direction counts (0 = ignored). The fair
+   * value assumes the coin keeps drifting at this share of its pace over the
+   * last trendMinutes: in a steady climb DOWN is worth less than its distance
+   * from the finish line alone says, so "cheap" DOWN stops looking cheap.
+   */
+  trendWeight: number;
+  /** The minutes the coin's recent direction is measured over. */
+  trendMinutes: number;
 };
 
 /** The hard ceiling per buy (cents) whatever the rules say. */
@@ -57,6 +66,8 @@ export const DEFAULT_RULES: Rules = {
   maxBetFraction: 0.25,
   stopLoss: null,
   exitMarketWeight: 0,
+  trendWeight: 0,
+  trendMinutes: 15,
 };
 
 /** Allowed range for each number: [lowest, highest]. */
@@ -70,6 +81,8 @@ export const RULE_RANGES = {
   maxBetCents: [10, HARD_MAX_BET_CENTS],
   maxBetFraction: [0.05, 1],
   exitMarketWeight: [0, 1],
+  trendWeight: [0, 3],
+  trendMinutes: [3, 60],
 } as const satisfies Record<Exclude<keyof Rules, "stopLoss">, readonly [number, number]>;
 
 const inRange = (v: unknown, [lo, hi]: readonly [number, number]): v is number =>

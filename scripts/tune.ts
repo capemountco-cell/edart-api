@@ -22,6 +22,7 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { decide, sigmaFromCloses, type Position } from "../src/lib/apitrade";
+import { driftPerSecond } from "../src/lib/quant";
 import { COINS, type Coin } from "../src/lib/kalshi";
 import { parseRules, type Rules } from "../src/lib/rules";
 
@@ -201,7 +202,22 @@ async function load(coin: Coin, from: number, to: number): Promise<CoinData> {
 
 const fee = (count: number, cents: number) =>
   Math.ceil(7 * count * (cents / 100) * (1 - cents / 100) - 1e-9);
-type Trade = { coin: string; ticker: string; at: number; close: number; pnl: number };
+type Trade = {
+  coin: string;
+  ticker: string;
+  at: number;
+  close: number;
+  pnl: number;
+  /** True: bought the side the coin had been moving toward over the last 15 minutes. */
+  withTrend: boolean | null;
+};
+
+/** Eastern time blocks of the day the report splits results by. */
+const BLOCKS = ["night 12am-6am", "morning 6am-12pm", "afternoon 12pm-6pm", "evening 6pm-12am"];
+function blockOf(unix: number): string {
+  const hour = Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }).format(new Date(unix * 1000)));
+  return BLOCKS[Math.floor((hour % 24) / 6)]!;
+}
 type Result = { finalCents: number; trades: Trade[] };
 
 function replay(data: CoinData, rules: Rules): Result {
@@ -209,6 +225,11 @@ function replay(data: CoinData, rules: Rules): Result {
     for (let m = Math.floor(t / 60) * 60 - 60; m > t - 600; m -= 60)
       if (data.closes.has(m)) return data.closes.get(m)!;
     return null;
+  };
+  // The coin's recent direction at t: log change per second over `minutes`.
+  const driftAt = (t: number, minutes: number) => {
+    const m = Math.floor(t / 60) * 60 - 60;
+    return driftPerSecond(spotAt(t), data.closes.get(m - minutes * 60) ?? null, minutes);
   };
   const sigmaAt = (t: number) => {
     const xs: number[] = [];
@@ -223,6 +244,7 @@ function replay(data: CoinData, rules: Rules): Result {
     let held: Position = { side: "none", contracts: 0, entryCents: 0 };
     let cost = 0;
     let boughtAt = 0;
+    let withTrend: boolean | null = null;
     for (const c of m.candles) {
       const t = c.end_period_ts;
       const ya = Number(c.yes_ask?.close_dollars) * 100;
@@ -250,6 +272,7 @@ function replay(data: CoinData, rules: Rules): Result {
         limits,
         data.coin.coin,
         rules,
+        driftAt(t, rules.trendMinutes),
       );
       const o = d.order;
       if (!o) continue;
@@ -261,6 +284,8 @@ function replay(data: CoinData, rules: Rules): Result {
         balance -= cost;
         boughtAt = t;
         held = { side: o.outcome === "yes" ? "up" : "down", contracts: o.count, entryCents: price };
+        const d15 = driftAt(t, 15);
+        withTrend = d15 === 0 ? null : (held.side === "up") === d15 > 0;
       } else {
         const price = Math.floor(held.side === "up" ? yb : 100 - ya);
         const got = held.contracts * price - fee(held.contracts, price);
@@ -271,6 +296,7 @@ function replay(data: CoinData, rules: Rules): Result {
           at: boughtAt,
           close: m.close,
           pnl: got - cost,
+          withTrend,
         });
         held = { side: "none", contracts: 0, entryCents: 0 };
       }
@@ -285,6 +311,7 @@ function replay(data: CoinData, rules: Rules): Result {
         at: boughtAt,
         close: m.close,
         pnl: got - cost,
+        withTrend,
       });
     }
   }
@@ -301,6 +328,9 @@ type Score = {
   newerCents: number;
   worstDrawdown: number;
   byCoin: Record<string, number>;
+  /** P&L (cents) and trade count by time of day and by trend direction. */
+  byBlock: Record<string, { n: number; pnl: number }>;
+  byTrend: Record<string, { n: number; pnl: number }>;
 };
 
 function score(name: string, rules: Rules, data: CoinData[], mid: number): Score {
@@ -323,7 +353,17 @@ function score(name: string, rules: Rules, data: CoinData[], mid: number): Score
     worst = Math.max(worst, (peak - equity) / peak);
   }
   const sum = (ts: Trade[]) => ts.reduce((s, t) => s + t.pnl, 0);
+  const tally = (key: (t: Trade) => string) => {
+    const out: Record<string, { n: number; pnl: number }> = {};
+    for (const t of all) {
+      const k = key(t);
+      out[k] = { n: (out[k]?.n ?? 0) + 1, pnl: (out[k]?.pnl ?? 0) + t.pnl };
+    }
+    return out;
+  };
   return {
+    byBlock: tally((t) => blockOf(t.at)),
+    byTrend: tally((t) => (t.withTrend === null ? "no clear trend" : t.withTrend ? "with the trend" : "against the trend")),
     name,
     rules,
     finalCents,
@@ -367,6 +407,11 @@ function candidates(base: Rules): { name: string; rules: Rules }[] {
   add({ exitMarketWeight: Math.max(0, Math.round((base.exitMarketWeight - 0.25) * 100) / 100) });
   add({ exitMarketWeight: Math.min(1, Math.round((base.exitMarketWeight + 0.25) * 100) / 100) });
   add({ exitMarketWeight: 0.5 });
+  add({ trendWeight: 0.5, trendMinutes: 15 });
+  add({ trendWeight: 1, trendMinutes: 15 });
+  add({ trendWeight: 2, trendMinutes: 15 });
+  add({ trendWeight: 1, trendMinutes: 5 });
+  add({ trendWeight: 1, trendMinutes: 30 });
   add({ maxBetFraction: 0.15 });
   add({ maxBetFraction: 0.25 });
   add({ maxBetFraction: 0.35 });
@@ -427,6 +472,14 @@ async function main() {
     `Current rules by coin: ${Object.entries(current.byCoin)
       .map(([c, v]) => `${c} ${dollars(v)}`)
       .join(", ")}`,
+    "",
+    `Current rules by time of day (Eastern): ${BLOCKS.map((b) => `${b}: ${current.byBlock[b]?.n ?? 0} trades, ${dollars(current.byBlock[b]?.pnl ?? 0)}`).join("; ")}`,
+    `Current rules by direction: ${Object.entries(current.byTrend)
+      .map(([k, v]) => `${k}: ${v.n} trades, ${dollars(v.pnl)}`)
+      .join("; ")}`,
+    ...others
+      .filter((o) => o.rules.trendWeight > 0)
+      .map((o) => `${o.name} by time of day: ${BLOCKS.map((b) => `${b.split(" ")[0]} ${dollars(o.byBlock[b]?.pnl ?? 0)}`).join(", ")}`),
     "",
     pick
       ? `**Change: ${pick.name}.** ${dollars(pick.finalCents)} against ${dollars(current.finalCents)}; older half ${dollars(pick.olderCents)} vs ${dollars(current.olderCents)}, newer half ${dollars(pick.newerCents)} vs ${dollars(current.newerCents)}.`
