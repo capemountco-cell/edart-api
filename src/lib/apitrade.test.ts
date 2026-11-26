@@ -29,6 +29,18 @@ describe("API trading decisions", () => {
     expect(d.signal).toMatch(/🟡 TRADE: BUY 🟢 UP/);
   });
 
+  it("tops up a buy that filled only in part, while the same side is still a buy", () => {
+    const m = market({ upAsk: 30, upBid: 28, downAsk: 72, downBid: 70 });
+    const part: Position = { side: "up", contracts: 0.6, entryCents: 30 };
+    const d = decide(m, 729.88, sigma, part, 1500, fresh, limits);
+    expect(d.order?.action).toBe("buy");
+    expect(d.order?.outcome).toBe("yes");
+    expect(d.order!.count * d.order!.priceCents).toBeLessThanOrEqual(100 - 18 + 0.01);
+    // Already at the bet's size, or holding the other side: no more buying.
+    expect(decide(m, 729.88, sigma, { side: "up", contracts: 3.3, entryCents: 30 }, 1500, fresh, limits).order?.action).not.toBe("buy");
+    expect(decide(m, 729.88, sigma, { side: "down", contracts: 0.6, entryCents: 72 }, 1500, fresh, limits).order?.action).not.toBe("buy");
+  });
+
   it("refuses a buy past a daily limit or the balance, and says why", () => {
     const m = market();
     expect(decide(m, 729.88, sigma, flat, 1500, { buys: 30, spentCents: 0 }, limits).refused).toMatch(/30 buys/);

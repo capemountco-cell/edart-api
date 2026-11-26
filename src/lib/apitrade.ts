@@ -147,6 +147,23 @@ export function decide(
     }
   }
   const line = quantLine(readings, quant, null, coin);
+  // A buy that filled only in part (the price moved as the order went out)
+  // leaves a small position, and a held position used to stop all buying in
+  // that market. While the same side is still a buy as if nothing were
+  // held, top it up to the bet's size; a sale always comes first.
+  const heldCostCents = position.side === "none" ? 0 : position.contracts * position.entryCents;
+  let buyQuant = quant;
+  let room = stakeCents;
+  if (position.side !== "none") {
+    room = Math.floor(stakeCents - heldCostCents);
+    buyQuant =
+      !quant.verdict.startsWith("SELL NOW") && room >= MIN_STAKE_CENTS
+        ? analyse({ ...readings, held_side: "none", entry_cents: -1 }, [], stake, sigma ?? undefined, rules, recentDrift)
+        : quant;
+  }
+  const buySide = buyQuant.verdict.startsWith("BUY UP") ? "up" : buyQuant.verdict.startsWith("BUY DOWN") ? "down" : null;
+  const canBuy =
+    buySide !== null && !quant.verdict.startsWith("SELL NOW") && (position.side === "none" || (position.side === buySide && room >= MIN_STAKE_CENTS));
   let signal = signalFor(readings, quant, stake);
   let order: Order | null = null;
   let refused: string | null = null;
@@ -168,21 +185,22 @@ export function decide(
         priceCents: lastMinute || quant.sellAt === null ? floor : Math.max(floor, Math.min(Math.floor(bid), quant.sellAt)),
       };
     }
-  } else if (quant.verdict.startsWith("BUY") && position.side === "none") {
-    const up = quant.verdict.startsWith("BUY UP");
+  } else if (canBuy) {
+    const up = buyQuant.verdict.startsWith("BUY UP");
     const ask = up ? market.upAsk : market.downAsk;
     const guard = buyGuard(rules, up ? "up" : "down", recentDrift, context.nowMs ?? Date.now(), context.dayProfitCents ?? null);
     if (guard) refused = guard;
     else if (ask !== null && ask >= 1) {
       const price = Math.ceil(ask);
-      const fair = quant.fairUp === null ? 0 : up ? 100 * quant.fairUp : 100 - 100 * quant.fairUp;
+      const fair = buyQuant.fairUp === null ? 0 : up ? 100 * buyQuant.fairUp : 100 - 100 * buyQuant.fairUp;
       const kelly = kellyCents(fair, price, balanceCents, rules.kellyFraction);
-      const betCents = Math.min(stakeCents, kelly);
+      // Topping up counts what is already held against the bet's size.
+      const betCents = Math.min(room, kelly - heldCostCents);
       // The order's limit: a few cents past the ask for the price to move,
       // never past the most worth paying. Fills happen at the best prices
       // on offer, so it usually costs the ask; the count keeps the bet
       // within its size even at the limit.
-      const most = (up ? quant.buyUpMax : quant.buyDownMax) ?? price;
+      const most = (up ? buyQuant.buyUpMax : buyQuant.buyDownMax) ?? price;
       const limit = Math.max(price, Math.min(price + SLIPPAGE_CENTS, most));
       let count = roundDown2(betCents / limit);
       // Never ask for more than is on offer up to the limit: past that the
@@ -210,7 +228,7 @@ export function decide(
         order = { ticker: market.ticker, outcome: up ? "yes" : "no", action: "buy", count, priceCents: limit };
         edge = expectedReturn(fair, price, betCents / 100);
         // The signal names the sized bet, not the cap.
-        signal = signalFor(readings, quant, betCents / 100);
+        signal = signalFor(readings, buyQuant, betCents / 100);
       }
     }
   }

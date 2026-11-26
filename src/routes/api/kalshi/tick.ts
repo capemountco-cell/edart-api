@@ -174,7 +174,9 @@ export const Route = createFileRoute("/api/kalshi/tick")({
               // A standing sell must be gone before any other sale: Kalshi
               // can't make it reduce-only, so both filling would open a
               // position the other way. If it can't be cancelled, wait.
-              if (d.order.action === "sell") await cancelAllResting(creds, d.order.ticker);
+              // (Also before topping up a held position: the new buy could
+              // trade against that standing sell.)
+              if (d.order.action === "sell" || held.has(d.order.ticker)) await cancelAllResting(creds, d.order.ticker);
               let toPlace: typeof d.order | null = d.order;
               if (d.order.action === "buy") {
                 // These markets can move several cents in a second, and a
@@ -218,7 +220,13 @@ export const Route = createFileRoute("/api/kalshi/tick")({
             try {
               let heldNow: Parameters<typeof planResting>[0] = null;
               if (d.order?.action === "buy" && placed && placed.filled > 0) {
-                const bought: Position = { side: d.order.outcome === "yes" ? "up" : "down", contracts: placed.filled, entryCents: d.order.priceCents };
+                // A top-up adds to what was already held.
+                const side = d.order.outcome === "yes" ? "up" : "down";
+                const prior = held.get(market.ticker) ?? FLAT;
+                const before = prior.side === side ? prior.contracts : 0;
+                const contracts = before + placed.filled;
+                const entryCents = (before * prior.entryCents + placed.filled * d.order.priceCents) / contracts;
+                const bought: Position = { side, contracts, entryCents };
                 const after = decide(market, spot, sigma, bought, balance, day, limits, coin.coin, RULES, drift ?? 0, { dayProfitCents: ledger.profitCents });
                 heldNow = { ticker: market.ticker, position: bought, sellAtCents: after.quant.sellAt, secondsLeft: market.secondsLeft };
               } else if (d.position.side !== "none") {
