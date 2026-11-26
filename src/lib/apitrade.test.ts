@@ -171,3 +171,20 @@ describe("fill prices for the app", () => {
     expect(outcomeAverage({ outcome: "yes" }, null)).toBeNull();
   });
 });
+
+describe("bet ceilings that follow the money and the market", () => {
+  it("never bets more than the rules' share of the balance", async () => {
+    const { DEFAULT_RULES } = await import("./rules");
+    const rules = { ...DEFAULT_RULES, kellyFraction: 1, maxBetFraction: 0.25 };
+    const d = decide(market({ upAsk: 30, upBid: 28, downAsk: 72, downBid: 70 }), 729.88, sigma, flat, 1000, fresh, { ...limits, stakeCents: 1000 }, "ZEC", rules);
+    expect(d.order?.action).toBe("buy");
+    expect(d.order!.count * d.order!.priceCents).toBeLessThanOrEqual(250);
+  });
+
+  it("asks only for what the order book offers up to the limit, and says so", () => {
+    const thin = market({ upAsk: 30, upBid: 28, downAsk: 72, downBid: 70, depth: { up: [{ ask: 30, contracts: 1.5 }, { ask: 40, contracts: 500 }], down: [] } });
+    const d = decide(thin, 729.88, sigma, flat, 1500, fresh, limits);
+    expect(d.order?.count).toBe(1.5);
+    expect(d.depthNote).toMatch(/only 1.5 contracts are on offer/);
+  });
+});

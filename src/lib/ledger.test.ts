@@ -1,0 +1,124 @@
+import { describe, expect, it } from "vitest";
+import { coinOf, todayFrom, tradesFrom, type RawFill } from "./ledger";
+import { bookDepth, onOfferUpTo } from "./kalshi";
+import { planResting, restingBody, restingFrom, RESTING_PREFIX } from "./resting";
+import { gapText } from "./thinking";
+import { soldText } from "../routes/api/kalshi/sell";
+
+const T = "KXDOGE15M-26NOV251730-30";
+// Today's first automatic trade, as Kalshi recorded it: DOWN bought at YES 70-71c
+// (DOWN 29-30c), sold at YES 52c (DOWN 48c). Fees are illustrative.
+const doge: RawFill[] = [
+  { ticker: T, order_id: "a", book_side: "ask", count_fp: "1.24", yes_price_dollars: "0.7100", fee_cost: "0.0300", created_time: "2026-11-25T22:24:33.4Z" },
+  { ticker: T, order_id: "a", book_side: "ask", count_fp: "4.00", yes_price_dollars: "0.7100", fee_cost: "0.0600", created_time: "2026-11-25T22:24:33.4Z" },
+  { ticker: T, order_id: "a", book_side: "ask", count_fp: "1.00", yes_price_dollars: "0.7100", fee_cost: "0.0200", created_time: "2026-11-25T22:24:33.4Z" },
+  { ticker: T, order_id: "a", book_side: "ask", count_fp: "0.74", yes_price_dollars: "0.7100", fee_cost: "0.0100", created_time: "2026-11-25T22:24:33.4Z" },
+  { ticker: T, order_id: "a", book_side: "ask", count_fp: "6.52", yes_price_dollars: "0.7000", fee_cost: "0.1000", created_time: "2026-11-25T22:24:33.4Z" },
+  { ticker: T, order_id: "b", book_side: "bid", count_fp: "8.00", yes_price_dollars: "0.5200", fee_cost: "0.1400", created_time: "2026-11-25T22:25:26.6Z" },
+  { ticker: T, order_id: "b", book_side: "bid", count_fp: "5.50", yes_price_dollars: "0.5200", fee_cost: "0.0900", created_time: "2026-11-25T22:25:26.6Z" },
+];
+
+describe("today's trades from Kalshi's records", () => {
+  it("rebuilds a DOWN trade bought cheap and sold on the bounce, fees included", () => {
+    const [t] = tradesFrom(doge, []);
+    expect(t).toMatchObject({ coin: "DOGE", side: "down", contracts: 13.5, how: "sold", soldAtCents: 48 });
+    expect(t!.boughtAtCents).toBeCloseTo(29.48, 1);
+    expect(t!.feesCents).toBeCloseTo(45, 5);
+    // 13.5 x 48c - (6.98 x 29c + 6.52 x 30c) - 45c of fees = $2.05.
+    expect(t!.profitCents).toBeCloseTo(204.98, 1);
+    expect(t!.costCents).toBeCloseTo(398.02 + 22, 1);
+  });
+
+  it("settles a position held to the end, won or lost, and leaves open ones out", () => {
+    const eth = "KXETH15M-26NOV251830-30";
+    const fills: RawFill[] = [
+      { ticker: eth, order_id: "c", book_side: "ask", count_fp: "12.25", yes_price_dollars: "0.7800", fee_cost: "0.1500", created_time: "2026-11-25T23:18:04Z" },
+      { ticker: "KXXRP15M-26NOV251900-00", order_id: "d", book_side: "bid", count_fp: "5", yes_price_dollars: "0.4000", fee_cost: "0.0900", created_time: "2026-11-25T23:50:00Z" },
+    ];
+    const trades = tradesFrom(fills, [{ ticker: eth, market_result: "yes", revenue: 0, settled_time: "2026-11-25T23:30:04Z" }]);
+    expect(trades).toHaveLength(1);
+    expect(trades[0]).toMatchObject({ coin: "ETH", side: "down", how: "settled-lost", soldAtCents: 0 });
+    expect(trades[0]!.profitCents).toBeCloseTo(-(12.25 * 22) - 15, 5);
+    const won = tradesFrom(fills.slice(0, 1), [{ ticker: eth, market_result: "no", revenue: 1225, settled_time: "2026-11-25T23:30:04Z" }]);
+    expect(won[0]).toMatchObject({ how: "settled-won", soldAtCents: 100 });
+    expect(won[0]!.profitCents).toBeCloseTo(1225 - 12.25 * 22 - 15, 5);
+  });
+
+  it("totals the day and counts buys by order for the daily limits", () => {
+    const d = todayFrom(doge, []);
+    expect(d.wins).toBe(1);
+    expect(d.losses).toBe(0);
+    expect(d.profitCents).toBeCloseTo(204.98, 1);
+    expect(d.buys).toBe(1);
+    expect(d.spentCents).toBeCloseTo(398.02, 1);
+  });
+
+  it("names the coin of a ticker", () => {
+    expect(coinOf(T)).toBe("DOGE");
+    expect(coinOf("KXZEC15M-26NOV251730-30")).toBe("ZEC");
+  });
+});
+
+describe("order book depth", () => {
+  it("lists what can be bought on each side and how much is on offer up to a price", () => {
+    const d = bookDepth({ yes_dollars: [["0.6300", "152"], ["0.6500", "515"]], no_dollars: [["0.3200", "9"], ["0.3400", "1.08"]] });
+    expect(d.up).toEqual([{ ask: 66, contracts: 1.08 }, { ask: 68, contracts: 9 }]);
+    expect(d.down[0]).toEqual({ ask: 35, contracts: 515 });
+    expect(onOfferUpTo(d.up, 66)).toBeCloseTo(1.08);
+    expect(onOfferUpTo(d.up, 69)).toBeCloseTo(10.08);
+  });
+});
+
+describe("standing sells", () => {
+  const held = { ticker: T, position: { side: "down" as const, contracts: 11.38, entryCents: 40 }, sellAtCents: 66, secondsLeft: 500 };
+
+  it("places one for a new position, and keeps it while the price is within 2c and the size is right", () => {
+    const first = planResting(held, []);
+    expect(first.cancel).toEqual([]);
+    expect(first.place).toEqual({ ticker: T, outcome: "no", action: "sell", count: 11.38, priceCents: 66 });
+    const resting = { orderId: "r", ticker: T, outcome: "no" as const, priceCents: 66, remaining: 11.38 };
+    expect(planResting({ ...held, sellAtCents: 67 }, [resting])).toEqual({ cancel: [], place: null });
+    const moved = planResting({ ...held, sellAtCents: 69 }, [resting]);
+    expect(moved.cancel).toEqual([resting]);
+    expect(moved.place?.priceCents).toBe(69);
+  });
+
+  it("cancels every standing sell when nothing is held, in the last minute, or on another market", () => {
+    const stray = { orderId: "s", ticker: "KXETH15M-X", outcome: "yes" as const, priceCents: 50, remaining: 3 };
+    expect(planResting(null, [stray])).toEqual({ cancel: [stray], place: null });
+    const own = { orderId: "r", ticker: T, outcome: "no" as const, priceCents: 66, remaining: 11.38 };
+    expect(planResting({ ...held, secondsLeft: 50 }, [own])).toEqual({ cancel: [own], place: null });
+    expect(planResting(held, [stray, own]).cancel).toEqual([stray]);
+  });
+
+  it("writes a resting V2 order that sells the side held, expiring at the close, never reduce-only", () => {
+    const b = restingBody({ ticker: T, outcome: "no", action: "sell", count: 11.38, priceCents: 66 }, `${RESTING_PREFIX}1`, 1795650300);
+    expect(b).toMatchObject({ side: "bid", price: "0.3400", count: "11.38", time_in_force: "good_till_canceled", expiration_time: 1795650300 });
+    expect("reduce_only" in b).toBe(false);
+    const up = restingBody({ ticker: T, outcome: "yes", action: "sell", count: 2, priceCents: 60 }, `${RESTING_PREFIX}2`, 1795650300);
+    expect(up).toMatchObject({ side: "ask", price: "0.6000" });
+  });
+
+  it("reads back only Edart's standing sells", () => {
+    expect(restingFrom({ order_id: "x", client_order_id: "manual", ticker: T, book_side: "bid", yes_price_dollars: "0.34", status: "resting" })).toBeNull();
+    expect(restingFrom({ order_id: "x", client_order_id: `${RESTING_PREFIX}9`, ticker: T, book_side: "bid", yes_price_dollars: "0.3400", remaining_count_fp: "11.38", status: "resting" })).toEqual({
+      orderId: "x",
+      ticker: T,
+      outcome: "no",
+      priceCents: 66,
+      remaining: 11.38,
+    });
+  });
+});
+
+describe("plain words", () => {
+  it("shows a coin's gap to its finish line with enough digits", () => {
+    expect(gapText(60202.5, 60148.14)).toBe("$54.36");
+    expect(gapText(0.0557, 0.055806)).toBe("$0.000106");
+  });
+
+  it("says what a sale did", () => {
+    expect(soldText("DOGE", "down", 11.38, { orderId: "o", filled: 11.38, remaining: 0, averagePrice: "0.5800" })).toBe("Sold 11.38 DOWN on Dogecoin at 58¢ for $6.60.");
+    expect(soldText("ETH", "up", 5, { orderId: "o", filled: 0, remaining: 0, averagePrice: null })).toMatch(/Couldn't sell UP on Ethereum/);
+  });
+});

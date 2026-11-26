@@ -3,7 +3,7 @@
 // its volatility from exchange prices, and the decision from the same pricing
 // model as signal mode. `decide` is pure; the rest talks to the network.
 
-import { kalshi, type Coin, type KalshiCredentials, type ZecMarket } from "./kalshi";
+import { kalshi, onOfferUpTo, type Coin, type KalshiCredentials, type ZecMarket } from "./kalshi";
 import { analyse, EXIT_BY_SECONDS, expectedReturn, quantLine, signalFor, type Quant, type Readings } from "./quant";
 import { HARD_MAX_BET_CENTS, RULES, type Rules } from "./rules";
 
@@ -40,7 +40,7 @@ export const DUST_CENTS = 1;
 export const HARD_MAX_STAKE_CENTS = HARD_MAX_BET_CENTS;
 
 export type Limits = { stakeCents: number; maxTradesPerDay: number; maxSpentCentsPerDay: number };
-export type Position = { side: "up" | "down" | "none"; contracts: number; entryCents: number };
+export type Position = { side: "up" | "down" | "none"; contracts: number; entryCents: number; costCents?: number };
 export type Day = { buys: number; spentCents: number };
 
 export type Order = {
@@ -67,6 +67,8 @@ export type Decision = {
   dust: boolean;
   /** For a buy: its expected return after fees, as a share of the price (ranks coins). */
   edge: number | null;
+  /** When the order book's depth trimmed the bet, why (plain words). */
+  depthNote: string | null;
 };
 
 const roundDown2 = (x: number) => Math.floor(x * 100 + 1e-9) / 100;
@@ -120,7 +122,12 @@ export function decide(
   // The most per buy, never more than the balance: the pricing model refuses
   // every buy while the balance is under the most per buy, so a $10 cap
   // with $9 left would stop all buying. Kelly sizing picks the bet below it.
-  const stakeCents = Math.max(1, Math.min(limits.stakeCents, HARD_MAX_STAKE_CENTS, rules.maxBetCents, Math.floor(balanceCents)));
+  // The ceiling also grows with the money: never more than maxBetFraction of
+  // the balance on one buy.
+  const stakeCents = Math.max(
+    1,
+    Math.min(limits.stakeCents, HARD_MAX_STAKE_CENTS, rules.maxBetCents, Math.floor(balanceCents), Math.floor(balanceCents * rules.maxBetFraction)),
+  );
   const stake = stakeCents / 100;
   const quant = analyse(readings, [], stake, sigma ?? undefined, rules);
   // Cutting a loss early (when the rules turn it on): a held side whose bid
@@ -140,6 +147,7 @@ export function decide(
   let order: Order | null = null;
   let refused: string | null = null;
   let edge: number | null = null;
+  let depthNote: string | null = null;
 
   if (quant.verdict.startsWith("SELL NOW") && position.side !== "none" && position.contracts > 0) {
     const bid = position.side === "up" ? market.upBid : market.downBid;
@@ -170,13 +178,24 @@ export function decide(
       // within its size even at the limit.
       const most = (up ? quant.buyUpMax : quant.buyDownMax) ?? price;
       const limit = Math.max(price, Math.min(price + SLIPPAGE_CENTS, most));
-      const count = roundDown2(betCents / limit);
+      let count = roundDown2(betCents / limit);
+      // Never ask for more than is on offer up to the limit: past that the
+      // order fills only in part, or at worse prices than the edge allows.
+      const levels = market.depth ? (up ? market.depth.up : market.depth.down) : null;
+      if (levels) {
+        const available = roundDown2(onOfferUpTo(levels, limit));
+        if (available < count) {
+          count = available;
+          depthNote = `only ${available} contracts are on offer up to ${limit}¢, so the bet is $${((count * limit) / 100).toFixed(2)}`;
+        }
+      }
       const cost = Math.round(count * limit * 100) / 100;
       if (betCents < MIN_STAKE_CENTS)
         refused = `the edge only justifies a $${(Math.max(kelly, 0) / 100).toFixed(2)} bet, under the $${(MIN_STAKE_CENTS / 100).toFixed(2)} minimum`;
       else if (expectedReturn(fair, price, betCents / 100) < rules.minReturn)
         refused = `at a $${(betCents / 100).toFixed(2)} bet, Kalshi's rounded-up fees eat the edge`;
-      else if (count < 0.01) refused = "the buy amount is too small for one hundredth of a contract";
+      else if (count < 0.01) refused = depthNote ? "nothing is on offer at a price worth paying" : "the buy amount is too small for one hundredth of a contract";
+      else if (depthNote && count * limit < MIN_STAKE_CENTS) refused = `${depthNote}, under the $${(MIN_STAKE_CENTS / 100).toFixed(2)} minimum`;
       else if (day.buys >= limits.maxTradesPerDay) refused = `today's ${limits.maxTradesPerDay} buys are used`;
       else if (day.spentCents + cost > limits.maxSpentCentsPerDay)
         refused = `it would pass today's $${(limits.maxSpentCentsPerDay / 100).toFixed(2)} spending limit`;
@@ -190,7 +209,7 @@ export function decide(
     }
   }
   if (refused) signal = null;
-  return { readings, quant, line, signal, order, refused, position, dust, edge };
+  return { readings, quant, line, signal, order, refused, position, dust, edge, depthNote };
 }
 
 // --- Exchange prices --------------------------------------------------------
@@ -279,7 +298,7 @@ export async function zecSigma(): Promise<number | null> {
 
 // --- Kalshi account ---------------------------------------------------------
 
-type RawPosition = { ticker: string; position_fp?: string; market_exposure_dollars?: string };
+type RawPosition = { ticker: string; position_fp?: string; market_exposure_dollars?: string; fees_paid_dollars?: string };
 
 /** The position in one market: side, contracts, and the average price paid. */
 export async function position(creds: KalshiCredentials, ticker: string): Promise<Position> {
@@ -303,7 +322,14 @@ export function positionFrom(p: RawPosition | undefined): Position {
   if (!p || !Number.isFinite(signed) || Math.abs(signed) < 0.01) return { side: "none", contracts: 0, entryCents: 0 };
   const contracts = Math.abs(signed);
   const exposure = Number(p.market_exposure_dollars ?? 0);
-  return { side: signed > 0 ? "up" : "down", contracts, entryCents: contracts > 0 ? (exposure * 100) / contracts : 0 };
+  const fees = Number(p.fees_paid_dollars ?? 0);
+  return {
+    side: signed > 0 ? "up" : "down",
+    contracts,
+    entryCents: contracts > 0 ? (exposure * 100) / contracts : 0,
+    // What the position cost, fees included (cents).
+    costCents: Math.round((exposure + (Number.isFinite(fees) ? fees : 0)) * 10000) / 100,
+  };
 }
 
 type Fill = {

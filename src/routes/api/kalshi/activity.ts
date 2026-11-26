@@ -1,5 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { recent } from "@/lib/activity";
+import { dayLedger } from "@/lib/ledger";
+import { restingOrders } from "@/lib/resting";
 import { balanceCents, credentialsFromEnv, kalshi, KalshiError } from "@/lib/kalshi";
 
 // Read-only diagnostics: the account's balance, open positions, recent
@@ -27,7 +29,8 @@ function pick(row: Record<string, unknown>, keys: string[]) {
   return Object.fromEntries(keys.filter((k) => row[k] !== undefined && row[k] !== null).map((k) => [k, row[k]]));
 }
 
-const FILL_KEYS = ["created_time", "ticker", "outcome_side", "book_side", "side", "action", "count_fp", "yes_price_dollars", "no_price_dollars", "is_taker"];
+const FILL_KEYS = ["created_time", "ticker", "order_id", "fill_id", "outcome_side", "book_side", "side", "action", "count_fp", "yes_price_dollars", "no_price_dollars", "fee_cost", "is_taker"];
+const SETTLEMENT_KEYS = ["ticker", "market_result", "yes_count_fp", "no_count_fp", "revenue", "fee_cost", "settled_time"];
 const ORDER_KEYS = [
   "created_time", "ticker", "status", "outcome_side", "book_side", "side", "action", "type", "time_in_force",
   "initial_count_fp", "fill_count_fp", "remaining_count_fp", "yes_price_dollars", "no_price_dollars", "client_order_id",
@@ -51,7 +54,10 @@ export const Route = createFileRoute("/api/kalshi/activity")({
           }
         };
         type Rows = Record<string, unknown>[];
-        const [balance, positions, orders, fills] = await Promise.all([
+        // Today's trades as the app gets them: since `?since=` (Unix seconds), default the last 24 hours.
+        const sinceParam = Number(new URL(request.url).searchParams.get("since"));
+        const since = Number.isFinite(sinceParam) && sinceParam > 0 ? sinceParam : Math.floor(Date.now() / 1000) - 86_400;
+        const [balance, positions, orders, fills, settlements, today, resting] = await Promise.all([
           read(() => balanceCents(creds)),
           read(async () =>
             ((await kalshi<{ market_positions?: Rows }>(creds, "GET", "/portfolio/positions?count_filter=position&limit=100")).market_positions ?? []).map(
@@ -59,9 +65,16 @@ export const Route = createFileRoute("/api/kalshi/activity")({
             ),
           ),
           read(async () => ((await kalshi<{ orders?: Rows }>(creds, "GET", "/portfolio/orders?limit=50")).orders ?? []).map((r) => pick(r, ORDER_KEYS))),
-          read(async () => ((await kalshi<{ fills?: Rows }>(creds, "GET", "/portfolio/fills?limit=50")).fills ?? []).map((r) => pick(r, FILL_KEYS))),
+          read(async () => ((await kalshi<{ fills?: Rows }>(creds, "GET", "/portfolio/fills?limit=200")).fills ?? []).map((r) => pick(r, FILL_KEYS))),
+          read(async () =>
+            ((await kalshi<{ settlements?: Rows }>(creds, "GET", `/portfolio/settlements?limit=100&min_ts=${since}`)).settlements ?? []).map((r) =>
+              pick(r, SETTLEMENT_KEYS),
+            ),
+          ),
+          read(() => dayLedger(creds, since)),
+          read(() => restingOrders(creds)),
         ]);
-        return json({ now: new Date().toISOString(), balanceCents: balance, positions, orders, fills, steps: recent(100) });
+        return json({ now: new Date().toISOString(), since, balanceCents: balance, positions, orders, fills, settlements, today, resting, steps: recent(100) });
       },
     },
   },

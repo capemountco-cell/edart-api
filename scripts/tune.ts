@@ -367,6 +367,9 @@ function candidates(base: Rules): { name: string; rules: Rules }[] {
   add({ exitMarketWeight: Math.max(0, Math.round((base.exitMarketWeight - 0.25) * 100) / 100) });
   add({ exitMarketWeight: Math.min(1, Math.round((base.exitMarketWeight + 0.25) * 100) / 100) });
   add({ exitMarketWeight: 0.5 });
+  add({ maxBetFraction: 0.15 });
+  add({ maxBetFraction: 0.25 });
+  add({ maxBetFraction: 0.35 });
   add({ safetyPoints: base.safetyPoints - 2 });
   add({ safetyPoints: base.safetyPoints + 2 });
   for (const e of EXTRA) add(e);
