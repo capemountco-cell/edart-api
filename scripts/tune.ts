@@ -273,6 +273,7 @@ function replay(data: CoinData, rules: Rules): Result {
         data.coin.coin,
         rules,
         driftAt(t, rules.trendMinutes),
+        { nowMs: t * 1000, dayProfitCents: null },
       );
       const o = d.order;
       if (!o) continue;
@@ -407,6 +408,10 @@ function candidates(base: Rules): { name: string; rules: Rules }[] {
   add({ exitMarketWeight: Math.max(0, Math.round((base.exitMarketWeight - 0.25) * 100) / 100) });
   add({ exitMarketWeight: Math.min(1, Math.round((base.exitMarketWeight + 0.25) * 100) / 100) });
   add({ exitMarketWeight: 0.5 });
+  add({ onlyWithTrend: true });
+  add({ noBuyHoursET: [6, 12] });
+  add({ onlyWithTrend: true, noBuyHoursET: [6, 12] });
+  add({ onlyWithTrend: true, noBuyHoursET: [6, 12], maxBetCents: 200 });
   add({ trendWeight: 0.5, trendMinutes: 15 });
   add({ trendWeight: 1, trendMinutes: 15 });
   add({ trendWeight: 2, trendMinutes: 15 });

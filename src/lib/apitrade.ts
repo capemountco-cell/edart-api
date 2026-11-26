@@ -5,7 +5,7 @@
 
 import { kalshi, onOfferUpTo, type Coin, type KalshiCredentials, type ZecMarket } from "./kalshi";
 import { analyse, driftPerSecond, EXIT_BY_SECONDS, expectedReturn, quantLine, signalFor, type Quant, type Readings } from "./quant";
-import { HARD_MAX_BET_CENTS, RULES, type Rules } from "./rules";
+import { buyGuard, HARD_MAX_BET_CENTS, RULES, type Rules } from "./rules";
 
 /**
  * Bets are sized by the Kelly rule: buying at price c a side whose real
@@ -105,6 +105,8 @@ export function decide(
   rules: Rules = RULES,
   /** The coin's recent direction (log change per second over rules.trendMinutes); 0 = unknown. */
   recentDrift = 0,
+  /** Now, and today's closed-trade profit (Kalshi's numbers), for the rules' guards. */
+  context: { nowMs?: number; dayProfitCents?: number | null } = {},
 ): Decision {
   // A sliver left from an earlier sale (worth under a cent) can't be sold
   // and isn't a position: trade as if flat.
@@ -169,7 +171,9 @@ export function decide(
   } else if (quant.verdict.startsWith("BUY") && position.side === "none") {
     const up = quant.verdict.startsWith("BUY UP");
     const ask = up ? market.upAsk : market.downAsk;
-    if (ask !== null && ask >= 1) {
+    const guard = buyGuard(rules, up ? "up" : "down", recentDrift, context.nowMs ?? Date.now(), context.dayProfitCents ?? null);
+    if (guard) refused = guard;
+    else if (ask !== null && ask >= 1) {
       const price = Math.ceil(ask);
       const fair = quant.fairUp === null ? 0 : up ? 100 * quant.fairUp : 100 - 100 * quant.fairUp;
       const kelly = kellyCents(fair, price, balanceCents, rules.kellyFraction);

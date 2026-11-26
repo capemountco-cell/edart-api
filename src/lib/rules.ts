@@ -50,6 +50,12 @@ export type Rules = {
   trendWeight: number;
   /** The minutes the coin's recent direction is measured over. */
   trendMinutes: number;
+  /** Only buy the side the coin has been moving toward (over trendMinutes). */
+  onlyWithTrend: boolean;
+  /** No new buys from this Eastern hour up to (not including) that one, e.g. [6, 12]; null = any time. */
+  noBuyHoursET: [number, number] | null;
+  /** No new buys once the day's closed trades are down this much (cents, Kalshi's numbers); null = no limit. */
+  dailyLossLimitCents: number | null;
 };
 
 /** The hard ceiling per buy (cents) whatever the rules say. */
@@ -68,6 +74,9 @@ export const DEFAULT_RULES: Rules = {
   exitMarketWeight: 0,
   trendWeight: 0,
   trendMinutes: 15,
+  onlyWithTrend: false,
+  noBuyHoursET: null,
+  dailyLossLimitCents: null,
 };
 
 /** Allowed range for each number: [lowest, highest]. */
@@ -83,7 +92,7 @@ export const RULE_RANGES = {
   exitMarketWeight: [0, 1],
   trendWeight: [0, 3],
   trendMinutes: [3, 60],
-} as const satisfies Record<Exclude<keyof Rules, "stopLoss">, readonly [number, number]>;
+} as const satisfies Record<Exclude<keyof Rules, "stopLoss" | "onlyWithTrend" | "noBuyHoursET" | "dailyLossLimitCents">, readonly [number, number]>;
 
 const inRange = (v: unknown, [lo, hi]: readonly [number, number]): v is number =>
   typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi;
@@ -109,6 +118,13 @@ export function parseRules(value: unknown): Rules {
     out.minEntryCents = DEFAULT_RULES.minEntryCents;
     out.maxEntryCents = DEFAULT_RULES.maxEntryCents;
   }
+  if (typeof v["onlyWithTrend"] === "boolean") out.onlyWithTrend = v["onlyWithTrend"];
+  const hours = v["noBuyHoursET"];
+  if (Array.isArray(hours) && hours.length === 2 && hours.every((h) => Number.isInteger(h) && h >= 0 && h <= 24) && hours[0] < hours[1]) {
+    out.noBuyHoursET = [hours[0], hours[1]];
+  }
+  const limit = v["dailyLossLimitCents"];
+  if (typeof limit === "number" && Number.isFinite(limit) && limit >= 50 && limit <= 100_000) out.dailyLossLimitCents = limit;
   const stop = stopLossFrom(v["stopLoss"]);
   out.stopLoss = stop === undefined ? DEFAULT_RULES.stopLoss : stop;
   return out;
@@ -121,4 +137,25 @@ export const RULES: Rules = parseRules(live);
 export function minutesText(seconds: number): string {
   const m = Math.round((seconds / 60) * 10) / 10;
   return `${m} minute${m === 1 ? "" : "s"}`;
+}
+
+/** The hour (0-23) in New York at `ms`. */
+export function easternHour(ms: number): number {
+  return Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }).format(new Date(ms))) % 24;
+}
+
+/** Why the rules' guards stop a new buy right now (time of day, today's losses, direction), or null. */
+export function buyGuard(rules: Rules, side: "up" | "down", recentDrift: number, nowMs: number, dayProfitCents: number | null): string | null {
+  if (rules.noBuyHoursET) {
+    const h = easternHour(nowMs);
+    const [from, to] = rules.noBuyHoursET;
+    if (h >= from && h < to) return `no new buys between ${from}:00 and ${to}:00 Eastern (mornings lose in the replays)`;
+  }
+  if (rules.dailyLossLimitCents !== null && dayProfitCents !== null && dayProfitCents <= -rules.dailyLossLimitCents) {
+    return `today is down $${(-dayProfitCents / 100).toFixed(2)}, past the $${(rules.dailyLossLimitCents / 100).toFixed(2)} daily limit; no more buys today`;
+  }
+  if (rules.onlyWithTrend && recentDrift !== 0 && (side === "up") !== recentDrift > 0) {
+    return `the coin has been moving ${recentDrift > 0 ? "up" : "down"}; only buying with the move`;
+  }
+  return null;
 }

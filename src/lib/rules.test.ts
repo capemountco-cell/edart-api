@@ -198,3 +198,30 @@ describe("exits that lean on the market's price", () => {
     expect(parseRules({ exitMarketWeight: 0.5 }).exitMarketWeight).toBe(0.5);
   });
 });
+
+describe("the risk guards on new buys", () => {
+  it("blocks mornings, a day past its loss limit, and buys against the move", async () => {
+    const { buyGuard } = await import("./rules");
+    const r = { ...DEFAULT_RULES, onlyWithTrend: true, noBuyHoursET: [6, 12] as [number, number], dailyLossLimitCents: 300 };
+    const nineAmET = Date.parse("2026-11-25T14:00:00Z");
+    const threePmET = Date.parse("2026-11-25T20:00:00Z");
+    expect(buyGuard(r, "up", 1e-6, nineAmET, 0)).toMatch(/no new buys between 6:00 and 12:00/);
+    expect(buyGuard(r, "up", 1e-6, threePmET, -300)).toMatch(/daily limit/);
+    expect(buyGuard(r, "down", 1e-6, threePmET, 0)).toMatch(/only buying with the move/);
+    expect(buyGuard(r, "up", 1e-6, threePmET, -100)).toBeNull();
+    expect(buyGuard(DEFAULT_RULES, "down", 1e-6, nineAmET, -10_000)).toBeNull();
+  });
+
+  it("reads the guards from the rules file and ignores bad values", () => {
+    expect(parseRules({ onlyWithTrend: true, noBuyHoursET: [6, 12], dailyLossLimitCents: 300 })).toMatchObject({
+      onlyWithTrend: true,
+      noBuyHoursET: [6, 12],
+      dailyLossLimitCents: 300,
+    });
+    expect(parseRules({ onlyWithTrend: "yes", noBuyHoursET: [12, 6], dailyLossLimitCents: 5 })).toMatchObject({
+      onlyWithTrend: false,
+      noBuyHoursET: null,
+      dailyLossLimitCents: null,
+    });
+  });
+});

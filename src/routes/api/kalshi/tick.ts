@@ -127,7 +127,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
                   try {
                     const { spot, sigma, drift } = await spotSigma(coin);
                     const pos = held.get(market.ticker) ?? FLAT;
-                    return { coin, market, spot, sigma, drift, decision: decide(market, spot, sigma, pos, balance, day, limits, coin.coin, RULES, drift) };
+                    return { coin, market, spot, sigma, drift, decision: decide(market, spot, sigma, pos, balance, day, limits, coin.coin, RULES, drift, { dayProfitCents: ledger.profitCents }) };
                   } catch {
                     return null;
                   }
@@ -193,7 +193,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
               let heldNow: Parameters<typeof planResting>[0] = null;
               if (d.order?.action === "buy" && placed && placed.filled > 0) {
                 const bought: Position = { side: d.order.outcome === "yes" ? "up" : "down", contracts: placed.filled, entryCents: d.order.priceCents };
-                const after = decide(market, spot, sigma, bought, balance, day, limits, coin.coin, RULES, drift ?? 0);
+                const after = decide(market, spot, sigma, bought, balance, day, limits, coin.coin, RULES, drift ?? 0, { dayProfitCents: ledger.profitCents });
                 heldNow = { ticker: market.ticker, position: bought, sellAtCents: after.quant.sellAt, secondsLeft: market.secondsLeft };
               } else if (d.position.side !== "none") {
                 const left = d.order?.action === "sell" && placed ? d.position.contracts - placed.filled : d.position.contracts;
