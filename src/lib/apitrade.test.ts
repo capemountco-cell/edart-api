@@ -41,6 +41,23 @@ describe("API trading decisions", () => {
     expect(decide(m, 729.88, sigma, { side: "down", contracts: 0.6, entryCents: 72 }, 1500, fresh, limits).order?.action).not.toBe("buy");
   });
 
+  it("in manual mode buys nothing and sells only at 50% profit", async () => {
+    const { DEFAULT_RULES } = await import("./rules");
+    const manual = { ...DEFAULT_RULES, manualMode: true, takeProfit: 0.5 };
+    const cheap = market({ upAsk: 30, upBid: 28, downAsk: 72, downBid: 70 });
+    expect(decide(cheap, 729.88, sigma, flat, 1500, fresh, limits, "ZEC", manual).order).toBeNull();
+    const held: Position = { side: "up", contracts: 10, entryCents: 30 };
+    // Up 33%, last minute, or a loss: keep holding; the standing sell waits at 45c.
+    const up33 = decide(market({ upBid: 40, upAsk: 42, downBid: 58, downAsk: 60 }), 731, sigma, held, 1500, fresh, limits, "ZEC", manual);
+    expect(up33.order).toBeNull();
+    expect(up33.quant.sellAt).toBe(45);
+    expect(decide(market({ upBid: 20, upAsk: 22, downBid: 78, downAsk: 80, secondsLeft: 30 }), 729, sigma, held, 1500, fresh, limits, "ZEC", manual).order).toBeNull();
+    // At +50%: sell everything, never under 45c.
+    const there = decide(market({ upBid: 47, upAsk: 49, downBid: 51, downAsk: 53 }), 731, sigma, held, 1500, fresh, limits, "ZEC", manual);
+    expect(there.order).toMatchObject({ action: "sell", outcome: "yes", count: 10 });
+    expect(there.order!.priceCents).toBeGreaterThanOrEqual(45);
+  });
+
   it("refuses a buy past a daily limit or the balance, and says why", () => {
     const m = market();
     expect(decide(m, 729.88, sigma, flat, 1500, { buys: 30, spentCents: 0 }, limits).refused).toMatch(/30 buys/);

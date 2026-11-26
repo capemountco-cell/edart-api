@@ -146,6 +146,24 @@ export function decide(
       quant.sellAt = null;
     }
   }
+  // Manual mode replaces every buy and sell decision: no buys, and a held
+  // position is sold only at the profit target (also where its standing
+  // sell rests), never earlier and never at a loss.
+  if (rules.manualMode) {
+    if (position.side !== "none" && position.entryCents > 0) {
+      const bid = position.side === "up" ? market.upBid : market.downBid;
+      const target = Math.min(99, Math.ceil(position.entryCents * (1 + rules.takeProfit)));
+      const paid = Math.round(position.entryCents * 10) / 10;
+      quant.sellAt = target;
+      quant.verdict =
+        bid !== null && bid >= target
+          ? `SELL NOW: manual mode, bid ${Math.floor(bid)}¢ is ${Math.round(rules.takeProfit * 100)}%+ over the ${paid}¢ paid`
+          : `HOLD: manual mode sells at ${target}¢ (${Math.round(rules.takeProfit * 100)}% over the ${paid}¢ paid)${bid !== null ? `; bid ${Math.floor(bid)}¢` : ""}`;
+    } else {
+      quant.sellAt = null;
+      quant.verdict = "NO BUY: manual mode, Monemetrics doesn't buy on its own";
+    }
+  }
   const line = quantLine(readings, quant, null, coin);
   // A buy that filled only in part (the price moved as the order went out)
   // leaves a small position, and a held position used to stop all buying in
@@ -163,6 +181,7 @@ export function decide(
   }
   const buySide = buyQuant.verdict.startsWith("BUY UP") ? "up" : buyQuant.verdict.startsWith("BUY DOWN") ? "down" : null;
   const canBuy =
+    !rules.manualMode &&
     buySide !== null && !quant.verdict.startsWith("SELL NOW") && (position.side === "none" || (position.side === buySide && room >= MIN_STAKE_CENTS));
   let signal = signalFor(readings, quant, stake);
   let order: Order | null = null;
