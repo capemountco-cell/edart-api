@@ -1,0 +1,147 @@
+// Standing sell orders: right after a buy, a sell for the same contracts
+// rests on Kalshi at the price the bot would sell at anyway, so a bounce is
+// sold even when the Mac is offline. Kalshi only allows `reduce_only` on
+// immediate-or-cancel orders, so a resting sell is a plain order: it must be
+// cancelled before any other sell, and whenever the position is gone, or it
+// could open a position the other way. Every function here is careful about
+// that; `syncResting` is called on every step.
+
+import { KalshiError, kalshi, type KalshiCredentials } from "./kalshi";
+import type { Order, Position } from "./apitrade";
+
+/** Client order ids of standing sells start with this. */
+export const RESTING_PREFIX = "edart-rest-";
+/** Replace a standing sell only when the target price moved at least this much (cents). */
+export const MOVE_CENTS = 2;
+
+export type RestingOrder = {
+  orderId: string;
+  ticker: string;
+  /** The outcome it sells: "yes" (UP) or "no" (DOWN). */
+  outcome: "yes" | "no";
+  /** Price of that outcome (cents). */
+  priceCents: number;
+  remaining: number;
+};
+
+type RawOrder = {
+  order_id?: string;
+  client_order_id?: string;
+  ticker?: string;
+  book_side?: "bid" | "ask";
+  yes_price_dollars?: string;
+  remaining_count_fp?: string;
+  status?: string;
+};
+
+/**
+ * The body of a standing sell, V2 shape: selling UP is an ask at the YES
+ * price; selling DOWN is a bid at 100 minus the DOWN price. It expires when
+ * the market closes.
+ */
+export function restingBody(order: Order, clientOrderId: string, expiresAtSec: number) {
+  const yesSide = order.outcome === "yes";
+  const yesPriceCents = yesSide ? order.priceCents : 100 - order.priceCents;
+  return {
+    ticker: order.ticker,
+    side: yesSide ? "ask" : "bid",
+    count: order.count.toFixed(2),
+    price: (yesPriceCents / 100).toFixed(4),
+    time_in_force: "good_till_canceled",
+    expiration_time: Math.floor(expiresAtSec),
+    self_trade_prevention_type: "taker_at_cross",
+    client_order_id: clientOrderId,
+  };
+}
+
+export function restingFrom(raw: RawOrder): RestingOrder | null {
+  if (!raw.order_id || !raw.ticker || !raw.client_order_id?.startsWith(RESTING_PREFIX)) return null;
+  if (raw.status && raw.status !== "resting") return null;
+  const yes = Number(raw.yes_price_dollars) * 100;
+  const outcome = raw.book_side === "ask" ? "yes" : "no";
+  return {
+    orderId: raw.order_id,
+    ticker: raw.ticker,
+    outcome,
+    priceCents: Math.round((outcome === "yes" ? yes : 100 - yes) * 100) / 100,
+    remaining: Number(raw.remaining_count_fp ?? 0),
+  };
+}
+
+/** Edart's standing sells now resting (all markets, or one). */
+export async function restingOrders(creds: KalshiCredentials, ticker?: string): Promise<RestingOrder[]> {
+  const q = `/portfolio/orders?status=resting&limit=200${ticker ? `&ticker=${encodeURIComponent(ticker)}` : ""}`;
+  const r = await kalshi<{ orders?: RawOrder[] }>(creds, "GET", q);
+  return (r.orders ?? []).flatMap((o) => {
+    const x = restingFrom(o);
+    return x ? [x] : [];
+  });
+}
+
+/** Cancels one; an order already gone (filled or cancelled) counts as cancelled. */
+export async function cancelResting(creds: KalshiCredentials, o: RestingOrder): Promise<void> {
+  try {
+    await kalshi(creds, "DELETE", `/portfolio/events/orders/${encodeURIComponent(o.orderId)}?market_ticker=${encodeURIComponent(o.ticker)}`);
+  } catch (e) {
+    if (e instanceof KalshiError && e.status === 404) return;
+    throw e;
+  }
+}
+
+/** Cancels every standing sell on a market; throws if any cancel fails, so a sale can wait. */
+export async function cancelAllResting(creds: KalshiCredentials, ticker: string): Promise<number> {
+  const list = await restingOrders(creds, ticker);
+  for (const o of list) await cancelResting(creds, o);
+  return list.length;
+}
+
+export async function placeResting(creds: KalshiCredentials, order: Order, closeTime: string): Promise<string> {
+  const id = `${RESTING_PREFIX}${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
+  const expires = Date.parse(closeTime) / 1000;
+  const r = await kalshi<{ order_id: string }>(creds, "POST", "/portfolio/events/orders", restingBody(order, id, expires));
+  return r.order_id;
+}
+
+export type RestingPlan = { cancel: RestingOrder[]; place: Order | null };
+
+/**
+ * What to do about standing sells, given the positions held, the price the
+ * held market should be sold at, and what rests now. Pure.
+ * - Standing sells on a market not held (or the wrong side): cancel.
+ * - The held market: one standing sell for all the contracts at `sellAt`;
+ *   keep the one there unless its price is off by MOVE_CENTS or more or its
+ *   size is wrong, then replace it.
+ */
+export function planResting(
+  held: { ticker: string; position: Position; sellAtCents: number | null; secondsLeft: number } | null,
+  resting: RestingOrder[],
+  minSecondsLeft = 60,
+): RestingPlan {
+  const cancel: RestingOrder[] = [];
+  let keep: RestingOrder | null = null;
+  const want =
+    held && held.position.side !== "none" && held.sellAtCents !== null && held.secondsLeft > minSecondsLeft
+      ? {
+          ticker: held.ticker,
+          outcome: held.position.side === "up" ? ("yes" as const) : ("no" as const),
+          price: Math.min(99, Math.max(1, Math.round(held.sellAtCents))),
+          count: Math.floor(held.position.contracts * 100 + 1e-9) / 100,
+        }
+      : null;
+  for (const o of resting) {
+    const fits =
+      want !== null &&
+      keep === null &&
+      o.ticker === want.ticker &&
+      o.outcome === want.outcome &&
+      Math.abs(o.priceCents - want.price) < MOVE_CENTS &&
+      Math.abs(o.remaining - want.count) < 0.01;
+    if (fits) keep = o;
+    else cancel.push(o);
+  }
+  const place: Order | null =
+    want && !keep && want.count >= 0.01
+      ? { ticker: want.ticker, outcome: want.outcome, action: "sell", count: want.count, priceCents: want.price }
+      : null;
+  return { cancel, place };
+}

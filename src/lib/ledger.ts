@@ -1,0 +1,229 @@
+// Today's trades and profit, rebuilt from Kalshi's own records (fills and
+// settlements, fees included), so the app's "profit today" always matches
+// the account. Pure reconstruction plus one network reader.
+
+import { COINS, kalshi, type KalshiCredentials } from "./kalshi";
+
+/** A fill as Kalshi returns it (only the fields used here). */
+export type RawFill = {
+  ticker?: string;
+  market_ticker?: string;
+  order_id?: string;
+  book_side?: "bid" | "ask";
+  outcome_side?: "yes" | "no";
+  count_fp?: string;
+  yes_price_dollars?: string;
+  fee_cost?: string;
+  created_time?: string;
+};
+
+/** A settlement as Kalshi returns it (only the fields used here). */
+export type RawSettlement = {
+  ticker?: string;
+  market_result?: string;
+  yes_count_fp?: string;
+  no_count_fp?: string;
+  revenue?: number;
+  fee_cost?: string;
+  settled_time?: string;
+};
+
+export type Trade = {
+  coin: string;
+  ticker: string;
+  side: "up" | "down";
+  contracts: number;
+  /** Average price paid per contract for the side bought (cents). */
+  boughtAtCents: number;
+  /** Average price received per contract when sold, or 100/0 when it settled (cents). */
+  soldAtCents: number;
+  /** Paid for the contracts, fees on the buys included (cents). */
+  costCents: number;
+  /** Received for them: sales, or the settlement payout (cents). */
+  proceedsCents: number;
+  /** Every fee on the trade (cents). */
+  feesCents: number;
+  /** Proceeds minus what was paid minus every fee (cents). */
+  profitCents: number;
+  openedAt: string;
+  closedAt: string;
+  how: "sold" | "settled-won" | "settled-lost";
+};
+
+export type Today = { profitCents: number; wins: number; losses: number; trades: Trade[]; buys: number; spentCents: number };
+
+const num = (s: string | number | undefined) => {
+  const v = Number(s ?? 0);
+  return Number.isFinite(v) ? v : 0;
+};
+const r2 = (x: number) => Math.round(x * 100) / 100;
+
+/** The coin a ticker belongs to ("KXDOGE15M-26NOV251730-30" → "DOGE"). */
+export function coinOf(ticker: string): string {
+  const c = COINS.find((c) => ticker.startsWith(`${c.series}-`));
+  return c ? c.coin : ticker.split("-")[0]!.replace(/^KX/, "").replace(/15M$/, "");
+}
+
+type Open = {
+  side: "up" | "down";
+  ticker: string;
+  openedAt: string;
+  /** Contracts bought (opening fills) and what they cost, per contract price summed (cents). */
+  bought: number;
+  boughtCents: number;
+  /** Contracts sold (closing fills) and what they fetched (cents). */
+  sold: number;
+  soldCents: number;
+  buyFeesCents: number;
+  feesCents: number;
+};
+
+/**
+ * Closed trades from fills (any order) and settlements. A fill's book_side
+ * says which way it moved the position (bid = toward UP, ask = toward DOWN);
+ * its price for the side traded is the YES price for UP, 1 minus it for
+ * DOWN. A trade opens when the position leaves zero and closes when it gets
+ * back to zero, or when the market settles with contracts still held. A
+ * position still open (no settlement yet) is left out.
+ */
+export function tradesFrom(fills: RawFill[], settlements: RawSettlement[]): Trade[] {
+  const byTicker = new Map<string, RawFill[]>();
+  for (const f of fills) {
+    const t = f.ticker ?? f.market_ticker;
+    if (!t || (f.book_side !== "bid" && f.book_side !== "ask")) continue;
+    (byTicker.get(t) ?? byTicker.set(t, []).get(t)!).push(f);
+  }
+  const settled = new Map<string, RawSettlement>();
+  for (const s of settlements) if (s.ticker) settled.set(s.ticker, s);
+
+  const out: Trade[] = [];
+  const close = (o: Open, closedAt: string, how: Trade["how"], payoutCents: number, settleFeeCents: number) => {
+    const proceeds = o.soldCents + payoutCents;
+    const fees = o.feesCents + settleFeeCents;
+    const contracts = r2(o.bought);
+    out.push({
+      coin: coinOf(o.ticker),
+      ticker: o.ticker,
+      side: o.side,
+      contracts,
+      boughtAtCents: contracts > 0 ? r2(o.boughtCents / o.bought) : 0,
+      soldAtCents: how === "sold" ? (o.sold > 0 ? r2(o.soldCents / o.sold) : 0) : how === "settled-won" ? 100 : 0,
+      costCents: r2(o.boughtCents + o.buyFeesCents),
+      proceedsCents: r2(proceeds),
+      feesCents: r2(fees),
+      profitCents: r2(proceeds - o.boughtCents - fees),
+      openedAt: o.openedAt,
+      closedAt,
+      how,
+    });
+  };
+
+  for (const [ticker, list] of byTicker) {
+    list.sort((a, b) => Date.parse(a.created_time ?? "") - Date.parse(b.created_time ?? ""));
+    let pos = 0; // YES-equivalent: + holds UP, - holds DOWN
+    let open: Open | null = null;
+    for (const f of list) {
+      let count = num(f.count_fp);
+      const yes = num(f.yes_price_dollars) * 100;
+      const fee = num(f.fee_cost) * 100;
+      const dir = f.book_side === "bid" ? 1 : -1;
+      const at = f.created_time ?? "";
+      // A fill that crosses zero is split: the part that closes, then the part that opens.
+      while (count > 1e-9) {
+        if (Math.abs(pos) < 1e-9) {
+          open = { side: dir > 0 ? "up" : "down", ticker, openedAt: at, bought: 0, boughtCents: 0, sold: 0, soldCents: 0, buyFeesCents: 0, feesCents: 0 };
+        }
+        const o: Open = open!;
+        const opening = (o.side === "up" && dir > 0) || (o.side === "down" && dir < 0);
+        const price = o.side === "up" ? yes : 100 - yes;
+        const part = opening ? count : Math.min(count, Math.abs(pos));
+        const partFee = fee * (part / num(f.count_fp) || 0);
+        if (opening) {
+          o.bought += part;
+          o.boughtCents += part * price;
+          o.buyFeesCents += partFee;
+        } else {
+          o.sold += part;
+          o.soldCents += part * price;
+        }
+        o.feesCents += partFee;
+        pos += dir * part;
+        count -= part;
+        if (Math.abs(pos) < 1e-9) {
+          pos = 0;
+          close(o, at, "sold", 0, 0);
+          open = null;
+        }
+      }
+    }
+    if (open && Math.abs(pos) > 1e-9) {
+      const s = settled.get(ticker);
+      if (s && (s.market_result === "yes" || s.market_result === "no")) {
+        const won = (open.side === "up") === (s.market_result === "yes");
+        // Fees were all charged on the fills; a settlement's fee_cost repeats their total, so it is not added again.
+        close(open, s.settled_time ?? "", won ? "settled-won" : "settled-lost", num(s.revenue), 0);
+      }
+    }
+  }
+  return out.sort((a, b) => Date.parse(b.closedAt) - Date.parse(a.closedAt));
+}
+
+/** Today from closed trades, plus buys and spending for the daily limits (every opening order counts). */
+export function todayFrom(fills: RawFill[], settlements: RawSettlement[]): Today {
+  const trades = tradesFrom(fills, settlements);
+  const profitCents = r2(trades.reduce((s, t) => s + t.profitCents, 0));
+  // Buys for the limits: orders that opened or added to a position, open ones included.
+  const opened = new Map<string, number>();
+  const byTicker = new Map<string, RawFill[]>();
+  for (const f of fills) {
+    const t = f.ticker ?? f.market_ticker;
+    if (t) (byTicker.get(t) ?? byTicker.set(t, []).get(t)!).push(f);
+  }
+  for (const list of byTicker.values()) {
+    list.sort((a, b) => Date.parse(a.created_time ?? "") - Date.parse(b.created_time ?? ""));
+    let pos = 0;
+    for (const f of list) {
+      const dir = f.book_side === "bid" ? 1 : f.book_side === "ask" ? -1 : 0;
+      const count = num(f.count_fp);
+      const yes = num(f.yes_price_dollars) * 100;
+      const adds = pos === 0 || Math.sign(pos) === dir;
+      if (adds && dir !== 0) {
+        const key = f.order_id ?? `${f.created_time}-${count}`;
+        opened.set(key, (opened.get(key) ?? 0) + count * (dir > 0 ? yes : 100 - yes));
+      }
+      pos += dir * count;
+      if (Math.abs(pos) < 1e-9) pos = 0;
+    }
+  }
+  const spentCents = r2([...opened.values()].reduce((s, v) => s + v, 0));
+  return {
+    profitCents,
+    wins: trades.filter((t) => t.profitCents > 0).length,
+    losses: trades.filter((t) => t.profitCents <= 0).length,
+    trades,
+    buys: opened.size,
+    spentCents,
+  };
+}
+
+async function allPages<T>(creds: KalshiCredentials, path: string, key: string): Promise<T[]> {
+  const out: T[] = [];
+  let cursor = "";
+  for (let page = 0; page < 10; page++) {
+    const r = await kalshi<Record<string, unknown>>(creds, "GET", `${path}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
+    out.push(...((r[key] as T[] | undefined) ?? []));
+    cursor = (r["cursor"] as string | undefined) ?? "";
+    if (!cursor) break;
+  }
+  return out;
+}
+
+/** Today's trades from Kalshi: fills and settlements since `sinceSec` (the start of the user's day). */
+export async function dayLedger(creds: KalshiCredentials, sinceSec: number): Promise<Today> {
+  const since = Math.floor(sinceSec);
+  const [fills, settlements] = await Promise.all([
+    allPages<RawFill>(creds, `/portfolio/fills?min_ts=${since}&limit=1000`, "fills"),
+    allPages<RawSettlement>(creds, `/portfolio/settlements?min_ts=${since}&limit=1000`, "settlements"),
+  ]);
+  return todayFrom(fills, settlements);
+}

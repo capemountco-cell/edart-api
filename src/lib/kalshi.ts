@@ -275,6 +275,8 @@ export type ZecMarket = {
   upAsk: number | null;
   downBid: number | null;
   downAsk: number | null;
+  /** What can be bought on each side near the best price, when the live book was read. */
+  depth?: Depth;
 };
 
 type RawMarket = {
@@ -304,6 +306,29 @@ export function currentZecMarket(now = Date.now()): Promise<ZecMarket | null> {
  * bids, each [price in dollars, size]; buying YES takes the best NO bid
  * (YES ask = 100 - best NO bid) and buying NO takes the best YES bid.
  */
+/** One price level a buyer can take: the ask (cents) and how many contracts are on offer there. */
+export type Level = { ask: number; contracts: number };
+/** What can be bought on each side, cheapest first. */
+export type Depth = { up: Level[]; down: Level[] };
+
+/**
+ * The asks on each side from an order book: buying UP takes NO bids (ask =
+ * 100 - NO bid), buying DOWN takes YES bids.
+ */
+export function bookDepth(book: { yes_dollars?: [string, string][]; no_dollars?: [string, string][] } | undefined): Depth {
+  const asks = (levels: [string, string][] | undefined) =>
+    (levels ?? [])
+      .map(([p, q]) => ({ ask: Math.round((100 - Number(p) * 100) * 100) / 100, contracts: Number(q) }))
+      .filter((l) => Number.isFinite(l.ask) && l.contracts > 0)
+      .sort((a, b) => a.ask - b.ask);
+  return { up: asks(book?.no_dollars), down: asks(book?.yes_dollars) };
+}
+
+/** Contracts on offer at or under a limit price (cents). */
+export function onOfferUpTo(levels: Level[], limitCents: number): number {
+  return levels.filter((l) => l.ask <= limitCents + 1e-9).reduce((s, l) => s + l.contracts, 0);
+}
+
 export function bookPrices(book: { yes_dollars?: [string, string][]; no_dollars?: [string, string][] } | undefined) {
   const best = (levels: [string, string][] | undefined) => {
     const prices = (levels ?? []).filter(([, size]) => Number(size) > 0).map(([p]) => Number(p));
@@ -316,12 +341,12 @@ export function bookPrices(book: { yes_dollars?: [string, string][]; no_dollars?
   return { upBid: yesBid, upAsk: flip(noBid), downBid: noBid, downAsk: flip(yesBid) };
 }
 
-/** A market's live best prices from its order book; null when it can't be read. */
-export async function liveQuote(ticker: string): Promise<ReturnType<typeof bookPrices> | null> {
-  const res = await withRetry(() => fetch(`${KALSHI_BASE}${API_PREFIX}/markets/${encodeURIComponent(ticker)}/orderbook?depth=5`));
+/** A market's live best prices and depth from its order book; null when it can't be read. */
+export async function liveQuote(ticker: string): Promise<(ReturnType<typeof bookPrices> & { depth: Depth }) | null> {
+  const res = await withRetry(() => fetch(`${KALSHI_BASE}${API_PREFIX}/markets/${encodeURIComponent(ticker)}/orderbook?depth=30`));
   if (!res.ok) return null;
   const data = (await res.json()) as { orderbook_fp?: Parameters<typeof bookPrices>[0] };
-  return data.orderbook_fp ? bookPrices(data.orderbook_fp) : null;
+  return data.orderbook_fp ? { ...bookPrices(data.orderbook_fp), depth: bookDepth(data.orderbook_fp) } : null;
 }
 
 /**

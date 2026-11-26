@@ -28,6 +28,8 @@ export type Rules = {
   kellyFraction: number;
   /** Most per buy (cents), under the backend's hard cap. */
   maxBetCents: number;
+  /** Most per buy as a share of the balance (0.25 = a quarter), so the ceiling grows with the money. */
+  maxBetFraction: number;
   /** Cut a losing position early; null = off (hold to fair value or the last minute). */
   stopLoss: StopLoss | null;
   /**
@@ -52,6 +54,7 @@ export const DEFAULT_RULES: Rules = {
   minEntrySeconds: 300,
   kellyFraction: 1,
   maxBetCents: 1000,
+  maxBetFraction: 0.25,
   stopLoss: null,
   exitMarketWeight: 0,
 };
@@ -65,6 +68,7 @@ export const RULE_RANGES = {
   minEntrySeconds: [60, 840],
   kellyFraction: [0.05, 1],
   maxBetCents: [10, HARD_MAX_BET_CENTS],
+  maxBetFraction: [0.05, 1],
   exitMarketWeight: [0, 1],
 } as const satisfies Record<Exclude<keyof Rules, "stopLoss">, readonly [number, number]>;
 

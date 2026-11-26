@@ -7,7 +7,6 @@ import {
   describe,
   place,
   positions,
-  today,
   zecSigma,
   zecSpot,
   HARD_MAX_STAKE_CENTS,
@@ -17,6 +16,9 @@ import {
 import { balanceCents, COINS, credentialsFromEnv, currentMarket, ZEC_15M_SERIES, type Coin, type ZecMarket } from "@/lib/kalshi";
 import { RULES } from "@/lib/rules";
 import { record } from "@/lib/activity";
+import { dayLedger } from "@/lib/ledger";
+import { coinLine, coinName, headline, remember } from "@/lib/thinking";
+import { cancelAllResting, cancelResting, placeResting, planResting, restingOrders } from "@/lib/resting";
 
 // One step of an API trading run, called by Edart about once a second.
 // Every coin in COINS is looked at: a held position is managed first;
@@ -92,12 +94,14 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           // picks the bet, up to the hard cap. The app's daily limits apply.
           const limits = { ...body, stakeCents: HARD_MAX_STAKE_CENTS };
           const now = Date.now();
-          const [found, held, balance, day] = await Promise.all([
+          const [found, held, balance, ledger] = await Promise.all([
             Promise.all(COINS.map((c) => currentMarket(c.series, now).catch((e: unknown) => (e instanceof Error ? e : new Error(String(e)))))),
             positions(creds),
             balanceCents(creds),
-            today(creds, body.daySinceSec),
+            dayLedger(creds, body.daySinceSec),
           ]);
+          // Buys and spending for the daily limits, from Kalshi's own fills.
+          const day = { buys: ledger.buys, spentCents: ledger.spentCents };
           const open = COINS.flatMap((coin, i) => {
             const m = found[i];
             return m && !(m instanceof Error) ? [{ coin, market: m as ZecMarket }] : [];
@@ -166,11 +170,54 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           let orderError: string | null = null;
           if (shouldPlace && d.order) {
             try {
+              // A standing sell must be gone before any other sale: Kalshi
+              // can't make it reduce-only, so both filling would open a
+              // position the other way. If it can't be cancelled, wait.
+              if (d.order.action === "sell") await cancelAllResting(creds, d.order.ticker);
               placed = await place(creds, d.order);
             } catch (e) {
               orderError = message(e);
             }
           }
+
+          // Standing sells: one resting on Kalshi for a held position, at the
+          // price the bot would sell at anyway, so a bounce is sold even if
+          // the Mac goes offline; none anywhere else.
+          let restingError: string | null = null;
+          let resting: { priceCents: number; contracts: number } | null = null;
+          const recentFill = ledger.trades.some((t) => now - Date.parse(t.closedAt) < 15 * 60_000);
+          const holdingSomething = [...held.values()].some((p) => p.side !== "none");
+          if (holdingSomething || recentFill || (d.order && placed)) {
+            try {
+              let heldNow: Parameters<typeof planResting>[0] = null;
+              if (d.order?.action === "buy" && placed && placed.filled > 0) {
+                const bought: Position = { side: d.order.outcome === "yes" ? "up" : "down", contracts: placed.filled, entryCents: d.order.priceCents };
+                const after = decide(market, spot, sigma, bought, balance, day, limits, coin.coin);
+                heldNow = { ticker: market.ticker, position: bought, sellAtCents: after.quant.sellAt, secondsLeft: market.secondsLeft };
+              } else if (d.position.side !== "none") {
+                const left = d.order?.action === "sell" && placed ? d.position.contracts - placed.filled : d.position.contracts;
+                heldNow =
+                  left >= 0.01
+                    ? { ticker: market.ticker, position: { ...d.position, contracts: left }, sellAtCents: d.quant.sellAt, secondsLeft: market.secondsLeft }
+                    : null;
+              }
+              const plan = planResting(heldNow, await restingOrders(creds));
+              for (const o of plan.cancel) await cancelResting(creds, o);
+              if (plan.place) {
+                await placeResting(creds, plan.place, market.closeTime);
+                resting = { priceCents: plan.place.priceCents, contracts: plan.place.count };
+              } else if (heldNow && heldNow.sellAtCents !== null) {
+                resting = { priceCents: Math.round(heldNow.sellAtCents), contracts: heldNow.position.contracts };
+              }
+            } catch (e) {
+              restingError = message(e);
+            }
+          }
+
+          const others = candidates.filter((c) => c !== chosen);
+          const head = headline(chosen, others, placed, orderError);
+          const thoughts = remember(head, now);
+          const heldBid = d.position.side === "up" ? market.upBid : d.position.side === "down" ? market.downBid : null;
           record({
             coin: coin.coin,
             ticker: market.ticker,
@@ -178,7 +225,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
             verdict: d.refused ? `${d.quant.verdict} (refused: ${d.refused})` : d.quant.verdict,
             order: d.order ? describe(d.order) : null,
             placed: placed ? { filled: placed.filled, remaining: placed.remaining } : null,
-            problem: orderError,
+            problem: orderError ?? restingError,
           });
           return json({
             ticker: market.ticker,
@@ -209,10 +256,26 @@ export const Route = createFileRoute("/api/kalshi/tick")({
               buyUpMax: d.quant.buyUpMax,
               buyDownMax: d.quant.buyDownMax,
               sellAt: d.quant.sellAt,
-              position: d.position,
+              position: {
+                ...d.position,
+                coin: coin.coin,
+                ticker: market.ticker,
+                costCents: d.position.side === "none" ? 0 : (d.position.costCents ?? Math.round(d.position.contracts * d.position.entryCents * 100) / 100),
+                worthCents: d.position.side === "none" || heldBid === null ? 0 : Math.round(d.position.contracts * heldBid * 100) / 100,
+                ifWinCents: d.position.side === "none" ? 0 : Math.round(d.position.contracts * 10000) / 100,
+                standingSell: resting,
+              },
               dustIgnored: d.dust,
               balanceCents: balance,
               day,
+              today: { profitCents: ledger.profitCents, wins: ledger.wins, losses: ledger.losses, trades: ledger.trades },
+              headline: head,
+              thinking: thoughts.map((t) => t.text),
+              thinkingAt: thoughts.map((t) => t.at),
+              coins: candidates.map(coinLine),
+              coinName: coinName(coin.coin),
+              depthNote: d.depthNote,
+              restingError,
             },
           });
         } catch (e) {
