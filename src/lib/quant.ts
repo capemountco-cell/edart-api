@@ -3,6 +3,8 @@
 // at. Pure functions; every input comes from the agent's screen readings.
 
 /** What the agent read off the screen this step. -1 means not visible. */
+import { minutesText, RULES, type Rules } from "./rules";
+
 export type Readings = {
   zec_price: number;
   target: number;
@@ -224,9 +226,9 @@ export function expectedReturn(fairCents: number, ask: number, stake: number): n
  * ways, with the safety margin, and an expected return of at least
  * MIN_RETURN.
  */
-function maxBuy(fairCents: number, stake: number): number | null {
-  for (let a = MAX_ENTRY_CENTS; a >= MIN_ENTRY_CENTS; a--) {
-    if (a <= fairCents - 2 * feePoints(a, stake) - SAFETY_POINTS && expectedReturn(fairCents, a, stake) >= MIN_RETURN) {
+function maxBuy(fairCents: number, stake: number, rules: Rules): number | null {
+  for (let a = rules.maxEntryCents; a >= rules.minEntryCents; a--) {
+    if (a <= fairCents - 2 * feePoints(a, stake) - rules.safetyPoints && expectedReturn(fairCents, a, stake) >= rules.minReturn) {
       return a;
     }
   }
@@ -242,12 +244,13 @@ function minSell(fairCents: number, stake: number): number {
 }
 
 /** Whether a side may be bought at `ask`: inside the price range, and not valued at many times the market's price. */
-function sideTrusted(ask: number, sideMid: number, fairCents: number): boolean {
-  return ask >= MIN_ENTRY_CENTS && ask <= MAX_ENTRY_CENTS && fairCents <= MAX_RATIO * Math.max(sideMid, 0.5);
+function sideTrusted(ask: number, sideMid: number, fairCents: number, rules: Rules): boolean {
+  return ask >= rules.minEntryCents && ask <= rules.maxEntryCents && fairCents <= MAX_RATIO * Math.max(sideMid, 0.5);
 }
 
 /** Everything the agent needs to act on this market now. */
-export function analyse(now: Readings, history: Sample[], stake: number, measuredSigma?: number): Quant {
+export function analyse(now: Readings, history: Sample[], stake: number, measuredSigma?: number, rules: Rules = RULES): Quant {
+  const idleText = `NO BUY: under ${minutesText(rules.minEntrySeconds)} left; idle until the next market`;
   const none = (verdict: string): Quant => ({
     sigma: null, source: "none", fairUp: null, buyUpMax: null, buyDownMax: null, sellAt: null, bidHeld: null, verdict,
     lookMs: COLLECT_MS,
@@ -289,8 +292,8 @@ export function analyse(now: Readings, history: Sample[], stake: number, measure
     const have = Math.min(samplePairs([...same, { price, target, secondsLeft: t }]), MIN_PAIRS);
     const q = none(`collecting price samples (${have}/${MIN_PAIRS})`);
     if (held !== "none" && t <= EXIT_BY_SECONDS) q.verdict = "SELL NOW: under a minute left";
-    if (held === "none" && t < MIN_ENTRY_SECONDS) {
-      q.verdict = "NO BUY: under 5 minutes left; idle until the next market";
+    if (held === "none" && t < rules.minEntrySeconds) {
+      q.verdict = idleText;
       q.lookMs = idleMs(t);
     }
     return { ...q, sigma, source, bidHeld };
@@ -299,10 +302,10 @@ export function analyse(now: Readings, history: Sample[], stake: number, measure
   const f = fairUp(price, target, t, sigma);
   const fairUpC = 100 * f;
   const fairDownC = 100 - fairUpC;
-  const canEnter = t >= MIN_ENTRY_SECONDS;
+  const canEnter = t >= rules.minEntrySeconds;
   const trusted = Math.abs(fairUpC - upMid) <= MAX_DISAGREEMENT;
-  const buyUpMax = canEnter && trusted ? maxBuy(fairUpC, stake) : null;
-  const buyDownMax = canEnter && trusted ? maxBuy(fairDownC, stake) : null;
+  const buyUpMax = canEnter && trusted ? maxBuy(fairUpC, stake, rules) : null;
+  const buyDownMax = canEnter && trusted ? maxBuy(fairDownC, stake, rules) : null;
 
   let sellAt: number | null = null;
   let verdict: string;
@@ -315,19 +318,19 @@ export function analyse(now: Readings, history: Sample[], stake: number, measure
     else if (bidHeld !== null && bidHeld >= sellAt) verdict = `SELL NOW: bid ${bidHeld}¢ ≥ ${sellAt}¢, the edge is used up${plText}`;
     else verdict = `HOLD: sell when the ${held === "up" ? "Up" : "Down"} bid reaches ${sellAt}¢ (now ${bidHeld}¢)${plText}`;
   } else if (!canEnter) {
-    verdict = "NO BUY: under 5 minutes left; idle until the next market";
+    verdict = idleText;
   } else if (Math.abs(fairUpC - upMid) > MAX_DISAGREEMENT) {
     verdict = `NO BUY: model says Up ${r1(fairUpC)}%, market ${r1(upMid)}%; too far apart to trust`;
   } else if ((now.balance_dollars ?? -1) >= 0 && now.balance_dollars! < stake) {
     verdict = `NO BUY: balance $${now.balance_dollars!.toFixed(2)} is below the $${stake.toFixed(2)} buy`;
-  } else if (buyUpMax !== null && up <= buyUpMax && sideTrusted(up, upMid, fairUpC)) {
+  } else if (buyUpMax !== null && up <= buyUpMax && sideTrusted(up, upMid, fairUpC, rules)) {
     verdict = `BUY UP: ask ${up}¢ ≤ ${buyUpMax}¢ (fair ${r1(fairUpC)}%)`;
-  } else if (buyDownMax !== null && down <= buyDownMax && sideTrusted(down, 100 - upMid, fairDownC)) {
+  } else if (buyDownMax !== null && down <= buyDownMax && sideTrusted(down, 100 - upMid, fairDownC, rules)) {
     verdict = `BUY DOWN: ask ${down}¢ ≤ ${buyDownMax}¢ (fair ${r1(fairDownC)}%)`;
-  } else if (up < MIN_ENTRY_CENTS || down < MIN_ENTRY_CENTS) {
-    verdict = `NO BUY: the cheap side is a long shot (under ${MIN_ENTRY_CENTS}¢) and the other costs too much`;
+  } else if (up < rules.minEntryCents || down < rules.minEntryCents) {
+    verdict = `NO BUY: the cheap side is a long shot (under ${rules.minEntryCents}¢) and the other costs too much`;
   } else {
-    verdict = "NO BUY: no side is cheap enough for a 15% expected return after fees";
+    verdict = `NO BUY: no side is cheap enough for a ${Math.round(rules.minReturn * 100)}% expected return after fees`;
   }
   // Look again when the verdict could have changed: the gap, in
   // probability points, between where prices are and the nearest limit.
@@ -341,7 +344,7 @@ export function analyse(now: Readings, history: Sample[], stake: number, measure
   } else gap = 1;
   let lookMs = lookAfterMs(gap, z, t);
   // Never sleep past the moment a time rule starts to apply.
-  const untilRule = held !== "none" ? t - EXIT_BY_SECONDS : t - MIN_ENTRY_SECONDS;
+  const untilRule = held !== "none" ? t - EXIT_BY_SECONDS : t - rules.minEntrySeconds;
   if (untilRule > 0) lookMs = Math.min(lookMs, Math.max(untilRule * 1000, LOOK_MS[0]));
   // Nothing held and no time to buy: idle until the next market.
   if (held === "none" && !canEnter) lookMs = idleMs(t);
