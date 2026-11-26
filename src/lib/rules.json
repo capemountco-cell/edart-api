@@ -4,7 +4,7 @@
   "minReturn": 0.2,
   "safetyPoints": 3,
   "minEntrySeconds": 300,
-  "kellyFraction": 1,
+  "kellyFraction": 0.5,
   "maxBetCents": 1000,
   "stopLoss": null
 }
