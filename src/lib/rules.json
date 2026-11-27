@@ -20,11 +20,9 @@
   "bounce": {
     "fromCents": 25,
     "toCents": 45,
-    "betCents": 100,
+    "betCents": 11,
     "minSecondsLeft": 300,
-    "reenter": true,
-    "minBetCents": 25,
-    "fullEdgeCents": 10
+    "reenter": true
   },
   "lockGain": {
     "armPct": 0.05,
