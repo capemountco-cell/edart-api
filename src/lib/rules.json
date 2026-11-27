@@ -31,5 +31,5 @@
     "armPct": 0.05,
     "giveCents": 2
   },
-  "maxHoldSeconds": 180
+  "maxHoldSeconds": 300
 }
