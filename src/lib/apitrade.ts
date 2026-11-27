@@ -183,6 +183,14 @@ export function decide(
         quant.verdict = "NO BUY: bounce test, already traded this market";
       } else if (!bounceSide) {
         quant.verdict = `NO BUY: bounce test buys a side at ${band}; Up ${market.upAsk ?? "?"}¢, Down ${market.downAsk ?? "?"}¢`;
+      } else if (
+        bounce.againstMove &&
+        !(Math.abs(recentDrift * rules.trendMinutes * 60) >= bounce.againstMove && (bounceSide === "up") === recentDrift < 0)
+      ) {
+        // Only the dip right after a sharp move away from this side.
+        const moved = recentDrift * rules.trendMinutes * 60 * 100;
+        quant.verdict = `NO BUY: bounce test waits for a ${(bounce.againstMove * 100).toFixed(1)}%+ ${rules.trendMinutes}-minute move against ${bounceSide === "up" ? "Up" : "Down"}; ${coin} moved ${moved >= 0 ? "+" : ""}${moved.toFixed(2)}%`;
+        bounceSide = null;
       } else {
         const ask = (bounceSide === "up" ? market.upAsk : market.downAsk)!;
         quant.verdict = `BUY ${bounceSide === "up" ? "UP" : "DOWN"}: bounce test, ask ${ask}¢ in ${band}; sells at ${Math.min(99, Math.ceil(Math.ceil(ask) * (1 + rules.takeProfit)))}¢`;
