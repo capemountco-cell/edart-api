@@ -53,7 +53,7 @@
   },
   "lockGain": null,
   "maxHoldSeconds": 600,
-  "dailyLossFraction": 0.35,
+  "dailyLossFraction": 1,
   "cutLossPct": 0.5,
   "timerOnly": true,
   "busyHours": {
