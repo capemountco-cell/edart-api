@@ -107,7 +107,8 @@ export function decide(
   recentDrift = 0,
   /** Now, and today's closed-trade profit (Kalshi's numbers), for the rules' guards. */
   /** peakBid: the held side's best bid since it was bought (cents), for judging the trade live. */
-  context: { nowMs?: number; dayProfitCents?: number | null; tradedHere?: boolean; peakBid?: number | null } = {},
+  /** heldSeconds: how long the held trade has been held (since its latest buy). */
+  context: { nowMs?: number; dayProfitCents?: number | null; tradedHere?: boolean; peakBid?: number | null; heldSeconds?: number | null } = {},
 ): Decision {
   // A sliver left from an earlier sale (worth under a cent) can't be sold
   // and isn't a position: trade as if flat.
@@ -170,6 +171,10 @@ export function decide(
         // It was up and is turning back: take the gain that's left.
         quant.sellAt = null;
         quant.verdict = `SELL NOW: lock in the gain, it reached ${Math.floor(peak)}¢ and is turning back (bid ${Math.floor(bid!)}¢, paid ${paid}¢)`;
+      } else if (rules.maxHoldSeconds !== null && bid !== null && bid >= 1 && (context.heldSeconds ?? 0) >= rules.maxHoldSeconds) {
+        // Swift trading: out after the time limit, whatever the price.
+        quant.sellAt = null;
+        quant.verdict = `SELL NOW: time's up, held ${Math.round(context.heldSeconds!)}s (bid ${Math.floor(bid)}¢, paid ${paid}¢)`;
       } else if (lock && inProfit && market.secondsLeft <= 75) {
         quant.sellAt = null;
         quant.verdict = `SELL NOW: in profit with under a minute left (bid ${Math.floor(bid!)}¢, paid ${paid}¢)`;
@@ -248,7 +253,7 @@ export function decide(
       // In the last minute get out at nearly any price; otherwise never
       // below what holding is worth (sellAt).
       const floor = Math.max(1, Math.floor(bid) - SLIPPAGE_CENTS);
-      const lastMinute = quant.verdict.includes("under a minute left") || quant.verdict.includes("cut the loss");
+      const lastMinute = quant.verdict.includes("under a minute left") || quant.verdict.includes("cut the loss") || quant.verdict.includes("time's up");
       const locking = quant.verdict.includes("lock in the gain") || quant.verdict.includes("in profit with under a minute left");
       order = {
         ticker: market.ticker,
@@ -278,6 +283,8 @@ export function decide(
       const share = Math.max(0, Math.min(1, edgePts / (bounce.fullEdgeCents ?? 10)));
       size = Math.round(bounce.minBetCents + (bounce.betCents - bounce.minBetCents) * share);
     }
+    // Compounding: a share of the balance, so wins grow the next bet and losses shrink it.
+    if (bounce.betFraction !== undefined) size = Math.max(size, Math.round(balanceCents * bounce.betFraction));
     const betCents = Math.min(size, HARD_MAX_STAKE_CENTS, Math.floor(balanceCents));
     let count = roundDown2(betCents / limit);
     const levels = market.depth ? (bounceSide === "up" ? market.depth.up : market.depth.down) : null;

@@ -116,6 +116,10 @@ describe("API trading decisions", () => {
     expect(decide(at(36), 729, sigma, held, 1900, fresh, limits, "ZEC", live, 0, { peakBid: 38 }).order).toBeNull();
     // Gone under the price paid: no lock-in (it holds for the target or the end).
     expect(decide(at(30), 729, sigma, held, 1900, fresh, limits, "ZEC", live, 0, { peakBid: 44 }).order).toBeNull();
+    // Swift: held 3 minutes at a loss -> sell at the bid anyway; held 1 minute -> keep.
+    const swift = { ...live, maxHoldSeconds: 180 };
+    expect(decide(at(30), 729, sigma, held, 1900, fresh, limits, "ZEC", swift, 0, { peakBid: 34, heldSeconds: 181 }).order).toMatchObject({ action: "sell", count: 2.77 });
+    expect(decide(at(30), 729, sigma, held, 1900, fresh, limits, "ZEC", swift, 0, { peakBid: 34, heldSeconds: 60 }).order).toBeNull();
     // In profit with under a minute left: sell.
     expect(decide(at(37, 60), 729, sigma, held, 1900, fresh, limits, "ZEC", live, 0, { peakBid: 37 }).order?.action).toBe("sell");
   });
