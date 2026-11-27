@@ -57,3 +57,5 @@ each run: what changed and why, with the replay's numbers, or "kept".
 - 2026-11-27 21:55 UTC: rule change, asked for by the user ("go past the limit, we need the data"): the daily loss limit is effectively off for today (dailyLossFraction 0.35 -> 1). It had stopped buys at 1:10 PM PT (today down $5.74 past $4.53). The 40% overall safety stop still applies (28% used). Restore to 0.35 at midnight PT.
 
 - 2026-11-27 23:13 UTC: rule change, asked for by the user: full-size bets again (betFraction 0.03 -> 0.06, betCents 50 -> 100) from about 3:15 PM PT, to compare with 2-3 PM at half size (+25% target both).
+
+- 2026-11-27 23:20 UTC: rule change, asked for by the user ("stay half"): back to half-size bets (betFraction 0.03, betCents 50) for the rest of today, so the 40% safety stop (about 30% used) doesn't end trading early.
