@@ -99,13 +99,14 @@ export const HARD_MAX_BET_CENTS = 1000;
  * dip after a sharp move); missing = any time.
  * reenter: buy again in a market already traded (after a sale), instead of once per market.
  * betFraction: compounding: bet this share of the balance (at least betCents).
+ * maxPositions: how many trades may be open at once (one per coin); missing = 1.
  * withMove: buy only the side the coin is moving toward over the last trendMinutes
  * (Up while it rises, Down while it falls).
  * minBetCents: when set, the bet scales with the model's confidence: minBetCents when the
  * side is only about fair, up to betCents when the model values it fullEdgeCents or more
  * over the ask.
  */
-export type Bounce = { fromCents: number; toCents: number; betCents: number; minSecondsLeft: number; coins?: string[]; againstMove?: number; reenter?: boolean; minBetCents?: number; fullEdgeCents?: number; withMove?: boolean; betFraction?: number };
+export type Bounce = { fromCents: number; toCents: number; betCents: number; minSecondsLeft: number; coins?: string[]; againstMove?: number; reenter?: boolean; minBetCents?: number; fullEdgeCents?: number; withMove?: boolean; betFraction?: number; maxPositions?: number };
 
 export const DEFAULT_RULES: Rules = {
   minEntryCents: 10,
@@ -194,6 +195,7 @@ export function parseRules(value: unknown): Rules {
     if (b["reenter"] === true) out.bounce.reenter = true;
     if (b["withMove"] === true) out.bounce.withMove = true;
     if (inRange(b["betFraction"], [0.001, 0.25])) out.bounce.betFraction = b["betFraction"] as number;
+    if (inRange(b["maxPositions"], [1, 6]) && Number.isInteger(b["maxPositions"])) out.bounce.maxPositions = b["maxPositions"] as number;
     if (inRange(b["minBetCents"], [10, HARD_MAX_BET_CENTS])) out.bounce.minBetCents = b["minBetCents"] as number;
     if (inRange(b["fullEdgeCents"], [1, 50])) out.bounce.fullEdgeCents = b["fullEdgeCents"] as number;
   }
