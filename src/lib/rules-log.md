@@ -55,3 +55,5 @@ each run: what changed and why, with the replay's numbers, or "kept".
 - 2026-11-27 21:15 UTC: rule change, asked for by the user: half-size bets again (betFraction 0.06 -> 0.03, betCents 100 -> 50) after the first full-size window (1:00 PM PT) lost $2.70 when all six coins were bought Up within 6 seconds and reversed together. Temporary, until the 2:05 PM PT review decides; mornings stay at half of this.
 
 - 2026-11-27 21:55 UTC: rule change, asked for by the user ("go past the limit, we need the data"): the daily loss limit is effectively off for today (dailyLossFraction 0.35 -> 1). It had stopped buys at 1:10 PM PT (today down $5.74 past $4.53). The 40% overall safety stop still applies (28% used). Restore to 0.35 at midnight PT.
+
+- 2026-11-27 23:13 UTC: rule change, asked for by the user: full-size bets again (betFraction 0.03 -> 0.06, betCents 50 -> 100) from about 3:15 PM PT, to compare with 2-3 PM at half size (+25% target both).
