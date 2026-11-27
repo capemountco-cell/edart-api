@@ -240,7 +240,14 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           const makerState = makerCoins.length > 0 ? await makerBuyState(creds).catch(() => ({ open: new Set<string>(), missed: new Set<string>() })) : { open: new Set<string>(), missed: new Set<string>() };
           const makerOpen = makerState.open;
           const makerFallback = RULES.bounce?.makerFallback === true;
+          // One driver trades: while the rules say the server timer drives
+          // (timerOnly), the Mac app's checks still get every decision to
+          // show but place and cancel nothing. Two drivers selling the same
+          // position at once sold it twice, and the second sale opened the
+          // opposite side (seven times on 2026-11-27).
+          const viewOnly = RULES.timerOnly && !fromRunner;
           const act = async (c: Candidate): Promise<Acted> => {
+            if (viewOnly) c = { ...c, decision: { ...c.decision, order: null } };
             const dc = c.decision;
             const mk = c.market;
             let placedHere: Acted["placed"] = null;
@@ -349,7 +356,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           const recentFill = ledger.trades.some((t) => now - Date.parse(t.closedAt) < 15 * 60_000);
           const holdingSomething = [...held.values()].some((p) => p.side !== "none");
           const anyPlaced = [...actions.values()].some((a) => a.placed);
-          if (holdingSomething || recentFill || anyPlaced) {
+          if (!viewOnly && (holdingSomething || recentFill || anyPlaced)) {
             try {
               const all = await restingOrders(creds);
               const wants = [...actions.entries()].filter(([, a]) => a.heldNow !== null);
