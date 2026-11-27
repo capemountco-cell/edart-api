@@ -274,6 +274,40 @@ export async function dayLedger(creds: KalshiCredentials, sinceSec: number, nowM
   return today;
 }
 
+// --- Overall safety stop ------------------------------------------------------
+
+/**
+ * How far the bot's own trading has fallen from its best point: running
+ * profit over `trades` (in closing order) from 0, its peak, and the drop
+ * from that peak to now, also as a share of the account at the peak
+ * (balance now plus the drop). Deposits and withdrawals aren't trades, so
+ * they don't move it. Pure.
+ */
+export function drawdownFrom(trades: Pick<Trade, "profitCents" | "closedAt">[], balanceCents: number): { dropCents: number; share: number } {
+  let run = 0;
+  let peak = 0;
+  for (const t of [...trades].sort((a, b) => a.closedAt.localeCompare(b.closedAt))) {
+    run += t.profitCents;
+    peak = Math.max(peak, run);
+  }
+  const dropCents = Math.round((peak - run) * 100) / 100;
+  const base = balanceCents + dropCents;
+  return { dropCents, share: base > 0 ? dropCents / base : 0 };
+}
+
+const DRAWDOWN_TTL_MS = 60_000;
+let drawdownCache: { at: number; days: number; trades: Trade[] } | null = null;
+
+/** The last `days` days of closed trades for the safety stop (read at most once a minute). */
+export async function recentTrades(creds: KalshiCredentials, days: number, nowMs = Date.now()): Promise<Trade[]> {
+  if (drawdownCache && drawdownCache.days === days && nowMs - drawdownCache.at < DRAWDOWN_TTL_MS) return drawdownCache.trades;
+  const sinceMs = nowMs - days * 86_400_000;
+  const { fills, settlements } = await ownRecords(creds, Math.floor(sinceMs / 1000) - 86_400, 60);
+  const trades = tradesFrom(fills, settlements).filter((t) => Date.parse(t.closedAt) >= sinceMs);
+  drawdownCache = { at: nowMs, days, trades };
+  return trades;
+}
+
 // --- History: closed trades over many days ---------------------------------
 
 export type Day = { date: string; profitCents: number; feesCents: number; trades: number; wins: number; losses: number };

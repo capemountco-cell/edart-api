@@ -64,5 +64,10 @@
     "toMinutePT": 780,
     "weekdaysOnly": true,
     "betScale": 0.5
+  },
+  "drawdownStop": {
+    "fraction": 0.4,
+    "days": 7,
+    "since": "2026-11-27T18:45:00Z"
   }
 }

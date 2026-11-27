@@ -192,3 +192,15 @@ describe("slivers", () => {
     expect(trades).toEqual([]);
   });
 });
+
+describe("safety stop", () => {
+  it("measures the drop from the best point of trading, not the balance", async () => {
+    const { drawdownFrom } = await import("./ledger");
+    const t = (p: number, at: string) => ({ profitCents: p, closedAt: `2026-11-27T${at}:00Z` });
+    // Up $5, then down $8: $8 below the peak; with $12 left, that's 8/20 = 40%.
+    expect(drawdownFrom([t(500, "01:00"), t(-800, "02:00")], 1200)).toEqual({ dropCents: 800, share: 0.4 });
+    // A new high afterwards clears it.
+    expect(drawdownFrom([t(-300, "01:00"), t(400, "02:00")], 2000).dropCents).toBe(0);
+    expect(drawdownFrom([], 1600)).toEqual({ dropCents: 0, share: 0 });
+  });
+});

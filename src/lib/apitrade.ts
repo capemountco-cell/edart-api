@@ -108,7 +108,7 @@ export function decide(
   /** Now, and today's closed-trade profit (Kalshi's numbers), for the rules' guards. */
   /** peakBid: the held side's best bid since it was bought (cents), for judging the trade live. */
   /** heldSeconds: how long the held trade has been held (since its latest buy). */
-  context: { nowMs?: number; dayProfitCents?: number | null; tradedHere?: boolean; peakBid?: number | null; heldSeconds?: number | null } = {},
+  context: { nowMs?: number; dayProfitCents?: number | null; tradedHere?: boolean; peakBid?: number | null; heldSeconds?: number | null; blocked?: string | null } = {},
 ): Decision {
   // Busy hours (the rules' busyHours): smaller bets and, when set, a tighter loss cut.
   const busy = rules.busyHours !== null && inBusyHours(rules.busyHours, context.nowMs ?? Date.now());
@@ -308,7 +308,7 @@ export function decide(
     if (levels) count = Math.min(count, roundDown2(onOfferUpTo(levels, limit)));
     const cost = Math.round(count * limit * 100) / 100;
     // Only the daily loss limit of the guards: the test is about price alone.
-    const guard = buyGuard({ ...rules, onlyWithTrend: false, noBuyHoursET: null }, bounceSide, recentDrift, context.nowMs ?? Date.now(), context.dayProfitCents ?? null);
+    const guard = context.blocked ?? buyGuard({ ...rules, onlyWithTrend: false, noBuyHoursET: null }, bounceSide, recentDrift, context.nowMs ?? Date.now(), context.dayProfitCents ?? null);
     if (guard) refused = guard;
     else if (count < 0.01 || cost < MIN_STAKE_CENTS) refused = "nothing worth buying is on offer at that price";
     else if (day.buys >= limits.maxTradesPerDay) refused = `today's ${limits.maxTradesPerDay} buys are used`;
@@ -323,7 +323,7 @@ export function decide(
   } else if (canBuy) {
     const up = buyQuant.verdict.startsWith("BUY UP");
     const ask = up ? market.upAsk : market.downAsk;
-    const guard = buyGuard(rules, up ? "up" : "down", recentDrift, context.nowMs ?? Date.now(), context.dayProfitCents ?? null);
+    const guard = context.blocked ?? buyGuard(rules, up ? "up" : "down", recentDrift, context.nowMs ?? Date.now(), context.dayProfitCents ?? null);
     if (guard) refused = guard;
     else if (ask !== null && ask >= 1) {
       const price = Math.ceil(ask);
