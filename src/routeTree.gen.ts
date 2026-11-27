@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiAgentStepRouteImport } from './routes/api/agent/step'
 import { Route as ApiKalshiActivityRouteImport } from './routes/api/kalshi/activity'
+import { Route as ApiKalshiApiLevelRouteImport } from './routes/api/kalshi/api-level'
 import { Route as ApiKalshiCheckRouteImport } from './routes/api/kalshi/check'
 import { Route as ApiKalshiHistoryRouteImport } from './routes/api/kalshi/history'
 import { Route as ApiKalshiSellRouteImport } from './routes/api/kalshi/sell'
@@ -37,6 +38,11 @@ const ApiAgentStepRoute = ApiAgentStepRouteImport.update({
 const ApiKalshiActivityRoute = ApiKalshiActivityRouteImport.update({
   id: '/api/kalshi/activity',
   path: '/api/kalshi/activity',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiKalshiApiLevelRoute = ApiKalshiApiLevelRouteImport.update({
+  id: '/api/kalshi/api-level',
+  path: '/api/kalshi/api-level',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiKalshiCheckRoute = ApiKalshiCheckRouteImport.update({
@@ -70,6 +76,7 @@ export interface FileRoutesByFullPath {
   '/api/health': typeof ApiHealthRoute
   '/api/agent/step': typeof ApiAgentStepRoute
   '/api/kalshi/activity': typeof ApiKalshiActivityRoute
+  '/api/kalshi/api-level': typeof ApiKalshiApiLevelRoute
   '/api/kalshi/check': typeof ApiKalshiCheckRoute
   '/api/kalshi/history': typeof ApiKalshiHistoryRoute
   '/api/kalshi/sell': typeof ApiKalshiSellRoute
@@ -81,6 +88,7 @@ export interface FileRoutesByTo {
   '/api/health': typeof ApiHealthRoute
   '/api/agent/step': typeof ApiAgentStepRoute
   '/api/kalshi/activity': typeof ApiKalshiActivityRoute
+  '/api/kalshi/api-level': typeof ApiKalshiApiLevelRoute
   '/api/kalshi/check': typeof ApiKalshiCheckRoute
   '/api/kalshi/history': typeof ApiKalshiHistoryRoute
   '/api/kalshi/sell': typeof ApiKalshiSellRoute
@@ -93,6 +101,7 @@ export interface FileRoutesById {
   '/api/health': typeof ApiHealthRoute
   '/api/agent/step': typeof ApiAgentStepRoute
   '/api/kalshi/activity': typeof ApiKalshiActivityRoute
+  '/api/kalshi/api-level': typeof ApiKalshiApiLevelRoute
   '/api/kalshi/check': typeof ApiKalshiCheckRoute
   '/api/kalshi/history': typeof ApiKalshiHistoryRoute
   '/api/kalshi/sell': typeof ApiKalshiSellRoute
@@ -106,6 +115,7 @@ export interface FileRouteTypes {
     | '/api/health'
     | '/api/agent/step'
     | '/api/kalshi/activity'
+    | '/api/kalshi/api-level'
     | '/api/kalshi/check'
     | '/api/kalshi/history'
     | '/api/kalshi/sell'
@@ -117,6 +127,7 @@ export interface FileRouteTypes {
     | '/api/health'
     | '/api/agent/step'
     | '/api/kalshi/activity'
+    | '/api/kalshi/api-level'
     | '/api/kalshi/check'
     | '/api/kalshi/history'
     | '/api/kalshi/sell'
@@ -128,6 +139,7 @@ export interface FileRouteTypes {
     | '/api/health'
     | '/api/agent/step'
     | '/api/kalshi/activity'
+    | '/api/kalshi/api-level'
     | '/api/kalshi/check'
     | '/api/kalshi/history'
     | '/api/kalshi/sell'
@@ -140,6 +152,7 @@ export interface RootRouteChildren {
   ApiHealthRoute: typeof ApiHealthRoute
   ApiAgentStepRoute: typeof ApiAgentStepRoute
   ApiKalshiActivityRoute: typeof ApiKalshiActivityRoute
+  ApiKalshiApiLevelRoute: typeof ApiKalshiApiLevelRoute
   ApiKalshiCheckRoute: typeof ApiKalshiCheckRoute
   ApiKalshiHistoryRoute: typeof ApiKalshiHistoryRoute
   ApiKalshiSellRoute: typeof ApiKalshiSellRoute
@@ -175,6 +188,13 @@ declare module '@tanstack/react-router' {
       path: '/api/kalshi/activity'
       fullPath: '/api/kalshi/activity'
       preLoaderRoute: typeof ApiKalshiActivityRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/kalshi/api-level': {
+      id: '/api/kalshi/api-level'
+      path: '/api/kalshi/api-level'
+      fullPath: '/api/kalshi/api-level'
+      preLoaderRoute: typeof ApiKalshiApiLevelRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/kalshi/check': {
@@ -220,6 +240,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiHealthRoute: ApiHealthRoute,
   ApiAgentStepRoute: ApiAgentStepRoute,
   ApiKalshiActivityRoute: ApiKalshiActivityRoute,
+  ApiKalshiApiLevelRoute: ApiKalshiApiLevelRoute,
   ApiKalshiCheckRoute: ApiKalshiCheckRoute,
   ApiKalshiHistoryRoute: ApiKalshiHistoryRoute,
   ApiKalshiSellRoute: ApiKalshiSellRoute,
