@@ -100,13 +100,15 @@ export const HARD_MAX_BET_CENTS = 1000;
  * reenter: buy again in a market already traded (after a sale), instead of once per market.
  * betFraction: compounding: bet this share of the balance (at least betCents).
  * maxPositions: how many trades may be open at once (one per coin); missing = 1.
+ * makerCoins: coins whose buys rest just under the ask for makerWaitSeconds (fee-free when a
+ * seller comes) instead of paying the ask; missing = none.
  * withMove: buy only the side the coin is moving toward over the last trendMinutes
  * (Up while it rises, Down while it falls).
  * minBetCents: when set, the bet scales with the model's confidence: minBetCents when the
  * side is only about fair, up to betCents when the model values it fullEdgeCents or more
  * over the ask.
  */
-export type Bounce = { fromCents: number; toCents: number; betCents: number; minSecondsLeft: number; coins?: string[]; againstMove?: number; reenter?: boolean; minBetCents?: number; fullEdgeCents?: number; withMove?: boolean; betFraction?: number; maxPositions?: number };
+export type Bounce = { fromCents: number; toCents: number; betCents: number; minSecondsLeft: number; coins?: string[]; againstMove?: number; reenter?: boolean; minBetCents?: number; fullEdgeCents?: number; withMove?: boolean; betFraction?: number; maxPositions?: number; makerCoins?: string[]; makerWaitSeconds?: number };
 
 export const DEFAULT_RULES: Rules = {
   minEntryCents: 10,
@@ -196,6 +198,9 @@ export function parseRules(value: unknown): Rules {
     if (b["withMove"] === true) out.bounce.withMove = true;
     if (inRange(b["betFraction"], [0.001, 0.25])) out.bounce.betFraction = b["betFraction"] as number;
     if (inRange(b["maxPositions"], [1, 6]) && Number.isInteger(b["maxPositions"])) out.bounce.maxPositions = b["maxPositions"] as number;
+    const mc = b["makerCoins"];
+    if (Array.isArray(mc) && mc.every((c) => typeof c === "string")) out.bounce.makerCoins = mc.map((c) => (c as string).toUpperCase());
+    if (inRange(b["makerWaitSeconds"], [5, 120])) out.bounce.makerWaitSeconds = b["makerWaitSeconds"] as number;
     if (inRange(b["minBetCents"], [10, HARD_MAX_BET_CENTS])) out.bounce.minBetCents = b["minBetCents"] as number;
     if (inRange(b["fullEdgeCents"], [1, 50])) out.bounce.fullEdgeCents = b["fullEdgeCents"] as number;
   }

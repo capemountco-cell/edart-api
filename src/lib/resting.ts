@@ -102,6 +102,44 @@ export async function placeResting(creds: KalshiCredentials, order: Order, close
   return r.order_id;
 }
 
+/**
+ * Fee-free buys: a buy that rests just under the ask (Kalshi charges no fee
+ * to the side that waits) and cancels itself after a few seconds if no one
+ * sells to it. Client order ids start with this, so the standing-sell code
+ * above never sees or cancels them.
+ */
+export const MAKER_BUY_PREFIX = "edart-mb-";
+
+export function makerBuyBody(order: Order, clientOrderId: string, expiresAtSec: number) {
+  const yesSide = order.outcome === "yes";
+  const yesPriceCents = yesSide ? order.priceCents : 100 - order.priceCents;
+  return {
+    ticker: order.ticker,
+    // Buying UP is a bid at the YES price; buying DOWN is an ask at 100 minus the DOWN price.
+    side: yesSide ? "bid" : "ask",
+    count: order.count.toFixed(2),
+    price: (yesPriceCents / 100).toFixed(4),
+    time_in_force: "good_till_canceled",
+    expiration_time: Math.floor(expiresAtSec),
+    self_trade_prevention_type: "taker_at_cross",
+    client_order_id: clientOrderId,
+  };
+}
+
+/** Markets with a fee-free buy of Monemetrics' still waiting. */
+export async function makerBuysOpen(creds: KalshiCredentials): Promise<Set<string>> {
+  const r = await kalshi<{ orders?: RawOrder[] }>(creds, "GET", "/portfolio/orders?status=resting&limit=200");
+  return new Set(
+    (r.orders ?? []).filter((o) => o.ticker && o.client_order_id?.startsWith(MAKER_BUY_PREFIX) && (!o.status || o.status === "resting")).map((o) => o.ticker!),
+  );
+}
+
+export async function placeMakerBuy(creds: KalshiCredentials, order: Order, waitSeconds: number, nowMs = Date.now()): Promise<string> {
+  const id = `${MAKER_BUY_PREFIX}${nowMs}-${Math.floor(Math.random() * 1e6)}`;
+  const r = await kalshi<{ order_id: string }>(creds, "POST", "/portfolio/events/orders", makerBuyBody(order, id, nowMs / 1000 + waitSeconds));
+  return r.order_id;
+}
+
 export type RestingPlan = { cancel: RestingOrder[]; place: Order | null };
 
 /**

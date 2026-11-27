@@ -25,7 +25,13 @@
     "reenter": true,
     "withMove": true,
     "betFraction": 0.03,
-    "maxPositions": 6
+    "maxPositions": 6,
+    "makerCoins": [
+      "ZEC",
+      "ETH",
+      "XRP"
+    ],
+    "makerWaitSeconds": 20
   },
   "lockGain": {
     "armPct": 0.05,

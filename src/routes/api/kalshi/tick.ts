@@ -19,7 +19,7 @@ import { RULES } from "@/lib/rules";
 import { record } from "@/lib/activity";
 import { dayLedger } from "@/lib/ledger";
 import { coinLine, coinName, headline, remember } from "@/lib/thinking";
-import { cancelAllResting, cancelResting, placeResting, planResting, restingOrders } from "@/lib/resting";
+import { cancelAllResting, cancelResting, makerBuysOpen, placeMakerBuy, placeResting, planResting, restingOrders } from "@/lib/resting";
 
 // One step of an API trading run, called by Edart about once a second.
 // Every coin in COINS is looked at: a held position is managed first;
@@ -208,6 +208,9 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           // goes out) and says what is held there afterwards, for its
           // standing sell.
           type Acted = { placed: Awaited<ReturnType<typeof place>> | null; orderError: string | null; heldNow: Parameters<typeof planResting>[0] };
+          // Fee-free buys (the rules' makerCoins): which markets already have one waiting.
+          const makerCoins = !RULES.manualMode ? (RULES.bounce?.makerCoins ?? []) : [];
+          const makerOpen = makerCoins.length > 0 ? await makerBuysOpen(creds).catch(() => new Set<string>()) : new Set<string>();
           const act = async (c: Candidate): Promise<Acted> => {
             const dc = c.decision;
             const mk = c.market;
@@ -222,13 +225,14 @@ export const Route = createFileRoute("/api/kalshi/tick")({
                 if (dc.order.action === "sell" || held.has(dc.order.ticker)) await cancelAllResting(creds, dc.order.ticker);
                 let toPlace: typeof dc.order | null = dc.order;
                 let askedAt = Date.now();
+                let fresh: Awaited<ReturnType<typeof liveQuote>> = null;
                 if (dc.order.action === "buy") {
                   // These markets can move several cents in a second, and a
                   // buy-or-cancel order at a price that has already gone fills
                   // nothing: re-read the book right before sending and decide
                   // again on it.
                   askedAt = Date.now();
-                  const fresh = await liveQuote(mk.ticker).catch(() => null);
+                  fresh = await liveQuote(mk.ticker).catch(() => null);
                   if (!fresh) {
                     toPlace = null;
                     errorHere = "couldn't re-read the price right before buying; not sent";
@@ -240,6 +244,21 @@ export const Route = createFileRoute("/api/kalshi/tick")({
                     toPlace = again.order?.action === "buy" ? again.order : null;
                     if (!toPlace) errorHere = "the price moved before the order went out; not sent";
                   }
+                }
+                const maker = toPlace?.action === "buy" && !held.has(mk.ticker) && makerCoins.includes(c.coin.coin.toUpperCase());
+                if (toPlace && maker) {
+                  // Fee-free buy: rest just under the ask and let a seller come;
+                  // it cancels itself after makerWaitSeconds if no one does.
+                  if (makerOpen.has(mk.ticker)) {
+                    errorHere = "a fee-free buy is already waiting here";
+                  } else {
+                    const freshAsk = toPlace.outcome === "yes" ? (fresh?.upAsk ?? null) : (fresh?.downAsk ?? null);
+                    const price = Math.max(1, Math.min(toPlace.priceCents, freshAsk === null ? toPlace.priceCents - 3 : Math.ceil(freshAsk) - 1));
+                    await placeMakerBuy(creds, { ...toPlace, priceCents: price }, RULES.bounce?.makerWaitSeconds ?? 20);
+                    makerOpen.add(mk.ticker);
+                    errorHere = `fee-free buy waiting at ${price}¢`;
+                  }
+                  toPlace = null;
                 }
                 // Tag: milliseconds from asking for the fresh price to sending the order.
                 if (toPlace) placedHere = await place(creds, toPlace, toPlace.action === "buy" ? `q${Date.now() - askedAt}` : undefined);
