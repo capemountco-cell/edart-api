@@ -172,7 +172,10 @@ export function decide(
       const inBand = (a: number | null) => a !== null && a >= bounce.fromCents && a <= bounce.toCents;
       bounceSide = inBand(market.upAsk) ? "up" : inBand(market.downAsk) ? "down" : null;
       const band = `${bounce.fromCents}-${bounce.toCents}¢`;
-      if (market.secondsLeft < bounce.minSecondsLeft) {
+      if (bounce.coins && !bounce.coins.includes(coin.toUpperCase())) {
+        bounceSide = null;
+        quant.verdict = `NO BUY: bounce test trades ${bounce.coins.join(", ")} only`;
+      } else if (market.secondsLeft < bounce.minSecondsLeft) {
         bounceSide = null;
         quant.verdict = `NO BUY: bounce test, under ${minutesText(bounce.minSecondsLeft)} left`;
       } else if (context.tradedHere) {
