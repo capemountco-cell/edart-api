@@ -21,9 +21,6 @@
     "fromCents": 30,
     "toCents": 35,
     "betCents": 100,
-    "minSecondsLeft": 300,
-    "coins": [
-      "ZEC"
-    ]
+    "minSecondsLeft": 300
   }
 }
