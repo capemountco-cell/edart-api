@@ -78,7 +78,8 @@ export type Rules = {
 /** The hard ceiling per buy (cents) whatever the rules say. */
 export const HARD_MAX_BET_CENTS = 1000;
 
-export type Bounce = { fromCents: number; toCents: number; betCents: number; minSecondsLeft: number };
+/** coins: the coins the test trades (e.g. ["ZEC"]); missing = every coin. */
+export type Bounce = { fromCents: number; toCents: number; betCents: number; minSecondsLeft: number; coins?: string[] };
 
 export const DEFAULT_RULES: Rules = {
   minEntryCents: 10,
@@ -154,6 +155,8 @@ export function parseRules(value: unknown): Rules {
     inRange(b["minSecondsLeft"], [60, 840])
   ) {
     out.bounce = { fromCents: b["fromCents"], toCents: b["toCents"], betCents: b["betCents"], minSecondsLeft: b["minSecondsLeft"] } as Bounce;
+    const coins = b["coins"];
+    if (Array.isArray(coins) && coins.length > 0 && coins.every((c) => typeof c === "string")) out.bounce.coins = coins.map((c) => c.toUpperCase());
   }
   const hours = v["noBuyHoursET"];
   if (Array.isArray(hours) && hours.length === 2 && hours.every((h) => Number.isInteger(h) && h >= 0 && h <= 24) && hours[0] < hours[1]) {
