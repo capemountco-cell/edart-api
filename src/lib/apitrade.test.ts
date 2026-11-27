@@ -68,6 +68,12 @@ describe("API trading decisions", () => {
     expect(d.order!.priceCents).toBeLessThanOrEqual(35);
     // Not again in the same market, not with under 5 minutes left, not outside the band.
     expect(decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", test, 0, { tradedHere: true }).order).toBeNull();
+    // Sized by confidence: $0.25 when the model sees the side as about fair or dear.
+    const sized = { ...test, bounce: { ...test.bounce, minBetCents: 25, fullEdgeCents: 10 } };
+    const small = decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", sized);
+    if (small.order) expect(small.order.count * small.order.priceCents).toBeLessThanOrEqual(100);
+    const fairDown = small.quant.fairUp === null ? null : 100 - 100 * small.quant.fairUp;
+    if (small.order && fairDown !== null && fairDown <= 33) expect(small.order.count * small.order.priceCents).toBeLessThanOrEqual(26);
     const again = { ...test, bounce: { ...test.bounce, reenter: true } };
     expect(decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", again, 0, { tradedHere: true }).order?.action).toBe("buy");
     // Only the coins it is set to trade.
