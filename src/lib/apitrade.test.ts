@@ -74,6 +74,11 @@ describe("API trading decisions", () => {
     if (small.order) expect(small.order.count * small.order.priceCents).toBeLessThanOrEqual(100);
     const fairDown = small.quant.fairUp === null ? null : 100 - 100 * small.quant.fairUp;
     if (small.order && fairDown !== null && fairDown <= 33) expect(small.order.count * small.order.priceCents).toBeLessThanOrEqual(26);
+    // With the move: Up at 68c while the coin rises; nothing while it falls (Up is the only side in 55-80c).
+    const withMove = { ...test, trendMinutes: 15, bounce: { ...test.bounce, fromCents: 55, toCents: 80, withMove: true } };
+    const rising = 1 / 100 / (15 * 60);
+    expect(decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", withMove, rising).order).toMatchObject({ action: "buy", outcome: "yes" });
+    expect(decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", withMove, -rising).order).toBeNull();
     const again = { ...test, bounce: { ...test.bounce, reenter: true } };
     expect(decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", again, 0, { tradedHere: true }).order?.action).toBe("buy");
     // Only the coins it is set to trade.

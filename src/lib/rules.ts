@@ -92,11 +92,13 @@ export const HARD_MAX_BET_CENTS = 1000;
  * (0.008 = 0.8%) over the last trendMinutes AWAY from the side bought (a
  * dip after a sharp move); missing = any time.
  * reenter: buy again in a market already traded (after a sale), instead of once per market.
+ * withMove: buy only the side the coin is moving toward over the last trendMinutes
+ * (Up while it rises, Down while it falls).
  * minBetCents: when set, the bet scales with the model's confidence: minBetCents when the
  * side is only about fair, up to betCents when the model values it fullEdgeCents or more
  * over the ask.
  */
-export type Bounce = { fromCents: number; toCents: number; betCents: number; minSecondsLeft: number; coins?: string[]; againstMove?: number; reenter?: boolean; minBetCents?: number; fullEdgeCents?: number };
+export type Bounce = { fromCents: number; toCents: number; betCents: number; minSecondsLeft: number; coins?: string[]; againstMove?: number; reenter?: boolean; minBetCents?: number; fullEdgeCents?: number; withMove?: boolean };
 
 export const DEFAULT_RULES: Rules = {
   minEntryCents: 10,
@@ -181,6 +183,7 @@ export function parseRules(value: unknown): Rules {
     if (Array.isArray(coins) && coins.length > 0 && coins.every((c) => typeof c === "string")) out.bounce.coins = coins.map((c) => c.toUpperCase());
     if (inRange(b["againstMove"], [0.0005, 0.1])) out.bounce.againstMove = b["againstMove"] as number;
     if (b["reenter"] === true) out.bounce.reenter = true;
+    if (b["withMove"] === true) out.bounce.withMove = true;
     if (inRange(b["minBetCents"], [10, HARD_MAX_BET_CENTS])) out.bounce.minBetCents = b["minBetCents"] as number;
     if (inRange(b["fullEdgeCents"], [1, 50])) out.bounce.fullEdgeCents = b["fullEdgeCents"] as number;
   }

@@ -183,6 +183,11 @@ export function decide(
       quant.sellAt = null;
       const inBand = (a: number | null) => a !== null && a >= bounce.fromCents && a <= bounce.toCents;
       bounceSide = inBand(market.upAsk) ? "up" : inBand(market.downAsk) ? "down" : null;
+      if (bounce.withMove) {
+        // Only the side the coin is moving toward.
+        const toward = recentDrift > 0 ? "up" : recentDrift < 0 ? "down" : null;
+        bounceSide = toward && inBand(toward === "up" ? market.upAsk : market.downAsk) ? toward : null;
+      }
       const band = `${bounce.fromCents}-${bounce.toCents}¢`;
       if (bounce.coins && !bounce.coins.includes(coin.toUpperCase())) {
         bounceSide = null;
@@ -194,7 +199,9 @@ export function decide(
         bounceSide = null;
         quant.verdict = "NO BUY: bounce test, already traded this market";
       } else if (!bounceSide) {
-        quant.verdict = `NO BUY: bounce test buys a side at ${band}; Up ${market.upAsk ?? "?"}¢, Down ${market.downAsk ?? "?"}¢`;
+        quant.verdict = bounce.withMove
+          ? `NO BUY: buys the side ${coin} is moving toward at ${band}; it's moving ${recentDrift > 0 ? "up" : recentDrift < 0 ? "down" : "nowhere"}, Up ${market.upAsk ?? "?"}¢, Down ${market.downAsk ?? "?"}¢`
+          : `NO BUY: bounce test buys a side at ${band}; Up ${market.upAsk ?? "?"}¢, Down ${market.downAsk ?? "?"}¢`;
       } else if (
         bounce.againstMove &&
         !(Math.abs(recentDrift * rules.trendMinutes * 60) >= bounce.againstMove && (bounceSide === "up") === recentDrift < 0)
