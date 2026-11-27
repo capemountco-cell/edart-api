@@ -56,6 +56,8 @@ export type Rules = {
   noBuyHoursET: [number, number] | null;
   /** No new buys once the day's closed trades are down this much (cents, Kalshi's numbers); null = no limit. */
   dailyLossLimitCents: number | null;
+  /** When set, the daily loss limit is this share of the balance (0.35 = 35%), so it grows with the money. */
+  dailyLossFraction: number | null;
   /**
    * Manual mode: Monemetrics buys nothing on its own; the user trades by hand
    * and it only sells a held position once its bid is up takeProfit over the
@@ -126,6 +128,7 @@ export const DEFAULT_RULES: Rules = {
   onlyWithTrend: false,
   noBuyHoursET: null,
   dailyLossLimitCents: null,
+  dailyLossFraction: null,
   manualMode: false,
   takeProfit: 0.5,
   bounce: null,
@@ -147,7 +150,7 @@ export const RULE_RANGES = {
   trendWeight: [0, 3],
   trendMinutes: [3, 60],
   takeProfit: [0.05, 5],
-} as const satisfies Record<Exclude<keyof Rules, "stopLoss" | "onlyWithTrend" | "noBuyHoursET" | "dailyLossLimitCents" | "manualMode" | "bounce" | "lockGain" | "maxHoldSeconds">, readonly [number, number]>;
+} as const satisfies Record<Exclude<keyof Rules, "stopLoss" | "onlyWithTrend" | "noBuyHoursET" | "dailyLossLimitCents" | "dailyLossFraction" | "manualMode" | "bounce" | "lockGain" | "maxHoldSeconds">, readonly [number, number]>;
 
 const inRange = (v: unknown, [lo, hi]: readonly [number, number]): v is number =>
   typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi;
@@ -208,6 +211,7 @@ export function parseRules(value: unknown): Rules {
   if (Array.isArray(hours) && hours.length === 2 && hours.every((h) => Number.isInteger(h) && h >= 0 && h <= 24) && hours[0] < hours[1]) {
     out.noBuyHoursET = [hours[0], hours[1]];
   }
+  if (inRange(v["dailyLossFraction"], [0.01, 1])) out.dailyLossFraction = v["dailyLossFraction"] as number;
   const limit = v["dailyLossLimitCents"];
   if (typeof limit === "number" && Number.isFinite(limit) && limit >= 50 && limit <= 100_000) out.dailyLossLimitCents = limit;
   const stop = stopLossFrom(v["stopLoss"]);
