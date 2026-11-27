@@ -91,6 +91,8 @@ export type Rules = {
   maxHoldSeconds: number | null;
   /** Manual mode and the bounce test: sell a held trade at once when its bid falls this share under the price paid (0.5 = half); null = off. */
   cutLossPct: number | null;
+  /** Only the server timer (EDART_RUNNER_TOKEN) places and cancels orders; the Mac app's checks are view-only. */
+  timerOnly: boolean;
 };
 
 /** The hard ceiling per buy (cents) whatever the rules say. */
@@ -143,6 +145,7 @@ export const DEFAULT_RULES: Rules = {
   lockGain: null,
   maxHoldSeconds: null,
   cutLossPct: null,
+  timerOnly: false,
 };
 
 /** Allowed range for each number: [lowest, highest]. */
@@ -159,7 +162,7 @@ export const RULE_RANGES = {
   trendWeight: [0, 3],
   trendMinutes: [3, 60],
   takeProfit: [0.05, 5],
-} as const satisfies Record<Exclude<keyof Rules, "stopLoss" | "onlyWithTrend" | "noBuyHoursET" | "dailyLossLimitCents" | "dailyLossFraction" | "manualMode" | "bounce" | "lockGain" | "maxHoldSeconds" | "cutLossPct">, readonly [number, number]>;
+} as const satisfies Record<Exclude<keyof Rules, "stopLoss" | "onlyWithTrend" | "noBuyHoursET" | "dailyLossLimitCents" | "dailyLossFraction" | "manualMode" | "bounce" | "lockGain" | "maxHoldSeconds" | "cutLossPct" | "timerOnly">, readonly [number, number]>;
 
 const inRange = (v: unknown, [lo, hi]: readonly [number, number]): v is number =>
   typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi;
@@ -189,6 +192,7 @@ export function parseRules(value: unknown): Rules {
   if (typeof v["manualMode"] === "boolean") out.manualMode = v["manualMode"];
   if (inRange(v["maxHoldSeconds"], [30, 900])) out.maxHoldSeconds = v["maxHoldSeconds"] as number;
   if (inRange(v["cutLossPct"], [0.05, 0.95])) out.cutLossPct = v["cutLossPct"] as number;
+  if (v["timerOnly"] === true) out.timerOnly = true;
   const lg = v["lockGain"] as Record<string, unknown> | null | undefined;
   if (lg && typeof lg === "object" && inRange(lg["armPct"], [0.01, 2]) && inRange(lg["giveCents"], [1, 30])) {
     out.lockGain = { armPct: lg["armPct"] as number, giveCents: lg["giveCents"] as number };

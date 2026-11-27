@@ -57,5 +57,6 @@
   },
   "maxHoldSeconds": 600,
   "dailyLossFraction": 0.35,
-  "cutLossPct": 0.5
+  "cutLossPct": 0.5,
+  "timerOnly": true
 }
