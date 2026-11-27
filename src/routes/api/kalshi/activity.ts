@@ -74,13 +74,23 @@ export const Route = createFileRoute("/api/kalshi/activity")({
           read(() => dayLedger(creds, since)),
           read(() => restingOrders(creds)),
         ]);
+        // Kalshi's raw balance (with its per-shard breakdown) and per-subaccount
+        // shard balances, when `?shards=1`: for diagnosing "insufficient balance".
+        const wantShards = new URL(request.url).searchParams.get("shards") === "1";
+        const shards = wantShards
+          ? {
+              balance: await read(() => kalshi<Record<string, unknown>>(creds, "GET", "/portfolio/balance")),
+              subaccounts: await read(() => kalshi<Record<string, unknown>>(creds, "GET", "/portfolio/subaccounts/balances")),
+              transfers: await read(() => kalshi<Record<string, unknown>>(creds, "GET", "/portfolio/intra_exchange_instance_transfers")),
+            }
+          : undefined;
         // The app's history, as /api/kalshi/history computes it, when `?historyDays=` is given.
         const historyDays = Number(new URL(request.url).searchParams.get("historyDays"));
         const history =
           Number.isFinite(historyDays) && historyDays >= 1
             ? await read(() => historyLedger(creds, Math.min(365, Math.floor(historyDays)), new URL(request.url).searchParams.get("tz") ?? "America/Los_Angeles"))
             : undefined;
-        return json({ now: new Date().toISOString(), since, balanceCents: balance, positions, orders, fills, settlements, today, resting, history, steps: recent(100) });
+        return json({ now: new Date().toISOString(), since, balanceCents: balance, positions, orders, fills, settlements, today, resting, history, shards, steps: recent(100) });
       },
     },
   },
