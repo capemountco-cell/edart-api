@@ -134,6 +134,23 @@ export async function makerBuysOpen(creds: KalshiCredentials): Promise<Set<strin
   );
 }
 
+/**
+ * Fee-free buys now waiting, and those that recently ran out of time with
+ * nothing filled (so the next buy there pays the ask instead), by market.
+ */
+export async function makerBuyState(creds: KalshiCredentials, nowMs = Date.now(), recentSeconds = 60): Promise<{ open: Set<string>; missed: Set<string> }> {
+  const since = Math.floor(nowMs / 1000 - recentSeconds);
+  const r = await kalshi<{ orders?: (RawOrder & { fill_count_fp?: string })[] }>(creds, "GET", `/portfolio/orders?min_ts=${since}&limit=200`);
+  const open = new Set<string>();
+  const missed = new Set<string>();
+  for (const o of r.orders ?? []) {
+    if (!o.ticker || !o.client_order_id?.startsWith(MAKER_BUY_PREFIX)) continue;
+    if (o.status === "resting") open.add(o.ticker);
+    else if (Number(o.fill_count_fp ?? 0) === 0) missed.add(o.ticker);
+  }
+  return { open, missed };
+}
+
 export async function placeMakerBuy(creds: KalshiCredentials, order: Order, waitSeconds: number, nowMs = Date.now()): Promise<string> {
   const id = `${MAKER_BUY_PREFIX}${nowMs}-${Math.floor(Math.random() * 1e6)}`;
   const r = await kalshi<{ order_id: string }>(creds, "POST", "/portfolio/events/orders", makerBuyBody(order, id, nowMs / 1000 + waitSeconds));

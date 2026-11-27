@@ -28,10 +28,14 @@
     "maxPositions": 6,
     "makerCoins": [
       "ZEC",
+      "BTC",
       "ETH",
-      "XRP"
+      "SOL",
+      "XRP",
+      "DOGE"
     ],
-    "makerWaitSeconds": 20
+    "makerWaitSeconds": 10,
+    "makerFallback": true
   },
   "lockGain": {
     "armPct": 0.05,
