@@ -63,12 +63,22 @@ export type Rules = {
    * cutting: a position that never gets there is held to the end.
    */
   manualMode: boolean;
-  /** Manual mode's profit target: 0.5 = sell once the bid is 50% over the price paid. */
+  /** Manual mode's (and the bounce test's) profit target: 0.5 = sell once the bid is 50% over the price paid. */
   takeProfit: number;
+  /**
+   * The bounce test (the user asked to learn by trading): instead of the
+   * model, buy betCents of a side whose ask is fromCents..toCents with at
+   * least minSecondsLeft left, once per market, and sell it only at
+   * takeProfit (a standing sell rests there), else hold to the end. The
+   * daily loss limit still applies. null = off.
+   */
+  bounce: Bounce | null;
 };
 
 /** The hard ceiling per buy (cents) whatever the rules say. */
 export const HARD_MAX_BET_CENTS = 1000;
+
+export type Bounce = { fromCents: number; toCents: number; betCents: number; minSecondsLeft: number };
 
 export const DEFAULT_RULES: Rules = {
   minEntryCents: 10,
@@ -88,6 +98,7 @@ export const DEFAULT_RULES: Rules = {
   dailyLossLimitCents: null,
   manualMode: false,
   takeProfit: 0.5,
+  bounce: null,
 };
 
 /** Allowed range for each number: [lowest, highest]. */
@@ -104,7 +115,7 @@ export const RULE_RANGES = {
   trendWeight: [0, 3],
   trendMinutes: [3, 60],
   takeProfit: [0.05, 5],
-} as const satisfies Record<Exclude<keyof Rules, "stopLoss" | "onlyWithTrend" | "noBuyHoursET" | "dailyLossLimitCents" | "manualMode">, readonly [number, number]>;
+} as const satisfies Record<Exclude<keyof Rules, "stopLoss" | "onlyWithTrend" | "noBuyHoursET" | "dailyLossLimitCents" | "manualMode" | "bounce">, readonly [number, number]>;
 
 const inRange = (v: unknown, [lo, hi]: readonly [number, number]): v is number =>
   typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi;
@@ -132,6 +143,18 @@ export function parseRules(value: unknown): Rules {
   }
   if (typeof v["onlyWithTrend"] === "boolean") out.onlyWithTrend = v["onlyWithTrend"];
   if (typeof v["manualMode"] === "boolean") out.manualMode = v["manualMode"];
+  const b = v["bounce"] as Record<string, unknown> | null | undefined;
+  if (
+    b &&
+    typeof b === "object" &&
+    inRange(b["fromCents"], [1, 95]) &&
+    inRange(b["toCents"], [1, 95]) &&
+    (b["fromCents"] as number) <= (b["toCents"] as number) &&
+    inRange(b["betCents"], [10, HARD_MAX_BET_CENTS]) &&
+    inRange(b["minSecondsLeft"], [60, 840])
+  ) {
+    out.bounce = { fromCents: b["fromCents"], toCents: b["toCents"], betCents: b["betCents"], minSecondsLeft: b["minSecondsLeft"] } as Bounce;
+  }
   const hours = v["noBuyHoursET"];
   if (Array.isArray(hours) && hours.length === 2 && hours.every((h) => Number.isInteger(h) && h >= 0 && h <= 24) && hours[0] < hours[1]) {
     out.noBuyHoursET = [hours[0], hours[1]];

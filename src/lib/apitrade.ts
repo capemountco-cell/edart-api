@@ -5,7 +5,7 @@
 
 import { kalshi, onOfferUpTo, type Coin, type KalshiCredentials, type ZecMarket } from "./kalshi";
 import { analyse, driftPerSecond, maxBuy, EXIT_BY_SECONDS, expectedReturn, quantLine, signalFor, type Quant, type Readings } from "./quant";
-import { buyGuard, HARD_MAX_BET_CENTS, RULES, type Rules } from "./rules";
+import { buyGuard, HARD_MAX_BET_CENTS, minutesText, RULES, type Rules } from "./rules";
 
 /**
  * Bets are sized by the Kelly rule: buying at price c a side whose real
@@ -106,7 +106,7 @@ export function decide(
   /** The coin's recent direction (log change per second over rules.trendMinutes); 0 = unknown. */
   recentDrift = 0,
   /** Now, and today's closed-trade profit (Kalshi's numbers), for the rules' guards. */
-  context: { nowMs?: number; dayProfitCents?: number | null } = {},
+  context: { nowMs?: number; dayProfitCents?: number | null; tradedHere?: boolean } = {},
 ): Decision {
   // A sliver left from an earlier sale (worth under a cent) can't be sold
   // and isn't a position: trade as if flat.
@@ -149,7 +149,12 @@ export function decide(
   // Manual mode replaces every buy and sell decision: no buys, and a held
   // position is sold only at the profit target (also where its standing
   // sell rests), never earlier and never at a loss.
-  if (rules.manualMode) {
+  // The bounce test works the same way for a held position, and buys by
+  // price band instead of the model (below).
+  const bounce = rules.manualMode ? null : rules.bounce;
+  const modeName = rules.manualMode ? "manual mode" : "bounce test";
+  let bounceSide: "up" | "down" | null = null;
+  if (rules.manualMode || bounce) {
     if (position.side !== "none" && position.entryCents > 0) {
       const bid = position.side === "up" ? market.upBid : market.downBid;
       const target = Math.min(99, Math.ceil(position.entryCents * (1 + rules.takeProfit)));
@@ -157,11 +162,28 @@ export function decide(
       quant.sellAt = target;
       quant.verdict =
         bid !== null && bid >= target
-          ? `SELL NOW: manual mode, bid ${Math.floor(bid)}¢ is ${Math.round(rules.takeProfit * 100)}%+ over the ${paid}¢ paid`
-          : `HOLD: manual mode sells at ${target}¢ (${Math.round(rules.takeProfit * 100)}% over the ${paid}¢ paid)${bid !== null ? `; bid ${Math.floor(bid)}¢` : ""}`;
-    } else {
+          ? `SELL NOW: ${modeName}, bid ${Math.floor(bid)}¢ is ${Math.round(rules.takeProfit * 100)}%+ over the ${paid}¢ paid`
+          : `HOLD: ${modeName} sells at ${target}¢ (${Math.round(rules.takeProfit * 100)}% over the ${paid}¢ paid)${bid !== null ? `; bid ${Math.floor(bid)}¢` : ""}`;
+    } else if (!bounce) {
       quant.sellAt = null;
       quant.verdict = "NO BUY: manual mode, Monemetrics doesn't buy on its own";
+    } else {
+      quant.sellAt = null;
+      const inBand = (a: number | null) => a !== null && a >= bounce.fromCents && a <= bounce.toCents;
+      bounceSide = inBand(market.upAsk) ? "up" : inBand(market.downAsk) ? "down" : null;
+      const band = `${bounce.fromCents}-${bounce.toCents}¢`;
+      if (market.secondsLeft < bounce.minSecondsLeft) {
+        bounceSide = null;
+        quant.verdict = `NO BUY: bounce test, under ${minutesText(bounce.minSecondsLeft)} left`;
+      } else if (context.tradedHere) {
+        bounceSide = null;
+        quant.verdict = "NO BUY: bounce test, already traded this market";
+      } else if (!bounceSide) {
+        quant.verdict = `NO BUY: bounce test buys a side at ${band}; Up ${market.upAsk ?? "?"}¢, Down ${market.downAsk ?? "?"}¢`;
+      } else {
+        const ask = (bounceSide === "up" ? market.upAsk : market.downAsk)!;
+        quant.verdict = `BUY ${bounceSide === "up" ? "UP" : "DOWN"}: bounce test, ask ${ask}¢ in ${band}; sells at ${Math.min(99, Math.ceil(Math.ceil(ask) * (1 + rules.takeProfit)))}¢`;
+      }
     }
   }
   const line = quantLine(readings, quant, null, coin);
@@ -182,6 +204,7 @@ export function decide(
   const buySide = buyQuant.verdict.startsWith("BUY UP") ? "up" : buyQuant.verdict.startsWith("BUY DOWN") ? "down" : null;
   const canBuy =
     !rules.manualMode &&
+    !bounce &&
     buySide !== null && !quant.verdict.startsWith("SELL NOW") && (position.side === "none" || (position.side === buySide && room >= MIN_STAKE_CENTS));
   let signal = signalFor(readings, quant, stake);
   let order: Order | null = null;
@@ -203,6 +226,30 @@ export function decide(
         count: roundDown2(position.contracts),
         priceCents: lastMinute || quant.sellAt === null ? floor : Math.max(floor, Math.min(Math.floor(bid), quant.sellAt)),
       };
+    }
+  } else if (bounce && bounceSide && position.side === "none") {
+    // The bounce test's buy: a flat bet at the ask (up to 2 cents past it,
+    // never past the band's top + 2), within what is on offer.
+    const ask = (bounceSide === "up" ? market.upAsk : market.downAsk)!;
+    const price = Math.ceil(ask);
+    const limit = Math.max(price, Math.min(price + 2, bounce.toCents + 2));
+    const betCents = Math.min(bounce.betCents, HARD_MAX_STAKE_CENTS, Math.floor(balanceCents));
+    let count = roundDown2(betCents / limit);
+    const levels = market.depth ? (bounceSide === "up" ? market.depth.up : market.depth.down) : null;
+    if (levels) count = Math.min(count, roundDown2(onOfferUpTo(levels, limit)));
+    const cost = Math.round(count * limit * 100) / 100;
+    // Only the daily loss limit of the guards: the test is about price alone.
+    const guard = buyGuard({ ...rules, onlyWithTrend: false, noBuyHoursET: null }, bounceSide, recentDrift, context.nowMs ?? Date.now(), context.dayProfitCents ?? null);
+    if (guard) refused = guard;
+    else if (count < 0.01 || cost < MIN_STAKE_CENTS) refused = "nothing worth buying is on offer at that price";
+    else if (day.buys >= limits.maxTradesPerDay) refused = `today's ${limits.maxTradesPerDay} buys are used`;
+    else if (day.spentCents + cost > limits.maxSpentCentsPerDay)
+      refused = `it would pass today's $${(limits.maxSpentCentsPerDay / 100).toFixed(2)} spending limit`;
+    else if (cost > balanceCents) refused = "the balance can't cover it";
+    else {
+      order = { ticker: market.ticker, outcome: bounceSide === "up" ? "yes" : "no", action: "buy", count, priceCents: limit };
+      // Ranks coins when several qualify: the cheaper, the more room to bounce.
+      edge = (bounce.toCents - price + 1) / 100;
     }
   } else if (canBuy) {
     const up = buyQuant.verdict.startsWith("BUY UP");
