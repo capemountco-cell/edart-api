@@ -79,6 +79,10 @@ describe("API trading decisions", () => {
     const rising = 1 / 100 / (15 * 60);
     expect(decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", withMove, rising).order).toMatchObject({ action: "buy", outcome: "yes" });
     expect(decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", withMove, -rising).order).toBeNull();
+    // The daily loss limit grows with the balance: 35% of $19 = $6.65; down $7 stops buys, down $6 doesn't.
+    const grows = { ...test, dailyLossFraction: 0.35 };
+    expect(decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", grows, 0, { dayProfitCents: -700 }).order).toBeNull();
+    expect(decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", grows, 0, { dayProfitCents: -600 }).order?.action).toBe("buy");
     const again = { ...test, bounce: { ...test.bounce, reenter: true } };
     expect(decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", again, 0, { tradedHere: true }).order?.action).toBe("buy");
     // Only the coins it is set to trade.
