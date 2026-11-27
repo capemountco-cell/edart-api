@@ -16,7 +16,7 @@
   ],
   "dailyLossLimitCents": 600,
   "manualMode": false,
-  "takeProfit": 0.3,
+  "takeProfit": 0.1,
   "bounce": {
     "fromCents": 25,
     "toCents": 45,
@@ -25,7 +25,7 @@
     "reenter": true
   },
   "lockGain": {
-    "armPct": 0.15,
-    "giveCents": 3
+    "armPct": 0.05,
+    "giveCents": 2
   }
 }
