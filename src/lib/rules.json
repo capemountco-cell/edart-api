@@ -58,5 +58,11 @@
   "maxHoldSeconds": 600,
   "dailyLossFraction": 0.35,
   "cutLossPct": 0.5,
-  "timerOnly": true
+  "timerOnly": true,
+  "busyHours": {
+    "fromMinutePT": 390,
+    "toMinutePT": 780,
+    "weekdaysOnly": true,
+    "betScale": 0.5
+  }
 }

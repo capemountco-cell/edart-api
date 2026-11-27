@@ -93,6 +93,13 @@ export type Rules = {
   cutLossPct: number | null;
   /** Only the server timer (EDART_RUNNER_TOKEN) places and cancels orders; the Mac app's checks are view-only. */
   timerOnly: boolean;
+  /**
+   * Busy hours (US stock market hours, when crypto swings hardest): between
+   * fromMinutePT and toMinutePT (minutes after midnight, Pacific time), on
+   * weekdays only if weekdaysOnly, bounce bets are scaled by betScale and
+   * the loss cut is cutLossPct when set. null = off.
+   */
+  busyHours: { fromMinutePT: number; toMinutePT: number; weekdaysOnly: boolean; betScale: number; cutLossPct?: number } | null;
 };
 
 /** The hard ceiling per buy (cents) whatever the rules say. */
@@ -145,6 +152,7 @@ export const DEFAULT_RULES: Rules = {
   lockGain: null,
   maxHoldSeconds: null,
   cutLossPct: null,
+  busyHours: null,
   timerOnly: false,
 };
 
@@ -162,7 +170,7 @@ export const RULE_RANGES = {
   trendWeight: [0, 3],
   trendMinutes: [3, 60],
   takeProfit: [0.05, 5],
-} as const satisfies Record<Exclude<keyof Rules, "stopLoss" | "onlyWithTrend" | "noBuyHoursET" | "dailyLossLimitCents" | "dailyLossFraction" | "manualMode" | "bounce" | "lockGain" | "maxHoldSeconds" | "cutLossPct" | "timerOnly">, readonly [number, number]>;
+} as const satisfies Record<Exclude<keyof Rules, "stopLoss" | "onlyWithTrend" | "noBuyHoursET" | "dailyLossLimitCents" | "dailyLossFraction" | "manualMode" | "bounce" | "lockGain" | "maxHoldSeconds" | "cutLossPct" | "timerOnly" | "busyHours">, readonly [number, number]>;
 
 const inRange = (v: unknown, [lo, hi]: readonly [number, number]): v is number =>
   typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi;
@@ -193,6 +201,11 @@ export function parseRules(value: unknown): Rules {
   if (inRange(v["maxHoldSeconds"], [30, 900])) out.maxHoldSeconds = v["maxHoldSeconds"] as number;
   if (inRange(v["cutLossPct"], [0.05, 0.95])) out.cutLossPct = v["cutLossPct"] as number;
   if (v["timerOnly"] === true) out.timerOnly = true;
+  const bh = v["busyHours"] as Record<string, unknown> | null | undefined;
+  if (bh && typeof bh === "object" && inRange(bh["fromMinutePT"], [0, 1440]) && inRange(bh["toMinutePT"], [0, 1440]) && inRange(bh["betScale"], [0.05, 1]) && (bh["fromMinutePT"] as number) < (bh["toMinutePT"] as number)) {
+    out.busyHours = { fromMinutePT: bh["fromMinutePT"] as number, toMinutePT: bh["toMinutePT"] as number, weekdaysOnly: bh["weekdaysOnly"] === true, betScale: bh["betScale"] as number };
+    if (inRange(bh["cutLossPct"], [0.05, 0.95])) out.busyHours.cutLossPct = bh["cutLossPct"] as number;
+  }
   const lg = v["lockGain"] as Record<string, unknown> | null | undefined;
   if (lg && typeof lg === "object" && inRange(lg["armPct"], [0.01, 2]) && inRange(lg["giveCents"], [1, 30])) {
     out.lockGain = { armPct: lg["armPct"] as number, giveCents: lg["giveCents"] as number };
