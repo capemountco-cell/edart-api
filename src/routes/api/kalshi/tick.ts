@@ -284,14 +284,12 @@ export const Route = createFileRoute("/api/kalshi/tick")({
                 // position: the new buy could trade against that standing sell.)
                 if (dc.order.action === "sell" || held.has(dc.order.ticker)) await cancelAllResting(creds, dc.order.ticker);
                 let toPlace: typeof dc.order | null = dc.order;
-                let askedAt = Date.now();
                 let fresh: Awaited<ReturnType<typeof liveQuote>> = null;
                 if (dc.order.action === "buy") {
                   // These markets can move several cents in a second, and a
                   // buy-or-cancel order at a price that has already gone fills
                   // nothing: re-read the book right before sending and decide
                   // again on it.
-                  askedAt = Date.now();
                   fresh = await liveQuote(mk.ticker).catch(() => null);
                   if (!fresh) {
                     toPlace = null;
@@ -327,8 +325,19 @@ export const Route = createFileRoute("/api/kalshi/tick")({
                   }
                   toPlace = null;
                 }
-                // Tag: milliseconds from asking for the fresh price to sending the order.
-                if (toPlace) placedHere = await place(creds, toPlace, toPlace.action === "buy" ? `q${Date.now() - askedAt}` : undefined);
+                // A new buy where nothing was held: re-read the position first. Two
+                // overlapping steps both bought ZEC and SOL a second apart on
+                // 2026-11-27 (20:00 UTC), doubling those trades.
+                if (toPlace?.action === "buy" && !held.has(mk.ticker)) {
+                  const now = await position(creds, mk.ticker);
+                  if (now.side !== "none") {
+                    toPlace = null;
+                    errorHere = "another step just bought here; not sent";
+                  }
+                }
+                // No tag on buys: it would make the two steps' ids differ, and the
+                // shared per-market id is what lets Kalshi refuse the second one.
+                if (toPlace) placedHere = await place(creds, toPlace);
               } catch (e) {
                 errorHere = message(e);
               }
