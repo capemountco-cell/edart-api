@@ -23,5 +23,9 @@
     "betCents": 100,
     "minSecondsLeft": 300,
     "reenter": true
+  },
+  "lockGain": {
+    "armPct": 0.15,
+    "giveCents": 3
   }
 }

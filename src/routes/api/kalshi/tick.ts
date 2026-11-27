@@ -14,7 +14,7 @@ import {
   type Candidate,
   type Position,
 } from "@/lib/apitrade";
-import { balanceCents, COINS, credentialsFromEnv, currentMarket, liveQuote, ZEC_15M_SERIES, type Coin, type ZecMarket } from "@/lib/kalshi";
+import { balanceCents, bestBidSince, COINS, credentialsFromEnv, currentMarket, kalshi, liveQuote, ZEC_15M_SERIES, type Coin, type ZecMarket } from "@/lib/kalshi";
 import { RULES } from "@/lib/rules";
 import { record } from "@/lib/activity";
 import { dayLedger } from "@/lib/ledger";
@@ -58,6 +58,31 @@ function safeEqual(a: string, b: string) {
 }
 
 const message = (e: unknown) => (e instanceof Error ? e.message : "unknown error");
+
+/**
+ * A held trade's best bid since its latest buy, for judging it live (the
+ * rules' lockGain). The buy time comes from Kalshi's fills (a buy of NO is
+ * book side "ask"); the best bid from the market's one-minute candles.
+ */
+async function peakBid(creds: NonNullable<ReturnType<typeof credentialsFromEnv>>, coin: Coin, ticker: string, pos: Position): Promise<number | null> {
+  if (!RULES.lockGain || pos.side === "none" || !(RULES.bounce || RULES.manualMode)) return null;
+  try {
+    const r = await kalshi<{ fills?: { created_time?: string; outcome_side?: string; book_side?: string }[] }>(
+      creds,
+      "GET",
+      `/portfolio/fills?ticker=${encodeURIComponent(ticker)}&limit=100`,
+    );
+    const outcome = pos.side === "up" ? "yes" : "no";
+    const buys = (r.fills ?? []).filter(
+      (f) => f.outcome_side === outcome && f.book_side === (outcome === "yes" ? "bid" : "ask") && f.created_time,
+    );
+    if (buys.length === 0) return null;
+    const last = Math.max(...buys.map((f) => Date.parse(f.created_time!)));
+    return await bestBidSince(coin.series, ticker, pos.side, last / 1000 - 60);
+  } catch {
+    return null;
+  }
+}
 const FLAT: Position = { side: "none", contracts: 0, entryCents: 0 };
 
 async function spotSigma(coin: Coin): Promise<{ spot: number; sigma: number | null; drift: number }> {
@@ -127,7 +152,8 @@ export const Route = createFileRoute("/api/kalshi/tick")({
                   try {
                     const { spot, sigma, drift } = await spotSigma(coin);
                     const pos = held.get(market.ticker) ?? FLAT;
-                    return { coin, market, spot, sigma, drift, decision: decide(market, spot, sigma, pos, balance, day, limits, coin.coin, RULES, drift, { dayProfitCents: ledger.profitCents, tradedHere: ledger.trades.some((t) => t.ticker === market.ticker) }) };
+                    const peak = await peakBid(creds, coin, market.ticker, pos);
+                    return { coin, market, spot, sigma, drift, decision: decide(market, spot, sigma, pos, balance, day, limits, coin.coin, RULES, drift, { dayProfitCents: ledger.profitCents, tradedHere: ledger.trades.some((t) => t.ticker === market.ticker), peakBid: peak }) };
                   } catch {
                     return null;
                   }

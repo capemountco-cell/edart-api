@@ -335,6 +335,24 @@ export function bookPrices(book: { yes_dollars?: [string, string][]; no_dollars?
   return { upBid: yesBid, upAsk: flip(noBid), downBid: noBid, downAsk: flip(yesBid) };
 }
 
+/**
+ * The best bid a side has had since `fromSec` (cents), from Kalshi's public
+ * one-minute candles (each minute's highest bid), so a held trade's peak
+ * survives between trading steps. null when it can't be read.
+ */
+export async function bestBidSince(series: string, ticker: string, side: "up" | "down", fromSec: number, nowSec = Date.now() / 1000): Promise<number | null> {
+  const url = `${KALSHI_BASE}${API_PREFIX}/series/${series}/markets/${encodeURIComponent(ticker)}/candlesticks?start_ts=${Math.floor(fromSec)}&end_ts=${Math.ceil(nowSec)}&period_interval=1`;
+  const res = await withRetry(() => fetch(url));
+  if (!res.ok) return null;
+  const data = (await res.json()) as { candlesticks?: { yes_bid?: { high_dollars?: string }; yes_ask?: { low_dollars?: string } }[] };
+  let best: number | null = null;
+  for (const c of data.candlesticks ?? []) {
+    const v = side === "up" ? Number(c.yes_bid?.high_dollars) * 100 : 100 - Number(c.yes_ask?.low_dollars) * 100;
+    if (Number.isFinite(v) && v > 0 && v < 100) best = best === null ? v : Math.max(best, v);
+  }
+  return best;
+}
+
 /** A market's live best prices and depth from its order book; null when it can't be read. */
 export async function liveQuote(ticker: string): Promise<(ReturnType<typeof bookPrices> & { depth: Depth }) | null> {
   const res = await withRetry(() => fetch(`${KALSHI_BASE}${API_PREFIX}/markets/${encodeURIComponent(ticker)}/orderbook?depth=30`));

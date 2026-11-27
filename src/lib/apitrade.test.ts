@@ -91,6 +91,24 @@ describe("API trading decisions", () => {
     expect(sell.order).toMatchObject({ action: "sell", outcome: "no", count: 3 });
   });
 
+  it("judges a held trade live: locks in a gain as it turns back, and sells a profit in the last minute", async () => {
+    const { DEFAULT_RULES } = await import("./rules");
+    const live = { ...DEFAULT_RULES, takeProfit: 0.3, lockGain: { armPct: 0.15, giveCents: 3 }, bounce: { fromCents: 25, toCents: 45, betCents: 100, minSecondsLeft: 300 } };
+    const held: Position = { side: "down", contracts: 2.77, entryCents: 34 };
+    const at = (downBid: number, secondsLeft = 400) => market({ upBid: 100 - downBid - 2, upAsk: 100 - downBid, downBid, downAsk: downBid + 2, secondsLeft });
+    // Was up to 44c (+29%), now 40c: still a gain, falling back -> sell now, never under 35c.
+    const turn = decide(at(40), 729, sigma, held, 1900, fresh, limits, "ZEC", live, 0, { peakBid: 44 });
+    expect(turn.order).toMatchObject({ action: "sell", outcome: "no", count: 2.77 });
+    expect(turn.order!.priceCents).toBeGreaterThanOrEqual(35);
+    // Still climbing (best = now), or never up 15%: hold.
+    expect(decide(at(42), 729, sigma, held, 1900, fresh, limits, "ZEC", live, 0, { peakBid: 42 }).order).toBeNull();
+    expect(decide(at(36), 729, sigma, held, 1900, fresh, limits, "ZEC", live, 0, { peakBid: 38 }).order).toBeNull();
+    // Gone under the price paid: no lock-in (it holds for the target or the end).
+    expect(decide(at(30), 729, sigma, held, 1900, fresh, limits, "ZEC", live, 0, { peakBid: 44 }).order).toBeNull();
+    // In profit with under a minute left: sell.
+    expect(decide(at(37, 60), 729, sigma, held, 1900, fresh, limits, "ZEC", live, 0, { peakBid: 37 }).order?.action).toBe("sell");
+  });
+
   it("refuses a buy past a daily limit or the balance, and says why", () => {
     const m = market();
     expect(decide(m, 729.88, sigma, flat, 1500, { buys: 30, spentCents: 0 }, limits).refused).toMatch(/30 buys/);
