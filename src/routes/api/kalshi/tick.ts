@@ -7,6 +7,7 @@ import {
   decide,
   describe,
   place,
+  position,
   positions,
   recentDrift,
   zecSpot,
@@ -19,7 +20,7 @@ import { RULES } from "@/lib/rules";
 import { record } from "@/lib/activity";
 import { dayLedger } from "@/lib/ledger";
 import { coinLine, coinName, headline, remember } from "@/lib/thinking";
-import { cancelAllResting, cancelResting, makerBuyState, placeMakerBuy, placeResting, planResting, restingOrders } from "@/lib/resting";
+import { cancelAllResting, cancelResting, makerBuyState, placeMakerBuy, placeResting, planResting, restingOrders, stillHeld } from "@/lib/resting";
 
 // One step of an API trading run, called by Edart about once a second.
 // Every coin in COINS is looked at: a held position is managed first;
@@ -364,7 +365,11 @@ export const Route = createFileRoute("/api/kalshi/tick")({
               for (const [c, a] of wants) {
                 const plan = planResting(a.heldNow, all.filter((o) => o.ticker === a.heldNow!.ticker));
                 for (const o of plan.cancel) await cancelResting(creds, o);
-                if (plan.place) {
+                // Re-read the position right before: the old standing sell may
+                // have filled since this step's read (see stillHeld).
+                if (plan.place && !stillHeld(await position(creds, plan.place.ticker), plan.place)) {
+                  // Sold already; nothing to place.
+                } else if (plan.place) {
                   await placeResting(creds, plan.place, c.market.closeTime);
                   if (c === chosen) resting = { priceCents: plan.place.priceCents, contracts: plan.place.count };
                 } else if (c === chosen && a.heldNow!.sellAtCents !== null) {

@@ -95,6 +95,18 @@ export async function cancelAllResting(creds: KalshiCredentials, ticker: string)
   return list.length;
 }
 
+/**
+ * Whether a standing sell planned from positions read at the start of a step
+ * still matches what is held now. The old standing sell can fill in the
+ * second between that read and the new one going out (as on 2026-11-27 at
+ * 17:20 UTC on XRP): the new one then sold contracts no longer held and
+ * opened the other side. Pure; `fresh` is the position re-read just before.
+ */
+export function stillHeld(fresh: Position, order: Order): boolean {
+  const outcome = fresh.side === "up" ? "yes" : fresh.side === "down" ? "no" : null;
+  return outcome === order.outcome && fresh.contracts + 1e-9 >= order.count;
+}
+
 export async function placeResting(creds: KalshiCredentials, order: Order, closeTime: string): Promise<string> {
   // Per market and 10 seconds, so two callers can't both place one (see dedupeKey).
   const id = `${RESTING_PREFIX}${dedupeKey(order.ticker, 10_000)}`;
