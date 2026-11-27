@@ -266,7 +266,8 @@ export async function kalshi<T>(creds: KalshiCredentials, method: "GET" | "POST"
     }
     throw new KalshiError(message.slice(0, 200), res.status);
   }
-  return JSON.parse(text) as T;
+  // Some answers (e.g. 201 from the API-level upgrade) have no body.
+  return (text ? JSON.parse(text) : {}) as T;
 }
 
 // --- What Edart needs -------------------------------------------------------
