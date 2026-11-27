@@ -315,7 +315,11 @@ export const Route = createFileRoute("/api/kalshi/tick")({
                 if (toPlace) {
                   const now = await position(creds, mk.ticker);
                   if (toPlace.action === "buy") {
-                    if (!held.has(mk.ticker) && now.side !== "none") {
+                    if (makerOpen.has(mk.ticker)) {
+                      // A fee-free buy still waiting here could fill after this one and double the trade.
+                      toPlace = null;
+                      errorHere = "a fee-free buy is still waiting here; not sent";
+                    } else if (!held.has(mk.ticker) && now.side !== "none") {
                       toPlace = null;
                       errorHere = "another step just bought here; not sent";
                     } else if (!withinSizeCap(now, toPlace, bounceBetCents(balance, RULES, Date.now()))) {
