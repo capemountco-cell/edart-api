@@ -83,8 +83,9 @@ export const HARD_MAX_BET_CENTS = 1000;
  * againstMove: buy only right after the coin moved at least this much
  * (0.008 = 0.8%) over the last trendMinutes AWAY from the side bought (a
  * dip after a sharp move); missing = any time.
+ * reenter: buy again in a market already traded (after a sale), instead of once per market.
  */
-export type Bounce = { fromCents: number; toCents: number; betCents: number; minSecondsLeft: number; coins?: string[]; againstMove?: number };
+export type Bounce = { fromCents: number; toCents: number; betCents: number; minSecondsLeft: number; coins?: string[]; againstMove?: number; reenter?: boolean };
 
 export const DEFAULT_RULES: Rules = {
   minEntryCents: 10,
@@ -163,6 +164,7 @@ export function parseRules(value: unknown): Rules {
     const coins = b["coins"];
     if (Array.isArray(coins) && coins.length > 0 && coins.every((c) => typeof c === "string")) out.bounce.coins = coins.map((c) => c.toUpperCase());
     if (inRange(b["againstMove"], [0.0005, 0.1])) out.bounce.againstMove = b["againstMove"] as number;
+    if (b["reenter"] === true) out.bounce.reenter = true;
   }
   const hours = v["noBuyHoursET"];
   if (Array.isArray(hours) && hours.length === 2 && hours.every((h) => Number.isInteger(h) && h >= 0 && h <= 24) && hours[0] < hours[1]) {
