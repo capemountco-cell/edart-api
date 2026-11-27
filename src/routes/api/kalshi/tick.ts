@@ -170,12 +170,16 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           // First the coins with a position or named by an approval: one of
           // those is acted on. Otherwise every coin while buying is allowed
           // (the best buy wins), else just the first coin, to show.
-          const named = open.filter((o) => held.has(o.market.ticker) || o.market.ticker === body.approve?.ticker);
+          // Several trades at once (the bounce test's maxPositions > 1): every
+          // coin is looked at each step, each held trade is judged on its
+          // own and new buys fill the free slots.
+          const multi = !RULES.manualMode && (RULES.bounce?.maxPositions ?? 1) > 1;
+          const named = multi ? open : open.filter((o) => held.has(o.market.ticker) || o.market.ticker === body.approve?.ticker);
           const candidates = await look(named);
           const pinned = candidates.filter(
             (c) => c.decision.position.side !== "none" || c.market.ticker === body.approve?.ticker,
           );
-          if (pinned.length === 0) {
+          if (pinned.length === 0 && !multi) {
             const rest = open.filter((o) => !named.includes(o));
             const buying = open[0]!.market.secondsLeft >= RULES.minEntrySeconds;
             candidates.push(...(await look(buying ? rest : rest.filter((o) => o === open[0]))));
@@ -199,89 +203,116 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           // waits on anyone. Every limit in decide() still applies.
           const shouldPlace = d.order !== null;
 
-          let placed = null;
-          let orderError: string | null = null;
-          if (shouldPlace && d.order) {
-            try {
-              // A standing sell must be gone before any other sale: Kalshi
-              // can't make it reduce-only, so both filling would open a
-              // position the other way. If it can't be cancelled, wait.
-              // (Also before topping up a held position: the new buy could
-              // trade against that standing sell.)
-              if (d.order.action === "sell" || held.has(d.order.ticker)) await cancelAllResting(creds, d.order.ticker);
-              let toPlace: typeof d.order | null = d.order;
-              let askedAt = Date.now();
-              if (d.order.action === "buy") {
-                // These markets can move several cents in a second, and a
-                // buy-or-cancel order at a price that has already gone fills
-                // nothing. Re-read this market's book right before sending
-                // and decide again on it: send only if it is still a buy, at
-                // the fresh price.
-                askedAt = Date.now();
-                const fresh = await liveQuote(market.ticker).catch(() => null);
-                if (!fresh) {
-                  toPlace = null;
-                  orderError = "couldn't re-read the price right before buying; not sent";
-                } else {
-                  const again = decide(
-                    { ...market, ...fresh },
-                    spot,
-                    sigma,
-                    held.get(market.ticker) ?? FLAT,
-                    balance,
-                    day,
-                    limits,
-                    coin.coin,
-                    RULES,
-                    drift ?? 0,
-                    { dayProfitCents: ledger.profitCents, tradedHere: ledger.trades.some((t) => t.ticker === market.ticker) },
-                  );
-                  toPlace = again.order?.action === "buy" ? again.order : null;
-                  if (!toPlace) orderError = "the price moved before the order went out; not sent";
+          // Places one candidate's order (a sale first cancels its standing
+          // sell; a buy re-reads the book and decides again right before it
+          // goes out) and says what is held there afterwards, for its
+          // standing sell.
+          type Acted = { placed: Awaited<ReturnType<typeof place>> | null; orderError: string | null; heldNow: Parameters<typeof planResting>[0] };
+          const act = async (c: Candidate): Promise<Acted> => {
+            const dc = c.decision;
+            const mk = c.market;
+            let placedHere: Acted["placed"] = null;
+            let errorHere: string | null = null;
+            if (dc.order) {
+              try {
+                // A standing sell must be gone before any other sale: Kalshi
+                // can't make it reduce-only, so both filling would open a
+                // position the other way. (Also before topping up a held
+                // position: the new buy could trade against that standing sell.)
+                if (dc.order.action === "sell" || held.has(dc.order.ticker)) await cancelAllResting(creds, dc.order.ticker);
+                let toPlace: typeof dc.order | null = dc.order;
+                let askedAt = Date.now();
+                if (dc.order.action === "buy") {
+                  // These markets can move several cents in a second, and a
+                  // buy-or-cancel order at a price that has already gone fills
+                  // nothing: re-read the book right before sending and decide
+                  // again on it.
+                  askedAt = Date.now();
+                  const fresh = await liveQuote(mk.ticker).catch(() => null);
+                  if (!fresh) {
+                    toPlace = null;
+                    errorHere = "couldn't re-read the price right before buying; not sent";
+                  } else {
+                    const again = decide({ ...mk, ...fresh }, c.spot, c.sigma, held.get(mk.ticker) ?? FLAT, balance, day, limits, c.coin.coin, RULES, c.drift ?? 0, {
+                      dayProfitCents: ledger.profitCents,
+                      tradedHere: ledger.trades.some((t) => t.ticker === mk.ticker),
+                    });
+                    toPlace = again.order?.action === "buy" ? again.order : null;
+                    if (!toPlace) errorHere = "the price moved before the order went out; not sent";
+                  }
                 }
+                // Tag: milliseconds from asking for the fresh price to sending the order.
+                if (toPlace) placedHere = await place(creds, toPlace, toPlace.action === "buy" ? `q${Date.now() - askedAt}` : undefined);
+              } catch (e) {
+                errorHere = message(e);
               }
-              // Tag: milliseconds from asking for the fresh price to sending the order.
-              if (toPlace) placed = await place(creds, toPlace, toPlace.action === "buy" ? `q${Date.now() - askedAt}` : undefined);
-            } catch (e) {
-              orderError = message(e);
             }
-          }
+            let heldNow: Acted["heldNow"] = null;
+            if (dc.order?.action === "buy" && placedHere && placedHere.filled > 0) {
+              // A top-up adds to what was already held.
+              const side = dc.order.outcome === "yes" ? "up" : "down";
+              const prior = held.get(mk.ticker) ?? FLAT;
+              const before = prior.side === side ? prior.contracts : 0;
+              const contracts = before + placedHere.filled;
+              const entryCents = (before * prior.entryCents + placedHere.filled * dc.order.priceCents) / contracts;
+              const bought: Position = { side, contracts, entryCents };
+              const after = decide(mk, c.spot, c.sigma, bought, balance, day, limits, c.coin.coin, RULES, c.drift ?? 0, { dayProfitCents: ledger.profitCents });
+              heldNow = { ticker: mk.ticker, position: bought, sellAtCents: after.quant.sellAt, secondsLeft: mk.secondsLeft };
+            } else if (dc.position.side !== "none") {
+              const left = dc.order?.action === "sell" && placedHere ? dc.position.contracts - placedHere.filled : dc.position.contracts;
+              heldNow = left >= 0.01 ? { ticker: mk.ticker, position: { ...dc.position, contracts: left }, sellAtCents: dc.quant.sellAt, secondsLeft: mk.secondsLeft } : null;
+            }
+            return { placed: placedHere, orderError: errorHere, heldNow };
+          };
 
-          // Standing sells: one resting on Kalshi for a held position, at the
-          // price the bot would sell at anyway, so a bounce is sold even if
-          // the Mac goes offline; none anywhere else.
+          // Which candidates act this step: one (the chosen) normally; in
+          // multi mode every sale, then buys while slots are free.
+          const actions = new Map<Candidate, Acted>();
+          if (!multi) {
+            actions.set(chosen, shouldPlace ? await act(chosen) : await act({ ...chosen, decision: { ...d, order: null } }));
+          } else {
+            const maxPositions = RULES.bounce?.maxPositions ?? 1;
+            let positionsNow = [...held.values()].filter((p) => p.side !== "none").length;
+            for (const c of candidates.filter((x) => x.decision.order?.action === "sell")) actions.set(c, await act(c));
+            for (const c of candidates.filter((x) => x.decision.order?.action === "buy")) {
+              const topUp = held.has(c.market.ticker);
+              if (!topUp && positionsNow >= maxPositions) continue;
+              const r = await act(c);
+              actions.set(c, r);
+              if (!topUp && r.placed && r.placed.filled > 0) positionsNow++;
+            }
+            for (const c of candidates) if (!actions.has(c)) actions.set(c, await act({ ...c, decision: { ...c.decision, order: null } }));
+          }
+          const mine = actions.get(chosen) ?? { placed: null, orderError: null, heldNow: null };
+          const placed = mine.placed;
+          const orderError = mine.orderError;
+
+          // Standing sells: one resting on Kalshi for each held position, at
+          // the price the bot would sell at anyway, so a bounce is sold even
+          // if the Mac goes offline; none anywhere else.
           let restingError: string | null = null;
           let resting: { priceCents: number; contracts: number } | null = null;
           const recentFill = ledger.trades.some((t) => now - Date.parse(t.closedAt) < 15 * 60_000);
           const holdingSomething = [...held.values()].some((p) => p.side !== "none");
-          if (holdingSomething || recentFill || (d.order && placed)) {
+          const anyPlaced = [...actions.values()].some((a) => a.placed);
+          if (holdingSomething || recentFill || anyPlaced) {
             try {
-              let heldNow: Parameters<typeof planResting>[0] = null;
-              if (d.order?.action === "buy" && placed && placed.filled > 0) {
-                // A top-up adds to what was already held.
-                const side = d.order.outcome === "yes" ? "up" : "down";
-                const prior = held.get(market.ticker) ?? FLAT;
-                const before = prior.side === side ? prior.contracts : 0;
-                const contracts = before + placed.filled;
-                const entryCents = (before * prior.entryCents + placed.filled * d.order.priceCents) / contracts;
-                const bought: Position = { side, contracts, entryCents };
-                const after = decide(market, spot, sigma, bought, balance, day, limits, coin.coin, RULES, drift ?? 0, { dayProfitCents: ledger.profitCents });
-                heldNow = { ticker: market.ticker, position: bought, sellAtCents: after.quant.sellAt, secondsLeft: market.secondsLeft };
-              } else if (d.position.side !== "none") {
-                const left = d.order?.action === "sell" && placed ? d.position.contracts - placed.filled : d.position.contracts;
-                heldNow =
-                  left >= 0.01
-                    ? { ticker: market.ticker, position: { ...d.position, contracts: left }, sellAtCents: d.quant.sellAt, secondsLeft: market.secondsLeft }
-                    : null;
+              const all = await restingOrders(creds);
+              const wants = [...actions.entries()].filter(([, a]) => a.heldNow !== null);
+              const wanted = new Set(wants.map(([, a]) => a.heldNow!.ticker));
+              for (const [c, a] of wants) {
+                const plan = planResting(a.heldNow, all.filter((o) => o.ticker === a.heldNow!.ticker));
+                for (const o of plan.cancel) await cancelResting(creds, o);
+                if (plan.place) {
+                  await placeResting(creds, plan.place, c.market.closeTime);
+                  if (c === chosen) resting = { priceCents: plan.place.priceCents, contracts: plan.place.count };
+                } else if (c === chosen && a.heldNow!.sellAtCents !== null) {
+                  resting = { priceCents: Math.round(a.heldNow!.sellAtCents), contracts: a.heldNow!.position.contracts };
+                }
               }
-              const plan = planResting(heldNow, await restingOrders(creds));
-              for (const o of plan.cancel) await cancelResting(creds, o);
-              if (plan.place) {
-                await placeResting(creds, plan.place, market.closeTime);
-                resting = { priceCents: plan.place.priceCents, contracts: plan.place.count };
-              } else if (heldNow && heldNow.sellAtCents !== null) {
-                resting = { priceCents: Math.round(heldNow.sellAtCents), contracts: heldNow.position.contracts };
-              }
+              // A held position this step didn't look at keeps its standing sell.
+              const unseen = new Set([...held.keys()].filter((t) => !candidates.some((c) => c.market.ticker === t)));
+              for (const o of all) if (!wanted.has(o.ticker) && !unseen.has(o.ticker)) await cancelResting(creds, o);
             } catch (e) {
               restingError = message(e);
             }

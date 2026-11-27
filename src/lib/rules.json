@@ -24,7 +24,8 @@
     "minSecondsLeft": 600,
     "reenter": true,
     "withMove": true,
-    "betFraction": 0.006
+    "betFraction": 0.006,
+    "maxPositions": 6
   },
   "lockGain": {
     "armPct": 0.05,
