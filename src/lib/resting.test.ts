@@ -12,3 +12,14 @@ describe("fee-free buys", () => {
     expect(restingFrom({ order_id: "o", ticker: "T", client_order_id: `${MAKER_BUY_PREFIX}3`, book_side: "bid", yes_price_dollars: "0.69", status: "resting" })).toBeNull();
   });
 });
+
+describe("stillHeld", () => {
+  const order = { ticker: "T", outcome: "yes" as const, action: "sell" as const, count: 1.72, priceCents: 61 };
+  it("places only while the same side and enough contracts are held", async () => {
+    const { stillHeld } = await import("./resting");
+    expect(stillHeld({ side: "up", contracts: 1.72, entryCents: 55 }, order)).toBe(true);
+    expect(stillHeld({ side: "none", contracts: 0, entryCents: 0 }, order)).toBe(false);
+    expect(stillHeld({ side: "down", contracts: 1.72, entryCents: 39 }, order)).toBe(false);
+    expect(stillHeld({ side: "up", contracts: 1, entryCents: 55 }, order)).toBe(false);
+  });
+});
