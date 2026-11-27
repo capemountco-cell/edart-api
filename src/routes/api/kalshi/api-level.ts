@@ -31,7 +31,8 @@ export const Route = createFileRoute("/api/kalshi/api-level")({
         const creds = credentialsFromEnv();
         if (!creds) return json({ error: "The Kalshi API key isn't set up on the backend." }, 500);
         try {
-          return json({ limits: await limits(creds) });
+          const progress = await kalshi<Record<string, unknown>>(creds, "GET", "/account/api_usage_level/volume_progress").catch((e) => ({ error: why(e) }));
+          return json({ limits: await limits(creds), progress });
         } catch (e) {
           return json({ error: why(e) }, 502);
         }
