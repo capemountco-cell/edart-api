@@ -272,8 +272,20 @@ export async function kalshi<T>(creds: KalshiCredentials, method: "GET" | "POST"
 // --- What Edart needs -------------------------------------------------------
 
 /** Cash balance in cents. */
-export async function balanceCents(creds: KalshiCredentials): Promise<number> {
+/**
+ * Fewer requests to Kalshi: two callers (the Mac app and the server timer)
+ * each ask about a dozen questions every few seconds, and Kalshi turns some
+ * away ("too many requests"). Answers that barely change are reused briefly
+ * (per server instance): the balance for 5 seconds, and which market is
+ * current for each coin until it closes. Prices always come fresh.
+ */
+const BALANCE_TTL_MS = 5_000;
+let balanceCache: { at: number; cents: number } | null = null;
+
+export async function balanceCents(creds: KalshiCredentials, nowMs = Date.now()): Promise<number> {
+  if (balanceCache && nowMs - balanceCache.at < BALANCE_TTL_MS) return balanceCache.cents;
   const r = await kalshi<{ balance: number }>(creds, "GET", "/portfolio/balance");
+  balanceCache = { at: nowMs, cents: r.balance };
   return r.balance;
 }
 
@@ -379,15 +391,25 @@ export async function liveQuote(ticker: string): Promise<(ReturnType<typeof book
  * (measured: stuck at 56c while the book moved between 60c and 65c), so the
  * list only names the market and the prices come from its live order book.
  */
+/** Each coin's current market (its ticker, target and close), reused until it closes. */
+const marketCache = new Map<string, RawMarket>();
+
 export async function currentMarket(series: string, now = Date.now()): Promise<ZecMarket | null> {
-  const res = await withRetry(() => fetch(`${KALSHI_BASE}${API_PREFIX}/markets?series_ticker=${series}&status=open&limit=20`));
-  if (!res.ok) throw new KalshiError(`Kalshi market data answered ${res.status}`, res.status);
-  const data = (await res.json()) as { markets?: RawMarket[] };
-  const open = (data.markets ?? [])
-    .filter((m) => typeof m.floor_strike === "number" && Date.parse(m.close_time) > now)
-    .sort((a, b) => Date.parse(a.close_time) - Date.parse(b.close_time));
-  const m = open[0];
-  if (!m) return null;
+  let m = marketCache.get(series);
+  if (!m || Date.parse(m.close_time) <= now) {
+    const res = await withRetry(() => fetch(`${KALSHI_BASE}${API_PREFIX}/markets?series_ticker=${series}&status=open&limit=20`));
+    if (!res.ok) throw new KalshiError(`Kalshi market data answered ${res.status}`, res.status);
+    const data = (await res.json()) as { markets?: RawMarket[] };
+    const open = (data.markets ?? [])
+      .filter((x) => typeof x.floor_strike === "number" && Date.parse(x.close_time) > now)
+      .sort((a, b) => Date.parse(a.close_time) - Date.parse(b.close_time));
+    m = open[0];
+    if (!m) {
+      marketCache.delete(series);
+      return null;
+    }
+    marketCache.set(series, m);
+  }
   const live = await liveQuote(m.ticker).catch(() => null);
   // When the book can't be read (Kalshi answers "too many requests" at
   // times), the list's prices are not a stand-in: orders sent at a price a
