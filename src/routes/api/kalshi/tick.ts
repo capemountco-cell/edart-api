@@ -64,8 +64,13 @@ const message = (e: unknown) => (e instanceof Error ? e.message : "unknown error
  * rules' lockGain). The buy time comes from Kalshi's fills (a buy of NO is
  * book side "ask"); the best bid from the market's one-minute candles.
  */
-async function peakBid(creds: NonNullable<ReturnType<typeof credentialsFromEnv>>, coin: Coin, ticker: string, pos: Position): Promise<number | null> {
-  if (!RULES.lockGain || pos.side === "none" || !(RULES.bounce || RULES.manualMode)) return null;
+async function peakBid(
+  creds: NonNullable<ReturnType<typeof credentialsFromEnv>>,
+  coin: Coin,
+  ticker: string,
+  pos: Position,
+): Promise<{ peak: number | null; heldSeconds: number | null } | null> {
+  if (!(RULES.lockGain || RULES.maxHoldSeconds) || pos.side === "none" || !(RULES.bounce || RULES.manualMode)) return null;
   try {
     const r = await kalshi<{ fills?: { created_time?: string; outcome_side?: string; book_side?: string }[] }>(
       creds,
@@ -78,7 +83,8 @@ async function peakBid(creds: NonNullable<ReturnType<typeof credentialsFromEnv>>
     );
     if (buys.length === 0) return null;
     const last = Math.max(...buys.map((f) => Date.parse(f.created_time!)));
-    return await bestBidSince(coin.series, ticker, pos.side, last / 1000 - 60);
+    const peak = RULES.lockGain ? await bestBidSince(coin.series, ticker, pos.side, last / 1000 - 60).catch(() => null) : null;
+    return { peak, heldSeconds: (Date.now() - last) / 1000 };
   } catch {
     return null;
   }
@@ -153,7 +159,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
                     const { spot, sigma, drift } = await spotSigma(coin);
                     const pos = held.get(market.ticker) ?? FLAT;
                     const peak = await peakBid(creds, coin, market.ticker, pos);
-                    return { coin, market, spot, sigma, drift, decision: decide(market, spot, sigma, pos, balance, day, limits, coin.coin, RULES, drift, { dayProfitCents: ledger.profitCents, tradedHere: ledger.trades.some((t) => t.ticker === market.ticker), peakBid: peak }) };
+                    return { coin, market, spot, sigma, drift, decision: decide(market, spot, sigma, pos, balance, day, limits, coin.coin, RULES, drift, { dayProfitCents: ledger.profitCents, tradedHere: ledger.trades.some((t) => t.ticker === market.ticker), peakBid: peak?.peak ?? null, heldSeconds: peak?.heldSeconds ?? null }) };
                   } catch {
                     return null;
                   }

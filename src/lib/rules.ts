@@ -81,6 +81,12 @@ export type Rules = {
    * null = off.
    */
   lockGain: { armPct: number; giveCents: number } | null;
+  /**
+   * Swift trading (manual mode and the bounce test): sell a held trade at
+   * its bid once it has been held this many seconds, whatever its price,
+   * instead of holding to the end. null = off.
+   */
+  maxHoldSeconds: number | null;
 };
 
 /** The hard ceiling per buy (cents) whatever the rules say. */
@@ -92,13 +98,14 @@ export const HARD_MAX_BET_CENTS = 1000;
  * (0.008 = 0.8%) over the last trendMinutes AWAY from the side bought (a
  * dip after a sharp move); missing = any time.
  * reenter: buy again in a market already traded (after a sale), instead of once per market.
+ * betFraction: compounding: bet this share of the balance (at least betCents).
  * withMove: buy only the side the coin is moving toward over the last trendMinutes
  * (Up while it rises, Down while it falls).
  * minBetCents: when set, the bet scales with the model's confidence: minBetCents when the
  * side is only about fair, up to betCents when the model values it fullEdgeCents or more
  * over the ask.
  */
-export type Bounce = { fromCents: number; toCents: number; betCents: number; minSecondsLeft: number; coins?: string[]; againstMove?: number; reenter?: boolean; minBetCents?: number; fullEdgeCents?: number; withMove?: boolean };
+export type Bounce = { fromCents: number; toCents: number; betCents: number; minSecondsLeft: number; coins?: string[]; againstMove?: number; reenter?: boolean; minBetCents?: number; fullEdgeCents?: number; withMove?: boolean; betFraction?: number };
 
 export const DEFAULT_RULES: Rules = {
   minEntryCents: 10,
@@ -120,6 +127,7 @@ export const DEFAULT_RULES: Rules = {
   takeProfit: 0.5,
   bounce: null,
   lockGain: null,
+  maxHoldSeconds: null,
 };
 
 /** Allowed range for each number: [lowest, highest]. */
@@ -136,7 +144,7 @@ export const RULE_RANGES = {
   trendWeight: [0, 3],
   trendMinutes: [3, 60],
   takeProfit: [0.05, 5],
-} as const satisfies Record<Exclude<keyof Rules, "stopLoss" | "onlyWithTrend" | "noBuyHoursET" | "dailyLossLimitCents" | "manualMode" | "bounce" | "lockGain">, readonly [number, number]>;
+} as const satisfies Record<Exclude<keyof Rules, "stopLoss" | "onlyWithTrend" | "noBuyHoursET" | "dailyLossLimitCents" | "manualMode" | "bounce" | "lockGain" | "maxHoldSeconds">, readonly [number, number]>;
 
 const inRange = (v: unknown, [lo, hi]: readonly [number, number]): v is number =>
   typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi;
@@ -164,6 +172,7 @@ export function parseRules(value: unknown): Rules {
   }
   if (typeof v["onlyWithTrend"] === "boolean") out.onlyWithTrend = v["onlyWithTrend"];
   if (typeof v["manualMode"] === "boolean") out.manualMode = v["manualMode"];
+  if (inRange(v["maxHoldSeconds"], [30, 900])) out.maxHoldSeconds = v["maxHoldSeconds"] as number;
   const lg = v["lockGain"] as Record<string, unknown> | null | undefined;
   if (lg && typeof lg === "object" && inRange(lg["armPct"], [0.01, 2]) && inRange(lg["giveCents"], [1, 30])) {
     out.lockGain = { armPct: lg["armPct"] as number, giveCents: lg["giveCents"] as number };
@@ -184,6 +193,7 @@ export function parseRules(value: unknown): Rules {
     if (inRange(b["againstMove"], [0.0005, 0.1])) out.bounce.againstMove = b["againstMove"] as number;
     if (b["reenter"] === true) out.bounce.reenter = true;
     if (b["withMove"] === true) out.bounce.withMove = true;
+    if (inRange(b["betFraction"], [0.001, 0.25])) out.bounce.betFraction = b["betFraction"] as number;
     if (inRange(b["minBetCents"], [10, HARD_MAX_BET_CENTS])) out.bounce.minBetCents = b["minBetCents"] as number;
     if (inRange(b["fullEdgeCents"], [1, 50])) out.bounce.fullEdgeCents = b["fullEdgeCents"] as number;
   }

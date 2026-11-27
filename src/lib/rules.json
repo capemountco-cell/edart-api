@@ -21,12 +21,14 @@
     "fromCents": 55,
     "toCents": 80,
     "betCents": 11,
-    "minSecondsLeft": 300,
+    "minSecondsLeft": 600,
     "reenter": true,
-    "withMove": true
+    "withMove": true,
+    "betFraction": 0.006
   },
   "lockGain": {
     "armPct": 0.05,
     "giveCents": 2
-  }
+  },
+  "maxHoldSeconds": 180
 }
