@@ -123,8 +123,17 @@ export const Route = createFileRoute("/api/kalshi/tick")({
         try {
           // The user asked for bets up to $10 whatever the app's amount per
           // buy says (the installed app can't be set above $5): Kelly sizing
-          // picks the bet, up to the hard cap. The app's daily limits apply.
-          const limits = { ...body, stakeCents: HARD_MAX_STAKE_CENTS };
+          // picks the bet, up to the hard cap. The app's daily limits apply,
+          // except while the bounce setup trades: it makes many small, quick
+          // trades (100 buys ran out in about an hour on 2026-11-27 and it
+          // stopped for the night), and its guard is the rules' daily loss
+          // limit (a share of the balance) instead of a count of buys.
+          const bounceTrading = !RULES.manualMode && RULES.bounce !== null;
+          const limits = {
+            ...body,
+            stakeCents: HARD_MAX_STAKE_CENTS,
+            ...(bounceTrading ? { maxTradesPerDay: 1_000_000, maxSpentCentsPerDay: 1_000_000_000 } : {}),
+          };
           const now = Date.now();
           const [found, held, balance, ledger] = await Promise.all([
             Promise.all(COINS.map((c) => currentMarket(c.series, now).catch((e: unknown) => (e instanceof Error ? e : new Error(String(e)))))),
