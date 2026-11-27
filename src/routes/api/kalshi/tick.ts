@@ -64,6 +64,8 @@ const message = (e: unknown) => (e instanceof Error ? e.message : "unknown error
  * rules' lockGain). The buy time comes from Kalshi's fills (a buy of NO is
  * book side "ask"); the best bid from the market's one-minute candles.
  */
+const boughtAt = new Map<string, number>();
+
 async function peakBid(
   creds: NonNullable<ReturnType<typeof credentialsFromEnv>>,
   coin: Coin,
@@ -71,6 +73,14 @@ async function peakBid(
   pos: Position,
 ): Promise<{ peak: number | null; heldSeconds: number | null } | null> {
   if (!(RULES.lockGain || RULES.maxHoldSeconds) || pos.side === "none" || !(RULES.bounce || RULES.manualMode)) return null;
+  // The buy time of the position held doesn't change: reuse it (keyed by the
+  // position itself, so a new or topped-up position looks it up again).
+  const key = `${ticker}|${pos.side}|${pos.contracts}|${Math.round(pos.entryCents * 100)}`;
+  const known = boughtAt.get(key);
+  if (known !== undefined) {
+    const peak = RULES.lockGain ? await bestBidSince(coin.series, ticker, pos.side, known / 1000 - 60).catch(() => null) : null;
+    return { peak, heldSeconds: (Date.now() - known) / 1000 };
+  }
   try {
     const r = await kalshi<{ fills?: { created_time?: string; outcome_side?: string; book_side?: string }[] }>(
       creds,
@@ -83,6 +93,8 @@ async function peakBid(
     );
     if (buys.length === 0) return null;
     const last = Math.max(...buys.map((f) => Date.parse(f.created_time!)));
+    if (boughtAt.size > 50) boughtAt.clear();
+    boughtAt.set(key, last);
     const peak = RULES.lockGain ? await bestBidSince(coin.series, ticker, pos.side, last / 1000 - 60).catch(() => null) : null;
     return { peak, heldSeconds: (Date.now() - last) / 1000 };
   } catch {
