@@ -599,10 +599,11 @@ export function outcomeAverage(order: Pick<Order, "outcome">, yesAverage: string
 export async function place(creds: KalshiCredentials, order: Order, tag?: string): Promise<Placed> {
   // The tag (e.g. how old the price was when the order went out) is kept on
   // Kalshi's order record, so a buy that filled nothing can be explained later.
-  // Buys get a per-market, per-15-seconds id so two callers can't both buy (see dedupeKey).
+  // Buys get a per-market, per-15-seconds id so two callers can't both buy (see dedupeKey);
+  // never a tag there, or the two ids would differ and Kalshi would take both.
   const id =
     order.action === "buy"
-      ? `edart-b-${dedupeKey(order.ticker, 15_000)}${tag ? `-${tag}` : ""}`
+      ? `edart-b-${dedupeKey(order.ticker, 15_000)}`
       : `edart-${Date.now()}-${Math.floor(Math.random() * 1e6)}${tag ? `-${tag}` : ""}`;
   const r = await kalshi<{
     order_id: string;
