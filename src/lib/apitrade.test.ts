@@ -140,6 +140,10 @@ describe("API trading decisions", () => {
     // +6c on 0.15 contracts is 0.9c, under the 1c fee: hold. +10c (1.5c) clears it: sell.
     expect(decide(at(40), 729, sigma, tiny, 1900, fresh, limits, "ZEC", live, 0, { peakBid: 44 }).order).toBeNull();
     expect(decide(at(44), 729, sigma, tiny, 1900, fresh, limits, "ZEC", live, 0, { peakBid: 48 }).order).toMatchObject({ action: "sell" });
+    // Cut the loss at -50%: paid 34c, bid 16c -> sell now; bid 18c -> keep.
+    const cut = { ...live, cutLossPct: 0.5 };
+    expect(decide(at(16), 729, sigma, held, 1900, fresh, limits, "ZEC", cut, 0, { peakBid: 34 }).order).toMatchObject({ action: "sell", count: 2.77 });
+    expect(decide(at(18), 729, sigma, held, 1900, fresh, limits, "ZEC", cut, 0, { peakBid: 34 }).order).toBeNull();
     // In profit with under a minute left: sell.
     expect(decide(at(37, 60), 729, sigma, held, 1900, fresh, limits, "ZEC", live, 0, { peakBid: 37 }).order?.action).toBe("sell");
   });

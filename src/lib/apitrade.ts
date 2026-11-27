@@ -177,6 +177,10 @@ export function decide(
         // It was up and is turning back: take the gain that's left.
         quant.sellAt = null;
         quant.verdict = `SELL NOW: lock in the gain, it reached ${Math.floor(peak)}¢ and is turning back (bid ${Math.floor(bid!)}¢, paid ${paid}¢)`;
+      } else if (rules.cutLossPct !== null && bid !== null && bid >= 1 && bid <= position.entryCents * (1 - rules.cutLossPct)) {
+        // Cut the loss: the trade has lost cutLossPct of what was paid; sell before it rides toward $0.
+        quant.sellAt = null;
+        quant.verdict = `SELL NOW: cut the loss, bid ${Math.floor(bid)}¢ is ${Math.round(rules.cutLossPct * 100)}%+ under the ${paid}¢ paid`;
       } else if (rules.maxHoldSeconds !== null && bid !== null && bid >= 1 && (context.heldSeconds ?? 0) >= rules.maxHoldSeconds) {
         // Swift trading: out after the time limit, whatever the price.
         quant.sellAt = null;
