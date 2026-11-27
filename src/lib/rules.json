@@ -18,11 +18,10 @@
   "manualMode": false,
   "takeProfit": 0.3,
   "bounce": {
-    "fromCents": 30,
-    "toCents": 35,
+    "fromCents": 25,
+    "toCents": 45,
     "betCents": 100,
     "minSecondsLeft": 300,
-    "againstMove": 0.008,
     "reenter": true
   }
 }
