@@ -17,6 +17,7 @@ import {
 } from "@/lib/apitrade";
 import { balanceCents, bestBidSince, COINS, credentialsFromEnv, fundCryptoShard, currentMarket, kalshi, liveQuote, ZEC_15M_SERIES, type Coin, type ZecMarket } from "@/lib/kalshi";
 import { RULES } from "@/lib/rules";
+import { bounceBetCents, breaker, breakerState, noteOrder, sellWithinHeld, withinSizeCap } from "@/lib/guards";
 import { record } from "@/lib/activity";
 import { dayLedger, drawdownFrom, recentTrades } from "@/lib/ledger";
 import { coinLine, coinName, headline, remember } from "@/lib/thinking";
@@ -157,7 +158,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           let funding: string | null = null;
           if (fromRunner) {
             try {
-              const moved = await fundCryptoShard(creds);
+              const moved = await fundCryptoShard(creds, Date.now(), breakerState(breaker, Date.now()).tryFix);
               if (moved) funding = `moved ${moved.map((m) => `$${(m.cents / 100).toFixed(2)} from shard ${m.from}`).join(", ")} to the crypto shard`;
             } catch (e) {
               funding = `couldn't move cash to the crypto shard: ${e instanceof Error ? e.message : String(e)}`;
@@ -182,6 +183,8 @@ export const Route = createFileRoute("/api/kalshi/tick")({
               // Kalshi didn't answer: the daily loss limit still applies; try again next step.
             }
           }
+          // The refusal breaker: after many Kalshi refusals in a row, no new buys for a while.
+          if (!blocked && fromRunner) blocked = breakerState(breaker, Date.now()).blocked;
           // Buys and spending for the daily limits, from Kalshi's own fills.
           const day = { buys: ledger.buys, spentCents: ledger.spentCents };
           const open = COINS.flatMap((coin, i) => {
@@ -304,6 +307,27 @@ export const Route = createFileRoute("/api/kalshi/tick")({
                     if (!toPlace) errorHere = "the price moved before the order went out; not sent";
                   }
                 }
+                // Guard rails, on Kalshi's position as it is right now:
+                // - a buy where nothing was held: skip if another step just bought
+                //   (two overlapping steps doubled ZEC and SOL on 2026-11-27);
+                // - any buy: never more than SIZE_CAP normal bets in one market;
+                // - a sale: never more than is held on that side (no flips).
+                if (toPlace) {
+                  const now = await position(creds, mk.ticker);
+                  if (toPlace.action === "buy") {
+                    if (!held.has(mk.ticker) && now.side !== "none") {
+                      toPlace = null;
+                      errorHere = "another step just bought here; not sent";
+                    } else if (!withinSizeCap(now, toPlace, bounceBetCents(balance, RULES, Date.now()))) {
+                      toPlace = null;
+                      errorHere = "size cap: this market already holds a full bet; not sent";
+                    }
+                  } else {
+                    const trimmed = sellWithinHeld(toPlace, now);
+                    if (!trimmed) errorHere = "nothing held on that side any more; sale not sent";
+                    toPlace = trimmed;
+                  }
+                }
                 // Fee-free first; where one just went unfilled (the price ran away,
                 // often a winner) and the setup still holds, pay the ask instead.
                 const maker =
@@ -324,16 +348,6 @@ export const Route = createFileRoute("/api/kalshi/tick")({
                     errorHere = `fee-free buy waiting at ${price}¢`;
                   }
                   toPlace = null;
-                }
-                // A new buy where nothing was held: re-read the position first. Two
-                // overlapping steps both bought ZEC and SOL a second apart on
-                // 2026-11-27 (20:00 UTC), doubling those trades.
-                if (toPlace?.action === "buy" && !held.has(mk.ticker)) {
-                  const now = await position(creds, mk.ticker);
-                  if (now.side !== "none") {
-                    toPlace = null;
-                    errorHere = "another step just bought here; not sent";
-                  }
                 }
                 // No tag on buys: it would make the two steps' ids differ, and the
                 // shared per-market id is what lets Kalshi refuse the second one.
@@ -374,6 +388,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
               if (!topUp && positionsNow >= maxPositions) continue;
               const r = await act(c);
               actions.set(c, r);
+              if (fromRunner && c.decision.order) noteOrder(breaker, { placed: !!r.placed, kalshiError: r.orderError?.startsWith("Kalshi answered") ? r.orderError : null });
               if (!topUp && r.placed && r.placed.filled > 0) positionsNow++;
             }
             for (const c of candidates) if (!actions.has(c)) actions.set(c, await act({ ...c, decision: { ...c.decision, order: null } }));

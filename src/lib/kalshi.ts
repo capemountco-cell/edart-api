@@ -314,8 +314,10 @@ let lastFundAt = 0;
  * Moves cash from other shards to the crypto shard (at most every 30 s per
  * server). Returns what it moved, in cents, or null when nothing was needed.
  */
-export async function fundCryptoShard(creds: KalshiCredentials, nowMs = Date.now()): Promise<{ from: number; cents: number }[] | null> {
-  if (nowMs - lastFundAt < 30_000) return null;
+export async function fundCryptoShard(creds: KalshiCredentials, nowMs = Date.now(), force = false): Promise<{ from: number; cents: number }[] | null> {
+  // force: Kalshi keeps refusing orders (the breaker): read the balance afresh and try now.
+  if (force) balanceCache = null;
+  else if (nowMs - lastFundAt < 30_000) return null;
   await balanceCents(creds, nowMs);
   const moves = shardTransfers(balanceCache?.breakdown ?? [], CRYPTO_SHARD);
   if (moves.length === 0) return null;
