@@ -120,6 +120,11 @@ describe("API trading decisions", () => {
     const swift = { ...live, maxHoldSeconds: 180 };
     expect(decide(at(30), 729, sigma, held, 1900, fresh, limits, "ZEC", swift, 0, { peakBid: 34, heldSeconds: 181 }).order).toMatchObject({ action: "sell", count: 2.77 });
     expect(decide(at(30), 729, sigma, held, 1900, fresh, limits, "ZEC", swift, 0, { peakBid: 34, heldSeconds: 60 }).order).toBeNull();
+    // A tiny trade: a 1-2 cent rise sold at the market loses to the 1-cent fee, so no lock-in.
+    const tiny: Position = { side: "down", contracts: 0.15, entryCents: 34 };
+    // +6c on 0.15 contracts is 0.9c, under the 1c fee: hold. +10c (1.5c) clears it: sell.
+    expect(decide(at(40), 729, sigma, tiny, 1900, fresh, limits, "ZEC", live, 0, { peakBid: 44 }).order).toBeNull();
+    expect(decide(at(44), 729, sigma, tiny, 1900, fresh, limits, "ZEC", live, 0, { peakBid: 48 }).order).toMatchObject({ action: "sell" });
     // In profit with under a minute left: sell.
     expect(decide(at(37, 60), 729, sigma, held, 1900, fresh, limits, "ZEC", live, 0, { peakBid: 37 }).order?.action).toBe("sell");
   });
