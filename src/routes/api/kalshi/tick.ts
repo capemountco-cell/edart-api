@@ -15,7 +15,7 @@ import {
   type Candidate,
   type Position,
 } from "@/lib/apitrade";
-import { balanceCents, bestBidSince, COINS, credentialsFromEnv, currentMarket, kalshi, liveQuote, ZEC_15M_SERIES, type Coin, type ZecMarket } from "@/lib/kalshi";
+import { balanceCents, bestBidSince, COINS, credentialsFromEnv, fundCryptoShard, currentMarket, kalshi, liveQuote, ZEC_15M_SERIES, type Coin, type ZecMarket } from "@/lib/kalshi";
 import { RULES } from "@/lib/rules";
 import { record } from "@/lib/activity";
 import { dayLedger, drawdownFrom, recentTrades } from "@/lib/ledger";
@@ -153,6 +153,16 @@ export const Route = createFileRoute("/api/kalshi/tick")({
             ...(bounceTrading ? { maxTradesPerDay: 1_000_000, maxSpentCentsPerDay: 1_000_000_000 } : {}),
           };
           const now = Date.now();
+          // Cash on another Kalshi shard can't pay for crypto orders: move it over first (the server timer only).
+          let funding: string | null = null;
+          if (fromRunner) {
+            try {
+              const moved = await fundCryptoShard(creds);
+              if (moved) funding = `moved ${moved.map((m) => `$${(m.cents / 100).toFixed(2)} from shard ${m.from}`).join(", ")} to the crypto shard`;
+            } catch (e) {
+              funding = `couldn't move cash to the crypto shard: ${e instanceof Error ? e.message : String(e)}`;
+            }
+          }
           const [found, held, balance, ledger] = await Promise.all([
             Promise.all(COINS.map((c) => currentMarket(c.series, now).catch((e: unknown) => (e instanceof Error ? e : new Error(String(e)))))),
             positions(creds),
@@ -451,6 +461,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
               },
               dustIgnored: d.dust,
               balanceCents: balance,
+              funding,
               day,
               today: { profitCents: ledger.profitCents, wins: ledger.wins, losses: ledger.losses, trades: ledger.trades },
               headline: head,
