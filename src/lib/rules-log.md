@@ -59,3 +59,5 @@ each run: what changed and why, with the replay's numbers, or "kept".
 - 2026-11-27 23:13 UTC: rule change, asked for by the user: full-size bets again (betFraction 0.03 -> 0.06, betCents 50 -> 100) from about 3:15 PM PT, to compare with 2-3 PM at half size (+25% target both).
 
 - 2026-11-27 23:20 UTC: rule change, asked for by the user ("stay half"): back to half-size bets (betFraction 0.03, betCents 50) for the rest of today, so the 40% safety stop (about 30% used) doesn't end trading early.
+
+- 2026-11-27 23:25 UTC: rule change, asked for by the user ("keep it full-size"): full-size bets again (betFraction 0.06, betCents 100). Told them the 40% safety stop (~30% used) could halt buying after one more all-coins reversal.
