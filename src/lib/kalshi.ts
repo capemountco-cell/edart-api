@@ -318,7 +318,17 @@ export async function fundCryptoShard(creds: KalshiCredentials, nowMs = Date.now
   // force: Kalshi keeps refusing orders (the breaker): read the balance afresh and try now.
   if (force) balanceCache = null;
   else if (nowMs - lastFundAt < 30_000) return null;
-  await balanceCents(creds, nowMs);
+  try {
+    await balanceCents(creds, nowMs);
+  } catch (e) {
+    // Kalshi allows about one balance read a second; when it says "too many
+    // requests", wait 30 s instead of asking again on the next step.
+    if (e instanceof Error && e.message.includes("429")) {
+      lastFundAt = nowMs;
+      return null;
+    }
+    throw e;
+  }
   const moves = shardTransfers(balanceCache?.breakdown ?? [], CRYPTO_SHARD);
   if (moves.length === 0) return null;
   lastFundAt = nowMs;
