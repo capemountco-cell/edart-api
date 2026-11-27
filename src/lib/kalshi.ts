@@ -261,8 +261,9 @@ export async function kalshi<T>(creds: KalshiCredentials, method: "GET" | "POST"
       const e = JSON.parse(text) as { error?: { message?: string; code?: string } };
       if (e.error?.message) message += `: ${e.error.message}`;
       else if (e.error?.code) message += `: ${e.error.code}`;
+      else if (text) message += `: ${text.slice(0, 120)}`;
     } catch {
-      /* not JSON */
+      if (text) message += `: ${text.slice(0, 120)}`;
     }
     throw new KalshiError(message.slice(0, 200), res.status);
   }

@@ -41,12 +41,18 @@ export const Route = createFileRoute("/api/kalshi/api-level")({
         if (!expected || expected.length < 32 || !safeEqual(request.headers.get("x-edart-token") ?? "", expected)) return json({ error: "unauthorized" }, 401);
         const creds = credentialsFromEnv();
         if (!creds) return json({ error: "The Kalshi API key isn't set up on the backend." }, 500);
-        let upgrade: string;
-        try {
-          await kalshi(creds, "POST", "/account/api_usage_level/upgrade");
-          upgrade = "granted";
-        } catch (e) {
-          upgrade = e instanceof KalshiError && e.status === 403 ? "not eligible: no API-placed order among the last 100" : why(e);
+        // Kalshi answered 400 to a POST with no body: try an empty JSON body,
+        // then one naming the Predictions instance (the only one it supports).
+        let upgrade = "not tried";
+        for (const body of [{}, { exchange_instance: "event_contract" }]) {
+          try {
+            await kalshi(creds, "POST", "/account/api_usage_level/upgrade", body);
+            upgrade = "granted";
+            break;
+          } catch (e) {
+            upgrade = e instanceof KalshiError && e.status === 403 ? "not eligible: no API-placed order among the last 100" : why(e);
+            if (!(e instanceof KalshiError && e.status === 400)) break;
+          }
         }
         try {
           return json({ upgrade, limits: await limits(creds) });
