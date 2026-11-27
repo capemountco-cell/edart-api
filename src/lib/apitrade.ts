@@ -178,7 +178,7 @@ export function decide(
       } else if (market.secondsLeft < bounce.minSecondsLeft) {
         bounceSide = null;
         quant.verdict = `NO BUY: bounce test, under ${minutesText(bounce.minSecondsLeft)} left`;
-      } else if (context.tradedHere) {
+      } else if (context.tradedHere && !bounce.reenter) {
         bounceSide = null;
         quant.verdict = "NO BUY: bounce test, already traded this market";
       } else if (!bounceSide) {

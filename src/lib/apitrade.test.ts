@@ -68,6 +68,8 @@ describe("API trading decisions", () => {
     expect(d.order!.priceCents).toBeLessThanOrEqual(35);
     // Not again in the same market, not with under 5 minutes left, not outside the band.
     expect(decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", test, 0, { tradedHere: true }).order).toBeNull();
+    const again = { ...test, bounce: { ...test.bounce, reenter: true } };
+    expect(decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", again, 0, { tradedHere: true }).order?.action).toBe("buy");
     // Only the coins it is set to trade.
     const zecOnly = { ...test, bounce: { ...test.bounce, coins: ["ZEC"] } };
     expect(decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", zecOnly).order?.action).toBe("buy");
