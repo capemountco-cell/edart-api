@@ -18,7 +18,7 @@ import {
 import { balanceCents, bestBidSince, COINS, credentialsFromEnv, currentMarket, kalshi, liveQuote, ZEC_15M_SERIES, type Coin, type ZecMarket } from "@/lib/kalshi";
 import { RULES } from "@/lib/rules";
 import { record } from "@/lib/activity";
-import { dayLedger } from "@/lib/ledger";
+import { dayLedger, drawdownFrom, recentTrades } from "@/lib/ledger";
 import { coinLine, coinName, headline, remember } from "@/lib/thinking";
 import { cancelAllResting, cancelResting, makerBuyState, placeMakerBuy, placeResting, planResting, restingOrders, stillHeld } from "@/lib/resting";
 
@@ -159,6 +159,19 @@ export const Route = createFileRoute("/api/kalshi/tick")({
             balanceCents(creds),
             dayLedger(creds, body.daySinceSec),
           ]);
+          // The overall safety stop (the rules' drawdownStop): no new buys once
+          // trading has fallen that far below its best point. Sales go on.
+          let blocked: string | null = null;
+          if (RULES.drawdownStop) {
+            try {
+              const from = RULES.drawdownStop.since ? Date.parse(RULES.drawdownStop.since) : 0;
+              const dd = drawdownFrom((await recentTrades(creds, RULES.drawdownStop.days)).filter((t) => Date.parse(t.closedAt) >= from), balance);
+              if (dd.share >= RULES.drawdownStop.fraction)
+                blocked = `safety stop: trading is down $${(dd.dropCents / 100).toFixed(2)} (${Math.round(dd.share * 100)}% of the account) from its best point in ${RULES.drawdownStop.days} days; no new buys until the user says so`;
+            } catch {
+              // Kalshi didn't answer: the daily loss limit still applies; try again next step.
+            }
+          }
           // Buys and spending for the daily limits, from Kalshi's own fills.
           const day = { buys: ledger.buys, spentCents: ledger.spentCents };
           const open = COINS.flatMap((coin, i) => {
@@ -186,7 +199,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
                     const { spot, sigma, drift } = await spotSigma(coin);
                     const pos = held.get(market.ticker) ?? FLAT;
                     const peak = await peakBid(creds, coin, market.ticker, pos);
-                    return { coin, market, spot, sigma, drift, decision: decide(market, spot, sigma, pos, balance, day, limits, coin.coin, RULES, drift, { dayProfitCents: ledger.profitCents, tradedHere: ledger.trades.some((t) => t.ticker === market.ticker), peakBid: peak?.peak ?? null, heldSeconds: peak?.heldSeconds ?? null }) };
+                    return { coin, market, spot, sigma, drift, decision: decide(market, spot, sigma, pos, balance, day, limits, coin.coin, RULES, drift, { dayProfitCents: ledger.profitCents, tradedHere: ledger.trades.some((t) => t.ticker === market.ticker), peakBid: peak?.peak ?? null, heldSeconds: peak?.heldSeconds ?? null, blocked }) };
                   } catch {
                     return null;
                   }
@@ -276,6 +289,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
                   } else {
                     const again = decide({ ...mk, ...fresh }, c.spot, c.sigma, held.get(mk.ticker) ?? FLAT, balance, day, limits, c.coin.coin, RULES, c.drift ?? 0, {
                       dayProfitCents: ledger.profitCents,
+                      blocked,
                       tradedHere: ledger.trades.some((t) => t.ticker === mk.ticker),
                     });
                     toPlace = again.order?.action === "buy" ? again.order : null;

@@ -100,6 +100,14 @@ export type Rules = {
    * the loss cut is cutLossPct when set. null = off.
    */
   busyHours: { fromMinutePT: number; toMinutePT: number; weekdaysOnly: boolean; betScale: number; cutLossPct?: number } | null;
+  /**
+   * Overall safety stop: no new buys once the bot's own trading profit over
+   * the last `days` days has fallen `fraction` of the account (0.4 = 40%)
+   * below its best point in that time. Measured on trades, so deposits and
+   * withdrawals don't trip it. since: count only trades closed from then on.
+   * null = off.
+   */
+  drawdownStop: { fraction: number; days: number; since?: string } | null;
 };
 
 /** The hard ceiling per buy (cents) whatever the rules say. */
@@ -153,6 +161,7 @@ export const DEFAULT_RULES: Rules = {
   maxHoldSeconds: null,
   cutLossPct: null,
   busyHours: null,
+  drawdownStop: null,
   timerOnly: false,
 };
 
@@ -170,7 +179,7 @@ export const RULE_RANGES = {
   trendWeight: [0, 3],
   trendMinutes: [3, 60],
   takeProfit: [0.05, 5],
-} as const satisfies Record<Exclude<keyof Rules, "stopLoss" | "onlyWithTrend" | "noBuyHoursET" | "dailyLossLimitCents" | "dailyLossFraction" | "manualMode" | "bounce" | "lockGain" | "maxHoldSeconds" | "cutLossPct" | "timerOnly" | "busyHours">, readonly [number, number]>;
+} as const satisfies Record<Exclude<keyof Rules, "stopLoss" | "onlyWithTrend" | "noBuyHoursET" | "dailyLossLimitCents" | "dailyLossFraction" | "manualMode" | "bounce" | "lockGain" | "maxHoldSeconds" | "cutLossPct" | "timerOnly" | "busyHours" | "drawdownStop">, readonly [number, number]>;
 
 const inRange = (v: unknown, [lo, hi]: readonly [number, number]): v is number =>
   typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi;
@@ -201,6 +210,12 @@ export function parseRules(value: unknown): Rules {
   if (inRange(v["maxHoldSeconds"], [30, 900])) out.maxHoldSeconds = v["maxHoldSeconds"] as number;
   if (inRange(v["cutLossPct"], [0.05, 0.95])) out.cutLossPct = v["cutLossPct"] as number;
   if (v["timerOnly"] === true) out.timerOnly = true;
+  const ds = v["drawdownStop"] as Record<string, unknown> | null | undefined;
+  if (ds && typeof ds === "object" && inRange(ds["fraction"], [0.05, 0.95]) && inRange(ds["days"], [1, 30])) {
+    out.drawdownStop = { fraction: ds["fraction"] as number, days: ds["days"] as number };
+    // Counts only trades closed from `since` on (a fresh start), when it's a valid time.
+    if (typeof ds["since"] === "string" && Number.isFinite(Date.parse(ds["since"]))) out.drawdownStop.since = ds["since"];
+  }
   const bh = v["busyHours"] as Record<string, unknown> | null | undefined;
   if (bh && typeof bh === "object" && inRange(bh["fromMinutePT"], [0, 1440]) && inRange(bh["toMinutePT"], [0, 1440]) && inRange(bh["betScale"], [0.05, 1]) && (bh["fromMinutePT"] as number) < (bh["toMinutePT"] as number)) {
     out.busyHours = { fromMinutePT: bh["fromMinutePT"] as number, toMinutePT: bh["toMinutePT"] as number, weekdaysOnly: bh["weekdaysOnly"] === true, betScale: bh["betScale"] as number };
