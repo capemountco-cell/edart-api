@@ -19,7 +19,7 @@ import { RULES } from "@/lib/rules";
 import { record } from "@/lib/activity";
 import { dayLedger } from "@/lib/ledger";
 import { coinLine, coinName, headline, remember } from "@/lib/thinking";
-import { cancelAllResting, cancelResting, makerBuysOpen, placeMakerBuy, placeResting, planResting, restingOrders } from "@/lib/resting";
+import { cancelAllResting, cancelResting, makerBuyState, placeMakerBuy, placeResting, planResting, restingOrders } from "@/lib/resting";
 
 // One step of an API trading run, called by Edart about once a second.
 // Every coin in COINS is looked at: a held position is managed first;
@@ -210,7 +210,10 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           type Acted = { placed: Awaited<ReturnType<typeof place>> | null; orderError: string | null; heldNow: Parameters<typeof planResting>[0] };
           // Fee-free buys (the rules' makerCoins): which markets already have one waiting.
           const makerCoins = !RULES.manualMode ? (RULES.bounce?.makerCoins ?? []) : [];
-          const makerOpen = makerCoins.length > 0 ? await makerBuysOpen(creds).catch(() => new Set<string>()) : new Set<string>();
+          // ...and where one just ran out of time unfilled: there (with makerFallback) the next buy pays the ask.
+          const makerState = makerCoins.length > 0 ? await makerBuyState(creds).catch(() => ({ open: new Set<string>(), missed: new Set<string>() })) : { open: new Set<string>(), missed: new Set<string>() };
+          const makerOpen = makerState.open;
+          const makerFallback = RULES.bounce?.makerFallback === true;
           const act = async (c: Candidate): Promise<Acted> => {
             const dc = c.decision;
             const mk = c.market;
@@ -245,7 +248,13 @@ export const Route = createFileRoute("/api/kalshi/tick")({
                     if (!toPlace) errorHere = "the price moved before the order went out; not sent";
                   }
                 }
-                const maker = toPlace?.action === "buy" && !held.has(mk.ticker) && makerCoins.includes(c.coin.coin.toUpperCase());
+                // Fee-free first; where one just went unfilled (the price ran away,
+                // often a winner) and the setup still holds, pay the ask instead.
+                const maker =
+                  toPlace?.action === "buy" &&
+                  !held.has(mk.ticker) &&
+                  makerCoins.includes(c.coin.coin.toUpperCase()) &&
+                  !(makerFallback && makerState.missed.has(mk.ticker) && !makerOpen.has(mk.ticker));
                 if (toPlace && maker) {
                   // Fee-free buy: rest just under the ask and let a seller come;
                   // it cancels itself after makerWaitSeconds if no one does.

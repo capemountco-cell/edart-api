@@ -104,13 +104,14 @@ export const HARD_MAX_BET_CENTS = 1000;
  * maxPositions: how many trades may be open at once (one per coin); missing = 1.
  * makerCoins: coins whose buys rest just under the ask for makerWaitSeconds (fee-free when a
  * seller comes) instead of paying the ask; missing = none.
+ * makerFallback: when a fee-free buy runs out of time unfilled, the next buy in that market pays the ask.
  * withMove: buy only the side the coin is moving toward over the last trendMinutes
  * (Up while it rises, Down while it falls).
  * minBetCents: when set, the bet scales with the model's confidence: minBetCents when the
  * side is only about fair, up to betCents when the model values it fullEdgeCents or more
  * over the ask.
  */
-export type Bounce = { fromCents: number; toCents: number; betCents: number; minSecondsLeft: number; coins?: string[]; againstMove?: number; reenter?: boolean; minBetCents?: number; fullEdgeCents?: number; withMove?: boolean; betFraction?: number; maxPositions?: number; makerCoins?: string[]; makerWaitSeconds?: number };
+export type Bounce = { fromCents: number; toCents: number; betCents: number; minSecondsLeft: number; coins?: string[]; againstMove?: number; reenter?: boolean; minBetCents?: number; fullEdgeCents?: number; withMove?: boolean; betFraction?: number; maxPositions?: number; makerCoins?: string[]; makerWaitSeconds?: number; makerFallback?: boolean };
 
 export const DEFAULT_RULES: Rules = {
   minEntryCents: 10,
@@ -204,6 +205,7 @@ export function parseRules(value: unknown): Rules {
     const mc = b["makerCoins"];
     if (Array.isArray(mc) && mc.every((c) => typeof c === "string")) out.bounce.makerCoins = mc.map((c) => (c as string).toUpperCase());
     if (inRange(b["makerWaitSeconds"], [5, 120])) out.bounce.makerWaitSeconds = b["makerWaitSeconds"] as number;
+    if (b["makerFallback"] === true) out.bounce.makerFallback = true;
     if (inRange(b["minBetCents"], [10, HARD_MAX_BET_CENTS])) out.bounce.minBetCents = b["minBetCents"] as number;
     if (inRange(b["fullEdgeCents"], [1, 50])) out.bounce.fullEdgeCents = b["fullEdgeCents"] as number;
   }
