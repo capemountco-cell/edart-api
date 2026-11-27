@@ -72,6 +72,12 @@ describe("API trading decisions", () => {
     const zecOnly = { ...test, bounce: { ...test.bounce, coins: ["ZEC"] } };
     expect(decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", zecOnly).order?.action).toBe("buy");
     expect(decide(m, 729, sigma, flat, 1900, fresh, limits, "DOGE", zecOnly).order).toBeNull();
+    // Against a sharp move only: Down (m's cheap side) after the coin rose 1% in 15 minutes, not after a fall or a small rise.
+    const dip = { ...test, trendMinutes: 15, bounce: { ...test.bounce, againstMove: 0.008 } };
+    const per = (pct: number) => pct / 100 / (15 * 60);
+    expect(decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", dip, per(1)).order?.action).toBe("buy");
+    expect(decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", dip, per(-1)).order).toBeNull();
+    expect(decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", dip, per(0.3)).order).toBeNull();
     expect(decide({ ...m, secondsLeft: 200 }, 729, sigma, flat, 1900, fresh, limits, "ZEC", test).order).toBeNull();
     expect(decide(market({ upAsk: 50, upBid: 48, downAsk: 52, downBid: 50 }), 730, sigma, flat, 1900, fresh, limits, "ZEC", test).order).toBeNull();
     // Held at 33c: hold until the bid reaches 50c, then sell all of it.
