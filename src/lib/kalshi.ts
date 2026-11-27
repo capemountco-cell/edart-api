@@ -282,12 +282,54 @@ export async function kalshi<T>(creds: KalshiCredentials, method: "GET" | "POST"
  * current for each coin until it closes. Prices always come fresh.
  */
 const BALANCE_TTL_MS = 5_000;
-let balanceCache: { at: number; cents: number } | null = null;
+let balanceCache: { at: number; cents: number; breakdown: ShardBalance[] } | null = null;
+
+/** Cash on one of Kalshi's exchange shards (cents). */
+export type ShardBalance = { exchange_index: number; balance: number };
+
+/**
+ * Kalshi keeps cash per exchange shard; the 15-minute crypto markets trade
+ * on shard 2 ("Crypto & Commodities"), and an API order there is refused
+ * ("insufficient balance") when the cash sits on another shard: Kalshi only
+ * moves it automatically for orders placed in its app. The transfers that
+ * bring every other shard's cash (at least minCents) to `shard`. Pure.
+ */
+export function shardTransfers(breakdown: ShardBalance[], shard: number, minCents = 50): { from: number; cents: number }[] {
+  return breakdown.filter((b) => b.exchange_index !== shard && b.balance >= minCents).map((b) => ({ from: b.exchange_index, cents: b.balance }));
+}
+
+/** The shard the crypto markets trade on. */
+export const CRYPTO_SHARD = 2;
+let lastFundAt = 0;
+
+/**
+ * Moves cash from other shards to the crypto shard (at most every 30 s per
+ * server). Returns what it moved, in cents, or null when nothing was needed.
+ */
+export async function fundCryptoShard(creds: KalshiCredentials, nowMs = Date.now()): Promise<{ from: number; cents: number }[] | null> {
+  if (nowMs - lastFundAt < 30_000) return null;
+  await balanceCents(creds, nowMs);
+  const moves = shardTransfers(balanceCache?.breakdown ?? [], CRYPTO_SHARD);
+  if (moves.length === 0) return null;
+  lastFundAt = nowMs;
+  for (const m of moves) {
+    // Kalshi takes the amount in centicents (hundredths of a cent).
+    await kalshi(creds, "POST", "/portfolio/intra_exchange_instance_transfer", {
+      source: "event_contract",
+      destination: "event_contract",
+      source_exchange_shard: m.from,
+      destination_exchange_shard: CRYPTO_SHARD,
+      amount: Math.round(m.cents * 100),
+    });
+  }
+  balanceCache = null;
+  return moves;
+}
 
 export async function balanceCents(creds: KalshiCredentials, nowMs = Date.now()): Promise<number> {
   if (balanceCache && nowMs - balanceCache.at < BALANCE_TTL_MS) return balanceCache.cents;
-  const r = await kalshi<{ balance: number }>(creds, "GET", "/portfolio/balance");
-  balanceCache = { at: nowMs, cents: r.balance };
+  const r = await kalshi<{ balance: number; balance_breakdown?: ShardBalance[] }>(creds, "GET", "/portfolio/balance");
+  balanceCache = { at: nowMs, cents: r.balance, breakdown: r.balance_breakdown ?? [] };
   return r.balance;
 }
 

@@ -109,3 +109,12 @@ describe("dedupe keys for orders two callers might both send", () => {
     expect(`edart-b-${dedupeKey("KXDOGE15M-26NOV270715-15", 15_000, t)}-q75`.length).toBeLessThan(40);
   });
 });
+
+describe("crypto shard funding", () => {
+  it("moves every other shard's cash (50c or more) to the crypto shard", async () => {
+    const { shardTransfers } = await import("./kalshi");
+    expect(shardTransfers([{ exchange_index: 0, balance: 1657 }, { exchange_index: 2, balance: 0 }], 2)).toEqual([{ from: 0, cents: 1657 }]);
+    expect(shardTransfers([{ exchange_index: 0, balance: 20 }, { exchange_index: 2, balance: 1600 }], 2)).toEqual([]);
+    expect(shardTransfers([], 2)).toEqual([]);
+  });
+});
