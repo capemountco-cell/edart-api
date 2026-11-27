@@ -73,6 +73,14 @@ export type Rules = {
    * daily loss limit still applies. null = off.
    */
   bounce: Bounce | null;
+  /**
+   * Judging each held trade live (manual mode and the bounce test): once its
+   * bid has been at least armPct over the price paid, sell as soon as the bid
+   * falls giveCents back from the best bid since the buy (while still over
+   * the price paid), and sell any trade in profit in its last minute.
+   * null = off.
+   */
+  lockGain: { armPct: number; giveCents: number } | null;
 };
 
 /** The hard ceiling per buy (cents) whatever the rules say. */
@@ -106,6 +114,7 @@ export const DEFAULT_RULES: Rules = {
   manualMode: false,
   takeProfit: 0.5,
   bounce: null,
+  lockGain: null,
 };
 
 /** Allowed range for each number: [lowest, highest]. */
@@ -122,7 +131,7 @@ export const RULE_RANGES = {
   trendWeight: [0, 3],
   trendMinutes: [3, 60],
   takeProfit: [0.05, 5],
-} as const satisfies Record<Exclude<keyof Rules, "stopLoss" | "onlyWithTrend" | "noBuyHoursET" | "dailyLossLimitCents" | "manualMode" | "bounce">, readonly [number, number]>;
+} as const satisfies Record<Exclude<keyof Rules, "stopLoss" | "onlyWithTrend" | "noBuyHoursET" | "dailyLossLimitCents" | "manualMode" | "bounce" | "lockGain">, readonly [number, number]>;
 
 const inRange = (v: unknown, [lo, hi]: readonly [number, number]): v is number =>
   typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi;
@@ -150,6 +159,10 @@ export function parseRules(value: unknown): Rules {
   }
   if (typeof v["onlyWithTrend"] === "boolean") out.onlyWithTrend = v["onlyWithTrend"];
   if (typeof v["manualMode"] === "boolean") out.manualMode = v["manualMode"];
+  const lg = v["lockGain"] as Record<string, unknown> | null | undefined;
+  if (lg && typeof lg === "object" && inRange(lg["armPct"], [0.01, 2]) && inRange(lg["giveCents"], [1, 30])) {
+    out.lockGain = { armPct: lg["armPct"] as number, giveCents: lg["giveCents"] as number };
+  }
   const b = v["bounce"] as Record<string, unknown> | null | undefined;
   if (
     b &&

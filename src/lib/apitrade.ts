@@ -106,7 +106,8 @@ export function decide(
   /** The coin's recent direction (log change per second over rules.trendMinutes); 0 = unknown. */
   recentDrift = 0,
   /** Now, and today's closed-trade profit (Kalshi's numbers), for the rules' guards. */
-  context: { nowMs?: number; dayProfitCents?: number | null; tradedHere?: boolean } = {},
+  /** peakBid: the held side's best bid since it was bought (cents), for judging the trade live. */
+  context: { nowMs?: number; dayProfitCents?: number | null; tradedHere?: boolean; peakBid?: number | null } = {},
 ): Decision {
   // A sliver left from an earlier sale (worth under a cent) can't be sold
   // and isn't a position: trade as if flat.
@@ -160,10 +161,21 @@ export function decide(
       const target = Math.min(99, Math.ceil(position.entryCents * (1 + rules.takeProfit)));
       const paid = Math.round(position.entryCents * 10) / 10;
       quant.sellAt = target;
-      quant.verdict =
-        bid !== null && bid >= target
-          ? `SELL NOW: ${modeName}, bid ${Math.floor(bid)}¢ is ${Math.round(rules.takeProfit * 100)}%+ over the ${paid}¢ paid`
-          : `HOLD: ${modeName} sells at ${target}¢ (${Math.round(rules.takeProfit * 100)}% over the ${paid}¢ paid)${bid !== null ? `; bid ${Math.floor(bid)}¢` : ""}`;
+      const lock = rules.lockGain;
+      const peak = Math.max(context.peakBid ?? 0, bid ?? 0);
+      const inProfit = bid !== null && bid > position.entryCents + 1;
+      if (bid !== null && bid >= target) {
+        quant.verdict = `SELL NOW: ${modeName}, bid ${Math.floor(bid)}¢ is ${Math.round(rules.takeProfit * 100)}%+ over the ${paid}¢ paid`;
+      } else if (lock && inProfit && peak >= position.entryCents * (1 + lock.armPct) && bid! <= peak - lock.giveCents) {
+        // It was up and is turning back: take the gain that's left.
+        quant.sellAt = null;
+        quant.verdict = `SELL NOW: lock in the gain, it reached ${Math.floor(peak)}¢ and is turning back (bid ${Math.floor(bid!)}¢, paid ${paid}¢)`;
+      } else if (lock && inProfit && market.secondsLeft <= 75) {
+        quant.sellAt = null;
+        quant.verdict = `SELL NOW: in profit with under a minute left (bid ${Math.floor(bid!)}¢, paid ${paid}¢)`;
+      } else {
+        quant.verdict = `HOLD: ${modeName} sells at ${target}¢ (${Math.round(rules.takeProfit * 100)}% over the ${paid}¢ paid)${bid !== null ? `; bid ${Math.floor(bid)}¢` : ""}${lock && peak > 0 ? `, best ${Math.floor(peak)}¢` : ""}`;
+      }
     } else if (!bounce) {
       quant.sellAt = null;
       quant.verdict = "NO BUY: manual mode, Monemetrics doesn't buy on its own";
@@ -230,12 +242,17 @@ export function decide(
       // below what holding is worth (sellAt).
       const floor = Math.max(1, Math.floor(bid) - SLIPPAGE_CENTS);
       const lastMinute = quant.verdict.includes("under a minute left") || quant.verdict.includes("cut the loss");
+      const locking = quant.verdict.includes("lock in the gain") || quant.verdict.includes("in profit with under a minute left");
       order = {
         ticker: market.ticker,
         outcome: position.side === "up" ? "yes" : "no",
         action: "sell",
         count: roundDown2(position.contracts),
-        priceCents: lastMinute || quant.sellAt === null ? floor : Math.max(floor, Math.min(Math.floor(bid), quant.sellAt)),
+        priceCents: locking
+          ? Math.max(floor, Math.ceil(position.entryCents) + 1)
+          : lastMinute || quant.sellAt === null
+            ? floor
+            : Math.max(floor, Math.min(Math.floor(bid), quant.sellAt)),
       };
     }
   } else if (bounce && bounceSide && position.side === "none") {
