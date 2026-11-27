@@ -1,0 +1,92 @@
+// Guard rails checked on every trading step, so a bug can't run until
+// someone notices it:
+// - a size cap per market (no double buys, whatever causes them),
+// - a sale never sells more than is held on that side (no flips),
+// - a breaker that stops buying after Kalshi refuses many orders in a row.
+
+import type { Order, Position } from "./apitrade";
+import type { Rules } from "./rules";
+import { HARD_MAX_BOUNCE_BET_CENTS } from "./rules";
+import { inBusyHours } from "./apitrade";
+
+/** The bounce setup's normal bet for this balance and time (cents), as decide() sizes it. */
+export function bounceBetCents(balanceCents: number, rules: Rules, nowMs: number): number {
+  const b = rules.bounce;
+  if (!b) return 0;
+  let size = b.betCents;
+  if (b.betFraction !== undefined) size = Math.max(size, Math.round(balanceCents * b.betFraction));
+  const steps = b.ceilingSteps;
+  const ceiling = steps ? steps.filter(([from]) => balanceCents >= from).reduce((cap, [, c]) => c, steps[0]![1]) : HARD_MAX_BOUNCE_BET_CENTS;
+  const scale = rules.busyHours !== null && inBusyHours(rules.busyHours, nowMs) ? rules.busyHours.betScale : 1;
+  return Math.round(Math.min(size, ceiling, HARD_MAX_BOUNCE_BET_CENTS, Math.floor(balanceCents)) * scale);
+}
+
+/** Most held in one market, as a multiple of the normal bet. */
+export const SIZE_CAP = 1.3;
+
+/**
+ * Whether a buy keeps the market within the size cap: what is held on that
+ * side now (re-read from Kalshi) plus the order's cost, at most SIZE_CAP
+ * normal bets. Pure.
+ */
+export function withinSizeCap(fresh: Position, order: Order, betCents: number): boolean {
+  if (order.action !== "buy" || betCents <= 0) return true;
+  const side = order.outcome === "yes" ? "up" : "down";
+  const heldCost = fresh.side === side ? fresh.contracts * fresh.entryCents : 0;
+  return heldCost + order.count * order.priceCents <= SIZE_CAP * betCents + 1;
+}
+
+/**
+ * A sale trimmed to what is held on that side now (re-read from Kalshi), or
+ * null when nothing is: selling more than is held would open the other side. Pure.
+ */
+export function sellWithinHeld(order: Order, fresh: Position): Order | null {
+  if (order.action !== "sell") return order;
+  const side = order.outcome === "yes" ? "up" : "down";
+  if (fresh.side !== side) return null;
+  const count = Math.floor(Math.min(order.count, fresh.contracts) * 100 + 1e-9) / 100;
+  return count >= 0.01 ? { ...order, count } : null;
+}
+
+// --- Refusal breaker (per server) --------------------------------------------
+
+/** Kalshi refusals in a row before trying the known fixes (moving cash between shards). */
+export const BREAKER_TRY_FIX = 10;
+/** ...and before stopping buys for BREAKER_PAUSE_MS. */
+export const BREAKER_TRIP = 20;
+export const BREAKER_PAUSE_MS = 5 * 60_000;
+
+export type Breaker = { refusals: number; last: string | null; trippedAt: number | null };
+export const breaker: Breaker = { refusals: 0, last: null, trippedAt: null };
+
+/** Counts an order Kalshi refused (its error text), or clears the count when one goes through. */
+export function noteOrder(b: Breaker, result: { placed: boolean; kalshiError: string | null }): void {
+  if (result.placed) {
+    b.refusals = 0;
+    b.last = null;
+    b.trippedAt = null;
+  } else if (result.kalshiError) {
+    b.refusals++;
+    b.last = result.kalshiError;
+  }
+}
+
+/**
+ * What the breaker says now: "fix" (try the known fixes), a reason to stop
+ * buying, or null. After the pause it lets buying try again. Pure apart from
+ * resetting the count once a pause is over.
+ */
+export function breakerState(b: Breaker, nowMs: number): { tryFix: boolean; blocked: string | null } {
+  if (b.trippedAt !== null && nowMs - b.trippedAt >= BREAKER_PAUSE_MS) {
+    b.trippedAt = null;
+    b.refusals = 0;
+  }
+  if (b.refusals >= BREAKER_TRIP) {
+    if (b.trippedAt === null) b.trippedAt = nowMs;
+    return {
+      tryFix: true,
+      blocked: `breaker: Kalshi refused ${b.refusals} orders in a row (last: ${b.last ?? "unknown"}); no new buys for 5 minutes, then it tries again`,
+    };
+  }
+  return { tryFix: b.refusals >= BREAKER_TRY_FIX, blocked: null };
+}
