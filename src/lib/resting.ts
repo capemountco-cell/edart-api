@@ -6,7 +6,7 @@
 // could open a position the other way. Every function here is careful about
 // that; `syncResting` is called on every step.
 
-import { KalshiError, kalshi, type KalshiCredentials } from "./kalshi";
+import { dedupeKey, KalshiError, kalshi, type KalshiCredentials } from "./kalshi";
 import type { Order, Position } from "./apitrade";
 
 /** Client order ids of standing sells start with this. */
@@ -96,7 +96,8 @@ export async function cancelAllResting(creds: KalshiCredentials, ticker: string)
 }
 
 export async function placeResting(creds: KalshiCredentials, order: Order, closeTime: string): Promise<string> {
-  const id = `${RESTING_PREFIX}${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
+  // Per market and 10 seconds, so two callers can't both place one (see dedupeKey).
+  const id = `${RESTING_PREFIX}${dedupeKey(order.ticker, 10_000)}`;
   const expires = Date.parse(closeTime) / 1000;
   const r = await kalshi<{ order_id: string }>(creds, "POST", "/portfolio/events/orders", restingBody(order, id, expires));
   return r.order_id;
@@ -152,7 +153,7 @@ export async function makerBuyState(creds: KalshiCredentials, nowMs = Date.now()
 }
 
 export async function placeMakerBuy(creds: KalshiCredentials, order: Order, waitSeconds: number, nowMs = Date.now()): Promise<string> {
-  const id = `${MAKER_BUY_PREFIX}${nowMs}-${Math.floor(Math.random() * 1e6)}`;
+  const id = `${MAKER_BUY_PREFIX}${dedupeKey(order.ticker, 15_000, nowMs)}`;
   const r = await kalshi<{ order_id: string }>(creds, "POST", "/portfolio/events/orders", makerBuyBody(order, id, nowMs / 1000 + waitSeconds));
   return r.order_id;
 }

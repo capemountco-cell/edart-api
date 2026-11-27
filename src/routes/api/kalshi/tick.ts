@@ -104,9 +104,14 @@ export const Route = createFileRoute("/api/kalshi/tick")({
     handlers: {
       OPTIONS: async () => new Response(null, { status: 204, headers: CORS }),
       POST: async ({ request }) => {
+        // The Mac app's key, or the server timer's own key (a separate secret,
+        // so it can be replaced without touching the app).
         const expected = process.env["EDART_APP_TOKEN"];
+        const runnerKey = process.env["EDART_RUNNER_TOKEN"];
         const token = request.headers.get("x-edart-token") ?? "";
-        if (!expected || !safeEqual(token, expected)) return json({ error: "unauthorized" }, 401);
+        const fromApp = !!expected && safeEqual(token, expected);
+        const fromRunner = !!runnerKey && runnerKey.length >= 32 && safeEqual(token, runnerKey);
+        if (!fromApp && !fromRunner) return json({ error: "unauthorized" }, 401);
         const creds = credentialsFromEnv();
         if (!creds) return json({ error: "The Kalshi API key isn't set up on the backend." }, 500);
 

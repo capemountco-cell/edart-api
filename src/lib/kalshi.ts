@@ -8,6 +8,18 @@
 // import directly, so they are wrapped as PKCS#8 first.
 
 export const KALSHI_BASE = "https://api.elections.kalshi.com";
+
+/**
+ * Two callers can drive the bot at once (the Mac app and the server timer).
+ * Orders that must not be doubled carry a client order id made from the
+ * market and a short time window, so if both send the same order within it,
+ * Kalshi takes only the first (its client order ids are unique).
+ */
+export function dedupeKey(ticker: string, windowMs: number, nowMs = Date.now()): string {
+  let h = 2166136261;
+  for (let i = 0; i < ticker.length; i++) h = Math.imul(h ^ ticker.charCodeAt(i), 16777619) >>> 0;
+  return `${h.toString(16).padStart(8, "0")}-${Math.floor(nowMs / windowMs)}`;
+}
 const API_PREFIX = "/trade-api/v2";
 /** Kalshi's series of 15-minute ZEC up/down markets. */
 export const ZEC_15M_SERIES = "KXZEC15M";
