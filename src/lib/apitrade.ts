@@ -3,7 +3,7 @@
 // its volatility from exchange prices, and the decision from the same pricing
 // model as signal mode. `decide` is pure; the rest talks to the network.
 
-import { kalshi, onOfferUpTo, type Coin, type KalshiCredentials, type ZecMarket } from "./kalshi";
+import { dedupeKey, kalshi, onOfferUpTo, type Coin, type KalshiCredentials, type ZecMarket } from "./kalshi";
 import { analyse, driftPerSecond, maxBuy, EXIT_BY_SECONDS, expectedReturn, quantLine, signalFor, type Quant, type Readings } from "./quant";
 import { buyGuard, HARD_MAX_BET_CENTS, minutesText, RULES, type Rules } from "./rules";
 
@@ -576,7 +576,11 @@ export function outcomeAverage(order: Pick<Order, "outcome">, yesAverage: string
 export async function place(creds: KalshiCredentials, order: Order, tag?: string): Promise<Placed> {
   // The tag (e.g. how old the price was when the order went out) is kept on
   // Kalshi's order record, so a buy that filled nothing can be explained later.
-  const id = `edart-${Date.now()}-${Math.floor(Math.random() * 1e6)}${tag ? `-${tag}` : ""}`;
+  // Buys get a per-market, per-15-seconds id so two callers can't both buy (see dedupeKey).
+  const id =
+    order.action === "buy"
+      ? `edart-b-${dedupeKey(order.ticker, 15_000)}${tag ? `-${tag}` : ""}`
+      : `edart-${Date.now()}-${Math.floor(Math.random() * 1e6)}${tag ? `-${tag}` : ""}`;
   const r = await kalshi<{
     order_id: string;
     fill_count?: string;

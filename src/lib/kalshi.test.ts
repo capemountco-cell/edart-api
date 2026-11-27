@@ -98,3 +98,14 @@ describe("live prices from the order book", () => {
     expect(bookPrices({ yes_dollars: [["0.5000", "0.00"]], no_dollars: [] })).toEqual({ upBid: null, upAsk: null, downBid: null, downAsk: null });
   });
 });
+
+describe("dedupe keys for orders two callers might both send", () => {
+  it("match within the window for the same market, and differ across markets or windows", async () => {
+    const { dedupeKey } = await import("./kalshi");
+    const t = 1_795_700_000_000;
+    expect(dedupeKey("KXBTC15M-A", 15_000, t)).toBe(dedupeKey("KXBTC15M-A", 15_000, t + 4_000));
+    expect(dedupeKey("KXBTC15M-A", 15_000, t)).not.toBe(dedupeKey("KXETH15M-A", 15_000, t));
+    expect(dedupeKey("KXBTC15M-A", 15_000, t)).not.toBe(dedupeKey("KXBTC15M-A", 15_000, t + 16_000));
+    expect(`edart-b-${dedupeKey("KXDOGE15M-26NOV270715-15", 15_000, t)}-q75`.length).toBeLessThan(40);
+  });
+});
