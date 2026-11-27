@@ -316,3 +316,15 @@ describe("bet ceilings that follow the money and the market", () => {
     expect(d.depthNote).toMatch(/only 1.5 contracts are on offer/);
   });
 });
+
+describe("busy hours", () => {
+  it("covers 6:30 AM to 1 PM Pacific on weekdays", async () => {
+    const { inBusyHours } = await import("./apitrade");
+    const b = { fromMinutePT: 390, toMinutePT: 780, weekdaysOnly: true };
+    expect(inBusyHours(b, Date.parse("2026-11-27T16:45:00Z"))).toBe(true); // Fri 8:45 AM PT
+    expect(inBusyHours(b, Date.parse("2026-11-27T14:29:00Z"))).toBe(false); // Fri 6:29 AM PT
+    expect(inBusyHours(b, Date.parse("2026-11-27T21:00:00Z"))).toBe(false); // Fri 1:00 PM PT
+    expect(inBusyHours(b, Date.parse("2026-11-28T16:45:00Z"))).toBe(false); // Sat
+    expect(inBusyHours({ ...b, weekdaysOnly: false }, Date.parse("2026-11-28T16:45:00Z"))).toBe(true);
+  });
+});

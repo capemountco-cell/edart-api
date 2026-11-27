@@ -110,6 +110,10 @@ export function decide(
   /** heldSeconds: how long the held trade has been held (since its latest buy). */
   context: { nowMs?: number; dayProfitCents?: number | null; tradedHere?: boolean; peakBid?: number | null; heldSeconds?: number | null } = {},
 ): Decision {
+  // Busy hours (the rules' busyHours): smaller bets and, when set, a tighter loss cut.
+  const busy = rules.busyHours !== null && inBusyHours(rules.busyHours, context.nowMs ?? Date.now());
+  const busyScale = busy ? rules.busyHours!.betScale : 1;
+  if (busy && rules.busyHours!.cutLossPct !== undefined) rules = { ...rules, cutLossPct: rules.busyHours!.cutLossPct };
   // A daily loss limit that grows with the balance (the rules' dailyLossFraction).
   if (rules.dailyLossFraction !== null) rules = { ...rules, dailyLossLimitCents: Math.max(50, Math.round(balanceCents * rules.dailyLossFraction)) };
   // A sliver left from an earlier sale (worth under a cent) can't be sold
@@ -298,7 +302,7 @@ export function decide(
     // The most per buy rises with the balance in steps (the rules' ceilingSteps), never past the hard ceiling.
     const steps = bounce.ceilingSteps;
     const ceiling = steps ? steps.filter(([from]) => balanceCents >= from).reduce((cap, [, c]) => c, steps[0]![1]) : HARD_MAX_STAKE_CENTS;
-    const betCents = Math.min(size, ceiling, HARD_MAX_BOUNCE_BET_CENTS, Math.floor(balanceCents));
+    const betCents = Math.round(Math.min(size, ceiling, HARD_MAX_BOUNCE_BET_CENTS, Math.floor(balanceCents)) * busyScale);
     let count = roundDown2(betCents / limit);
     const levels = market.depth ? (bounceSide === "up" ? market.depth.up : market.depth.down) : null;
     if (levels) count = Math.min(count, roundDown2(onOfferUpTo(levels, limit)));
@@ -449,6 +453,18 @@ export function closeAt(closes: Closes, unix: number): number | null {
 }
 
 /** The coin's recent direction: log change per second from `minutes` ago to `spot`. */
+/** Whether nowMs falls in the busy hours (Pacific time). Pure. */
+export function inBusyHours(b: { fromMinutePT: number; toMinutePT: number; weekdaysOnly: boolean }, nowMs: number): boolean {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", hourCycle: "h23", weekday: "short", hour: "2-digit", minute: "2-digit" })
+      .formatToParts(new Date(nowMs))
+      .map((p) => [p.type, p.value]),
+  );
+  if (b.weekdaysOnly && (parts["weekday"] === "Sat" || parts["weekday"] === "Sun")) return false;
+  const m = Number(parts["hour"]) * 60 + Number(parts["minute"]);
+  return m >= b.fromMinutePT && m < b.toMinutePT;
+}
+
 export function recentDrift(spot: number, closes: Closes, minutes: number, nowMs = Date.now()): number {
   return driftPerSecond(spot, closeAt(closes, Math.floor(nowMs / 1000) - minutes * 60), minutes);
 }
