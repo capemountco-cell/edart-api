@@ -15,6 +15,12 @@
     12
   ],
   "dailyLossLimitCents": 600,
-  "manualMode": true,
-  "takeProfit": 0.5
+  "manualMode": false,
+  "takeProfit": 0.5,
+  "bounce": {
+    "fromCents": 30,
+    "toCents": 35,
+    "betCents": 100,
+    "minSecondsLeft": 300
+  }
 }

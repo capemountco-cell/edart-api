@@ -127,7 +127,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
                   try {
                     const { spot, sigma, drift } = await spotSigma(coin);
                     const pos = held.get(market.ticker) ?? FLAT;
-                    return { coin, market, spot, sigma, drift, decision: decide(market, spot, sigma, pos, balance, day, limits, coin.coin, RULES, drift, { dayProfitCents: ledger.profitCents }) };
+                    return { coin, market, spot, sigma, drift, decision: decide(market, spot, sigma, pos, balance, day, limits, coin.coin, RULES, drift, { dayProfitCents: ledger.profitCents, tradedHere: ledger.trades.some((t) => t.ticker === market.ticker) }) };
                   } catch {
                     return null;
                   }
@@ -202,7 +202,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
                     coin.coin,
                     RULES,
                     drift ?? 0,
-                    { dayProfitCents: ledger.profitCents },
+                    { dayProfitCents: ledger.profitCents, tradedHere: ledger.trades.some((t) => t.ticker === market.ticker) },
                   );
                   toPlace = again.order?.action === "buy" ? again.order : null;
                   if (!toPlace) orderError = "the price moved before the order went out; not sent";

@@ -58,6 +58,27 @@ describe("API trading decisions", () => {
     expect(there.order!.priceCents).toBeGreaterThanOrEqual(45);
   });
 
+  it("in the bounce test buys $1 of a side at 30-35c once per market and sells only at +50%", async () => {
+    const { DEFAULT_RULES } = await import("./rules");
+    const test = { ...DEFAULT_RULES, takeProfit: 0.5, bounce: { fromCents: 30, toCents: 35, betCents: 100, minSecondsLeft: 300 } };
+    const m = market({ upAsk: 68, upBid: 66, downAsk: 33, downBid: 31, secondsLeft: 600 });
+    const d = decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", test);
+    expect(d.order).toMatchObject({ action: "buy", outcome: "no" });
+    expect(d.order!.count * d.order!.priceCents).toBeLessThanOrEqual(100);
+    expect(d.order!.priceCents).toBeLessThanOrEqual(35);
+    // Not again in the same market, not with under 5 minutes left, not outside the band.
+    expect(decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", test, 0, { tradedHere: true }).order).toBeNull();
+    expect(decide({ ...m, secondsLeft: 200 }, 729, sigma, flat, 1900, fresh, limits, "ZEC", test).order).toBeNull();
+    expect(decide(market({ upAsk: 50, upBid: 48, downAsk: 52, downBid: 50 }), 730, sigma, flat, 1900, fresh, limits, "ZEC", test).order).toBeNull();
+    // Held at 33c: hold until the bid reaches 50c, then sell all of it.
+    const held: Position = { side: "down", contracts: 3, entryCents: 33 };
+    const wait = decide(market({ upAsk: 60, upBid: 58, downAsk: 42, downBid: 40 }), 729, sigma, held, 1900, fresh, limits, "ZEC", test);
+    expect(wait.order).toBeNull();
+    expect(wait.quant.sellAt).toBe(50);
+    const sell = decide(market({ upAsk: 49, upBid: 47, downAsk: 53, downBid: 51 }), 729, sigma, held, 1900, fresh, limits, "ZEC", test);
+    expect(sell.order).toMatchObject({ action: "sell", outcome: "no", count: 3 });
+  });
+
   it("refuses a buy past a daily limit or the balance, and says why", () => {
     const m = market();
     expect(decide(m, 729.88, sigma, flat, 1500, { buys: 30, spentCents: 0 }, limits).refused).toMatch(/30 buys/);
