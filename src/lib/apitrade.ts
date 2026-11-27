@@ -164,7 +164,11 @@ export function decide(
       quant.sellAt = target;
       const lock = rules.lockGain;
       const peak = Math.max(context.peakBid ?? 0, bid ?? 0);
-      const inProfit = bid !== null && bid > position.entryCents + 1;
+      // In profit only if selling now at the bid still makes money after
+      // Kalshi's fee (at least 1 cent an order: on a $0.10 trade that is
+      // ~7 cents a contract, so a 1-2 cent rise sold at the market loses).
+      const sellFee = bid === null ? 0 : Math.ceil(7 * position.contracts * (bid / 100) * (1 - bid / 100) - 1e-9);
+      const inProfit = bid !== null && (Math.floor(bid) - position.entryCents) * position.contracts - sellFee >= 0.5;
       if (bid !== null && bid >= target) {
         quant.verdict = `SELL NOW: ${modeName}, bid ${Math.floor(bid)}¢ is ${Math.round(rules.takeProfit * 100)}%+ over the ${paid}¢ paid`;
       } else if (lock && inProfit && peak >= position.entryCents * (1 + lock.armPct) && bid! <= peak - lock.giveCents) {
