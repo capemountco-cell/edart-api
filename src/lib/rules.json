@@ -37,6 +37,6 @@
     "armPct": 0.05,
     "giveCents": 2
   },
-  "maxHoldSeconds": 300,
+  "maxHoldSeconds": 600,
   "dailyLossFraction": 0.35
 }
