@@ -284,8 +284,14 @@ export async function kalshi<T>(creds: KalshiCredentials, method: "GET" | "POST"
 const BALANCE_TTL_MS = 5_000;
 let balanceCache: { at: number; cents: number; breakdown: ShardBalance[] } | null = null;
 
-/** Cash on one of Kalshi's exchange shards (cents). */
-export type ShardBalance = { exchange_index: number; balance: number };
+/** Cash on one of Kalshi's exchange shards, as Kalshi sends it: dollars, as a string ("16.2600"). */
+export type ShardBalance = { exchange_index: number; balance: string | number };
+
+/** A shard's cash in cents (Kalshi's breakdown is in dollars). */
+export function shardCents(b: ShardBalance): number {
+  const dollars = Number(b.balance);
+  return Number.isFinite(dollars) ? Math.floor(dollars * 100 + 1e-9) : 0;
+}
 
 /**
  * Kalshi keeps cash per exchange shard; the 15-minute crypto markets trade
@@ -295,7 +301,9 @@ export type ShardBalance = { exchange_index: number; balance: number };
  * bring every other shard's cash (at least minCents) to `shard`. Pure.
  */
 export function shardTransfers(breakdown: ShardBalance[], shard: number, minCents = 50): { from: number; cents: number }[] {
-  return breakdown.filter((b) => b.exchange_index !== shard && b.balance >= minCents).map((b) => ({ from: b.exchange_index, cents: b.balance }));
+  return breakdown
+    .map((b) => ({ from: b.exchange_index, cents: shardCents(b) }))
+    .filter((b) => b.from !== shard && b.cents >= minCents);
 }
 
 /** The shard the crypto markets trade on. */

@@ -113,8 +113,9 @@ describe("dedupe keys for orders two callers might both send", () => {
 describe("crypto shard funding", () => {
   it("moves every other shard's cash (50c or more) to the crypto shard", async () => {
     const { shardTransfers } = await import("./kalshi");
-    expect(shardTransfers([{ exchange_index: 0, balance: 1657 }, { exchange_index: 2, balance: 0 }], 2)).toEqual([{ from: 0, cents: 1657 }]);
-    expect(shardTransfers([{ exchange_index: 0, balance: 20 }, { exchange_index: 2, balance: 1600 }], 2)).toEqual([]);
+    // Kalshi's breakdown is in dollars, as strings (seen live on 2026-11-27).
+    expect(shardTransfers([{ exchange_index: 0, balance: "16.2600" }, { exchange_index: 1, balance: "0.0000" }, { exchange_index: 2, balance: "0.3175" }], 2)).toEqual([{ from: 0, cents: 1626 }]);
+    expect(shardTransfers([{ exchange_index: 0, balance: "0.2000" }, { exchange_index: 2, balance: "16.00" }], 2)).toEqual([]);
     expect(shardTransfers([], 2)).toEqual([]);
   });
 });
