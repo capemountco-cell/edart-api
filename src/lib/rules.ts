@@ -93,6 +93,8 @@ export type Rules = {
 
 /** The hard ceiling per buy (cents) whatever the rules say. */
 export const HARD_MAX_BET_CENTS = 1000;
+/** The bounce setup's absolute ceiling per buy (cents), whatever its steps say. */
+export const HARD_MAX_BOUNCE_BET_CENTS = 6000;
 
 /**
  * coins: the coins the test trades (e.g. ["ZEC"]); missing = every coin.
@@ -102,6 +104,9 @@ export const HARD_MAX_BET_CENTS = 1000;
  * reenter: buy again in a market already traded (after a sale), instead of once per market.
  * betFraction: compounding: bet this share of the balance (at least betCents).
  * maxPositions: how many trades may be open at once (one per coin); missing = 1.
+ * ceilingSteps: the most per buy rises with the balance in steps: [balanceCents, maxBetCents]
+ * pairs, the last step reached applies (e.g. [[0,1000],[16500,2500],[40000,6000]]); missing =
+ * the general $10 cap.
  * makerCoins: coins whose buys rest just under the ask for makerWaitSeconds (fee-free when a
  * seller comes) instead of paying the ask; missing = none.
  * makerFallback: when a fee-free buy runs out of time unfilled, the next buy in that market pays the ask.
@@ -111,7 +116,7 @@ export const HARD_MAX_BET_CENTS = 1000;
  * side is only about fair, up to betCents when the model values it fullEdgeCents or more
  * over the ask.
  */
-export type Bounce = { fromCents: number; toCents: number; betCents: number; minSecondsLeft: number; coins?: string[]; againstMove?: number; reenter?: boolean; minBetCents?: number; fullEdgeCents?: number; withMove?: boolean; betFraction?: number; maxPositions?: number; makerCoins?: string[]; makerWaitSeconds?: number; makerFallback?: boolean };
+export type Bounce = { fromCents: number; toCents: number; betCents: number; minSecondsLeft: number; coins?: string[]; againstMove?: number; reenter?: boolean; minBetCents?: number; fullEdgeCents?: number; withMove?: boolean; betFraction?: number; maxPositions?: number; makerCoins?: string[]; makerWaitSeconds?: number; makerFallback?: boolean; ceilingSteps?: [number, number][] };
 
 export const DEFAULT_RULES: Rules = {
   minEntryCents: 10,
@@ -206,6 +211,14 @@ export function parseRules(value: unknown): Rules {
     if (Array.isArray(mc) && mc.every((c) => typeof c === "string")) out.bounce.makerCoins = mc.map((c) => (c as string).toUpperCase());
     if (inRange(b["makerWaitSeconds"], [5, 120])) out.bounce.makerWaitSeconds = b["makerWaitSeconds"] as number;
     if (b["makerFallback"] === true) out.bounce.makerFallback = true;
+    const steps = b["ceilingSteps"];
+    if (
+      Array.isArray(steps) &&
+      steps.length > 0 &&
+      steps.every((s) => Array.isArray(s) && s.length === 2 && inRange(s[0], [0, 1e9]) && inRange(s[1], [10, HARD_MAX_BOUNCE_BET_CENTS]))
+    ) {
+      out.bounce.ceilingSteps = (steps as [number, number][]).map(([a, c]) => [a, c] as [number, number]).sort((x, y) => x[0] - y[0]);
+    }
     if (inRange(b["minBetCents"], [10, HARD_MAX_BET_CENTS])) out.bounce.minBetCents = b["minBetCents"] as number;
     if (inRange(b["fullEdgeCents"], [1, 50])) out.bounce.fullEdgeCents = b["fullEdgeCents"] as number;
   }

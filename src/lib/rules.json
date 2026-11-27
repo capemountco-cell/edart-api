@@ -35,7 +35,21 @@
       "DOGE"
     ],
     "makerWaitSeconds": 10,
-    "makerFallback": true
+    "makerFallback": true,
+    "ceilingSteps": [
+      [
+        0,
+        1000
+      ],
+      [
+        16500,
+        2500
+      ],
+      [
+        40000,
+        6000
+      ]
+    ]
   },
   "lockGain": {
     "armPct": 0.05,

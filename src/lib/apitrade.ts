@@ -5,7 +5,7 @@
 
 import { dedupeKey, kalshi, onOfferUpTo, type Coin, type KalshiCredentials, type ZecMarket } from "./kalshi";
 import { analyse, driftPerSecond, maxBuy, EXIT_BY_SECONDS, expectedReturn, quantLine, signalFor, type Quant, type Readings } from "./quant";
-import { buyGuard, HARD_MAX_BET_CENTS, minutesText, RULES, type Rules } from "./rules";
+import { buyGuard, HARD_MAX_BET_CENTS, HARD_MAX_BOUNCE_BET_CENTS, minutesText, RULES, type Rules } from "./rules";
 
 /**
  * Bets are sized by the Kelly rule: buying at price c a side whose real
@@ -291,7 +291,10 @@ export function decide(
     }
     // Compounding: a share of the balance, so wins grow the next bet and losses shrink it.
     if (bounce.betFraction !== undefined) size = Math.max(size, Math.round(balanceCents * bounce.betFraction));
-    const betCents = Math.min(size, HARD_MAX_STAKE_CENTS, Math.floor(balanceCents));
+    // The most per buy rises with the balance in steps (the rules' ceilingSteps), never past the hard ceiling.
+    const steps = bounce.ceilingSteps;
+    const ceiling = steps ? steps.filter(([from]) => balanceCents >= from).reduce((cap, [, c]) => c, steps[0]![1]) : HARD_MAX_STAKE_CENTS;
+    const betCents = Math.min(size, ceiling, HARD_MAX_BOUNCE_BET_CENTS, Math.floor(balanceCents));
     let count = roundDown2(betCents / limit);
     const levels = market.depth ? (bounceSide === "up" ? market.depth.up : market.depth.down) : null;
     if (levels) count = Math.min(count, roundDown2(onOfferUpTo(levels, limit)));

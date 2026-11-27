@@ -83,6 +83,17 @@ describe("API trading decisions", () => {
     const grows = { ...test, dailyLossFraction: 0.35 };
     expect(decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", grows, 0, { dayProfitCents: -700 }).order).toBeNull();
     expect(decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", grows, 0, { dayProfitCents: -600 }).order?.action).toBe("buy");
+    // The ceiling rises with the balance in steps: 6% of $300 = $18, capped at $10 below $165 and $25 from $165.
+    const stepped = (balance: number) => {
+      const r = { ...test, bounce: { ...test.bounce, betCents: 100, betFraction: 0.06, ceilingSteps: [[0, 1000], [16500, 2500], [40000, 6000]] as [number, number][] } };
+      const o = decide(m, 729, sigma, flat, balance, fresh, { ...limits, maxSpentCentsPerDay: 1e9 }, "ZEC", r).order!;
+      return o.count * o.priceCents;
+    };
+    expect(stepped(10000)).toBeLessThanOrEqual(600);
+    expect(stepped(16000)).toBeLessThanOrEqual(1000);
+    expect(stepped(30000)).toBeGreaterThan(1000);
+    expect(stepped(30000)).toBeLessThanOrEqual(1800);
+    expect(stepped(200000)).toBeLessThanOrEqual(6000);
     const again = { ...test, bounce: { ...test.bounce, reenter: true } };
     expect(decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", again, 0, { tradedHere: true }).order?.action).toBe("buy");
     // Only the coins it is set to trade.
