@@ -261,7 +261,17 @@ export function decide(
     const ask = (bounceSide === "up" ? market.upAsk : market.downAsk)!;
     const price = Math.ceil(ask);
     const limit = Math.max(price, Math.min(price + 2, bounce.toCents + 2));
-    const betCents = Math.min(bounce.betCents, HARD_MAX_STAKE_CENTS, Math.floor(balanceCents));
+    // How much: with minBetCents set, by the model's confidence (how far its
+    // fair value for this side is over the ask): small when about fair, the
+    // full bet only when clearly cheap.
+    let size = bounce.betCents;
+    if (bounce.minBetCents !== undefined && bounce.minBetCents < bounce.betCents) {
+      const fairSide = quant.fairUp === null ? null : bounceSide === "up" ? 100 * quant.fairUp : 100 - 100 * quant.fairUp;
+      const edgePts = fairSide === null ? 0 : fairSide - price;
+      const share = Math.max(0, Math.min(1, edgePts / (bounce.fullEdgeCents ?? 10)));
+      size = Math.round(bounce.minBetCents + (bounce.betCents - bounce.minBetCents) * share);
+    }
+    const betCents = Math.min(size, HARD_MAX_STAKE_CENTS, Math.floor(balanceCents));
     let count = roundDown2(betCents / limit);
     const levels = market.depth ? (bounceSide === "up" ? market.depth.up : market.depth.down) : null;
     if (levels) count = Math.min(count, roundDown2(onOfferUpTo(levels, limit)));

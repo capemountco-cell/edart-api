@@ -22,7 +22,9 @@
     "toCents": 45,
     "betCents": 100,
     "minSecondsLeft": 300,
-    "reenter": true
+    "reenter": true,
+    "minBetCents": 25,
+    "fullEdgeCents": 10
   },
   "lockGain": {
     "armPct": 0.05,
