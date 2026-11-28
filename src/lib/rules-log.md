@@ -166,3 +166,9 @@ bounce.lossStreak {after2: 0.75, after3: 0.5}: after 2 losses in a row (today's 
 75% of normal, after 3+ 50%, back to full after a win; applies instantly with no deploy. Only shrinks bets.
 Note found while testing: at today's balance the level minimums (betCents 50/75/100) set the bet, so
 Level 3 bets are $1.00 ($1.50 with strongMove), not 6% of the balance; told the user.
+
+## 2026-11-28 ~19:30 UTC — signal A unblocked (shadow) at the user's request
+Live blocks today: 8 signal-A blocks across 4 windows, all 8 would have won (+25% target); the user
+said "we want the data, unblock it". bounce.minMove5Shadow = true: signal A no longer blocks buys;
+buys it would have skipped carry "signal A would skip (moved X%)" in the verdict, so the hourly check
+can compare them with the rest. (5.5-day replay disagreed: signal A's blocked buys -10.7c per $1.)
