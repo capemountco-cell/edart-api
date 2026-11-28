@@ -212,3 +212,12 @@ The hourly ladder task is retired (it would fight this); the 15-minute checks ke
 Live today since 9 AM PT, buys flagged "signal B would skip" (previous window efficiency >= 0.52): 5 trades,
 2 won, -$1.27, -32c per $1 — all three big losses (ZEC -$0.47, ZEC -$0.81, SOL -$0.30). Unflagged: 5 trades,
 4 won, +$0.72, +15c per $1. Small sample (10), but every big loss today was a B-flagged buy. liveFromMinutePT 0.
+
+## 2026-11-28 ~21:50 UTC — signal B back to 4 PM-midnight PT only (all-day test reverted)
+All-day test since 20:12 UTC: no buys at all from 20:32 to 21:50 (78 min), while Kalshi 1-minute candles show
+in-band prices (58-80c, 10-13 min left) in 5-6 coins in nearly every window from 20:45 to 21:45 UTC, mostly on
+the side that settled the winner (e.g. 1:00 PM PT window all six "up" and all settled yes; 1:30 PM PT window
+five coins "down" and all settled no). The all-day block very likely shut trading down in a trending market,
+the case it fires most. Sample behind the test was 10 trades; revert to the previous hours (liveFromMinutePT 960).
+Decision log could not be read (database check needs approval in this session), so the cause is inferred.
+Next: if buys still don't resume before 4 PM PT, look for another blocker or a bug.
