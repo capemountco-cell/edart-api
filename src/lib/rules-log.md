@@ -207,3 +207,8 @@ the level from its last 5 closed trades (3+ needed): +2c per $1 or better -> Lev
 -2c or worse -> Level 1 (3%, $0.50 min), otherwise Level 2 (4.5%, $0.75 min). The lossStreak shrink
 still applies on top. betFraction/betCents in the file are only the fallback when Kalshi doesn't answer.
 The hourly ladder task is retired (it would fight this); the 15-minute checks keep watching.
+
+## 2026-11-28 ~20:12 UTC — signal B blocks all day (was 4 PM-midnight PT only), one-hour test
+Live today since 9 AM PT, buys flagged "signal B would skip" (previous window efficiency >= 0.52): 5 trades,
+2 won, -$1.27, -32c per $1 — all three big losses (ZEC -$0.47, ZEC -$0.81, SOL -$0.30). Unflagged: 5 trades,
+4 won, +$0.72, +15c per $1. Small sample (10), but every big loss today was a B-flagged buy. liveFromMinutePT 0.
