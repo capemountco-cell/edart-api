@@ -141,7 +141,7 @@ export const HARD_MAX_BOUNCE_BET_CENTS = 6000;
  * side is only about fair, up to betCents when the model values it fullEdgeCents or more
  * over the ask.
  */
-export type Bounce = { fromCents: number; toCents: number; betCents: number; minSecondsLeft: number; coins?: string[]; againstMove?: number; reenter?: boolean; minBetCents?: number; fullEdgeCents?: number; withMove?: boolean; betFraction?: number; maxPositions?: number; makerCoins?: string[]; makerWaitSeconds?: number; makerFallback?: boolean; ceilingSteps?: [number, number][]; maxRiseCents?: number; noRebuyAfterLoss?: boolean; maxSecondsLeft?: number; followLeader?: { waitSeconds: number }; minMove5?: number; strongMove?: { min: number; scale: number }; lossStreak?: { after2: number; after3: number }; coinCooldown?: { hours: number; minTrades: number }; skipAfterTrend?: { efficiency: number; shadow: boolean; liveFromMinutePT?: number; liveToMinutePT?: number } };
+export type Bounce = { fromCents: number; toCents: number; betCents: number; minSecondsLeft: number; coins?: string[]; againstMove?: number; reenter?: boolean; minBetCents?: number; fullEdgeCents?: number; withMove?: boolean; betFraction?: number; maxPositions?: number; makerCoins?: string[]; makerWaitSeconds?: number; makerFallback?: boolean; ceilingSteps?: [number, number][]; maxRiseCents?: number; noRebuyAfterLoss?: boolean; maxSecondsLeft?: number; followLeader?: { waitSeconds: number }; minMove5?: number; minMove5Shadow?: boolean; strongMove?: { min: number; scale: number }; lossStreak?: { after2: number; after3: number }; coinCooldown?: { hours: number; minTrades: number }; skipAfterTrend?: { efficiency: number; shadow: boolean; liveFromMinutePT?: number; liveToMinutePT?: number } };
 
 export const DEFAULT_RULES: Rules = {
   minEntryCents: 10,
@@ -277,6 +277,7 @@ export function parseRules(value: unknown): Rules {
     if (fl && typeof fl === "object" && inRange(fl["waitSeconds"], [0, 600])) out.bounce.followLeader = { waitSeconds: fl["waitSeconds"] as number };
     // Signal A: the coin's own price must have moved at least this much (log) toward the side over 5 minutes.
     if (inRange(b["minMove5"], [0, 0.02])) out.bounce.minMove5 = b["minMove5"] as number;
+    if (b["minMove5Shadow"] === true) out.bounce.minMove5Shadow = true;
     // Strong signal: bet `scale` times as much when the coin moved at least `min` (log) our way in 5 minutes.
     const sm = b["strongMove"] as Record<string, unknown> | undefined;
     if (sm && typeof sm === "object" && inRange(sm["min"], [0, 0.05]) && inRange(sm["scale"], [1, 2])) out.bounce.strongMove = { min: sm["min"] as number, scale: sm["scale"] as number };

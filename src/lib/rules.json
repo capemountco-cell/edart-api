@@ -57,6 +57,7 @@
       "waitSeconds": 120
     },
     "minMove5": 0.0004,
+    "minMove5Shadow": true,
     "skipAfterTrend": {
       "efficiency": 0.52,
       "shadow": true,

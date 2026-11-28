@@ -264,10 +264,10 @@ export function decide(
         // A coin that has been losing for the last few hours tends to keep losing for a while.
         quant.verdict = `NO BUY: ${context.coinCold} (coin cooldown)`;
         bounceSide = null;
-      } else if (bounce.minMove5 !== undefined && (context.move5 === undefined || context.move5 === null)) {
+      } else if (bounce.minMove5 !== undefined && !bounce.minMove5Shadow && (context.move5 === undefined || context.move5 === null)) {
         quant.verdict = `NO BUY: couldn't read ${coin}'s last 5 minutes on the exchange (signal A)`;
         bounceSide = null;
-      } else if (bounce.minMove5 !== undefined && (bounceSide === "up" ? context.move5! : -context.move5!) < bounce.minMove5) {
+      } else if (bounce.minMove5 !== undefined && !bounce.minMove5Shadow && (bounceSide === "up" ? context.move5! : -context.move5!) < bounce.minMove5) {
         // Signal A: Kalshi's price ticks toward a side on noise; the coin itself must be moving that way.
         const toward = (bounceSide === "up" ? context.move5! : -context.move5!) * 100;
         quant.verdict = `NO BUY: ${coin} moved ${toward >= 0 ? "+" : ""}${toward.toFixed(3)}% toward ${bounceSide === "up" ? "Up" : "Down"} in 5 min; needs +${(bounce.minMove5 * 100).toFixed(2)}% (signal A)`;
@@ -282,6 +282,9 @@ export function decide(
       } else {
         const ask = (bounceSide === "up" ? market.upAsk : market.downAsk)!;
         quant.verdict = `BUY ${bounceSide === "up" ? "UP" : "DOWN"}: bounce test, ask ${ask}¢ in ${band}; sells at ${Math.min(99, Math.ceil(Math.ceil(ask) * (1 + rules.takeProfit)))}¢`;
+        // Signal A in shadow (bounce.minMove5Shadow): buy anyway, but say it would have skipped, for the tally.
+        if (bounce.minMove5 !== undefined && bounce.minMove5Shadow && context.move5 != null && (bounceSide === "up" ? context.move5 : -context.move5) < bounce.minMove5)
+          quant.verdict += ` · signal A would skip (moved ${((bounceSide === "up" ? context.move5 : -context.move5) * 100).toFixed(3)}%)`;
         if (bounce.skipAfterTrend && trendShadow(bounce.skipAfterTrend, context.nowMs ?? Date.now()) && context.prevEfficiency != null && context.prevEfficiency >= bounce.skipAfterTrend.efficiency)
           quant.verdict += ` · signal B would skip (previous window efficiency ${context.prevEfficiency.toFixed(2)})`;
       }
