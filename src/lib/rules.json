@@ -76,7 +76,7 @@
   "maxHoldSeconds": 600,
   "dailyLossFraction": 0.35,
   "dailyLossOffUntil": "2026-11-29T08:00:00Z",
-  "cutLossPct": 0.5,
+  "cutLossPct": 0.4,
   "timerOnly": true,
   "busyHours": {
     "fromMinutePT": 390,
@@ -91,6 +91,6 @@
   },
   "cutGrace": {
     "graceSeconds": 60,
-    "hardPct": 0.6
+    "hardPct": 0.5
   }
 }
