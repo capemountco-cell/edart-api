@@ -20,11 +20,11 @@
   "bounce": {
     "fromCents": 58,
     "toCents": 80,
-    "betCents": 50,
+    "betCents": 75,
     "minSecondsLeft": 600,
     "reenter": true,
     "withMove": true,
-    "betFraction": 0.03,
+    "betFraction": 0.045,
     "maxPositions": 6,
     "makerCoins": [
       "ZEC",
