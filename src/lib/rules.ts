@@ -85,6 +85,8 @@ export type Rules = {
    * null = off.
    */
   lockGain: { armPct: number; giveCents: number } | null;
+  /** Near the close, a side priced holdToSettle.bidCents+ with holdToSettle.secondsLeft or less to go is held for the $1 payout. */
+  holdToSettle?: { bidCents: number; secondsLeft: number } | null;
   /**
    * Swift trading (manual mode and the bounce test): sell a held trade at
    * its bid once it has been held this many seconds, whatever its price,
@@ -185,7 +187,7 @@ export const RULE_RANGES = {
   trendWeight: [0, 3],
   trendMinutes: [3, 60],
   takeProfit: [0.05, 5],
-} as const satisfies Record<Exclude<keyof Rules, "stopLoss" | "onlyWithTrend" | "noBuyHoursET" | "dailyLossLimitCents" | "dailyLossFraction" | "dailyLossOffUntil" | "manualMode" | "bounce" | "lockGain" | "maxHoldSeconds" | "cutLossPct" | "timerOnly" | "busyHours" | "nightHours" | "cutGrace" | "drawdownStop">, readonly [number, number]>;
+} as const satisfies Record<Exclude<keyof Rules, "stopLoss" | "onlyWithTrend" | "noBuyHoursET" | "dailyLossLimitCents" | "dailyLossFraction" | "dailyLossOffUntil" | "manualMode" | "bounce" | "lockGain" | "maxHoldSeconds" | "cutLossPct" | "timerOnly" | "busyHours" | "nightHours" | "cutGrace" | "drawdownStop" | "holdToSettle">, readonly [number, number]>;
 
 const inRange = (v: unknown, [lo, hi]: readonly [number, number]): v is number =>
   typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi;
@@ -214,6 +216,8 @@ export function parseRules(value: unknown): Rules {
   if (typeof v["onlyWithTrend"] === "boolean") out.onlyWithTrend = v["onlyWithTrend"];
   if (typeof v["manualMode"] === "boolean") out.manualMode = v["manualMode"];
   if (inRange(v["maxHoldSeconds"], [30, 900])) out.maxHoldSeconds = v["maxHoldSeconds"] as number;
+  const hs = v["holdToSettle"] as Record<string, unknown> | undefined;
+  if (hs && typeof hs === "object" && inRange(hs["bidCents"], [50, 99]) && inRange(hs["secondsLeft"], [30, 900])) out.holdToSettle = { bidCents: hs["bidCents"] as number, secondsLeft: hs["secondsLeft"] as number };
   if (inRange(v["cutLossPct"], [0.05, 0.95])) out.cutLossPct = v["cutLossPct"] as number;
   if (v["timerOnly"] === true) out.timerOnly = true;
   const ds = v["drawdownStop"] as Record<string, unknown> | null | undefined;
