@@ -135,7 +135,7 @@ export const HARD_MAX_BOUNCE_BET_CENTS = 6000;
  * side is only about fair, up to betCents when the model values it fullEdgeCents or more
  * over the ask.
  */
-export type Bounce = { fromCents: number; toCents: number; betCents: number; minSecondsLeft: number; coins?: string[]; againstMove?: number; reenter?: boolean; minBetCents?: number; fullEdgeCents?: number; withMove?: boolean; betFraction?: number; maxPositions?: number; makerCoins?: string[]; makerWaitSeconds?: number; makerFallback?: boolean; ceilingSteps?: [number, number][]; maxRiseCents?: number; noRebuyAfterLoss?: boolean; maxSecondsLeft?: number };
+export type Bounce = { fromCents: number; toCents: number; betCents: number; minSecondsLeft: number; coins?: string[]; againstMove?: number; reenter?: boolean; minBetCents?: number; fullEdgeCents?: number; withMove?: boolean; betFraction?: number; maxPositions?: number; makerCoins?: string[]; makerWaitSeconds?: number; makerFallback?: boolean; ceilingSteps?: [number, number][]; maxRiseCents?: number; noRebuyAfterLoss?: boolean; maxSecondsLeft?: number; followLeader?: { waitSeconds: number } };
 
 export const DEFAULT_RULES: Rules = {
   minEntryCents: 10,
@@ -261,6 +261,9 @@ export function parseRules(value: unknown): Rules {
     if (inRange(b["maxRiseCents"], [0, 50])) out.bounce.maxRiseCents = b["maxRiseCents"] as number;
     // No buys until the window has run a little: at most this many seconds left (900 = no wait).
     if (inRange(b["maxSecondsLeft"], [300, 900])) out.bounce.maxSecondsLeft = b["maxSecondsLeft"] as number;
+    // Follow the leader: a 2nd+ coin on the same side in a window only once the first is holding.
+    const fl = b["followLeader"] as Record<string, unknown> | undefined;
+    if (fl && typeof fl === "object" && inRange(fl["waitSeconds"], [0, 600])) out.bounce.followLeader = { waitSeconds: fl["waitSeconds"] as number };
     // No re-buy in a market where the latest trade lost.
     if (b["noRebuyAfterLoss"] === true) out.bounce.noRebuyAfterLoss = true;
   }

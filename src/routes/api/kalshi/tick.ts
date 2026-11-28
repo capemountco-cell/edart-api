@@ -210,6 +210,39 @@ export const Route = createFileRoute("/api/kalshi/tick")({
             const last = here[here.length - 1];
             return !!last && last.profitCents < -0.5;
           };
+          // Follow the leader (bounce.followLeader): in each window and side, a coin
+          // already held or closed there leads; others may join only once the
+          // leader has been held waitSeconds and its bid is at or above its price.
+          const windowOf = (ticker: string) => ticker.split("-")[1] ?? ticker;
+          const leaders = new Map<string, { heldSeconds: number; bid: number | null; entry: number; lost: boolean; coin: string }>();
+          if (RULES.bounce?.followLeader) {
+            for (const { coin, market } of open) {
+              const pos = held.get(market.ticker);
+              if (!pos || pos.side === "none") continue;
+              const pk = await peakBid(creds, coin, market.ticker, pos).catch(() => null);
+              const key = `${windowOf(market.ticker)}|${pos.side}`;
+              const lead = { heldSeconds: pk?.heldSeconds ?? 0, bid: pos.side === "up" ? market.upBid : market.downBid, entry: pos.entryCents, lost: false, coin: coin.coin };
+              const was = leaders.get(key);
+              if (!was || lead.heldSeconds > was.heldSeconds) leaders.set(key, lead);
+            }
+            for (const t of ledger.trades) {
+              const key = `${windowOf(t.ticker)}|${t.side}`;
+              if (t.profitCents < -0.5 && !leaders.has(key)) leaders.set(key, { heldSeconds: 0, bid: null, entry: 0, lost: true, coin: t.ticker.replace(/^KX|15M-.*$/g, "") });
+            }
+          }
+          const follow = (ticker: string): { up: string | null; down: string | null } => {
+            const one = (side: "up" | "down"): string | null => {
+              if (!RULES.bounce?.followLeader || held.has(ticker)) return null;
+              const l = leaders.get(`${windowOf(ticker)}|${side}`);
+              if (!l) return null;
+              const name = side === "up" ? "Up" : "Down";
+              if (l.lost) return `${l.coin} ${name} already lost in this window; not following it`;
+              if (l.heldSeconds < RULES.bounce.followLeader.waitSeconds) return `waiting to see ${l.coin} ${name} hold before following (${Math.round(l.heldSeconds)}s of ${RULES.bounce.followLeader.waitSeconds}s)`;
+              if (l.bid === null || l.bid < l.entry) return `${l.coin} ${name} is below its price (${l.bid ?? "?"}¢ < ${Math.round(l.entry)}¢); not following`;
+              return null;
+            };
+            return { up: one("up"), down: one("down") };
+          };
           // Where each market's window opened (the don't-chase rule), by ticker.
           const openUp = new Map<string, number | null>();
           const look = async (list: typeof open): Promise<Candidate[]> =>
@@ -222,7 +255,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
                     const peak = await peakBid(creds, coin, market.ticker, pos);
                     if (RULES.bounce?.maxRiseCents !== undefined && pos.side === "none" && market.secondsLeft >= RULES.bounce.minSecondsLeft)
                       openUp.set(market.ticker, await windowOpenMid(coin.series, market.ticker, market.closeTime).catch(() => null));
-                    return { coin, market, spot, sigma, drift, decision: decide(market, spot, sigma, pos, balance, day, limits, coin.coin, RULES, drift, { dayProfitCents: ledger.profitCents, tradedHere: ledger.trades.some((t) => t.ticker === market.ticker), peakBid: peak?.peak ?? null, heldSeconds: peak?.heldSeconds ?? null, blocked, openUpCents: openUp.get(market.ticker) ?? null, lostHere: lostHere(market.ticker) }) };
+                    return { coin, market, spot, sigma, drift, decision: decide(market, spot, sigma, pos, balance, day, limits, coin.coin, RULES, drift, { dayProfitCents: ledger.profitCents, tradedHere: ledger.trades.some((t) => t.ticker === market.ticker), peakBid: peak?.peak ?? null, heldSeconds: peak?.heldSeconds ?? null, blocked, openUpCents: openUp.get(market.ticker) ?? null, lostHere: lostHere(market.ticker), follow: follow(market.ticker) }) };
                   } catch {
                     return null;
                   }
@@ -314,6 +347,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
                       tradedHere: ledger.trades.some((t) => t.ticker === mk.ticker),
                       openUpCents: openUp.get(mk.ticker) ?? null,
                       lostHere: lostHere(mk.ticker),
+                      follow: follow(mk.ticker),
                     });
                     toPlace = again.order?.action === "buy" ? again.order : null;
                     if (!toPlace) errorHere = "the price moved before the order went out; not sent";

@@ -108,7 +108,7 @@ export function decide(
   /** Now, and today's closed-trade profit (Kalshi's numbers), for the rules' guards. */
   /** peakBid: the held side's best bid since it was bought (cents), for judging the trade live. */
   /** heldSeconds: how long the held trade has been held (since its latest buy). */
-  context: { nowMs?: number; dayProfitCents?: number | null; tradedHere?: boolean; peakBid?: number | null; heldSeconds?: number | null; blocked?: string | null; openUpCents?: number | null; lostHere?: boolean } = {},
+  context: { nowMs?: number; dayProfitCents?: number | null; tradedHere?: boolean; peakBid?: number | null; heldSeconds?: number | null; blocked?: string | null; openUpCents?: number | null; lostHere?: boolean; follow?: { up?: string | null; down?: string | null } } = {},
 ): Decision {
   // Busy hours (the rules' busyHours): smaller bets and, when set, a tighter loss cut.
   const busy = rules.busyHours !== null && inBusyHours(rules.busyHours, context.nowMs ?? Date.now());
@@ -250,6 +250,10 @@ export function decide(
         const opened = bounceSide === "up" ? context.openUpCents! : 100 - context.openUpCents!;
         const ask = bounceSide === "up" ? market.upAsk! : market.downAsk!;
         quant.verdict = `NO BUY: ${bounceSide === "up" ? "Up" : "Down"} already rose ${Math.round(ask - opened)}¢ since the window opened (${Math.round(opened)}¢ -> ${ask}¢); don't chase`;
+        bounceSide = null;
+      } else if (bounce.followLeader && context.follow?.[bounceSide]) {
+        // Coins reverse together: a later coin on this side only follows a first one that's holding.
+        quant.verdict = `NO BUY: ${context.follow[bounceSide]}`;
         bounceSide = null;
       } else {
         const ask = (bounceSide === "up" ? market.upAsk : market.downAsk)!;
