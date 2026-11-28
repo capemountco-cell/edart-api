@@ -58,6 +58,8 @@ export type Rules = {
   dailyLossLimitCents: number | null;
   /** When set, the daily loss limit is this share of the balance (0.35 = 35%), so it grows with the money. */
   dailyLossFraction: number | null;
+  /** The daily loss limit is off until this time (ISO), then back on by itself. */
+  dailyLossOffUntil?: string;
   /**
    * Manual mode: Monemetrics buys nothing on its own; the user trades by hand
    * and it only sells a held position once its bid is up takeProfit over the
@@ -183,7 +185,7 @@ export const RULE_RANGES = {
   trendWeight: [0, 3],
   trendMinutes: [3, 60],
   takeProfit: [0.05, 5],
-} as const satisfies Record<Exclude<keyof Rules, "stopLoss" | "onlyWithTrend" | "noBuyHoursET" | "dailyLossLimitCents" | "dailyLossFraction" | "manualMode" | "bounce" | "lockGain" | "maxHoldSeconds" | "cutLossPct" | "timerOnly" | "busyHours" | "nightHours" | "cutGrace" | "drawdownStop">, readonly [number, number]>;
+} as const satisfies Record<Exclude<keyof Rules, "stopLoss" | "onlyWithTrend" | "noBuyHoursET" | "dailyLossLimitCents" | "dailyLossFraction" | "dailyLossOffUntil" | "manualMode" | "bounce" | "lockGain" | "maxHoldSeconds" | "cutLossPct" | "timerOnly" | "busyHours" | "nightHours" | "cutGrace" | "drawdownStop">, readonly [number, number]>;
 
 const inRange = (v: unknown, [lo, hi]: readonly [number, number]): v is number =>
   typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi;
@@ -297,6 +299,7 @@ export function parseRules(value: unknown): Rules {
     out.noBuyHoursET = [hours[0], hours[1]];
   }
   if (inRange(v["dailyLossFraction"], [0.01, 1])) out.dailyLossFraction = v["dailyLossFraction"] as number;
+  if (typeof v["dailyLossOffUntil"] === "string" && Number.isFinite(Date.parse(v["dailyLossOffUntil"] as string))) out.dailyLossOffUntil = v["dailyLossOffUntil"] as string;
   const limit = v["dailyLossLimitCents"];
   if (typeof limit === "number" && Number.isFinite(limit) && limit >= 50 && limit <= 100_000) out.dailyLossLimitCents = limit;
   const stop = stopLossFrom(v["stopLoss"]);
