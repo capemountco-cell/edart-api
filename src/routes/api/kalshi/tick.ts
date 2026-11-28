@@ -545,6 +545,11 @@ export const Route = createFileRoute("/api/kalshi/tick")({
             refused: d.refused,
             placed,
             orderError,
+            // Every coin's buy that didn't go out this step, and why (multi mode
+            // acts on several coins but orderError only covers the chosen one).
+            buyProblems: [...actions.entries()]
+              .filter(([c, a]) => c.decision.order?.action === "buy" && !a.placed && a.orderError)
+              .map(([c, a]) => `${c.coin.coin}: ${a.orderError}`),
             approvalExpired: body.approve !== undefined && !matchesApproval,
             nextLookMs: lookMs,
             // Structured numbers for the app's charts and panels.
