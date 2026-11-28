@@ -66,6 +66,10 @@
     "coinCooldown": {
       "hours": 3,
       "minTrades": 3
+    },
+    "strongMove": {
+      "min": 0.0008,
+      "scale": 1.5
     }
   },
   "lockGain": null,
