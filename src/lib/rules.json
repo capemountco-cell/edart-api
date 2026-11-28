@@ -83,9 +83,8 @@
     "days": 7,
     "since": "2026-11-28T08:00:00Z"
   },
-  "nightHours": {
-    "fromMinutePT": 0,
-    "toMinutePT": 480,
-    "cutLossPct": 0.7
+  "cutGrace": {
+    "graceSeconds": 60,
+    "hardPct": 0.65
   }
 }

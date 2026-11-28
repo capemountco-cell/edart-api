@@ -108,7 +108,7 @@ export function decide(
   /** Now, and today's closed-trade profit (Kalshi's numbers), for the rules' guards. */
   /** peakBid: the held side's best bid since it was bought (cents), for judging the trade live. */
   /** heldSeconds: how long the held trade has been held (since its latest buy). */
-  context: { nowMs?: number; dayProfitCents?: number | null; tradedHere?: boolean; peakBid?: number | null; heldSeconds?: number | null; blocked?: string | null; openUpCents?: number | null; lostHere?: boolean; follow?: { up?: string | null; down?: string | null }; move5?: number | null; prevEfficiency?: number | null } = {},
+  context: { nowMs?: number; dayProfitCents?: number | null; tradedHere?: boolean; peakBid?: number | null; heldSeconds?: number | null; blocked?: string | null; openUpCents?: number | null; positionKey?: string; lostHere?: boolean; follow?: { up?: string | null; down?: string | null }; move5?: number | null; prevEfficiency?: number | null } = {},
 ): Decision {
   // Busy hours (the rules' busyHours): smaller bets and, when set, a tighter loss cut.
   const busy = rules.busyHours !== null && inBusyHours(rules.busyHours, context.nowMs ?? Date.now());
@@ -177,16 +177,21 @@ export function decide(
       // ~7 cents a contract, so a 1-2 cent rise sold at the market loses).
       const sellFee = bid === null ? 0 : Math.ceil(7 * position.contracts * (bid / 100) * (1 - bid / 100) - 1e-9);
       const inProfit = bid !== null && (Math.floor(bid) - position.entryCents) * position.contracts - sellFee >= 0.5;
+      if (rules.cutGrace && rules.cutLossPct !== null && bid !== null && bid > position.entryCents * (1 - rules.cutLossPct)) cutRecovered(position, context.positionKey);
       if (bid !== null && bid >= target) {
         quant.verdict = `SELL NOW: ${modeName}, bid ${Math.floor(bid)}¢ is ${Math.round(rules.takeProfit * 100)}%+ over the ${paid}¢ paid`;
       } else if (lock && inProfit && peak >= position.entryCents * (1 + lock.armPct) && bid! <= peak - lock.giveCents) {
         // It was up and is turning back: take the gain that's left.
         quant.sellAt = null;
         quant.verdict = `SELL NOW: lock in the gain, it reached ${Math.floor(peak)}¢ and is turning back (bid ${Math.floor(bid!)}¢, paid ${paid}¢)`;
-      } else if (rules.cutLossPct !== null && bid !== null && bid >= 1 && bid <= position.entryCents * (1 - rules.cutLossPct)) {
-        // Cut the loss: the trade has lost cutLossPct of what was paid; sell before it rides toward $0.
+      } else if (rules.cutLossPct !== null && bid !== null && bid >= 1 && bid <= position.entryCents * (1 - rules.cutLossPct) && cutDue(rules, position, bid, context.nowMs ?? Date.now(), context.positionKey)) {
+        // Cut the loss: the trade has lost cutLossPct of what was paid (and, with cutGrace, didn't bounce back
+        // within the grace period, or fell to the hard stop); sell before it rides toward $0.
         quant.sellAt = null;
-        quant.verdict = `SELL NOW: cut the loss, bid ${Math.floor(bid)}¢ is ${Math.round(rules.cutLossPct * 100)}%+ under the ${paid}¢ paid`;
+        quant.verdict = `SELL NOW: cut the loss, bid ${Math.floor(bid)}¢ is ${Math.round(rules.cutLossPct * 100)}%+ under the ${paid}¢ paid${rules.cutGrace ? " and didn't bounce back" : ""}`;
+      } else if (rules.cutGrace && rules.cutLossPct !== null && bid !== null && bid >= 1 && bid <= position.entryCents * (1 - rules.cutLossPct)) {
+        quant.sellAt = null;
+        quant.verdict = `HOLD: ${Math.round(rules.cutLossPct * 100)}%+ down (bid ${Math.floor(bid)}¢, paid ${paid}¢); giving it ${rules.cutGrace.graceSeconds}s to bounce back, sells at once at -${Math.round(rules.cutGrace.hardPct * 100)}%`;
       } else if (rules.maxHoldSeconds !== null && bid !== null && bid >= 1 && (context.heldSeconds ?? 0) >= rules.maxHoldSeconds) {
         // Swift trading: out after the time limit, whatever the price.
         quant.sellAt = null;
@@ -495,6 +500,31 @@ export function closeAt(closes: Closes, unix: number): number | null {
 
 /** The coin's recent direction: log change per second from `minutes` ago to `spot`. */
 /** Whether nowMs falls in the busy hours (Pacific time). Pure. */
+/** When each held position first fell to the soft loss cut (cutGrace), by position. */
+const CUT_SINCE = new Map<string, number>();
+/**
+ * Whether the loss cut should sell now. Without cutGrace: yes (the bid is at the cut).
+ * With cutGrace: at once at the hard stop; otherwise only once the bid has stayed at or
+ * under the cut for graceSeconds (a bounce back above it starts the wait over).
+ */
+export function cutDue(rules: Rules, position: Position, bid: number, nowMs: number, key?: string): boolean {
+  const g = rules.cutGrace;
+  if (!g) return true;
+  if (bid <= position.entryCents * (1 - g.hardPct)) return true;
+  const k = key ?? `${position.side}|${position.contracts}|${Math.round(position.entryCents * 100)}`;
+  const since = CUT_SINCE.get(k);
+  if (since === undefined) {
+    if (CUT_SINCE.size > 100) CUT_SINCE.clear();
+    CUT_SINCE.set(k, nowMs);
+    return g.graceSeconds <= 0;
+  }
+  return nowMs - since >= g.graceSeconds * 1000;
+}
+/** Forget a position's grace timer once its bid is back above the cut. */
+export function cutRecovered(position: Position, key?: string): void {
+  CUT_SINCE.delete(key ?? `${position.side}|${position.contracts}|${Math.round(position.entryCents * 100)}`);
+}
+
 /** Whether signal B only notes (shadow) right now: shadow unless inside its live hours, when set. */
 export function trendShadow(s: { shadow: boolean; liveFromMinutePT?: number; liveToMinutePT?: number }, nowMs: number): boolean {
   if (s.liveFromMinutePT !== undefined && s.liveToMinutePT !== undefined)
