@@ -143,7 +143,7 @@ export const HARD_MAX_BOUNCE_BET_CENTS = 6000;
  * side is only about fair, up to betCents when the model values it fullEdgeCents or more
  * over the ask.
  */
-export type Bounce = { fromCents: number; toCents: number; betCents: number; minSecondsLeft: number; coins?: string[]; againstMove?: number; reenter?: boolean; minBetCents?: number; fullEdgeCents?: number; withMove?: boolean; betFraction?: number; maxPositions?: number; makerCoins?: string[]; makerWaitSeconds?: number; makerFallback?: boolean; ceilingSteps?: [number, number][]; maxRiseCents?: number; noRebuyAfterLoss?: boolean; maxSecondsLeft?: number; followLeader?: { waitSeconds: number }; minMove5?: number; minMove5Shadow?: boolean; minMove5OffInTrend?: { coins: number; move: number; alwaysOnFromMinutePT?: number; alwaysOnToMinutePT?: number }; strongMove?: { min: number; scale: number }; lossStreak?: { after2: number; after3: number }; coinCooldown?: { hours: number; minTrades: number }; skipAfterTrend?: { efficiency: number; shadow: boolean; liveFromMinutePT?: number; liveToMinutePT?: number } };
+export type Bounce = { fromCents: number; toCents: number; betCents: number; minSecondsLeft: number; coins?: string[]; againstMove?: number; reenter?: boolean; minBetCents?: number; fullEdgeCents?: number; withMove?: boolean; betFraction?: number; maxPositions?: number; makerCoins?: string[]; makerWaitSeconds?: number; makerFallback?: boolean; ceilingSteps?: [number, number][]; maxRiseCents?: number; noRebuyAfterLoss?: boolean; maxSecondsLeft?: number; followLeader?: { waitSeconds: number }; minMove5?: number; minMove5Shadow?: boolean; minMove5OffInTrend?: { coins: number; move: number; alwaysOnFromMinutePT?: number; alwaysOnToMinutePT?: number }; strongMove?: { min: number; scale: number }; lossStreak?: { after2: number; after3: number }; autoLevel?: { levels: [number, number][]; lastTrades: number; minTrades: number; up: number; down: number }; coinCooldown?: { hours: number; minTrades: number }; skipAfterTrend?: { efficiency: number; shadow: boolean; liveFromMinutePT?: number; liveToMinutePT?: number } };
 
 export const DEFAULT_RULES: Rules = {
   minEntryCents: 10,
@@ -293,6 +293,9 @@ export function parseRules(value: unknown): Rules {
     // Strong signal: bet `scale` times as much when the coin moved at least `min` (log) our way in 5 minutes.
     const sm = b["strongMove"] as Record<string, unknown> | undefined;
     if (sm && typeof sm === "object" && inRange(sm["min"], [0, 0.05]) && inRange(sm["scale"], [1, 2])) out.bounce.strongMove = { min: sm["min"] as number, scale: sm["scale"] as number };
+    const al = b["autoLevel"] as Record<string, unknown> | undefined;
+    if (al && typeof al === "object" && Array.isArray(al["levels"]) && (al["levels"] as unknown[]).length >= 2 && (al["levels"] as unknown[]).every((l) => Array.isArray(l) && inRange(l[0], [0.005, 0.2]) && inRange(l[1], [10, 1000])) && inRange(al["lastTrades"], [2, 50]) && inRange(al["minTrades"], [1, 50]) && inRange(al["up"], [-1, 1]) && inRange(al["down"], [-1, 1]))
+      out.bounce.autoLevel = { levels: al["levels"] as [number, number][], lastTrades: al["lastTrades"] as number, minTrades: al["minTrades"] as number, up: al["up"] as number, down: al["down"] as number };
     const ls = b["lossStreak"] as Record<string, unknown> | undefined;
     if (ls && typeof ls === "object" && inRange(ls["after2"], [0.1, 1]) && inRange(ls["after3"], [0.1, 1])) out.bounce.lossStreak = { after2: ls["after2"] as number, after3: ls["after3"] as number };
     // Coin cooldown: a coin whose trades opened in the last `hours` (at least minTrades) lost money sits out.

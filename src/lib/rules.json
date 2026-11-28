@@ -73,6 +73,13 @@
       "hours": 3,
       "minTrades": 3
     },
+    "autoLevel": {
+      "levels": [[0.03, 50], [0.045, 75], [0.06, 100]],
+      "lastTrades": 5,
+      "minTrades": 3,
+      "up": 0.02,
+      "down": -0.02
+    },
     "lossStreak": {
       "after2": 0.75,
       "after3": 0.5
