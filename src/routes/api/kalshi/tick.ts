@@ -400,7 +400,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
                     } else if (!held.has(mk.ticker) && now.side !== "none") {
                       toPlace = null;
                       errorHere = "another step just bought here; not sent";
-                    } else if (!withinSizeCap(now, toPlace, bounceBetCents(balance, RULES, Date.now()))) {
+                    } else if (!withinSizeCap(now, toPlace, bounceBetCents(balance, RULES, Date.now()) * (RULES.bounce?.strongMove?.scale ?? 1))) {
                       toPlace = null;
                       errorHere = "size cap: this market already holds a full bet; not sent";
                     }

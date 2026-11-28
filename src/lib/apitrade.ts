@@ -352,7 +352,10 @@ export function decide(
     // The most per buy rises with the balance in steps (the rules' ceilingSteps), never past the hard ceiling.
     const steps = bounce.ceilingSteps;
     const ceiling = steps ? steps.filter(([from]) => balanceCents >= from).reduce((cap, [, c]) => c, steps[0]![1]) : HARD_MAX_STAKE_CENTS;
-    const betCents = Math.round(Math.min(size, ceiling, HARD_MAX_BOUNCE_BET_CENTS, Math.floor(balanceCents)) * busyScale);
+    // Strong signal (bounce.strongMove): a bigger bet when the coin itself moved clearly our way.
+    const toward = context.move5 == null ? null : bounceSide === "up" ? context.move5 : -context.move5;
+    const strongScale = bounce.strongMove && toward !== null && toward >= bounce.strongMove.min ? bounce.strongMove.scale : 1;
+    const betCents = Math.round(Math.min(size * strongScale, ceiling, HARD_MAX_BOUNCE_BET_CENTS, Math.floor(balanceCents)) * busyScale);
     let count = roundDown2(betCents / limit);
     const levels = market.depth ? (bounceSide === "up" ? market.depth.up : market.depth.down) : null;
     if (levels) count = Math.min(count, roundDown2(onOfferUpTo(levels, limit)));

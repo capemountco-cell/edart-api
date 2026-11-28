@@ -127,6 +127,12 @@ describe("API trading decisions", () => {
     const cool = { ...test, bounce: { ...test.bounce, coinCooldown: { hours: 3, minTrades: 3 } } };
     expect(decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", cool, 0, { coinCold: "ZEC is down 60¢ over its last 3 trades in 3 h; sitting out" }).order).toBeNull();
     expect(decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", cool, 0, { coinCold: null }).order?.action).toBe("buy");
+    // Strong signal: 1.5x the bet when the coin moved 0.08%+ our way (m buys Down: a fall).
+    const strong = { ...test, bounce: { ...test.bounce, betCents: 50, strongMove: { min: 0.0008, scale: 1.5 } } };
+    const normal = decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", strong, 0, { move5: -0.0005 }).order!;
+    const big = decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", strong, 0, { move5: -0.0012 }).order!;
+    expect(big.count * big.priceCents).toBeGreaterThan(normal.count * normal.priceCents * 1.3);
+    expect(big.count * big.priceCents).toBeLessThanOrEqual(75);
     // Only the coins it is set to trade.
     const zecOnly = { ...test, bounce: { ...test.bounce, coins: ["ZEC"] } };
     expect(decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", zecOnly).order?.action).toBe("buy");
