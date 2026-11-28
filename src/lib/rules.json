@@ -55,6 +55,11 @@
     "maxSecondsLeft": 780,
     "followLeader": {
       "waitSeconds": 120
+    },
+    "minMove5": 0.0005,
+    "skipAfterTrend": {
+      "efficiency": 0.52,
+      "shadow": true
     }
   },
   "lockGain": {

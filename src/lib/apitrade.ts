@@ -108,7 +108,7 @@ export function decide(
   /** Now, and today's closed-trade profit (Kalshi's numbers), for the rules' guards. */
   /** peakBid: the held side's best bid since it was bought (cents), for judging the trade live. */
   /** heldSeconds: how long the held trade has been held (since its latest buy). */
-  context: { nowMs?: number; dayProfitCents?: number | null; tradedHere?: boolean; peakBid?: number | null; heldSeconds?: number | null; blocked?: string | null; openUpCents?: number | null; lostHere?: boolean; follow?: { up?: string | null; down?: string | null } } = {},
+  context: { nowMs?: number; dayProfitCents?: number | null; tradedHere?: boolean; peakBid?: number | null; heldSeconds?: number | null; blocked?: string | null; openUpCents?: number | null; lostHere?: boolean; follow?: { up?: string | null; down?: string | null }; move5?: number | null; prevEfficiency?: number | null } = {},
 ): Decision {
   // Busy hours (the rules' busyHours): smaller bets and, when set, a tighter loss cut.
   const busy = rules.busyHours !== null && inBusyHours(rules.busyHours, context.nowMs ?? Date.now());
@@ -253,6 +253,17 @@ export function decide(
         const ask = bounceSide === "up" ? market.upAsk! : market.downAsk!;
         quant.verdict = `NO BUY: ${bounceSide === "up" ? "Up" : "Down"} already rose ${Math.round(ask - opened)}¢ since the window opened (${Math.round(opened)}¢ -> ${ask}¢); don't chase`;
         bounceSide = null;
+      } else if (bounce.minMove5 !== undefined && (context.move5 === undefined || context.move5 === null)) {
+        quant.verdict = `NO BUY: couldn't read ${coin}'s last 5 minutes on the exchange (signal A)`;
+        bounceSide = null;
+      } else if (bounce.minMove5 !== undefined && (bounceSide === "up" ? context.move5! : -context.move5!) < bounce.minMove5) {
+        // Signal A: Kalshi's price ticks toward a side on noise; the coin itself must be moving that way.
+        const toward = (bounceSide === "up" ? context.move5! : -context.move5!) * 100;
+        quant.verdict = `NO BUY: ${coin} moved ${toward >= 0 ? "+" : ""}${toward.toFixed(3)}% toward ${bounceSide === "up" ? "Up" : "Down"} in 5 min; needs +${(bounce.minMove5 * 100).toFixed(2)}% (signal A)`;
+        bounceSide = null;
+      } else if (bounce.skipAfterTrend && !bounce.skipAfterTrend.shadow && context.prevEfficiency != null && context.prevEfficiency >= bounce.skipAfterTrend.efficiency) {
+        quant.verdict = `NO BUY: ${coin}'s previous window moved hard one way (efficiency ${context.prevEfficiency.toFixed(2)}); big runs tend to snap back (signal B)`;
+        bounceSide = null;
       } else if (bounce.followLeader && context.follow?.[bounceSide]) {
         // Coins reverse together: a later coin on this side only follows a first one that's holding.
         quant.verdict = `NO BUY: ${context.follow[bounceSide]}`;
@@ -260,6 +271,8 @@ export function decide(
       } else {
         const ask = (bounceSide === "up" ? market.upAsk : market.downAsk)!;
         quant.verdict = `BUY ${bounceSide === "up" ? "UP" : "DOWN"}: bounce test, ask ${ask}¢ in ${band}; sells at ${Math.min(99, Math.ceil(Math.ceil(ask) * (1 + rules.takeProfit)))}¢`;
+        if (bounce.skipAfterTrend?.shadow && context.prevEfficiency != null && context.prevEfficiency >= bounce.skipAfterTrend.efficiency)
+          quant.verdict += ` · signal B would skip (previous window efficiency ${context.prevEfficiency.toFixed(2)})`;
       }
     }
   }
@@ -502,14 +515,20 @@ export async function coinbaseSpotSigma(
   product: string,
   now = Date.now(),
   trendMinutes = RULES.trendMinutes,
-): Promise<{ spot: number; sigma: number | null; drift: number }> {
+): Promise<{ spot: number; sigma: number | null; drift: number; move5: number | null }> {
   const [ticker, info] = await Promise.all([
     json<{ bid: string; ask: string }>(`https://api.exchange.coinbase.com/products/${product}/ticker`),
     candleInfo(product, now),
   ]);
   const spot = (Number(ticker.bid) + Number(ticker.ask)) / 2;
   if (!(spot > 0)) throw new Error(`no exchange price for ${product} right now`);
-  return { spot, sigma: info.sigma, drift: recentDrift(spot, info.closes, trendMinutes, now) };
+  return { spot, sigma: info.sigma, drift: recentDrift(spot, info.closes, trendMinutes, now), move5: moveOver(spot, info.closes, 5, now) };
+}
+
+/** Log change of the coin's price over the last `minutes` (from Coinbase 1-minute closes); null when unknown. */
+export function moveOver(spot: number, closes: Closes, minutes: number, nowMs = Date.now()): number | null {
+  const then = closeAt(closes, Math.floor(nowMs / 1000) - minutes * 60);
+  return then && then > 0 && spot > 0 ? Math.log(spot / then) : null;
 }
 
 const SIGMA_TTL_MS = 30_000;
