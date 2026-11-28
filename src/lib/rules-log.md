@@ -172,3 +172,11 @@ Live blocks today: 8 signal-A blocks across 4 windows, all 8 would have won (+25
 said "we want the data, unblock it". bounce.minMove5Shadow = true: signal A no longer blocks buys;
 buys it would have skipped carry "signal A would skip (moved X%)" in the verdict, so the hourly check
 can compare them with the rest. (5.5-day replay disagreed: signal A's blocked buys -10.7c per $1.)
+
+## 2026-11-28 ~19:45 UTC — signal A conditional: off only in a market-wide trend (user's idea)
+User: "keep it off but conditional... tied to this condition" (today's 8 blocked winners came while every
+coin trended the same way). bounce.minMove5OffInTrend {coins: 5, move: 0.0002}: signal A is skipped when 5+
+of the 6 coins moved 0.02%+ toward the side being bought in the last 5 min; on otherwise. Shadow off.
+5.2-day replay from $24 (current exits, 1.5x strong, streak shrink, $1 min): always on $70.65 (+6.1c/$1),
+this rule $62.28 (+4.9c, halves +3.8/+6.0), always off $51.50 (+2.7c). Time-based alternative (off 0-8 AM PT)
+$66.93. Buys taken with signal A off carry "signal A would skip ... off: N coins trending" for the tally.
