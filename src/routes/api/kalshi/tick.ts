@@ -81,7 +81,7 @@ async function peakBid(
   const key = `${ticker}|${pos.side}|${pos.contracts}|${Math.round(pos.entryCents * 100)}`;
   const known = boughtAt.get(key);
   if (known !== undefined) {
-    const peak = RULES.lockGain ? await bestBidSince(coin.series, ticker, pos.side, known / 1000 - 60).catch(() => null) : null;
+    const peak = RULES.lockGain ? await bestBidSince(coin.series, ticker, pos.side, known / 1000).catch(() => null) : null;
     return { peak, heldSeconds: (Date.now() - known) / 1000 };
   }
   try {
@@ -98,7 +98,7 @@ async function peakBid(
     const last = Math.max(...buys.map((f) => Date.parse(f.created_time!)));
     if (boughtAt.size > 50) boughtAt.clear();
     boughtAt.set(key, last);
-    const peak = RULES.lockGain ? await bestBidSince(coin.series, ticker, pos.side, last / 1000 - 60).catch(() => null) : null;
+    const peak = RULES.lockGain ? await bestBidSince(coin.series, ticker, pos.side, last / 1000).catch(() => null) : null;
     return { peak, heldSeconds: (Date.now() - last) / 1000 };
   } catch {
     return null;

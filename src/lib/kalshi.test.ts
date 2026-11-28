@@ -127,3 +127,18 @@ describe("previousTicker", () => {
     expect(previousTicker("KXETH15M", "2026-11-28T05:15:00Z")).toBe("KXETH15M-26NOV280000-00");
   });
 });
+
+import { bestBidSince } from "./kalshi";
+import { afterEach, vi } from "vitest";
+describe("bestBidSince", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it("ignores minutes that began before the buy", async () => {
+    const candles = [
+      { end_period_ts: 1060, yes_bid: { high_dollars: "0.80" }, yes_ask: { low_dollars: "0.20" } }, // began 1000, before the buy at 1030
+      { end_period_ts: 1120, yes_bid: { high_dollars: "0.62" }, yes_ask: { low_dollars: "0.40" } }, // began 1060, after
+    ];
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ candlesticks: candles }), { status: 200 })));
+    expect(await bestBidSince("KXZEC15M", "T", "up", 1030, 1130)).toBe(62);
+    expect(await bestBidSince("KXZEC15M", "T", "down", 1030, 1130)).toBe(60);
+  });
+});

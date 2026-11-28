@@ -432,9 +432,12 @@ export async function bestBidSince(series: string, ticker: string, side: "up" | 
   const url = `${KALSHI_BASE}${API_PREFIX}/series/${series}/markets/${encodeURIComponent(ticker)}/candlesticks?start_ts=${Math.floor(fromSec)}&end_ts=${Math.ceil(nowSec)}&period_interval=1`;
   const res = await withRetry(() => fetch(url));
   if (!res.ok) return null;
-  const data = (await res.json()) as { candlesticks?: { yes_bid?: { high_dollars?: string }; yes_ask?: { low_dollars?: string } }[] };
+  const data = (await res.json()) as { candlesticks?: { end_period_ts?: number; yes_bid?: { high_dollars?: string }; yes_ask?: { low_dollars?: string } }[] };
   let best: number | null = null;
   for (const c of data.candlesticks ?? []) {
+    // Only minutes that began at or after fromSec: a minute that began before
+    // it holds prices from before the buy, which aren't this trade's gain.
+    if (typeof c.end_period_ts === "number" && c.end_period_ts - 60 < fromSec) continue;
     const v = side === "up" ? Number(c.yes_bid?.high_dollars) * 100 : 100 - Number(c.yes_ask?.low_dollars) * 100;
     if (Number.isFinite(v) && v > 0 && v < 100) best = best === null ? v : Math.max(best, v);
   }
