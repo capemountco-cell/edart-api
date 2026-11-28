@@ -108,7 +108,7 @@ export function decide(
   /** Now, and today's closed-trade profit (Kalshi's numbers), for the rules' guards. */
   /** peakBid: the held side's best bid since it was bought (cents), for judging the trade live. */
   /** heldSeconds: how long the held trade has been held (since its latest buy). */
-  context: { nowMs?: number; dayProfitCents?: number | null; tradedHere?: boolean; peakBid?: number | null; heldSeconds?: number | null; blocked?: string | null } = {},
+  context: { nowMs?: number; dayProfitCents?: number | null; tradedHere?: boolean; peakBid?: number | null; heldSeconds?: number | null; blocked?: string | null; openUpCents?: number | null } = {},
 ): Decision {
   // Busy hours (the rules' busyHours): smaller bets and, when set, a tighter loss cut.
   const busy = rules.busyHours !== null && inBusyHours(rules.busyHours, context.nowMs ?? Date.now());
@@ -228,6 +228,20 @@ export function decide(
         // Only the dip right after a sharp move away from this side.
         const moved = recentDrift * rules.trendMinutes * 60 * 100;
         quant.verdict = `NO BUY: bounce test waits for a ${(bounce.againstMove * 100).toFixed(1)}%+ ${rules.trendMinutes}-minute move against ${bounceSide === "up" ? "Up" : "Down"}; ${coin} moved ${moved >= 0 ? "+" : ""}${moved.toFixed(2)}%`;
+        bounceSide = null;
+      } else if (bounce.maxRiseCents !== undefined && (context.openUpCents === undefined || context.openUpCents === null)) {
+        // Don't chase: without the window's opening price, don't buy.
+        quant.verdict = `NO BUY: couldn't read where ${coin}'s window opened (don't-chase rule)`;
+        bounceSide = null;
+      } else if (
+        bounce.maxRiseCents !== undefined &&
+        (bounceSide === "up" ? market.upAsk! : market.downAsk!) > (bounceSide === "up" ? context.openUpCents! : 100 - context.openUpCents!) + bounce.maxRiseCents
+      ) {
+        // Don't chase: the side already rose since the window opened (those buys
+        // came late, near the top, and lost in the replays).
+        const opened = bounceSide === "up" ? context.openUpCents! : 100 - context.openUpCents!;
+        const ask = bounceSide === "up" ? market.upAsk! : market.downAsk!;
+        quant.verdict = `NO BUY: ${bounceSide === "up" ? "Up" : "Down"} already rose ${Math.round(ask - opened)}¢ since the window opened (${Math.round(opened)}¢ -> ${ask}¢); don't chase`;
         bounceSide = null;
       } else {
         const ask = (bounceSide === "up" ? market.upAsk : market.downAsk)!;

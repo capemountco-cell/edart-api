@@ -441,6 +441,40 @@ export async function bestBidSince(series: string, ticker: string, side: "up" | 
   return best;
 }
 
+const OPEN_CACHE = new Map<string, { at: number; mid: number | null }>();
+
+/**
+ * Where a 15-minute market's YES price stood as its window opened (cents,
+ * the mid of the first 1-minute candle's closing bid and ask), from Kalshi's
+ * candles; null when it can't be read yet. Cached per market (a miss for 20 s).
+ */
+export async function windowOpenMid(series: string, ticker: string, closeTime: string, nowMs = Date.now()): Promise<number | null> {
+  const hit = OPEN_CACHE.get(ticker);
+  if (hit && (hit.mid !== null || nowMs - hit.at < 20_000)) return hit.mid;
+  const close = Date.parse(closeTime) / 1000;
+  const url = `${KALSHI_BASE}${API_PREFIX}/series/${series}/markets/${encodeURIComponent(ticker)}/candlesticks?start_ts=${Math.floor(close - 960)}&end_ts=${Math.ceil(close - 840)}&period_interval=1`;
+  let mid: number | null = null;
+  try {
+    const res = await withRetry(() => fetch(url));
+    if (res.ok) {
+      const data = (await res.json()) as { candlesticks?: { yes_bid?: { close_dollars?: string }; yes_ask?: { close_dollars?: string } }[] };
+      for (const c of data.candlesticks ?? []) {
+        const b = Number(c.yes_bid?.close_dollars) * 100;
+        const a = Number(c.yes_ask?.close_dollars) * 100;
+        if (Number.isFinite(b) && Number.isFinite(a) && b > 0 && a > 0 && a < 100) {
+          mid = (a + b) / 2;
+          break;
+        }
+      }
+    }
+  } catch {
+    mid = null;
+  }
+  OPEN_CACHE.set(ticker, { at: nowMs, mid });
+  if (OPEN_CACHE.size > 200) OPEN_CACHE.delete(OPEN_CACHE.keys().next().value!);
+  return mid;
+}
+
 /** A market's live best prices and depth from its order book; null when it can't be read. */
 export async function liveQuote(ticker: string): Promise<(ReturnType<typeof bookPrices> & { depth: Depth }) | null> {
   const res = await withRetry(() => fetch(`${KALSHI_BASE}${API_PREFIX}/markets/${encodeURIComponent(ticker)}/orderbook?depth=30`));
