@@ -128,3 +128,7 @@ answered 429 (half of a 6-call test burst), so "couldn't read where X's window o
 the buys. Now candles are read only for a flat coin in the buy minutes (10-13 min left) with a
 side in the 58-80c band, signal B only after the open price is known, and a failed signal-B read
 waits 30 s.
+
+## 2026-11-28 ~17:00 UTC — safety stop reset to 0% (user's request)
+drawdownStop.since moved from 08:00Z to 17:00Z, so the 40% stop counts from now (it was at 27.6%,
+19 trades, $2.91 drop; it was not what held buys). The user wants today's data after no trades since 3:50 AM PT.
