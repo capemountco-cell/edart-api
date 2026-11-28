@@ -139,7 +139,7 @@ export const HARD_MAX_BOUNCE_BET_CENTS = 6000;
  * side is only about fair, up to betCents when the model values it fullEdgeCents or more
  * over the ask.
  */
-export type Bounce = { fromCents: number; toCents: number; betCents: number; minSecondsLeft: number; coins?: string[]; againstMove?: number; reenter?: boolean; minBetCents?: number; fullEdgeCents?: number; withMove?: boolean; betFraction?: number; maxPositions?: number; makerCoins?: string[]; makerWaitSeconds?: number; makerFallback?: boolean; ceilingSteps?: [number, number][]; maxRiseCents?: number; noRebuyAfterLoss?: boolean; maxSecondsLeft?: number; followLeader?: { waitSeconds: number }; minMove5?: number; skipAfterTrend?: { efficiency: number; shadow: boolean; liveFromMinutePT?: number; liveToMinutePT?: number } };
+export type Bounce = { fromCents: number; toCents: number; betCents: number; minSecondsLeft: number; coins?: string[]; againstMove?: number; reenter?: boolean; minBetCents?: number; fullEdgeCents?: number; withMove?: boolean; betFraction?: number; maxPositions?: number; makerCoins?: string[]; makerWaitSeconds?: number; makerFallback?: boolean; ceilingSteps?: [number, number][]; maxRiseCents?: number; noRebuyAfterLoss?: boolean; maxSecondsLeft?: number; followLeader?: { waitSeconds: number }; minMove5?: number; coinCooldown?: { hours: number; minTrades: number }; skipAfterTrend?: { efficiency: number; shadow: boolean; liveFromMinutePT?: number; liveToMinutePT?: number } };
 
 export const DEFAULT_RULES: Rules = {
   minEntryCents: 10,
@@ -275,6 +275,9 @@ export function parseRules(value: unknown): Rules {
     if (fl && typeof fl === "object" && inRange(fl["waitSeconds"], [0, 600])) out.bounce.followLeader = { waitSeconds: fl["waitSeconds"] as number };
     // Signal A: the coin's own price must have moved at least this much (log) toward the side over 5 minutes.
     if (inRange(b["minMove5"], [0, 0.02])) out.bounce.minMove5 = b["minMove5"] as number;
+    // Coin cooldown: a coin whose trades opened in the last `hours` (at least minTrades) lost money sits out.
+    const cc = b["coinCooldown"] as Record<string, unknown> | undefined;
+    if (cc && typeof cc === "object" && inRange(cc["hours"], [0.25, 48]) && inRange(cc["minTrades"], [1, 50])) out.bounce.coinCooldown = { hours: cc["hours"] as number, minTrades: cc["minTrades"] as number };
     // Signal B: skip after this coin's previous window trended hard (Kalshi price efficiency >= efficiency); shadow = note only.
     const sat = b["skipAfterTrend"] as Record<string, unknown> | undefined;
     if (sat && typeof sat === "object" && inRange(sat["efficiency"], [0.05, 1])) out.bounce.skipAfterTrend = { efficiency: sat["efficiency"] as number, shadow: sat["shadow"] !== false };
