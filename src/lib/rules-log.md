@@ -77,3 +77,5 @@ each run: what changed and why, with the replay's numbers, or "kept".
 - 2026-11-28 00:45 UTC: rule change, approved by the user: don't chase (bounce.maxRiseCents 0): buy a side only if its ask is no higher than its price when the 15-minute window opened (Kalshi's first 1-minute candle). Replay of 353 trades (55-75c band, +25% target) on Kalshi's 1-minute prices: side not yet risen 118 trades, 81% won, +8.2c per $1; risen 0-5c -1.7c; 5-10c -8.6c; 10c+ about -12c. Held in both halves: +11.2c and +5.4c per $1. Cuts trading to about a third.
 
 - 2026-11-28 01:27 UTC: bet ladder level 1 -> 2 (betFraction 0.045, betCents 75), approved by the user: since the don't-chase rule went live (00:36 UTC) 12 trades, 10 won, +11.2c per $1, meeting the ladder rule (12+ trades, +2c per $1). The ladder now counts only trades since the latest rule change.
+
+- 2026-11-28 02:21 UTC: bet ladder level 2 -> 3 (betFraction 0.06, betCents 100), by the user's pre-approved ladder rule: since don't-chase went live (00:36 UTC) 25 trades, 19 won, +3.7c per $1.
