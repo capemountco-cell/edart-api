@@ -180,7 +180,11 @@ export function decide(
       const sellFee = bid === null ? 0 : Math.ceil(7 * position.contracts * (bid / 100) * (1 - bid / 100) - 1e-9);
       const inProfit = bid !== null && (Math.floor(bid) - position.entryCents) * position.contracts - sellFee >= 0.5;
       if (rules.cutGrace && rules.cutLossPct !== null && bid !== null && bid > position.entryCents * (1 - rules.cutLossPct)) cutRecovered(position, context.positionKey);
-      if (bid !== null && bid >= target) {
+      if (rules.holdToSettle && bid !== null && bid >= rules.holdToSettle.bidCents && market.secondsLeft <= rules.holdToSettle.secondsLeft) {
+        // Nearly certain to pay $1 at the close: holding beats selling at the bid (and saves the fee).
+        quant.sellAt = null;
+        quant.verdict = `HOLD: ${Math.floor(bid)}¢ with ${Math.round(market.secondsLeft)}s left; holding for the $1 payout`;
+      } else if (bid !== null && bid >= target) {
         quant.verdict = `SELL NOW: ${modeName}, bid ${Math.floor(bid)}¢ is ${Math.round(rules.takeProfit * 100)}%+ over the ${paid}¢ paid`;
       } else if (lock && inProfit && peak >= position.entryCents * (1 + lock.armPct) && bid! <= peak - lock.giveCents) {
         // It was up and is turning back: take the gain that's left.

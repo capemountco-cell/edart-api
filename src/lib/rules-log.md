@@ -180,3 +180,9 @@ of the 6 coins moved 0.02%+ toward the side being bought in the last 5 min; on o
 5.2-day replay from $24 (current exits, 1.5x strong, streak shrink, $1 min): always on $70.65 (+6.1c/$1),
 this rule $62.28 (+4.9c, halves +3.8/+6.0), always off $51.50 (+2.7c). Time-based alternative (off 0-8 AM PT)
 $66.93. Buys taken with signal A off carry "signal A would skip ... off: N coins trending" for the tally.
+
+## 2026-11-28 ~19:50 UTC — hold to settle at 90c+ with 5 min or less left (one-hour test)
+The user asked whether exits use more than price and time. 5.2-day replay (204 trades, current rules):
+live +6.1c per $1 (halves +5.6/+6.5); holdToSettle {bidCents 90, secondsLeft 300}: +6.7c (halves +6.3/+7.1).
+Riding past +25% with a trailing stop when the coin keeps moving our way tested worse (+1.1 to +6.1c); not taken.
+Applies mostly to trades bought at 72-80c (target near $1) and to the 10-minute sell; saves the sell fee.
