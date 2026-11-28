@@ -153,3 +153,10 @@ wait for it to hold (2 min), as the rule intends.
 ## 2026-11-28 ~18:55 UTC — bet size Level 3 (user's request, "move to level 3 at 11")
 betFraction 0.045 -> 0.06, betCents 75 -> 100. Since 9 AM PT: 6 trades, 5 won, +$0.29, +7.5c per $1.
 The hourly ladder steps down to Level 2 after an hour of 5+ trades at -2c per $1 or worse.
+
+## 2026-11-28 ~19:05 UTC — loss cut -40% (grace 60 s) / hard stop -50% (was -50% / -60%), one-hour test
+Standing authority (user: "make a decision now, always"); the user asked how to shrink losses vs wins.
+5.5-day replay (204 buys, harsh 1-min candles): live +5.5c per $1 (halves +5.0/+6.1), avg loss -66%,
+worst window -133c; -40%/-50%: +6.1c per $1 (halves +5.6/+6.5), avg loss -57%, worst window -113c, 76% won.
+Raising the target (+35/50/75%, or hold to settle) won more per win but lost in the second half; not taken.
+Keep or revert at the next hourly check on live numbers.
