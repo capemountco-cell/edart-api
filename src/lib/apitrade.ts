@@ -108,7 +108,7 @@ export function decide(
   /** Now, and today's closed-trade profit (Kalshi's numbers), for the rules' guards. */
   /** peakBid: the held side's best bid since it was bought (cents), for judging the trade live. */
   /** heldSeconds: how long the held trade has been held (since its latest buy). */
-  context: { nowMs?: number; dayProfitCents?: number | null; tradedHere?: boolean; peakBid?: number | null; heldSeconds?: number | null; blocked?: string | null; openUpCents?: number | null; positionKey?: string; lostHere?: boolean; follow?: { up?: string | null; down?: string | null }; move5?: number | null; prevEfficiency?: number | null; coinCold?: string | null } = {},
+  context: { nowMs?: number; dayProfitCents?: number | null; tradedHere?: boolean; peakBid?: number | null; heldSeconds?: number | null; blocked?: string | null; openUpCents?: number | null; positionKey?: string; lostHere?: boolean; follow?: { up?: string | null; down?: string | null }; move5?: number | null; prevEfficiency?: number | null; coinCold?: string | null; lossStreak?: number } = {},
 ): Decision {
   // Busy hours (the rules' busyHours): smaller bets and, when set, a tighter loss cut.
   const busy = rules.busyHours !== null && inBusyHours(rules.busyHours, context.nowMs ?? Date.now());
@@ -357,7 +357,10 @@ export function decide(
     // Strong signal (bounce.strongMove): a bigger bet when the coin itself moved clearly our way.
     const toward = context.move5 == null ? null : bounceSide === "up" ? context.move5 : -context.move5;
     const strongScale = bounce.strongMove && toward !== null && toward >= bounce.strongMove.min ? bounce.strongMove.scale : 1;
-    const betCents = Math.round(Math.min(size * strongScale, ceiling, HARD_MAX_BOUNCE_BET_CENTS, Math.floor(balanceCents)) * busyScale);
+    // Losing streak (bounce.lossStreak): smaller bets right away after 2 or 3 losses in a row, back to full after a win.
+    const streak = context.lossStreak ?? 0;
+    const streakScale = bounce.lossStreak && streak >= 3 ? bounce.lossStreak.after3 : bounce.lossStreak && streak >= 2 ? bounce.lossStreak.after2 : 1;
+    const betCents = Math.round(Math.min(size * strongScale, ceiling, HARD_MAX_BOUNCE_BET_CENTS, Math.floor(balanceCents)) * busyScale * streakScale);
     let count = roundDown2(betCents / limit);
     const levels = market.depth ? (bounceSide === "up" ? market.depth.up : market.depth.down) : null;
     if (levels) count = Math.min(count, roundDown2(onOfferUpTo(levels, limit)));

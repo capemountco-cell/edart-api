@@ -67,6 +67,10 @@
       "hours": 3,
       "minTrades": 3
     },
+    "lossStreak": {
+      "after2": 0.75,
+      "after3": 0.5
+    },
     "strongMove": {
       "min": 0.0008,
       "scale": 1.5

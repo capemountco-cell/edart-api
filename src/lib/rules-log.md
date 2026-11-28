@@ -160,3 +160,9 @@ Standing authority (user: "make a decision now, always"); the user asked how to 
 worst window -133c; -40%/-50%: +6.1c per $1 (halves +5.6/+6.5), avg loss -57%, worst window -113c, 76% won.
 Raising the target (+35/50/75%, or hold to settle) won more per win but lost in the second half; not taken.
 Keep or revert at the next hourly check on live numbers.
+
+## 2026-11-28 ~19:20 UTC — losing-streak bet shrink built into the bot (user: react faster)
+bounce.lossStreak {after2: 0.75, after3: 0.5}: after 2 losses in a row (today's closed trades) bets are
+75% of normal, after 3+ 50%, back to full after a win; applies instantly with no deploy. Only shrinks bets.
+Note found while testing: at today's balance the level minimums (betCents 50/75/100) set the bet, so
+Level 3 bets are $1.00 ($1.50 with strongMove), not 6% of the balance; told the user.
