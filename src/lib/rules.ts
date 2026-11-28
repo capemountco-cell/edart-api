@@ -102,6 +102,8 @@ export type Rules = {
   busyHours: { fromMinutePT: number; toMinutePT: number; weekdaysOnly: boolean; betScale: number; cutLossPct?: number } | null;
   /** Night hours (Pacific, every day): a different loss cut between fromMinutePT and toMinutePT. */
   nightHours?: { fromMinutePT: number; toMinutePT: number; cutLossPct: number } | null;
+  /** Loss cut with a grace period: at -cutLossPct wait graceSeconds for a bounce back above it; sell at once at -hardPct. */
+  cutGrace?: { graceSeconds: number; hardPct: number } | null;
   /**
    * Overall safety stop: no new buys once the bot's own trading profit over
    * the last `days` days has fallen `fraction` of the account (0.4 = 40%)
@@ -181,7 +183,7 @@ export const RULE_RANGES = {
   trendWeight: [0, 3],
   trendMinutes: [3, 60],
   takeProfit: [0.05, 5],
-} as const satisfies Record<Exclude<keyof Rules, "stopLoss" | "onlyWithTrend" | "noBuyHoursET" | "dailyLossLimitCents" | "dailyLossFraction" | "manualMode" | "bounce" | "lockGain" | "maxHoldSeconds" | "cutLossPct" | "timerOnly" | "busyHours" | "nightHours" | "drawdownStop">, readonly [number, number]>;
+} as const satisfies Record<Exclude<keyof Rules, "stopLoss" | "onlyWithTrend" | "noBuyHoursET" | "dailyLossLimitCents" | "dailyLossFraction" | "manualMode" | "bounce" | "lockGain" | "maxHoldSeconds" | "cutLossPct" | "timerOnly" | "busyHours" | "nightHours" | "cutGrace" | "drawdownStop">, readonly [number, number]>;
 
 const inRange = (v: unknown, [lo, hi]: readonly [number, number]): v is number =>
   typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi;
@@ -226,6 +228,8 @@ export function parseRules(value: unknown): Rules {
   const nh = v["nightHours"] as Record<string, unknown> | null | undefined;
   if (nh && typeof nh === "object" && inRange(nh["fromMinutePT"], [0, 1440]) && inRange(nh["toMinutePT"], [0, 1440]) && inRange(nh["cutLossPct"], [0.05, 0.95]) && (nh["fromMinutePT"] as number) < (nh["toMinutePT"] as number))
     out.nightHours = { fromMinutePT: nh["fromMinutePT"] as number, toMinutePT: nh["toMinutePT"] as number, cutLossPct: nh["cutLossPct"] as number };
+  const cg = v["cutGrace"] as Record<string, unknown> | null | undefined;
+  if (cg && typeof cg === "object" && inRange(cg["graceSeconds"], [0, 600]) && inRange(cg["hardPct"], [0.05, 0.95])) out.cutGrace = { graceSeconds: cg["graceSeconds"] as number, hardPct: cg["hardPct"] as number };
   const lg = v["lockGain"] as Record<string, unknown> | null | undefined;
   if (lg && typeof lg === "object" && inRange(lg["armPct"], [0.01, 2]) && inRange(lg["giveCents"], [1, 30])) {
     out.lockGain = { armPct: lg["armPct"] as number, giveCents: lg["giveCents"] as number };

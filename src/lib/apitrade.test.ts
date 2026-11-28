@@ -177,6 +177,17 @@ describe("API trading decisions", () => {
     expect(decide(at(16), 729, sigma, held, 1900, fresh, limits, "ZEC", night, 0, { peakBid: 34, nowMs: threeAm }).order).toBeNull();
     expect(decide(at(10), 729, sigma, held, 1900, fresh, limits, "ZEC", night, 0, { peakBid: 34, nowMs: threeAm }).order).toMatchObject({ action: "sell" });
     expect(decide(at(16), 729, sigma, held, 1900, fresh, limits, "ZEC", night, 0, { peakBid: 34, nowMs: noon }).order).toMatchObject({ action: "sell" });
+    // Grace period: at -50% wait 60s for a bounce; sell after 60s still down, or at once at -65%.
+    const grace = { ...cut, cutGrace: { graceSeconds: 60, hardPct: 0.65 } };
+    const t0 = Date.parse("2026-11-28T12:00:00Z");
+    expect(decide(at(16), 729, sigma, held, 1900, fresh, limits, "ZEC", grace, 0, { peakBid: 34, nowMs: t0, positionKey: "g1" }).order).toBeNull();
+    expect(decide(at(16), 729, sigma, held, 1900, fresh, limits, "ZEC", grace, 0, { peakBid: 34, nowMs: t0 + 30_000, positionKey: "g1" }).order).toBeNull();
+    expect(decide(at(16), 729, sigma, held, 1900, fresh, limits, "ZEC", grace, 0, { peakBid: 34, nowMs: t0 + 61_000, positionKey: "g1" }).order).toMatchObject({ action: "sell" });
+    expect(decide(at(11), 729, sigma, held, 1900, fresh, limits, "ZEC", grace, 0, { peakBid: 34, nowMs: t0, positionKey: "g2" }).order).toMatchObject({ action: "sell" });
+    // A bounce back above the cut starts the wait over.
+    expect(decide(at(16), 729, sigma, held, 1900, fresh, limits, "ZEC", grace, 0, { peakBid: 34, nowMs: t0, positionKey: "g3" }).order).toBeNull();
+    decide(at(20), 729, sigma, held, 1900, fresh, limits, "ZEC", grace, 0, { peakBid: 34, nowMs: t0 + 40_000, positionKey: "g3" });
+    expect(decide(at(16), 729, sigma, held, 1900, fresh, limits, "ZEC", grace, 0, { peakBid: 34, nowMs: t0 + 70_000, positionKey: "g3" }).order).toBeNull();
     // In profit with under a minute left: sell.
     expect(decide(at(37, 60), 729, sigma, held, 1900, fresh, limits, "ZEC", live, 0, { peakBid: 37 }).order?.action).toBe("sell");
   });
