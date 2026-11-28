@@ -18,7 +18,7 @@
   "manualMode": false,
   "takeProfit": 0.25,
   "bounce": {
-    "fromCents": 60,
+    "fromCents": 58,
     "toCents": 75,
     "betCents": 50,
     "minSecondsLeft": 600,
