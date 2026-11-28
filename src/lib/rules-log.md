@@ -231,3 +231,10 @@ Lesson: the 21:50 revert used band_check's "side that settled the winner", which
 window that stop us out; B-flagged windows (strong previous window) are the choppy ones. A no-buy stretch while
 B blocks is the filter working, not a stall. Next: test a conditional version (B-flagged buys at half size, or
 only at lower prices) on the replay before loosening again.
+
+## 2026-11-28 ~23:35 UTC — ZEC paused (bounce.coins without ZEC), one-hour test
+Since 9 AM PT: ZEC 4 trades, 1 won, -$1.32 — the whole day's loss (all coins -$1.30). Its three losses fell
+straight through the -40% cut within minutes: 71c -> 26c, 67c -> 33c, and now 61c -> 30c (KXZEC15M-26NOV281830-30,
+a clean buy, no filter flagged it). Other coins today: 9 trades, 6 won, about +$0.02. The 5-day replay with
+signal B also had ZEC as the second-weakest coin (+4.3c per $1, first half +0.1c). Buys only; nothing held.
+Keep or bring back at the next hourly check on live numbers; ZEC returns once replay and live agree.
