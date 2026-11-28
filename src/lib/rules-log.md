@@ -195,3 +195,8 @@ Applies mostly to trades bought at 72-80c (target near $1) and to the 10-minute 
   -40/-50 cut (old -50/-60 $66.91), grace, hold-to-settle (off: $59.85), 10-min sell (8 min $62.09),
   1.5x strong bets (off: $45.76), streak shrink (off: $66.18). Buying 9-13 min left: +$2, within noise.
 - for the user: BTC -7.6c/$1 over 30 replay trades (dropping it: $83.08) but BTC is the best live coin today; kept (user's call).
+
+## 2026-11-28 ~19:58 UTC — quick downgrade to Level 2 (2 losses in a row)
+DOGE Down -$0.09 (10-min sell) then ZEC Up -$0.81 (67c -> 31c: fell 63c -> 31c within one minute with
+5 min left, through the -40% cut and -50% hard stop). User's rule: downgrade if it doesn't perform.
+Since 9 AM PT: 9 trades, 6 won, -$0.26 net from +$0.55. ZEC also benched by the coin cooldown.
