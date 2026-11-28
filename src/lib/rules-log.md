@@ -119,3 +119,12 @@ each run: what changed and why, with the replay's numbers, or "kept".
 - 2026-11-28 13:22 UTC: rule change, approved by the user: hard stop -60% (cutGrace hardPct 0.6, was 0.65); the -50% cut with a 60 s grace period is unchanged. Replay of current rules (lock-in off, 58-80c), 5.5 days, 204 buys: -60% +5.5c per $1 (halves +5.0/+6.1), worst window -133c, vs -65% +5.0c (halves +4.8/+5.2), worst window -142c.
 
 - 2026-11-28 13:25 UTC: rule change, approved by the user ("add this now to get live data"): 1.5x bet on strong signals (bounce.strongMove min 0.0008, scale 1.5): when the coin moved 0.08%+ our way in 5 minutes, the bet is 1.5x (about $0.75 at level 1); 0.04-0.08% stays 1x. Size cap allows the larger bet. Replay of current rules, 5.5 days, 204 buys: +5.4c per $1 vs +5.0c flat (halves +4.8/+6.1), total +998c vs +668c (more staked on stronger signals: 0.08-0.15% moves +6.4c per $1, 0.04-0.08% -0.6c).
+
+## 2026-11-28 ~14:50 UTC — bug fix: Kalshi candle 429s blocked every buy (no rule change)
+No trade from 11:50 to ~14:50 UTC. Every step read Kalshi's public candles for all six coins
+twice (window-open price for don't-chase, previous window for signal B), in parallel, from the
+first second of each window, with retries, and signal B retried failures every 2 s. Kalshi
+answered 429 (half of a 6-call test burst), so "couldn't read where X's window opened" refused
+the buys. Now candles are read only for a flat coin in the buy minutes (10-13 min left) with a
+side in the 58-80c band, signal B only after the open price is known, and a failed signal-B read
+waits 30 s.
