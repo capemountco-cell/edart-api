@@ -10,12 +10,13 @@ import {
   position,
   positions,
   recentDrift,
+  moveOver,
   zecSpot,
   HARD_MAX_STAKE_CENTS,
   type Candidate,
   type Position,
 } from "@/lib/apitrade";
-import { balanceCents, bestBidSince, COINS, credentialsFromEnv, fundCryptoShard, windowOpenMid, currentMarket, kalshi, liveQuote, ZEC_15M_SERIES, type Coin, type ZecMarket } from "@/lib/kalshi";
+import { balanceCents, bestBidSince, COINS, credentialsFromEnv, fundCryptoShard, windowOpenMid, previousEfficiency, currentMarket, kalshi, liveQuote, ZEC_15M_SERIES, type Coin, type ZecMarket } from "@/lib/kalshi";
 import { RULES } from "@/lib/rules";
 import { bounceBetCents, breaker, breakerState, noteOrder, sellWithinHeld, withinSizeCap } from "@/lib/guards";
 import { record } from "@/lib/activity";
@@ -105,10 +106,10 @@ async function peakBid(
 }
 const FLAT: Position = { side: "none", contracts: 0, entryCents: 0 };
 
-async function spotSigma(coin: Coin): Promise<{ spot: number; sigma: number | null; drift: number }> {
+async function spotSigma(coin: Coin): Promise<{ spot: number; sigma: number | null; drift: number; move5: number | null }> {
   if (coin.series === ZEC_15M_SERIES) {
     const [spot, info] = await Promise.all([zecSpot(), candleInfo(coin.coinbase)]);
-    return { spot, sigma: info.sigma, drift: recentDrift(spot, info.closes, RULES.trendMinutes) };
+    return { spot, sigma: info.sigma, drift: recentDrift(spot, info.closes, RULES.trendMinutes), move5: moveOver(spot, info.closes, 5) };
   }
   return coinbaseSpotSigma(coin.coinbase);
 }
@@ -245,17 +246,23 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           };
           // Where each market's window opened (the don't-chase rule), by ticker.
           const openUp = new Map<string, number | null>();
+          // Signal A (the coin's own 5-minute move) and signal B (the previous window's efficiency), by ticker.
+          const move5 = new Map<string, number | null>();
+          const prevEff = new Map<string, number | null>();
           const look = async (list: typeof open): Promise<Candidate[]> =>
             (
               await Promise.all(
                 list.map(async ({ coin, market }): Promise<Candidate | null> => {
                   try {
-                    const { spot, sigma, drift } = await spotSigma(coin);
+                    const { spot, sigma, drift, move5: m5 } = await spotSigma(coin);
+                    move5.set(market.ticker, m5);
+                    if (RULES.bounce?.skipAfterTrend && (held.get(market.ticker)?.side ?? "none") === "none" && market.secondsLeft >= RULES.bounce.minSecondsLeft)
+                      prevEff.set(market.ticker, await previousEfficiency(coin.series, market.closeTime).catch(() => null));
                     const pos = held.get(market.ticker) ?? FLAT;
                     const peak = await peakBid(creds, coin, market.ticker, pos);
                     if (RULES.bounce?.maxRiseCents !== undefined && pos.side === "none" && market.secondsLeft >= RULES.bounce.minSecondsLeft)
                       openUp.set(market.ticker, await windowOpenMid(coin.series, market.ticker, market.closeTime).catch(() => null));
-                    return { coin, market, spot, sigma, drift, decision: decide(market, spot, sigma, pos, balance, day, limits, coin.coin, RULES, drift, { dayProfitCents: ledger.profitCents, tradedHere: ledger.trades.some((t) => t.ticker === market.ticker), peakBid: peak?.peak ?? null, heldSeconds: peak?.heldSeconds ?? null, blocked, openUpCents: openUp.get(market.ticker) ?? null, lostHere: lostHere(market.ticker), follow: follow(market.ticker) }) };
+                    return { coin, market, spot, sigma, drift, decision: decide(market, spot, sigma, pos, balance, day, limits, coin.coin, RULES, drift, { dayProfitCents: ledger.profitCents, tradedHere: ledger.trades.some((t) => t.ticker === market.ticker), peakBid: peak?.peak ?? null, heldSeconds: peak?.heldSeconds ?? null, blocked, openUpCents: openUp.get(market.ticker) ?? null, lostHere: lostHere(market.ticker), follow: follow(market.ticker), move5: m5, prevEfficiency: prevEff.get(market.ticker) ?? null }) };
                   } catch {
                     return null;
                   }
@@ -348,6 +355,8 @@ export const Route = createFileRoute("/api/kalshi/tick")({
                       openUpCents: openUp.get(mk.ticker) ?? null,
                       lostHere: lostHere(mk.ticker),
                       follow: follow(mk.ticker),
+                      move5: move5.get(mk.ticker) ?? null,
+                      prevEfficiency: prevEff.get(mk.ticker) ?? null,
                     });
                     toPlace = again.order?.action === "buy" ? again.order : null;
                     if (!toPlace) errorHere = "the price moved before the order went out; not sent";

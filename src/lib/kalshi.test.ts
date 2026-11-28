@@ -119,3 +119,11 @@ describe("crypto shard funding", () => {
     expect(shardTransfers([], 2)).toEqual([]);
   });
 });
+
+import { previousTicker } from "./kalshi";
+describe("previousTicker", () => {
+  it("names the window before, in Eastern time", () => {
+    expect(previousTicker("KXBTC15M", "2026-11-28T04:30:00Z")).toBe("KXBTC15M-26NOV272315-15");
+    expect(previousTicker("KXETH15M", "2026-11-28T05:15:00Z")).toBe("KXETH15M-26NOV280000-00");
+  });
+});

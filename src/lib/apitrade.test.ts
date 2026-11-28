@@ -106,6 +106,19 @@ describe("API trading decisions", () => {
     expect(decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", lead, 0, { follow: { up: null, down: "waiting to see BTC Down hold" } }).order).toBeNull();
     expect(decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", lead, 0, { follow: { up: null, down: null } }).order?.action).toBe("buy");
     expect(decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", lead, 0, { follow: { up: "x", down: null } }).order?.action).toBe("buy");
+    // Signal A: the coin must have moved +0.05% toward the side in 5 minutes (m buys Down, so a fall).
+    const sigA = { ...test, bounce: { ...test.bounce, minMove5: 0.0005 } };
+    expect(decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", sigA, 0, { move5: -0.001 }).order?.action).toBe("buy");
+    expect(decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", sigA, 0, { move5: -0.0002 }).order).toBeNull();
+    expect(decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", sigA, 0, { move5: null }).order).toBeNull();
+    // Signal B in shadow mode only notes; switched on, it refuses.
+    const sigB = { ...test, bounce: { ...test.bounce, skipAfterTrend: { efficiency: 0.52, shadow: true } } };
+    const shadow = decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", sigB, 0, { prevEfficiency: 0.7 });
+    expect(shadow.order?.action).toBe("buy");
+    expect(shadow.quant.verdict).toContain("signal B would skip");
+    const onB = { ...test, bounce: { ...test.bounce, skipAfterTrend: { efficiency: 0.52, shadow: false } } };
+    expect(decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", onB, 0, { prevEfficiency: 0.7 }).order).toBeNull();
+    expect(decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", onB, 0, { prevEfficiency: 0.3 }).order?.action).toBe("buy");
     // Only the coins it is set to trade.
     const zecOnly = { ...test, bounce: { ...test.bounce, coins: ["ZEC"] } };
     expect(decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", zecOnly).order?.action).toBe("buy");

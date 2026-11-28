@@ -475,6 +475,49 @@ export async function windowOpenMid(series: string, ticker: string, closeTime: s
   return mid;
 }
 
+/** The ticker of the window before this one (same series), e.g. KXBTC15M-26NOV280415-15 -> ...0400-00. */
+export function previousTicker(series: string, closeTime: string): string {
+  const d = new Date(Date.parse(closeTime) - 900_000);
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hourCycle: "h23", year: "2-digit", month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit" })
+      .formatToParts(d)
+      .map((x) => [x.type, x.value]),
+  );
+  return `${series}-${p["year"]}${String(p["month"]).toUpperCase()}${p["day"]}${p["hour"]}${p["minute"]}-${p["minute"]}`;
+}
+
+const EFF_CACHE = new Map<string, number | null>();
+/**
+ * How hard the previous window moved one way: |net change| / total movement of
+ * its 1-minute Kalshi mid prices (1 = straight line, 0 = all back and forth).
+ * Cached per market; null when it can't be read.
+ */
+export async function previousEfficiency(series: string, closeTime: string): Promise<number | null> {
+  const ticker = previousTicker(series, closeTime);
+  if (EFF_CACHE.has(ticker)) return EFF_CACHE.get(ticker)!;
+  const close = Date.parse(closeTime) / 1000 - 900;
+  let eff: number | null = null;
+  try {
+    const res = await withRetry(() => fetch(`${KALSHI_BASE}${API_PREFIX}/series/${series}/markets/${encodeURIComponent(ticker)}/candlesticks?start_ts=${Math.floor(close - 960)}&end_ts=${Math.ceil(close)}&period_interval=1`));
+    if (res.ok) {
+      const data = (await res.json()) as { candlesticks?: { yes_bid?: { close_dollars?: string }; yes_ask?: { close_dollars?: string } }[] };
+      const mids = (data.candlesticks ?? [])
+        .map((c) => (Number(c.yes_bid?.close_dollars) + Number(c.yes_ask?.close_dollars)) * 50)
+        .filter((m) => Number.isFinite(m) && m > 0);
+      if (mids.length >= 5) {
+        let total = 0;
+        for (let i = 1; i < mids.length; i++) total += Math.abs(mids[i]! - mids[i - 1]!);
+        eff = total > 0 ? Math.abs(mids[mids.length - 1]! - mids[0]!) / total : 0;
+      }
+    }
+  } catch {
+    eff = null;
+  }
+  if (eff !== null) EFF_CACHE.set(ticker, eff);
+  if (EFF_CACHE.size > 200) EFF_CACHE.delete(EFF_CACHE.keys().next().value!);
+  return eff;
+}
+
 /** A market's live best prices and depth from its order book; null when it can't be read. */
 export async function liveQuote(ticker: string): Promise<(ReturnType<typeof bookPrices> & { depth: Depth }) | null> {
   const res = await withRetry(() => fetch(`${KALSHI_BASE}${API_PREFIX}/markets/${encodeURIComponent(ticker)}/orderbook?depth=30`));
