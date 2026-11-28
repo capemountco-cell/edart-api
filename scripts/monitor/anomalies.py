@@ -1,0 +1,154 @@
+"""Monemetrics anomaly scan: looks for bugs in the live trading, not strategy results.
+
+Run: python3 -I anomalies.py [minutes]   (default 30)
+Prints one line per problem found, or "NO ANOMALIES". Exit code 1 when something is found.
+
+Checks (over the last `minutes`):
+  OVERSIZED  a trade that cost more than 1.6x the other coins' trades in the same window (double buys, sizing bugs)
+  FLIP       a trade bought under 50c (the band is 55-80c; fee-free buys at 54c are by design):
+             usually an accidental opposite-side position from a double sale
+  LONG-HOLD  a trade held over 10.5 minutes (the rule sells by 10)
+  EARLY-LOCK a winner sold under +20% within a minute of buying (lock-in peak bug, fixed 2026-11-28)
+  DUP-BUY    two filled buy orders in the same market within 20 seconds
+  STALL      no order for 30+ minutes (check the timer and Kalshi errors before calling it a stall)
+Kalshi refusals ("insufficient balance", 429s, other order errors) are counted separately from
+Supabase net._http_response by the caller, since this script has no database access.
+"""
+import json
+import statistics
+import sys
+import time
+import urllib.request
+import datetime as dt
+
+import os
+S = os.path.dirname(os.path.abspath(__file__))
+MIN = int(sys.argv[1]) if len(sys.argv) > 1 else 30
+# The diagnostics token: EDART_DIAG_TOKEN if set, else none (the cloud environment's network secret adds it).
+T = os.environ.get("EDART_DIAG_TOKEN", "")
+
+
+def get(url):
+    for i in range(5):
+        try:
+            req = urllib.request.Request(url, headers={**({"x-edart-diag-token": T} if T else {}), "User-Agent": "monemetrics-review/1.0"})
+            return json.load(urllib.request.urlopen(req, timeout=120))
+        except Exception:
+            time.sleep(3 + 2 * i)
+    print("SCAN FAILED: the diagnostics page didn't answer")
+    sys.exit(2)
+
+
+ts = lambda s: dt.datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp()
+d = get("https://edart-api.lovable.app/api/kalshi/activity?historyDays=1")
+now = time.time()
+since = now - MIN * 60
+trades = sorted(d["history"]["trades"], key=lambda t: t["openedAt"])
+recent = [t for t in trades if ts(t["openedAt"]) >= since]
+found = []
+
+for t in recent:
+    a = ts(t["openedAt"])
+    # compare with trades in the same 15-minute window (other coins), so a planned
+    # change of bet size isn't flagged; fall back to the surrounding hour
+    win = t["ticker"].split("-")[1]
+    around = [u["costCents"] for u in trades if u is not t and u["ticker"].split("-")[1] == win]
+    if len(around) < 3:
+        around = [u["costCents"] for u in trades if abs(ts(u["openedAt"]) - a) < 3600 and u is not t]
+    typical = statistics.median(around) if len(around) >= 3 else None
+    if typical and t["costCents"] > 1.6 * typical:
+        found.append(f"OVERSIZED {t['openedAt'][11:19]} {t['coin']} {t['side']} cost {t['costCents']:.0f}c vs typical {typical:.0f}c (profit {t['profitCents']:+.1f}c)")
+    if t["boughtAtCents"] < 50:
+        found.append(f"FLIP {t['openedAt'][11:19]} {t['coin']} {t['side']} bought at {t['boughtAtCents']}c (profit {t['profitCents']:+.1f}c)")
+    if ts(t["closedAt"]) - a > 630 and t["how"] == "sold":
+        found.append(f"LONG-HOLD {t['openedAt'][11:19]} {t['coin']} held {(ts(t['closedAt']) - a) / 60:.1f} min")
+    if t["how"] == "sold" and t["boughtAtCents"] < t["soldAtCents"] < t["boughtAtCents"] * 1.2 and ts(t["closedAt"]) - a < 60:
+        found.append(f"EARLY-LOCK {t['openedAt'][11:19]} {t['coin']} {t['side']} {t['boughtAtCents']}c -> {t['soldAtCents']}c after {ts(t['closedAt']) - a:.0f}s (small profit within a minute: the lock-in may be reading pre-buy prices again)")
+
+buys = [o for o in d.get("orders", []) if o.get("client_order_id", "").startswith(("edart-b-", "edart-mb-")) and float(o.get("fill_count_fp") or 0) > 0 and ts(o["created_time"]) >= since]
+buys.sort(key=lambda o: o["created_time"])
+for x, y in zip(buys, buys[1:]):
+    if x["ticker"] == y["ticker"] and ts(y["created_time"]) - ts(x["created_time"]) < 20:
+        found.append(f"DUP-BUY {x['ticker']} at {x['created_time'][11:19]} and {y['created_time'][11:19]}")
+
+orders = d.get("orders", [])
+if orders:
+    last = max(ts(o["created_time"]) for o in orders)
+    if now - last > 30 * 60:
+        found.append(f"STALL no order for {(now - last) / 60:.0f} minutes (last at {dt.datetime.fromtimestamp(last, dt.timezone.utc).isoformat()[11:19]} UTC)")
+
+p = sum(t["profitCents"] for t in recent)
+c = sum(t["costCents"] for t in recent) or 1
+w = sum(t["profitCents"] > 0.5 for t in recent)
+big = [t for t in recent if t["profitCents"] <= -0.2 * t["costCents"]]
+print(f"SUMMARY last {MIN} min: {len(recent)} trades, {w} won, {p / 100:+.2f}, {100 * p / c:+.1f}c per $1, {len(big)} losses of 20%+")
+for t in big:
+    print(f"  BIG LOSS {t['openedAt'][11:19]} {t['coin']} {t['side']} {t['boughtAtCents']}c -> {t['soldAtCents']}c {t['profitCents']:+.1f}c")
+for f in found:
+    print(f)
+if not found:
+    print("NO ANOMALIES")
+# DAILY-LIMIT: the bot refuses all buys once today's loss (since midnight PT) passes
+# dailyLossFraction x the current balance. Only the shown coin's refusal reaches the
+# logs, so this went unseen for 5 hours on 2026-11-28; check it from the numbers.
+try:
+    rules = json.load(open(os.path.join(S, "..", "..", "src", "lib", "rules.json")))
+    frac = rules.get("dailyLossFraction")
+    nowdt = dt.datetime.now(dt.timezone.utc)
+    mid = (nowdt - dt.timedelta(hours=8)).replace(hour=0, minute=0, second=0, microsecond=0) + dt.timedelta(hours=8)
+    day_p = sum(t["profitCents"] for t in trades if ts(t["closedAt"]) >= mid.timestamp())
+    bal = float(d.get("balanceCents") or 0)
+    off = rules.get("dailyLossOffUntil")
+    if off and nowdt.timestamp() < ts(off): frac = None  # switched off by the user until then
+    if frac and bal > 0 and -day_p > frac * bal:
+        print(f"DAILY-LIMIT holding buys: today {day_p / 100:+.2f} past {frac:.0%} of the balance (${frac * bal / 100:.2f}); resumes at midnight PT")
+        found.append('daily')
+except Exception as e:
+    print("daily-limit check failed:", e)
+# LOSS WATCH (the user: react to losing swiftly, as a high priority).
+try:
+    now_s = time.time()
+    def stat(L):
+        p = sum(t["profitCents"] for t in L); c = sum(t["costCents"] for t in L) or 1
+        return len(L), sum(t["profitCents"] > 0.5 for t in L), p, 100 * p / c
+    since_reset = [t for t in trades if t["openedAt"] >= "2026-11-28T17:00"]
+    n, w, p, pc = stat(since_reset)
+    print(f"TALLY since 9 AM PT Nov 28: {n} trades, {w} won / {n - w} lost, {p / 100:+.2f}, {pc:+.1f}c per $1")
+    last2 = [t for t in trades if ts(t["closedAt"]) >= now_s - 7200]
+    n2, w2, p2, pc2 = stat(last2)
+    closed = sorted(trades, key=lambda t: t["closedAt"])
+    streak = 0
+    for t in reversed(closed):
+        if t["profitCents"] < -0.5: streak += 1
+        else: break
+    wins_by_window = {}
+    for t in [t for t in trades if ts(t["closedAt"]) >= now_s - 1800 and t["profitCents"] < -0.5]:
+        wins_by_window.setdefault(t["ticker"].split("-")[1], []).append(t["coin"])
+    cluster = {k: v for k, v in wins_by_window.items() if len(v) >= 2}
+    if streak >= 2 or (n2 >= 4 and pc2 <= -5) or cluster:
+        print(f"LOSING: last 2 h {n2} trades, {w2} won, {p2 / 100:+.2f} ({pc2:+.1f}c per $1); losing streak {streak}; same-window losses {cluster or 'none'}")
+        found.append("losing")
+except Exception as e:
+    print("loss watch failed:", e)
+
+# SIZE-VS-PLAN: actual bet as a share of the balance vs the level's intended share
+# (the betCents minimum made Level 3 bets ~12-19% of the balance instead of 6%; I described 6%).
+try:
+    b = rules.get("bounce", {}); frac = b.get("betFraction"); floor = (b.get("betCents") or 0) / 100
+    bal = float(d.get("balanceCents") or 0) / 100
+    if frac and bal > 0:
+        strong = (b.get("strongMove") or {}).get("scale", 1)
+        plan_hi = max(floor, frac * bal) * strong
+        recent_b = [t for t in trades if ts(t["openedAt"]) >= time.time() - 3 * 3600]
+        over = [t for t in recent_b if t["costCents"] / 100 > 1.3 * plan_hi]
+        if floor > frac * bal:
+            # The user chose to keep the $1 minimum at Level 3 while winning (Nov 28 11:20 AM PT): note it, no alarm.
+            print(f"size note: ${floor:.2f} minimum = {100 * floor / bal:.0f}%-{100 * floor * strong / bal:.0f}% of the balance per bet (user's choice while winning)")
+        if over:
+            print(f"SIZE-VS-PLAN: {len(over)} trades in 3 h cost more than 1.3x the planned top bet (${plan_hi:.2f}): " + ", ".join(f"{t['coin']} ${t['costCents'] / 100:.2f}" for t in over[:5]))
+            found.append("size")
+except Exception as e:
+    print("size check failed:", e)
+
+sys.exit(1 if found else 0)
+
