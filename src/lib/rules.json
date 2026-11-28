@@ -66,7 +66,7 @@
     "skipAfterTrend": {
       "efficiency": 0.52,
       "shadow": true,
-      "liveFromMinutePT": 960,
+      "liveFromMinutePT": 0,
       "liveToMinutePT": 1440
     },
     "coinCooldown": {
