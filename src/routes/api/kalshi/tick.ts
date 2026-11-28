@@ -270,6 +270,10 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           }
           // Signal A (the coin's own 5-minute move) and signal B (the previous window's efficiency), by ticker.
           const move5 = new Map<string, number | null>();
+          const b = RULES.bounce;
+          const inBand = (ask: number | null | undefined) => b != null && typeof ask === "number" && ask >= b.fromCents && ask <= b.toCents;
+          const candleWorth = (m: { secondsLeft: number; upAsk?: number | null; downAsk?: number | null }) =>
+            b != null && m.secondsLeft >= b.minSecondsLeft && (b.maxSecondsLeft == null || m.secondsLeft <= b.maxSecondsLeft) && (inBand(m.upAsk) || inBand(m.downAsk));
           const prevEff = new Map<string, number | null>();
           const look = async (list: typeof open): Promise<Candidate[]> =>
             (
@@ -278,12 +282,17 @@ export const Route = createFileRoute("/api/kalshi/tick")({
                   try {
                     const { spot, sigma, drift, move5: m5 } = await spotSigma(coin);
                     move5.set(market.ticker, m5);
-                    if (RULES.bounce?.skipAfterTrend && (held.get(market.ticker)?.side ?? "none") === "none" && market.secondsLeft >= RULES.bounce.minSecondsLeft)
-                      prevEff.set(market.ticker, await previousEfficiency(coin.series, market.closeTime).catch(() => null));
                     const pos = held.get(market.ticker) ?? FLAT;
                     const peak = await peakBid(creds, coin, market.ticker, pos);
-                    if (RULES.bounce?.maxRiseCents !== undefined && pos.side === "none" && market.secondsLeft >= RULES.bounce.minSecondsLeft)
-                      openUp.set(market.ticker, await windowOpenMid(coin.series, market.ticker, market.closeTime).catch(() => null));
+                    // Kalshi's candle endpoint rate-limits hard (429s blocked every
+                    // buy for ~3 h on Nov 28), so candles are read only when a buy
+                    // could happen now: flat, in the buy minutes, a side in the band.
+                    if (pos.side === "none" && candleWorth(market)) {
+                      if (RULES.bounce?.maxRiseCents !== undefined)
+                        openUp.set(market.ticker, await windowOpenMid(coin.series, market.ticker, market.closeTime).catch(() => null));
+                      if (RULES.bounce?.skipAfterTrend && openUp.get(market.ticker) != null)
+                        prevEff.set(market.ticker, await previousEfficiency(coin.series, market.closeTime).catch(() => null));
+                    }
                     return { coin, market, spot, sigma, drift, decision: decide(market, spot, sigma, pos, balance, day, limits, coin.coin, RULES, drift, { dayProfitCents: ledger.profitCents, tradedHere: ledger.trades.some((t) => t.ticker === market.ticker), peakBid: peak?.peak ?? null, heldSeconds: peak?.heldSeconds ?? null, positionKey: `${market.ticker}|${pos.side}|${pos.contracts}|${Math.round(pos.entryCents * 100)}`, blocked, openUpCents: openUp.get(market.ticker) ?? null, lostHere: lostHere(market.ticker), follow: follow(market.ticker), move5: m5, prevEfficiency: prevEff.get(market.ticker) ?? null, coinCold: coldCoins.get(coin.coin) ?? null }) };
                   } catch {
                     return null;

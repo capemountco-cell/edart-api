@@ -490,6 +490,7 @@ export function previousTicker(series: string, closeTime: string): string {
 }
 
 const EFF_CACHE = new Map<string, number | null>();
+const EFF_MISS = new Map<string, number>();
 /**
  * How hard the previous window moved one way: |net change| / total movement of
  * its 1-minute Kalshi mid prices (1 = straight line, 0 = all back and forth).
@@ -498,6 +499,9 @@ const EFF_CACHE = new Map<string, number | null>();
 export async function previousEfficiency(series: string, closeTime: string): Promise<number | null> {
   const ticker = previousTicker(series, closeTime);
   if (EFF_CACHE.has(ticker)) return EFF_CACHE.get(ticker)!;
+  // A failed read (often a 429) is not retried for 30 s, so it can't crowd out other reads.
+  const missed = EFF_MISS.get(ticker);
+  if (missed !== undefined && Date.now() - missed < 30_000) return null;
   const close = Date.parse(closeTime) / 1000 - 900;
   let eff: number | null = null;
   try {
@@ -517,6 +521,7 @@ export async function previousEfficiency(series: string, closeTime: string): Pro
     eff = null;
   }
   if (eff !== null) EFF_CACHE.set(ticker, eff);
+  else EFF_MISS.set(ticker, Date.now());
   if (EFF_CACHE.size > 200) EFF_CACHE.delete(EFF_CACHE.keys().next().value!);
   return eff;
 }
