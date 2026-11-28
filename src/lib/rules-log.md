@@ -81,3 +81,5 @@ each run: what changed and why, with the replay's numbers, or "kept".
 - 2026-11-28 02:21 UTC: bet ladder level 2 -> 3 (betFraction 0.06, betCents 100), by the user's pre-approved ladder rule: since don't-chase went live (00:36 UTC) 25 trades, 19 won, +3.7c per $1.
 
 - 2026-11-28 02:30 UTC: rule change, approved by the user: no re-buy in a 15-minute market after the latest trade there lost (bounce.noRebuyAfterLoss). Re-buys after a loss: live 17 trades, 59% won, -15c per $1; replay 15 trades, 40% won, -23c per $1. Re-buys after a win are fine (live -0.1c, replay +4.4c) and stay allowed.
+
+- 2026-11-28 02:40 UTC: rule change, approved by the user: lock-in back on at +15% (lockGain armPct 0.15, giveCents 3; the +25% target stays). Once a trade's bid has been 15%+ over the price paid, it sells if the bid gives back 3c from its best (only if that still makes money after the fee). Replay (1-minute prices, approximate for a 3c give-back): with don't chase, 144 trades, 83% won, +7.5c per $1 vs 79% / +7.6c without; all trades -2.2c -> +0.1c. Prompted by a ZEC trade that reached +16.7% and fell back to -7%.

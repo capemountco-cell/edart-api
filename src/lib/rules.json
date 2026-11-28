@@ -53,7 +53,10 @@
     "maxRiseCents": 0,
     "noRebuyAfterLoss": true
   },
-  "lockGain": null,
+  "lockGain": {
+    "armPct": 0.15,
+    "giveCents": 3
+  },
   "maxHoldSeconds": 600,
   "dailyLossFraction": 1,
   "cutLossPct": 0.5,
