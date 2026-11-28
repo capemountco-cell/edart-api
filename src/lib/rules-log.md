@@ -149,3 +149,7 @@ follow-the-leader only looked at positions held when the step began, so neither 
 ZEC lost -$0.47 (71c -> 26c, hard stop); BTC won +$0.17. Now the first buy that goes out in a step
 leads its window and side, and a fee-free buy still waiting from an earlier step leads too; others
 wait for it to hold (2 min), as the rule intends.
+
+## 2026-11-28 ~18:55 UTC — bet size Level 3 (user's request, "move to level 3 at 11")
+betFraction 0.045 -> 0.06, betCents 75 -> 100. Since 9 AM PT: 6 trades, 5 won, +$0.29, +7.5c per $1.
+The hourly ladder steps down to Level 2 after an hour of 5+ trades at -2c per $1 or worse.
