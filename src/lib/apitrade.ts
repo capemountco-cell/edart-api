@@ -114,6 +114,8 @@ export function decide(
   const busy = rules.busyHours !== null && inBusyHours(rules.busyHours, context.nowMs ?? Date.now());
   const busyScale = busy ? rules.busyHours!.betScale : 1;
   if (busy && rules.busyHours!.cutLossPct !== undefined) rules = { ...rules, cutLossPct: rules.busyHours!.cutLossPct };
+  // Night hours: night prices dip and bounce back, so the loss cut is looser then.
+  if (rules.nightHours && inBusyHours({ ...rules.nightHours, weekdaysOnly: false }, context.nowMs ?? Date.now())) rules = { ...rules, cutLossPct: rules.nightHours.cutLossPct };
   // A daily loss limit that grows with the balance (the rules' dailyLossFraction).
   if (rules.dailyLossFraction !== null) rules = { ...rules, dailyLossLimitCents: Math.max(50, Math.round(balanceCents * rules.dailyLossFraction)) };
   // A sliver left from an earlier sale (worth under a cent) can't be sold

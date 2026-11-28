@@ -154,6 +154,12 @@ describe("API trading decisions", () => {
     const cut = { ...live, cutLossPct: 0.5 };
     expect(decide(at(16), 729, sigma, held, 1900, fresh, limits, "ZEC", cut, 0, { peakBid: 34 }).order).toMatchObject({ action: "sell", count: 2.77 });
     expect(decide(at(18), 729, sigma, held, 1900, fresh, limits, "ZEC", cut, 0, { peakBid: 34 }).order).toBeNull();
+    // Night hours (12-8 AM PT) use a looser cut: -70% at night keeps bid 16c, sells bid 10c; by day bid 16c sells.
+    const night = { ...cut, nightHours: { fromMinutePT: 0, toMinutePT: 480, cutLossPct: 0.7 } };
+    const threeAm = Date.parse("2026-11-28T11:00:00Z"), noon = Date.parse("2026-11-28T20:00:00Z");
+    expect(decide(at(16), 729, sigma, held, 1900, fresh, limits, "ZEC", night, 0, { peakBid: 34, nowMs: threeAm }).order).toBeNull();
+    expect(decide(at(10), 729, sigma, held, 1900, fresh, limits, "ZEC", night, 0, { peakBid: 34, nowMs: threeAm }).order).toMatchObject({ action: "sell" });
+    expect(decide(at(16), 729, sigma, held, 1900, fresh, limits, "ZEC", night, 0, { peakBid: 34, nowMs: noon }).order).toMatchObject({ action: "sell" });
     // In profit with under a minute left: sell.
     expect(decide(at(37, 60), 729, sigma, held, 1900, fresh, limits, "ZEC", live, 0, { peakBid: 37 }).order?.action).toBe("sell");
   });
