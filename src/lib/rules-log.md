@@ -221,3 +221,13 @@ five coins "down" and all settled no). The all-day block very likely shut tradin
 the case it fires most. Sample behind the test was 10 trades; revert to the previous hours (liveFromMinutePT 960).
 Decision log could not be read (database check needs approval in this session), so the cause is inferred.
 Next: if buys still don't resume before 4 PM PT, look for another blocker or a bug.
+
+## 2026-11-28 ~22:10 UTC — signal B blocks all day again (revert of 21:50 change)
+First buy after signal B went back to evenings only: ETH Up (KXETH15M-26NOV281715-15) 75c -> 32c in 5 min,
+-$0.43, flagged "signal B would skip"; ETH Up kept falling (26c), so it was a real loss, not an exit problem.
+Live since 9 AM PT, buys flagged by signal B: 6 trades, 2 won, every big loss of the day (ZEC -$0.47, ZEC -$0.80,
+SOL -$0.30, ETH -$0.43). Unflagged: 5 trades, 4 won. Small samples, but one-sided.
+Lesson: the 21:50 revert used band_check's "side that settled the winner", which ignores the dips inside the
+window that stop us out; B-flagged windows (strong previous window) are the choppy ones. A no-buy stretch while
+B blocks is the filter working, not a stall. Next: test a conditional version (B-flagged buys at half size, or
+only at lower prices) on the replay before loosening again.
