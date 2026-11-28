@@ -138,3 +138,7 @@ Root cause of the 11:50-17:00 UTC stall: the daily loss limit (35% of the CURREN
 was passed by the 11:47 ZEC loss (today -$2.91), so every buy was refused; only the shown coin's
 refusal reaches the logs, so it went unseen. The user chose to switch the limit off for today:
 dailyLossOffUntil 2026-11-29T08:00Z (it turns itself back on; the 40% safety stop, reset at 17:00Z, still applies).
+
+## 2026-11-28 ~18:20 UTC — bet size Level 2 (user's request)
+betFraction 0.03 -> 0.045, betCents 50 -> 75. Since 9 AM PT: 6 trades, 5 won, +$0.29, +7.5c per $1.
+The hourly ladder carries on from Level 2 (5+ trades: +2c/$1 up, -2c/$1 down).
