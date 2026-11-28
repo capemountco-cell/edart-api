@@ -57,7 +57,10 @@
       "waitSeconds": 120
     },
     "minMove5": 0.0004,
-    "minMove5Shadow": true,
+    "minMove5OffInTrend": {
+      "coins": 5,
+      "move": 0.0002
+    },
     "skipAfterTrend": {
       "efficiency": 0.52,
       "shadow": true,
