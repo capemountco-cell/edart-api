@@ -69,3 +69,5 @@ each run: what changed and why, with the replay's numbers, or "kept".
 - 2026-11-28 00:08 UTC: hourly bet-size trend (pre-approved by the user): last 60 minutes 33 trades, 24 won, +4.6c per $1 -> full size (betFraction 0.06, betCents 100).
 
 - 2026-11-28 00:21 UTC: rule change, asked for by the user: half size now (betFraction 0.03, betCents 50) after the 4:15 PM PT window went 2 wins / 2 losses (-$0.51) at full size. The hourly trend rule can still raise it again.
+
+- 2026-11-28 00:30 UTC: rule change, asked for by the user ("raise the stop further, we need data"): safety stop 50% -> 60% (drawdownStop.fraction 0.6) for the rest of Friday night; it was ~41% used. Back to 40%, counting fresh from Saturday midnight PT, at midnight.

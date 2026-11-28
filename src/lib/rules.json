@@ -63,7 +63,7 @@
     "betScale": 0.5
   },
   "drawdownStop": {
-    "fraction": 0.5,
+    "fraction": 0.6,
     "days": 7,
     "since": "2026-11-27T18:45:00Z"
   }
