@@ -118,6 +118,8 @@ export function decide(
   if (rules.nightHours && inBusyHours({ ...rules.nightHours, weekdaysOnly: false }, context.nowMs ?? Date.now())) rules = { ...rules, cutLossPct: rules.nightHours.cutLossPct };
   // A daily loss limit that grows with the balance (the rules' dailyLossFraction).
   if (rules.dailyLossFraction !== null) rules = { ...rules, dailyLossLimitCents: Math.max(50, Math.round(balanceCents * rules.dailyLossFraction)) };
+  // Switched off for a while by the user (dailyLossOffUntil); the safety stop still applies.
+  if (rules.dailyLossOffUntil && (context.nowMs ?? Date.now()) < Date.parse(rules.dailyLossOffUntil)) rules = { ...rules, dailyLossLimitCents: null };
   // A sliver left from an earlier sale (worth under a cent) can't be sold
   // and isn't a position: trade as if flat.
   const heldBid = held.side === "up" ? market.upBid : held.side === "down" ? market.downBid : null;
