@@ -59,7 +59,7 @@
     "giveCents": 3
   },
   "maxHoldSeconds": 600,
-  "dailyLossFraction": 1,
+  "dailyLossFraction": 0.35,
   "cutLossPct": 0.5,
   "timerOnly": true,
   "busyHours": {
@@ -69,8 +69,8 @@
     "betScale": 0.5
   },
   "drawdownStop": {
-    "fraction": 0.6,
+    "fraction": 0.4,
     "days": 7,
-    "since": "2026-11-27T18:45:00Z"
+    "since": "2026-11-28T08:00:00Z"
   }
 }
