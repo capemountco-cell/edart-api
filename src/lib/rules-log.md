@@ -142,3 +142,10 @@ dailyLossOffUntil 2026-11-29T08:00Z (it turns itself back on; the 40% safety sto
 ## 2026-11-28 ~18:20 UTC — bet size Level 2 (user's request)
 betFraction 0.03 -> 0.045, betCents 50 -> 75. Since 9 AM PT: 6 trades, 5 won, +$0.29, +7.5c per $1.
 The hourly ladder carries on from Level 2 (5+ trades: +2c/$1 up, -2c/$1 down).
+
+## 2026-11-28 ~18:55 UTC — bug fix: follow-the-leader within one step (no rule change)
+At 17:47:36 one step placed fee-free buys for both BTC Down and ZEC Down in the 9:45 PT window:
+follow-the-leader only looked at positions held when the step began, so neither counted as leader.
+ZEC lost -$0.47 (71c -> 26c, hard stop); BTC won +$0.17. Now the first buy that goes out in a step
+leads its window and side, and a fee-free buy still waiting from an earlier step leads too; others
+wait for it to hold (2 min), as the rule intends.

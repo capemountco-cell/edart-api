@@ -345,7 +345,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           // Fee-free buys (the rules' makerCoins): which markets already have one waiting.
           const makerCoins = !RULES.manualMode ? (RULES.bounce?.makerCoins ?? []) : [];
           // ...and where one just ran out of time unfilled: there (with makerFallback) the next buy pays the ask.
-          const makerState = makerCoins.length > 0 ? await makerBuyState(creds).catch(() => ({ open: new Set<string>(), missed: new Set<string>() })) : { open: new Set<string>(), missed: new Set<string>() };
+          const makerState = makerCoins.length > 0 ? await makerBuyState(creds).catch(() => ({ open: new Set<string>(), missed: new Set<string>(), openSide: new Map<string, "up" | "down">() })) : { open: new Set<string>(), missed: new Set<string>(), openSide: new Map<string, "up" | "down">() };
           const makerOpen = makerState.open;
           const makerFallback = RULES.bounce?.makerFallback === true;
           // One driver trades: while the rules say the server timer drives
@@ -474,11 +474,27 @@ export const Route = createFileRoute("/api/kalshi/tick")({
             const maxPositions = RULES.bounce?.maxPositions ?? 1;
             let positionsNow = [...held.values()].filter((p) => p.side !== "none").length;
             for (const c of candidates.filter((x) => x.decision.order?.action === "sell")) actions.set(c, await act(c));
+            // Follow the leader within one step too: two coins buying the same
+            // window and side in the same step (ZEC and BTC Down, 2026-11-28
+            // 17:47) both went out, since neither was held when the step began.
+            // The first is the leader; the others wait for it to hold.
+            const ledThisStep = new Map<string, string>();
+            // A fee-free buy still waiting (placed in an earlier step, not filled yet) leads too.
+            for (const [t, sd] of makerState.openSide) if (!held.has(t)) ledThisStep.set(`${windowOf(t)}|${sd}`, t.replace(/^KX|15M-.*$/g, ""));
             for (const c of candidates.filter((x) => x.decision.order?.action === "buy")) {
               const topUp = held.has(c.market.ticker);
               if (!topUp && positionsNow >= maxPositions) continue;
+              const side = c.decision.order!.outcome === "yes" ? "up" : "down";
+              const key = `${windowOf(c.market.ticker)}|${side}`;
+              const leader = ledThisStep.get(key);
+              if (RULES.bounce?.followLeader && !topUp && leader) {
+                actions.set(c, { ...(await act({ ...c, decision: { ...c.decision, order: null } })), orderError: `waiting to see ${leader} ${side === "up" ? "Up" : "Down"} hold before following (bought this step)` });
+                continue;
+              }
               const r = await act(c);
               actions.set(c, r);
+              // It leads only if a buy actually went out (filled, or a fee-free buy now waiting).
+              if (!topUp && (r.placed || r.orderError?.startsWith("fee-free buy waiting"))) ledThisStep.set(key, c.coin.coin);
               if (fromRunner && c.decision.order) noteOrder(breaker, { placed: !!r.placed, kalshiError: r.orderError?.startsWith("Kalshi answered") ? r.orderError : null });
               if (!topUp && r.placed && r.placed.filled > 0) positionsNow++;
             }

@@ -151,17 +151,22 @@ export async function makerBuysOpen(creds: KalshiCredentials): Promise<Set<strin
  * Fee-free buys now waiting, and those that recently ran out of time with
  * nothing filled (so the next buy there pays the ask instead), by market.
  */
-export async function makerBuyState(creds: KalshiCredentials, nowMs = Date.now(), recentSeconds = 60): Promise<{ open: Set<string>; missed: Set<string> }> {
+export async function makerBuyState(creds: KalshiCredentials, nowMs = Date.now(), recentSeconds = 60): Promise<{ open: Set<string>; missed: Set<string>; openSide: Map<string, "up" | "down"> }> {
   const since = Math.floor(nowMs / 1000 - recentSeconds);
   const r = await kalshi<{ orders?: (RawOrder & { fill_count_fp?: string })[] }>(creds, "GET", `/portfolio/orders?min_ts=${since}&limit=200`);
   const open = new Set<string>();
   const missed = new Set<string>();
+  // Which side each waiting fee-free buy is on (a bid buys UP, an ask buys DOWN), for follow-the-leader.
+  const openSide = new Map<string, "up" | "down">();
   for (const o of r.orders ?? []) {
     if (!o.ticker || !o.client_order_id?.startsWith(MAKER_BUY_PREFIX)) continue;
-    if (o.status === "resting") open.add(o.ticker);
+    if (o.status === "resting") {
+      open.add(o.ticker);
+      if (o.book_side) openSide.set(o.ticker, o.book_side === "bid" ? "up" : "down");
+    }
     else if (Number(o.fill_count_fp ?? 0) === 0) missed.add(o.ticker);
   }
-  return { open, missed };
+  return { open, missed, openSide };
 }
 
 export async function placeMakerBuy(creds: KalshiCredentials, order: Order, waitSeconds: number, nowMs = Date.now()): Promise<string> {
