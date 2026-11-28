@@ -19,7 +19,7 @@
   "takeProfit": 0.25,
   "bounce": {
     "fromCents": 58,
-    "toCents": 75,
+    "toCents": 80,
     "betCents": 50,
     "minSecondsLeft": 600,
     "reenter": true,
@@ -64,10 +64,7 @@
       "liveToMinutePT": 1440
     }
   },
-  "lockGain": {
-    "armPct": 0.2,
-    "giveCents": 3
-  },
+  "lockGain": null,
   "maxHoldSeconds": 600,
   "dailyLossFraction": 0.35,
   "cutLossPct": 0.5,
