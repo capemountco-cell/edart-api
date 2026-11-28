@@ -51,7 +51,14 @@
       ]
     ],
     "maxRiseCents": 0,
-    "noRebuyAfterLoss": true
+    "noRebuyAfterLoss": true,
+    "coins": [
+      "ETH",
+      "SOL",
+      "XRP",
+      "DOGE",
+      "ZEC"
+    ]
   },
   "lockGain": {
     "armPct": 0.15,
