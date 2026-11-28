@@ -96,6 +96,11 @@ describe("API trading decisions", () => {
     expect(stepped(200000)).toBeLessThanOrEqual(6000);
     const again = { ...test, bounce: { ...test.bounce, reenter: true } };
     expect(decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", again, 0, { tradedHere: true }).order?.action).toBe("buy");
+    // Not in the first minutes of a window when maxSecondsLeft is set (780 = wait 2 minutes).
+    const wait2 = { ...test, bounce: { ...test.bounce, maxSecondsLeft: 780 } };
+    expect(decide(market({ ...m, secondsLeft: 840 }), 729, sigma, flat, 1900, fresh, limits, "ZEC", wait2).order).toBeNull();
+    expect(decide(market({ ...m, secondsLeft: 840 }), 729, sigma, flat, 1900, fresh, limits, "ZEC", wait2).quant.verdict).toContain("window just opened");
+    expect(decide(market({ ...m, secondsLeft: 770 }), 729, sigma, flat, 1900, fresh, limits, "ZEC", wait2).order?.action).toBe("buy");
     // Only the coins it is set to trade.
     const zecOnly = { ...test, bounce: { ...test.bounce, coins: ["ZEC"] } };
     expect(decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", zecOnly).order?.action).toBe("buy");

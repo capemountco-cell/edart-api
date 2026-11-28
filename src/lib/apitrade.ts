@@ -214,6 +214,10 @@ export function decide(
       } else if (market.secondsLeft < bounce.minSecondsLeft) {
         bounceSide = null;
         quant.verdict = `NO BUY: bounce test, under ${minutesText(bounce.minSecondsLeft)} left`;
+      } else if (bounce.maxSecondsLeft !== undefined && market.secondsLeft > bounce.maxSecondsLeft) {
+        // Prices jump around right after a window opens; wait for them to settle.
+        bounceSide = null;
+        quant.verdict = `NO BUY: window just opened; buys start ${Math.round((900 - bounce.maxSecondsLeft) / 60)} min in`;
       } else if (context.tradedHere && !bounce.reenter) {
         bounceSide = null;
         quant.verdict = "NO BUY: bounce test, already traded this market";

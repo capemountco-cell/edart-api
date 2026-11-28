@@ -51,7 +51,8 @@
       ]
     ],
     "maxRiseCents": 0,
-    "noRebuyAfterLoss": true
+    "noRebuyAfterLoss": true,
+    "maxSecondsLeft": 780
   },
   "lockGain": {
     "armPct": 0.2,
