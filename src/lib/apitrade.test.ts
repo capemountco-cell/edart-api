@@ -119,6 +119,10 @@ describe("API trading decisions", () => {
     const onB = { ...test, bounce: { ...test.bounce, skipAfterTrend: { efficiency: 0.52, shadow: false } } };
     expect(decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", onB, 0, { prevEfficiency: 0.7 }).order).toBeNull();
     expect(decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", onB, 0, { prevEfficiency: 0.3 }).order?.action).toBe("buy");
+    // Signal B live only 4 PM-midnight PT: blocks at 6 PM, only notes at 3 AM.
+    const eveB = { ...test, bounce: { ...test.bounce, skipAfterTrend: { efficiency: 0.52, shadow: true, liveFromMinutePT: 960, liveToMinutePT: 1440 } } };
+    expect(decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", eveB, 0, { prevEfficiency: 0.7, nowMs: Date.parse("2026-11-29T02:00:00Z") }).order).toBeNull();
+    expect(decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", eveB, 0, { prevEfficiency: 0.7, nowMs: Date.parse("2026-11-28T11:00:00Z") }).order?.action).toBe("buy");
     // Only the coins it is set to trade.
     const zecOnly = { ...test, bounce: { ...test.bounce, coins: ["ZEC"] } };
     expect(decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", zecOnly).order?.action).toBe("buy");

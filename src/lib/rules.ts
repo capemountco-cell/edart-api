@@ -137,7 +137,7 @@ export const HARD_MAX_BOUNCE_BET_CENTS = 6000;
  * side is only about fair, up to betCents when the model values it fullEdgeCents or more
  * over the ask.
  */
-export type Bounce = { fromCents: number; toCents: number; betCents: number; minSecondsLeft: number; coins?: string[]; againstMove?: number; reenter?: boolean; minBetCents?: number; fullEdgeCents?: number; withMove?: boolean; betFraction?: number; maxPositions?: number; makerCoins?: string[]; makerWaitSeconds?: number; makerFallback?: boolean; ceilingSteps?: [number, number][]; maxRiseCents?: number; noRebuyAfterLoss?: boolean; maxSecondsLeft?: number; followLeader?: { waitSeconds: number }; minMove5?: number; skipAfterTrend?: { efficiency: number; shadow: boolean } };
+export type Bounce = { fromCents: number; toCents: number; betCents: number; minSecondsLeft: number; coins?: string[]; againstMove?: number; reenter?: boolean; minBetCents?: number; fullEdgeCents?: number; withMove?: boolean; betFraction?: number; maxPositions?: number; makerCoins?: string[]; makerWaitSeconds?: number; makerFallback?: boolean; ceilingSteps?: [number, number][]; maxRiseCents?: number; noRebuyAfterLoss?: boolean; maxSecondsLeft?: number; followLeader?: { waitSeconds: number }; minMove5?: number; skipAfterTrend?: { efficiency: number; shadow: boolean; liveFromMinutePT?: number; liveToMinutePT?: number } };
 
 export const DEFAULT_RULES: Rules = {
   minEntryCents: 10,
@@ -274,6 +274,11 @@ export function parseRules(value: unknown): Rules {
     // Signal B: skip after this coin's previous window trended hard (Kalshi price efficiency >= efficiency); shadow = note only.
     const sat = b["skipAfterTrend"] as Record<string, unknown> | undefined;
     if (sat && typeof sat === "object" && inRange(sat["efficiency"], [0.05, 1])) out.bounce.skipAfterTrend = { efficiency: sat["efficiency"] as number, shadow: sat["shadow"] !== false };
+      // Live (not shadow) only between these Pacific times, when set.
+      if (sat && inRange(sat["liveFromMinutePT"], [0, 1440]) && inRange(sat["liveToMinutePT"], [0, 1440]) && (sat["liveFromMinutePT"] as number) < (sat["liveToMinutePT"] as number)) {
+        out.bounce.skipAfterTrend!.liveFromMinutePT = sat["liveFromMinutePT"] as number;
+        out.bounce.skipAfterTrend!.liveToMinutePT = sat["liveToMinutePT"] as number;
+      }
     // No re-buy in a market where the latest trade lost.
     if (b["noRebuyAfterLoss"] === true) out.bounce.noRebuyAfterLoss = true;
   }
