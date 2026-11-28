@@ -71,3 +71,5 @@ each run: what changed and why, with the replay's numbers, or "kept".
 - 2026-11-28 00:21 UTC: rule change, asked for by the user: half size now (betFraction 0.03, betCents 50) after the 4:15 PM PT window went 2 wins / 2 losses (-$0.51) at full size. The hourly trend rule can still raise it again.
 
 - 2026-11-28 00:30 UTC: rule change, asked for by the user ("raise the stop further, we need data"): safety stop 50% -> 60% (drawdownStop.fraction 0.6) for the rest of Friday night; it was ~41% used. Back to 40%, counting fresh from Saturday midnight PT, at midnight.
+
+- 2026-11-28 00:35 UTC: rule change, approved by the user: buying band 55-80c -> 55-75c (bounce.toCents 75). Why: with the +25% target a buy above 75c needs 95c+; replay of 442 trades since Thursday 5 PM PT on Kalshi's 1-minute prices: top 80c -3.9c per $1, top 75c -2.6c per $1 (the 88 buys at 76-80c lost overall); lower caps didn't help (70c -3.3c, 65c -5.6c).
