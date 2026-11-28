@@ -135,7 +135,7 @@ export const HARD_MAX_BOUNCE_BET_CENTS = 6000;
  * side is only about fair, up to betCents when the model values it fullEdgeCents or more
  * over the ask.
  */
-export type Bounce = { fromCents: number; toCents: number; betCents: number; minSecondsLeft: number; coins?: string[]; againstMove?: number; reenter?: boolean; minBetCents?: number; fullEdgeCents?: number; withMove?: boolean; betFraction?: number; maxPositions?: number; makerCoins?: string[]; makerWaitSeconds?: number; makerFallback?: boolean; ceilingSteps?: [number, number][]; maxRiseCents?: number; noRebuyAfterLoss?: boolean };
+export type Bounce = { fromCents: number; toCents: number; betCents: number; minSecondsLeft: number; coins?: string[]; againstMove?: number; reenter?: boolean; minBetCents?: number; fullEdgeCents?: number; withMove?: boolean; betFraction?: number; maxPositions?: number; makerCoins?: string[]; makerWaitSeconds?: number; makerFallback?: boolean; ceilingSteps?: [number, number][]; maxRiseCents?: number; noRebuyAfterLoss?: boolean; maxSecondsLeft?: number };
 
 export const DEFAULT_RULES: Rules = {
   minEntryCents: 10,
@@ -259,6 +259,8 @@ export function parseRules(value: unknown): Rules {
     if (inRange(b["fullEdgeCents"], [1, 50])) out.bounce.fullEdgeCents = b["fullEdgeCents"] as number;
     // Don't chase: buy a side only if its price has risen at most this much since the window opened.
     if (inRange(b["maxRiseCents"], [0, 50])) out.bounce.maxRiseCents = b["maxRiseCents"] as number;
+    // No buys until the window has run a little: at most this many seconds left (900 = no wait).
+    if (inRange(b["maxSecondsLeft"], [300, 900])) out.bounce.maxSecondsLeft = b["maxSecondsLeft"] as number;
     // No re-buy in a market where the latest trade lost.
     if (b["noRebuyAfterLoss"] === true) out.bounce.noRebuyAfterLoss = true;
   }
