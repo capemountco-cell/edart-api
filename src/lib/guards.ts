@@ -90,3 +90,22 @@ export function breakerState(b: Breaker, nowMs: number): { tryFix: boolean; bloc
   }
   return { tryFix: b.refusals >= BREAKER_TRY_FIX, blocked: null };
 }
+
+/**
+ * The bet level from recent results (bounce.autoLevel), so the bot raises and lowers its own bets with
+ * no deploy: the middle level by default, the top one when the last trades made `up` or more per $1,
+ * the bottom one when they made `down` or less. Returns the rules with that level's share and minimum.
+ */
+export function autoLevelRules(rules: Rules, recent: { closedAt: string; profitCents: number; costCents: number }[]): { rules: Rules; level: number | null; perDollar: number | null } {
+  const al = rules.bounce?.autoLevel;
+  if (!al || !rules.bounce) return { rules, level: null, perDollar: null };
+  const last = [...recent].sort((a, b) => b.closedAt.localeCompare(a.closedAt)).slice(0, al.lastTrades);
+  const cost = last.reduce((s, t) => s + t.costCents, 0);
+  const perDollar = last.length >= al.minTrades && cost > 0 ? last.reduce((s, t) => s + t.profitCents, 0) / cost : null;
+  const mid = Math.floor((al.levels.length - 1) / 2);
+  let i = mid;
+  if (perDollar !== null && perDollar >= al.up) i = al.levels.length - 1;
+  else if (perDollar !== null && perDollar <= al.down) i = 0;
+  const [betFraction, betCents] = al.levels[i]!;
+  return { rules: { ...rules, bounce: { ...rules.bounce, betFraction, betCents } }, level: i + 1, perDollar };
+}

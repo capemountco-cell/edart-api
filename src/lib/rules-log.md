@@ -200,3 +200,10 @@ Applies mostly to trades bought at 72-80c (target near $1) and to the 10-minute 
 DOGE Down -$0.09 (10-min sell) then ZEC Up -$0.81 (67c -> 31c: fell 63c -> 31c within one minute with
 5 min left, through the -40% cut and -50% hard stop). User's rule: downgrade if it doesn't perform.
 Since 9 AM PT: 9 trades, 6 won, -$0.26 net from +$0.55. ZEC also benched by the coin cooldown.
+
+## 2026-11-28 ~20:10 UTC — bet level set by the bot itself (bounce.autoLevel), no deploy per change
+The user asked why each level change needs their approval ("what if I was sleeping"). Each step now picks
+the level from its last 5 closed trades (3+ needed): +2c per $1 or better -> Level 3 (6%, $1 min),
+-2c or worse -> Level 1 (3%, $0.50 min), otherwise Level 2 (4.5%, $0.75 min). The lossStreak shrink
+still applies on top. betFraction/betCents in the file are only the fallback when Kalshi doesn't answer.
+The hourly ladder task is retired (it would fight this); the 15-minute checks keep watching.

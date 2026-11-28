@@ -34,3 +34,16 @@ describe("refusal breaker", () => {
     expect(b.refusals).toBe(0);
   });
 });
+
+describe("autoLevelRules", () => {
+  it("picks the level from the last trades' profit per $1", async () => {
+    const { autoLevelRules } = await import("./guards");
+    const { DEFAULT_RULES } = await import("./rules");
+    const rules = { ...DEFAULT_RULES, bounce: { fromCents: 58, toCents: 80, betCents: 75, betFraction: 0.045, minSecondsLeft: 600, autoLevel: { levels: [[0.03, 50], [0.045, 75], [0.06, 100]] as [number, number][], lastTrades: 5, minTrades: 3, up: 0.02, down: -0.02 } } };
+    const t = (p: number, i: number) => ({ closedAt: `2026-11-28T1${i}:00:00Z`, profitCents: p, costCents: 100 });
+    expect(autoLevelRules(rules, [t(25, 1), t(25, 2), t(-40, 3), t(25, 4)]).level).toBe(3);
+    expect(autoLevelRules(rules, [t(25, 1), t(-40, 2), t(-40, 3)]).level).toBe(1);
+    expect(autoLevelRules(rules, [t(25, 1)]).level).toBe(2);
+    expect(autoLevelRules(rules, [t(25, 1), t(25, 2), t(-40, 3), t(25, 4)]).rules.bounce!.betCents).toBe(100);
+  });
+});

@@ -21,6 +21,7 @@ import { RULES } from "@/lib/rules";
 import { bounceBetCents, breaker, breakerState, noteOrder, sellWithinHeld, withinSizeCap } from "@/lib/guards";
 import { record } from "@/lib/activity";
 import { dayLedger, drawdownFrom, recentTrades } from "@/lib/ledger";
+import { autoLevelRules } from "@/lib/guards";
 import { coinLine, coinName, headline, remember } from "@/lib/thinking";
 import { cancelAllResting, cancelResting, makerBuyState, placeMakerBuy, placeResting, planResting, restingOrders, stillHeld } from "@/lib/resting";
 
@@ -268,6 +269,18 @@ export const Route = createFileRoute("/api/kalshi/tick")({
               // Kalshi didn't answer: no cooldown this step.
             }
           }
+          // The bet level from the last trades (bounce.autoLevel): no deploy needed to step up or down.
+          let R = RULES;
+          let autoLevel: number | null = null;
+          if (RULES.bounce?.autoLevel) {
+            try {
+              const al = autoLevelRules(RULES, await recentTrades(creds, RULES.drawdownStop?.days ?? 1));
+              R = al.rules;
+              autoLevel = al.level;
+            } catch {
+              // Kalshi didn't answer: the rules file's level this step.
+            }
+          }
           // Losses in a row among today's closed trades (bounce.lossStreak shrinks bets right away).
           let lossStreak = 0;
           for (const t of [...ledger.trades].sort((a, b) => b.closedAt.localeCompare(a.closedAt))) {
@@ -308,7 +321,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
                       if (RULES.bounce?.skipAfterTrend && openUp.get(market.ticker) != null)
                         prevEff.set(market.ticker, await previousEfficiency(coin.series, market.closeTime).catch(() => null));
                     }
-                    return { coin, market, spot, sigma, drift, decision: decide(market, spot, sigma, pos, balance, day, limits, coin.coin, RULES, drift, { dayProfitCents: ledger.profitCents, tradedHere: ledger.trades.some((t) => t.ticker === market.ticker), peakBid: peak?.peak ?? null, heldSeconds: peak?.heldSeconds ?? null, positionKey: `${market.ticker}|${pos.side}|${pos.contracts}|${Math.round(pos.entryCents * 100)}`, blocked, openUpCents: openUp.get(market.ticker) ?? null, lostHere: lostHere(market.ticker), follow: follow(market.ticker), move5: m5, prevEfficiency: prevEff.get(market.ticker) ?? null, coinCold: coldCoins.get(coin.coin) ?? null, lossStreak, trendCoins }) };
+                    return { coin, market, spot, sigma, drift, decision: decide(market, spot, sigma, pos, balance, day, limits, coin.coin, R, drift, { dayProfitCents: ledger.profitCents, tradedHere: ledger.trades.some((t) => t.ticker === market.ticker), peakBid: peak?.peak ?? null, heldSeconds: peak?.heldSeconds ?? null, positionKey: `${market.ticker}|${pos.side}|${pos.contracts}|${Math.round(pos.entryCents * 100)}`, blocked, openUpCents: openUp.get(market.ticker) ?? null, lostHere: lostHere(market.ticker), follow: follow(market.ticker), move5: m5, prevEfficiency: prevEff.get(market.ticker) ?? null, coinCold: coldCoins.get(coin.coin) ?? null, lossStreak, trendCoins }) };
                   } catch {
                     return null;
                   }
@@ -394,7 +407,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
                     toPlace = null;
                     errorHere = "couldn't re-read the price right before buying; not sent";
                   } else {
-                    const again = decide({ ...mk, ...fresh }, c.spot, c.sigma, held.get(mk.ticker) ?? FLAT, balance, day, limits, c.coin.coin, RULES, c.drift ?? 0, {
+                    const again = decide({ ...mk, ...fresh }, c.spot, c.sigma, held.get(mk.ticker) ?? FLAT, balance, day, limits, c.coin.coin, R, c.drift ?? 0, {
                       dayProfitCents: ledger.profitCents,
                       blocked,
                       tradedHere: ledger.trades.some((t) => t.ticker === mk.ticker),
@@ -426,7 +439,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
                     } else if (!held.has(mk.ticker) && now.side !== "none") {
                       toPlace = null;
                       errorHere = "another step just bought here; not sent";
-                    } else if (!withinSizeCap(now, toPlace, bounceBetCents(balance, RULES, Date.now()) * (RULES.bounce?.strongMove?.scale ?? 1))) {
+                    } else if (!withinSizeCap(now, toPlace, bounceBetCents(balance, R, Date.now()) * (R.bounce?.strongMove?.scale ?? 1))) {
                       toPlace = null;
                       errorHere = "size cap: this market already holds a full bet; not sent";
                     }
@@ -473,7 +486,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
               const contracts = before + placedHere.filled;
               const entryCents = (before * prior.entryCents + placedHere.filled * dc.order.priceCents) / contracts;
               const bought: Position = { side, contracts, entryCents };
-              const after = decide(mk, c.spot, c.sigma, bought, balance, day, limits, c.coin.coin, RULES, c.drift ?? 0, { dayProfitCents: ledger.profitCents });
+              const after = decide(mk, c.spot, c.sigma, bought, balance, day, limits, c.coin.coin, R, c.drift ?? 0, { dayProfitCents: ledger.profitCents });
               heldNow = { ticker: mk.ticker, position: bought, sellAtCents: after.quant.sellAt, secondsLeft: mk.secondsLeft };
             } else if (dc.position.side !== "none") {
               const left = dc.order?.action === "sell" && placedHere ? dc.position.contracts - placedHere.filled : dc.position.contracts;
@@ -580,6 +593,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
             orderError,
             // Every coin's buy that didn't go out this step, and why (multi mode
             // acts on several coins but orderError only covers the chosen one).
+            autoLevel,
             buyProblems: [...actions.entries()]
               .filter(([c, a]) => c.decision.order?.action === "buy" && !a.placed && a.orderError)
               .map(([c, a]) => `${c.coin.coin}: ${a.orderError}`),
