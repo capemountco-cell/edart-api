@@ -186,3 +186,12 @@ The user asked whether exits use more than price and time. 5.2-day replay (204 t
 live +6.1c per $1 (halves +5.6/+6.5); holdToSettle {bidCents 90, secondsLeft 300}: +6.7c (halves +6.3/+7.1).
 Riding past +25% with a trailing stop when the coin keeps moving our way tested worse (+1.1 to +6.1c); not taken.
 Applies mostly to trades bought at 72-80c (target near $1) and to the 10-minute sell; saves the sell fee.
+
+## 2026-11-28 ~20:05 UTC — full rules review (user: "make sure they account for conditionals and aren't hurting profits")
+5.2-day replay, $24 start with live sizing (rules not modeled: follow-the-leader, coin cooldown, no-re-buy, signal B):
+- live setup $67.91 (+5.7c/$1). Signal A trend condition 5 -> 6 coins: $74.27 (+6.5c, halves +5.7/+7.3);
+  plus signal A always on 4-8 AM PT (weakest block, -3.7c/$1 over 39 trades): $77.39 (+6.8c). SHIPPED both.
+- kept (each tested worse or equal): don't chase (off: account wiped; +2c allowance $51), 58-80c band, +25% target,
+  -40/-50 cut (old -50/-60 $66.91), grace, hold-to-settle (off: $59.85), 10-min sell (8 min $62.09),
+  1.5x strong bets (off: $45.76), streak shrink (off: $66.18). Buying 9-13 min left: +$2, within noise.
+- for the user: BTC -7.6c/$1 over 30 replay trades (dropping it: $83.08) but BTC is the best live coin today; kept (user's call).
