@@ -59,7 +59,9 @@
     "minMove5": 0.0005,
     "skipAfterTrend": {
       "efficiency": 0.52,
-      "shadow": true
+      "shadow": true,
+      "liveFromMinutePT": 960,
+      "liveToMinutePT": 1440
     }
   },
   "lockGain": {

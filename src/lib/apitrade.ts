@@ -261,7 +261,7 @@ export function decide(
         const toward = (bounceSide === "up" ? context.move5! : -context.move5!) * 100;
         quant.verdict = `NO BUY: ${coin} moved ${toward >= 0 ? "+" : ""}${toward.toFixed(3)}% toward ${bounceSide === "up" ? "Up" : "Down"} in 5 min; needs +${(bounce.minMove5 * 100).toFixed(2)}% (signal A)`;
         bounceSide = null;
-      } else if (bounce.skipAfterTrend && !bounce.skipAfterTrend.shadow && context.prevEfficiency != null && context.prevEfficiency >= bounce.skipAfterTrend.efficiency) {
+      } else if (bounce.skipAfterTrend && !trendShadow(bounce.skipAfterTrend, context.nowMs ?? Date.now()) && context.prevEfficiency != null && context.prevEfficiency >= bounce.skipAfterTrend.efficiency) {
         quant.verdict = `NO BUY: ${coin}'s previous window moved hard one way (efficiency ${context.prevEfficiency.toFixed(2)}); big runs tend to snap back (signal B)`;
         bounceSide = null;
       } else if (bounce.followLeader && context.follow?.[bounceSide]) {
@@ -271,7 +271,7 @@ export function decide(
       } else {
         const ask = (bounceSide === "up" ? market.upAsk : market.downAsk)!;
         quant.verdict = `BUY ${bounceSide === "up" ? "UP" : "DOWN"}: bounce test, ask ${ask}¢ in ${band}; sells at ${Math.min(99, Math.ceil(Math.ceil(ask) * (1 + rules.takeProfit)))}¢`;
-        if (bounce.skipAfterTrend?.shadow && context.prevEfficiency != null && context.prevEfficiency >= bounce.skipAfterTrend.efficiency)
+        if (bounce.skipAfterTrend && trendShadow(bounce.skipAfterTrend, context.nowMs ?? Date.now()) && context.prevEfficiency != null && context.prevEfficiency >= bounce.skipAfterTrend.efficiency)
           quant.verdict += ` · signal B would skip (previous window efficiency ${context.prevEfficiency.toFixed(2)})`;
       }
     }
@@ -495,6 +495,13 @@ export function closeAt(closes: Closes, unix: number): number | null {
 
 /** The coin's recent direction: log change per second from `minutes` ago to `spot`. */
 /** Whether nowMs falls in the busy hours (Pacific time). Pure. */
+/** Whether signal B only notes (shadow) right now: shadow unless inside its live hours, when set. */
+export function trendShadow(s: { shadow: boolean; liveFromMinutePT?: number; liveToMinutePT?: number }, nowMs: number): boolean {
+  if (s.liveFromMinutePT !== undefined && s.liveToMinutePT !== undefined)
+    return !inBusyHours({ fromMinutePT: s.liveFromMinutePT, toMinutePT: s.liveToMinutePT, weekdaysOnly: false }, nowMs);
+  return s.shadow;
+}
+
 export function inBusyHours(b: { fromMinutePT: number; toMinutePT: number; weekdaysOnly: boolean }, nowMs: number): boolean {
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", hourCycle: "h23", weekday: "short", hour: "2-digit", minute: "2-digit" })
