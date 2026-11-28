@@ -58,8 +58,10 @@
     },
     "minMove5": 0.0004,
     "minMove5OffInTrend": {
-      "coins": 5,
-      "move": 0.0002
+      "coins": 6,
+      "move": 0.0002,
+      "alwaysOnFromMinutePT": 240,
+      "alwaysOnToMinutePT": 480
     },
     "skipAfterTrend": {
       "efficiency": 0.52,

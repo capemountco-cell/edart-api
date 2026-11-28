@@ -268,10 +268,10 @@ export function decide(
         // A coin that has been losing for the last few hours tends to keep losing for a while.
         quant.verdict = `NO BUY: ${context.coinCold} (coin cooldown)`;
         bounceSide = null;
-      } else if (bounce.minMove5 !== undefined && !signalAOff(bounce, bounceSide, context.trendCoins) && (context.move5 === undefined || context.move5 === null)) {
+      } else if (bounce.minMove5 !== undefined && !signalAOff(bounce, bounceSide, context.trendCoins, context.nowMs ?? Date.now()) && (context.move5 === undefined || context.move5 === null)) {
         quant.verdict = `NO BUY: couldn't read ${coin}'s last 5 minutes on the exchange (signal A)`;
         bounceSide = null;
-      } else if (bounce.minMove5 !== undefined && !signalAOff(bounce, bounceSide, context.trendCoins) && (bounceSide === "up" ? context.move5! : -context.move5!) < bounce.minMove5) {
+      } else if (bounce.minMove5 !== undefined && !signalAOff(bounce, bounceSide, context.trendCoins, context.nowMs ?? Date.now()) && (bounceSide === "up" ? context.move5! : -context.move5!) < bounce.minMove5) {
         // Signal A: Kalshi's price ticks toward a side on noise; the coin itself must be moving that way.
         const toward = (bounceSide === "up" ? context.move5! : -context.move5!) * 100;
         quant.verdict = `NO BUY: ${coin} moved ${toward >= 0 ? "+" : ""}${toward.toFixed(3)}% toward ${bounceSide === "up" ? "Up" : "Down"} in 5 min; needs +${(bounce.minMove5 * 100).toFixed(2)}% (signal A)`;
@@ -287,7 +287,7 @@ export function decide(
         const ask = (bounceSide === "up" ? market.upAsk : market.downAsk)!;
         quant.verdict = `BUY ${bounceSide === "up" ? "UP" : "DOWN"}: bounce test, ask ${ask}¢ in ${band}; sells at ${Math.min(99, Math.ceil(Math.ceil(ask) * (1 + rules.takeProfit)))}¢`;
         // Signal A in shadow (bounce.minMove5Shadow): buy anyway, but say it would have skipped, for the tally.
-        if (bounce.minMove5 !== undefined && signalAOff(bounce, bounceSide, context.trendCoins) && context.move5 != null && (bounceSide === "up" ? context.move5 : -context.move5) < bounce.minMove5)
+        if (bounce.minMove5 !== undefined && signalAOff(bounce, bounceSide, context.trendCoins, context.nowMs ?? Date.now()) && context.move5 != null && (bounceSide === "up" ? context.move5 : -context.move5) < bounce.minMove5)
           quant.verdict += ` · signal A would skip (moved ${((bounceSide === "up" ? context.move5 : -context.move5) * 100).toFixed(3)}%${bounce.minMove5Shadow ? "" : `; off: ${context.trendCoins?.[bounceSide] ?? 0} coins trending ${bounceSide}`})`;
         if (bounce.skipAfterTrend && trendShadow(bounce.skipAfterTrend, context.nowMs ?? Date.now()) && context.prevEfficiency != null && context.prevEfficiency >= bounce.skipAfterTrend.efficiency)
           quant.verdict += ` · signal B would skip (previous window efficiency ${context.prevEfficiency.toFixed(2)})`;
@@ -583,9 +583,22 @@ export async function coinbaseSpotSigma(
 
 /** Log change of the coin's price over the last `minutes` (from Coinbase 1-minute closes); null when unknown. */
 /** Signal A is off when in shadow, or (minMove5OffInTrend) while enough coins move the same way: a market-wide trend, where it blocked winners. */
-export function signalAOff(bounce: { minMove5Shadow?: boolean; minMove5OffInTrend?: { coins: number; move: number } }, side: "up" | "down", trend?: { up: number; down: number }): boolean {
+export function signalAOff(
+  bounce: { minMove5Shadow?: boolean; minMove5OffInTrend?: { coins: number; move: number; alwaysOnFromMinutePT?: number; alwaysOnToMinutePT?: number } },
+  side: "up" | "down",
+  trend?: { up: number; down: number },
+  nowMs = Date.now(),
+): boolean {
   if (bounce.minMove5Shadow) return true;
-  return !!bounce.minMove5OffInTrend && !!trend && trend[side] >= bounce.minMove5OffInTrend.coins;
+  const mt = bounce.minMove5OffInTrend;
+  if (!mt || !trend || trend[side] < mt.coins) return false;
+  // Hours when signal A always applies (the weak early-morning stretch in the replay).
+  if (mt.alwaysOnFromMinutePT !== undefined && mt.alwaysOnToMinutePT !== undefined) {
+    const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", hourCycle: "h23", hour: "2-digit", minute: "2-digit" }).formatToParts(new Date(nowMs)).map((x) => [x.type, x.value]));
+    const mins = Number(p["hour"]) * 60 + Number(p["minute"]);
+    if (mins >= mt.alwaysOnFromMinutePT && mins < mt.alwaysOnToMinutePT) return false;
+  }
+  return true;
 }
 
 export function moveOver(spot: number, closes: Closes, minutes: number, nowMs = Date.now()): number | null {
