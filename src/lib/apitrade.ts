@@ -108,7 +108,7 @@ export function decide(
   /** Now, and today's closed-trade profit (Kalshi's numbers), for the rules' guards. */
   /** peakBid: the held side's best bid since it was bought (cents), for judging the trade live. */
   /** heldSeconds: how long the held trade has been held (since its latest buy). */
-  context: { nowMs?: number; dayProfitCents?: number | null; tradedHere?: boolean; peakBid?: number | null; heldSeconds?: number | null; blocked?: string | null; openUpCents?: number | null } = {},
+  context: { nowMs?: number; dayProfitCents?: number | null; tradedHere?: boolean; peakBid?: number | null; heldSeconds?: number | null; blocked?: string | null; openUpCents?: number | null; lostHere?: boolean } = {},
 ): Decision {
   // Busy hours (the rules' busyHours): smaller bets and, when set, a tighter loss cut.
   const busy = rules.busyHours !== null && inBusyHours(rules.busyHours, context.nowMs ?? Date.now());
@@ -217,6 +217,10 @@ export function decide(
       } else if (context.tradedHere && !bounce.reenter) {
         bounceSide = null;
         quant.verdict = "NO BUY: bounce test, already traded this market";
+      } else if (bounce.noRebuyAfterLoss && context.lostHere) {
+        // A market that just cut a trade is usually still moving the wrong way.
+        bounceSide = null;
+        quant.verdict = "NO BUY: the last trade in this market lost; no re-buy here";
       } else if (!bounceSide) {
         quant.verdict = bounce.withMove
           ? `NO BUY: buys the side ${coin} is moving toward at ${band}; it's moving ${recentDrift > 0 ? "up" : recentDrift < 0 ? "down" : "nowhere"}, Up ${market.upAsk ?? "?"}¢, Down ${market.downAsk ?? "?"}¢`

@@ -50,7 +50,8 @@
         6000
       ]
     ],
-    "maxRiseCents": 0
+    "maxRiseCents": 0,
+    "noRebuyAfterLoss": true
   },
   "lockGain": null,
   "maxHoldSeconds": 600,
