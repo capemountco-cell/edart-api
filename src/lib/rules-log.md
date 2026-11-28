@@ -79,3 +79,5 @@ each run: what changed and why, with the replay's numbers, or "kept".
 - 2026-11-28 01:27 UTC: bet ladder level 1 -> 2 (betFraction 0.045, betCents 75), approved by the user: since the don't-chase rule went live (00:36 UTC) 12 trades, 10 won, +11.2c per $1, meeting the ladder rule (12+ trades, +2c per $1). The ladder now counts only trades since the latest rule change.
 
 - 2026-11-28 02:21 UTC: bet ladder level 2 -> 3 (betFraction 0.06, betCents 100), by the user's pre-approved ladder rule: since don't-chase went live (00:36 UTC) 25 trades, 19 won, +3.7c per $1.
+
+- 2026-11-28 02:30 UTC: rule change, approved by the user: no re-buy in a 15-minute market after the latest trade there lost (bounce.noRebuyAfterLoss). Re-buys after a loss: live 17 trades, 59% won, -15c per $1; replay 15 trades, 40% won, -23c per $1. Re-buys after a win are fine (live -0.1c, replay +4.4c) and stay allowed.
