@@ -54,7 +54,7 @@
     "noRebuyAfterLoss": true
   },
   "lockGain": {
-    "armPct": 0.15,
+    "armPct": 0.2,
     "giveCents": 3
   },
   "maxHoldSeconds": 600,
