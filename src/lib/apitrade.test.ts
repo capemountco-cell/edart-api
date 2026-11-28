@@ -382,3 +382,20 @@ describe("busy hours", () => {
     expect(inBusyHours({ ...b, weekdaysOnly: false }, Date.parse("2026-11-28T16:45:00Z"))).toBe(true);
   });
 });
+
+describe("bounce.lossStreak", () => {
+  it("shrinks the bet after 2 and 3 losses in a row", async () => {
+    const { decide } = await import("./apitrade");
+    const { DEFAULT_RULES } = await import("./rules");
+    const rules = { ...DEFAULT_RULES, takeProfit: 0.25, bounce: { fromCents: 58, toCents: 80, betCents: 100, betFraction: 0.06, minSecondsLeft: 600, withMove: true, reenter: true, maxRiseCents: 0, lossStreak: { after2: 0.75, after3: 0.5 } } };
+    const m: any = { ticker: "KXDOGE15M-26NOV281145-45", closeTime: "2026-11-28T16:45:00Z", secondsLeft: 630, target: 0.056263, upAsk: 39, upBid: 38, downAsk: 62, downBid: 61, depth: { up: [{ ask: 39, contracts: 500 }], down: [{ ask: 62, contracts: 500 }] } };
+    const cost = (st: number) => {
+      const d = decide(m, 0.05622, 0.0012, { side: "none", contracts: 0, entryCents: 0 }, 1000, { buys: 0, spentCents: 0 }, { stakeCents: 1000, maxTradesPerDay: 1e6, maxSpentCentsPerDay: 1e9 } as any, "DOGE", rules as any, -2e-6, { dayProfitCents: 0, openUpCents: 37, move5: -0.0005, nowMs: Date.parse("2026-11-28T16:34:30Z"), lossStreak: st });
+      if (!d.order) throw new Error(String(d.refused ?? d.quant.verdict));
+      return d.order.count * d.order.priceCents;
+    };
+    expect(cost(1)).toBeGreaterThan(90);
+    expect(cost(2)).toBeLessThan(cost(1) * 0.8);
+    expect(cost(3)).toBeLessThan(cost(1) * 0.55);
+  });
+});

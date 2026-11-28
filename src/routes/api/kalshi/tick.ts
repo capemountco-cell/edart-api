@@ -268,6 +268,12 @@ export const Route = createFileRoute("/api/kalshi/tick")({
               // Kalshi didn't answer: no cooldown this step.
             }
           }
+          // Losses in a row among today's closed trades (bounce.lossStreak shrinks bets right away).
+          let lossStreak = 0;
+          for (const t of [...ledger.trades].sort((a, b) => b.closedAt.localeCompare(a.closedAt))) {
+            if (t.profitCents < -0.5) lossStreak++;
+            else break;
+          }
           // Signal A (the coin's own 5-minute move) and signal B (the previous window's efficiency), by ticker.
           const move5 = new Map<string, number | null>();
           const b = RULES.bounce;
@@ -293,7 +299,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
                       if (RULES.bounce?.skipAfterTrend && openUp.get(market.ticker) != null)
                         prevEff.set(market.ticker, await previousEfficiency(coin.series, market.closeTime).catch(() => null));
                     }
-                    return { coin, market, spot, sigma, drift, decision: decide(market, spot, sigma, pos, balance, day, limits, coin.coin, RULES, drift, { dayProfitCents: ledger.profitCents, tradedHere: ledger.trades.some((t) => t.ticker === market.ticker), peakBid: peak?.peak ?? null, heldSeconds: peak?.heldSeconds ?? null, positionKey: `${market.ticker}|${pos.side}|${pos.contracts}|${Math.round(pos.entryCents * 100)}`, blocked, openUpCents: openUp.get(market.ticker) ?? null, lostHere: lostHere(market.ticker), follow: follow(market.ticker), move5: m5, prevEfficiency: prevEff.get(market.ticker) ?? null, coinCold: coldCoins.get(coin.coin) ?? null }) };
+                    return { coin, market, spot, sigma, drift, decision: decide(market, spot, sigma, pos, balance, day, limits, coin.coin, RULES, drift, { dayProfitCents: ledger.profitCents, tradedHere: ledger.trades.some((t) => t.ticker === market.ticker), peakBid: peak?.peak ?? null, heldSeconds: peak?.heldSeconds ?? null, positionKey: `${market.ticker}|${pos.side}|${pos.contracts}|${Math.round(pos.entryCents * 100)}`, blocked, openUpCents: openUp.get(market.ticker) ?? null, lostHere: lostHere(market.ticker), follow: follow(market.ticker), move5: m5, prevEfficiency: prevEff.get(market.ticker) ?? null, coinCold: coldCoins.get(coin.coin) ?? null, lossStreak }) };
                   } catch {
                     return null;
                   }
@@ -389,6 +395,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
                       move5: move5.get(mk.ticker) ?? null,
                       prevEfficiency: prevEff.get(mk.ticker) ?? null,
                       coinCold: coldCoins.get(c.coin.coin) ?? null,
+                      lossStreak,
                     });
                     toPlace = again.order?.action === "buy" ? again.order : null;
                     if (!toPlace) errorHere = "the price moved before the order went out; not sent";

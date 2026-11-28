@@ -141,7 +141,7 @@ export const HARD_MAX_BOUNCE_BET_CENTS = 6000;
  * side is only about fair, up to betCents when the model values it fullEdgeCents or more
  * over the ask.
  */
-export type Bounce = { fromCents: number; toCents: number; betCents: number; minSecondsLeft: number; coins?: string[]; againstMove?: number; reenter?: boolean; minBetCents?: number; fullEdgeCents?: number; withMove?: boolean; betFraction?: number; maxPositions?: number; makerCoins?: string[]; makerWaitSeconds?: number; makerFallback?: boolean; ceilingSteps?: [number, number][]; maxRiseCents?: number; noRebuyAfterLoss?: boolean; maxSecondsLeft?: number; followLeader?: { waitSeconds: number }; minMove5?: number; strongMove?: { min: number; scale: number }; coinCooldown?: { hours: number; minTrades: number }; skipAfterTrend?: { efficiency: number; shadow: boolean; liveFromMinutePT?: number; liveToMinutePT?: number } };
+export type Bounce = { fromCents: number; toCents: number; betCents: number; minSecondsLeft: number; coins?: string[]; againstMove?: number; reenter?: boolean; minBetCents?: number; fullEdgeCents?: number; withMove?: boolean; betFraction?: number; maxPositions?: number; makerCoins?: string[]; makerWaitSeconds?: number; makerFallback?: boolean; ceilingSteps?: [number, number][]; maxRiseCents?: number; noRebuyAfterLoss?: boolean; maxSecondsLeft?: number; followLeader?: { waitSeconds: number }; minMove5?: number; strongMove?: { min: number; scale: number }; lossStreak?: { after2: number; after3: number }; coinCooldown?: { hours: number; minTrades: number }; skipAfterTrend?: { efficiency: number; shadow: boolean; liveFromMinutePT?: number; liveToMinutePT?: number } };
 
 export const DEFAULT_RULES: Rules = {
   minEntryCents: 10,
@@ -280,6 +280,8 @@ export function parseRules(value: unknown): Rules {
     // Strong signal: bet `scale` times as much when the coin moved at least `min` (log) our way in 5 minutes.
     const sm = b["strongMove"] as Record<string, unknown> | undefined;
     if (sm && typeof sm === "object" && inRange(sm["min"], [0, 0.05]) && inRange(sm["scale"], [1, 2])) out.bounce.strongMove = { min: sm["min"] as number, scale: sm["scale"] as number };
+    const ls = b["lossStreak"] as Record<string, unknown> | undefined;
+    if (ls && typeof ls === "object" && inRange(ls["after2"], [0.1, 1]) && inRange(ls["after3"], [0.1, 1])) out.bounce.lossStreak = { after2: ls["after2"] as number, after3: ls["after3"] as number };
     // Coin cooldown: a coin whose trades opened in the last `hours` (at least minTrades) lost money sits out.
     const cc = b["coinCooldown"] as Record<string, unknown> | undefined;
     if (cc && typeof cc === "object" && inRange(cc["hours"], [0.25, 48]) && inRange(cc["minTrades"], [1, 50])) out.bounce.coinCooldown = { hours: cc["hours"] as number, minTrades: cc["minTrades"] as number };
