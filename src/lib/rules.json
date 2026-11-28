@@ -62,6 +62,10 @@
       "shadow": true,
       "liveFromMinutePT": 960,
       "liveToMinutePT": 1440
+    },
+    "coinCooldown": {
+      "hours": 3,
+      "minTrades": 3
     }
   },
   "lockGain": null,

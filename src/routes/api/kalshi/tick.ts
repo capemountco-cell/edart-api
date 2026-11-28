@@ -246,6 +246,28 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           };
           // Where each market's window opened (the don't-chase rule), by ticker.
           const openUp = new Map<string, number | null>();
+          // Coin cooldown (bounce.coinCooldown): coins whose recent trades lost money sit out.
+          const coldCoins = new Map<string, string>();
+          if (RULES.bounce?.coinCooldown) {
+            const cc = RULES.bounce.coinCooldown;
+            try {
+              const recent = await recentTrades(creds, RULES.drawdownStop?.days ?? 1);
+              const since = Date.now() - cc.hours * 3_600_000;
+              const byCoin = new Map<string, { n: number; cents: number }>();
+              for (const t of recent) {
+                if (Date.parse(t.openedAt) < since) continue;
+                const c = t.ticker.replace(/^KX/, "").replace(/15M-.*$/, "");
+                const s = byCoin.get(c) ?? { n: 0, cents: 0 };
+                s.n++;
+                s.cents += t.profitCents;
+                byCoin.set(c, s);
+              }
+              for (const [c, s] of byCoin)
+                if (s.n >= cc.minTrades && s.cents < 0) coldCoins.set(c, `${c} is down ${(-s.cents).toFixed(0)}¢ over its last ${s.n} trades in ${cc.hours} h; sitting out`);
+            } catch {
+              // Kalshi didn't answer: no cooldown this step.
+            }
+          }
           // Signal A (the coin's own 5-minute move) and signal B (the previous window's efficiency), by ticker.
           const move5 = new Map<string, number | null>();
           const prevEff = new Map<string, number | null>();
@@ -262,7 +284,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
                     const peak = await peakBid(creds, coin, market.ticker, pos);
                     if (RULES.bounce?.maxRiseCents !== undefined && pos.side === "none" && market.secondsLeft >= RULES.bounce.minSecondsLeft)
                       openUp.set(market.ticker, await windowOpenMid(coin.series, market.ticker, market.closeTime).catch(() => null));
-                    return { coin, market, spot, sigma, drift, decision: decide(market, spot, sigma, pos, balance, day, limits, coin.coin, RULES, drift, { dayProfitCents: ledger.profitCents, tradedHere: ledger.trades.some((t) => t.ticker === market.ticker), peakBid: peak?.peak ?? null, heldSeconds: peak?.heldSeconds ?? null, positionKey: `${market.ticker}|${pos.side}|${pos.contracts}|${Math.round(pos.entryCents * 100)}`, blocked, openUpCents: openUp.get(market.ticker) ?? null, lostHere: lostHere(market.ticker), follow: follow(market.ticker), move5: m5, prevEfficiency: prevEff.get(market.ticker) ?? null }) };
+                    return { coin, market, spot, sigma, drift, decision: decide(market, spot, sigma, pos, balance, day, limits, coin.coin, RULES, drift, { dayProfitCents: ledger.profitCents, tradedHere: ledger.trades.some((t) => t.ticker === market.ticker), peakBid: peak?.peak ?? null, heldSeconds: peak?.heldSeconds ?? null, positionKey: `${market.ticker}|${pos.side}|${pos.contracts}|${Math.round(pos.entryCents * 100)}`, blocked, openUpCents: openUp.get(market.ticker) ?? null, lostHere: lostHere(market.ticker), follow: follow(market.ticker), move5: m5, prevEfficiency: prevEff.get(market.ticker) ?? null, coinCold: coldCoins.get(coin.coin) ?? null }) };
                   } catch {
                     return null;
                   }
@@ -357,6 +379,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
                       follow: follow(mk.ticker),
                       move5: move5.get(mk.ticker) ?? null,
                       prevEfficiency: prevEff.get(mk.ticker) ?? null,
+                      coinCold: coldCoins.get(c.coin.coin) ?? null,
                     });
                     toPlace = again.order?.action === "buy" ? again.order : null;
                     if (!toPlace) errorHere = "the price moved before the order went out; not sent";

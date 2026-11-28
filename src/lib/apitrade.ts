@@ -108,7 +108,7 @@ export function decide(
   /** Now, and today's closed-trade profit (Kalshi's numbers), for the rules' guards. */
   /** peakBid: the held side's best bid since it was bought (cents), for judging the trade live. */
   /** heldSeconds: how long the held trade has been held (since its latest buy). */
-  context: { nowMs?: number; dayProfitCents?: number | null; tradedHere?: boolean; peakBid?: number | null; heldSeconds?: number | null; blocked?: string | null; openUpCents?: number | null; positionKey?: string; lostHere?: boolean; follow?: { up?: string | null; down?: string | null }; move5?: number | null; prevEfficiency?: number | null } = {},
+  context: { nowMs?: number; dayProfitCents?: number | null; tradedHere?: boolean; peakBid?: number | null; heldSeconds?: number | null; blocked?: string | null; openUpCents?: number | null; positionKey?: string; lostHere?: boolean; follow?: { up?: string | null; down?: string | null }; move5?: number | null; prevEfficiency?: number | null; coinCold?: string | null } = {},
 ): Decision {
   // Busy hours (the rules' busyHours): smaller bets and, when set, a tighter loss cut.
   const busy = rules.busyHours !== null && inBusyHours(rules.busyHours, context.nowMs ?? Date.now());
@@ -257,6 +257,10 @@ export function decide(
         const opened = bounceSide === "up" ? context.openUpCents! : 100 - context.openUpCents!;
         const ask = bounceSide === "up" ? market.upAsk! : market.downAsk!;
         quant.verdict = `NO BUY: ${bounceSide === "up" ? "Up" : "Down"} already rose ${Math.round(ask - opened)}¢ since the window opened (${Math.round(opened)}¢ -> ${ask}¢); don't chase`;
+        bounceSide = null;
+      } else if (bounce.coinCooldown && context.coinCold) {
+        // A coin that has been losing for the last few hours tends to keep losing for a while.
+        quant.verdict = `NO BUY: ${context.coinCold} (coin cooldown)`;
         bounceSide = null;
       } else if (bounce.minMove5 !== undefined && (context.move5 === undefined || context.move5 === null)) {
         quant.verdict = `NO BUY: couldn't read ${coin}'s last 5 minutes on the exchange (signal A)`;

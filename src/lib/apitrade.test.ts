@@ -123,6 +123,10 @@ describe("API trading decisions", () => {
     const eveB = { ...test, bounce: { ...test.bounce, skipAfterTrend: { efficiency: 0.52, shadow: true, liveFromMinutePT: 960, liveToMinutePT: 1440 } } };
     expect(decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", eveB, 0, { prevEfficiency: 0.7, nowMs: Date.parse("2026-11-29T02:00:00Z") }).order).toBeNull();
     expect(decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", eveB, 0, { prevEfficiency: 0.7, nowMs: Date.parse("2026-11-28T11:00:00Z") }).order?.action).toBe("buy");
+    // Coin cooldown: refused while the coin is cold, allowed otherwise.
+    const cool = { ...test, bounce: { ...test.bounce, coinCooldown: { hours: 3, minTrades: 3 } } };
+    expect(decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", cool, 0, { coinCold: "ZEC is down 60¢ over its last 3 trades in 3 h; sitting out" }).order).toBeNull();
+    expect(decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", cool, 0, { coinCold: null }).order?.action).toBe("buy");
     // Only the coins it is set to trade.
     const zecOnly = { ...test, bounce: { ...test.bounce, coins: ["ZEC"] } };
     expect(decide(m, 729, sigma, flat, 1900, fresh, limits, "ZEC", zecOnly).order?.action).toBe("buy");
