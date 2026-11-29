@@ -315,3 +315,7 @@ Keep or bring back at the next hourly check on live numbers; ZEC returns once re
     - +3c or better over the last 20: 8%.
   - Medium and low results can't move it, and medium buys keep the general automatic level at 0.5x.
   - Today (2 high-confidence trades, 1 won) it stays at 3% x 1.5 = 4.5%, the same as before. It only grows as high-confidence trades prove themselves.
+- 2026-11-29 12:30 UTC: the user's idea ("if it's truly really low confidence we only bet cents like $0.10"): low-confidence buys come back at a flat ~10-12 cents instead of being skipped. New bounce.confidence.lowBetCents 10 (+2 so the stake clears Kalshi's 10c minimum after rounding contracts down). bounce.maxSecondsLeft 599 -> 780.
+  - Early buys (10-13 min left) that aren't medium confidence buy again under the old filters (don't-chase, signal A/B) at the token size, so the low tier produces live results for pennies.
+  - High (5-10 min, calm) keeps 1.5x on its own level; medium (trend carrying on) keeps 0.5x.
+  - Fees: a 1c fee on a 12c bet is ~8%, so the low tier will show a few cents of fees per trade. Judge it on win rate and price moves, not dollars.

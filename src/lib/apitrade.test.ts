@@ -323,6 +323,18 @@ describe("API trading decisions", () => {
     expect(highLevelFraction(r, Array.from({ length: 20 }, (_, i) => med(i, 50)))).toBe(0.03);
   });
 
+  it("low confidence with lowBetCents bets a flat 10 cents, whatever the balance or level", async () => {
+    const { DEFAULT_RULES } = await import("./rules");
+    const conf = { minSecondsLeft: 300, maxSecondsLeft: 600, maxMove1: 0.00026, highScale: 1.5, lowScale: 0.5, lowBetCents: 10 };
+    const r: Rules = { ...DEFAULT_RULES, takeProfit: 0.25, trendMinutes: 15, bounce: { fromCents: 65, toCents: 72, betCents: 200, betFraction: 0.06, minSecondsLeft: 600, maxSecondsLeft: 780, withMove: true, confidence: conf } };
+    const rising = 1 / 100 / (15 * 60);
+    const m = market({ secondsLeft: 700, upAsk: 68, upBid: 66, downAsk: 34, downBid: 32 });
+    const d = decide(m, 729, sigma, flat, 50000, fresh, { ...limits, maxSpentCentsPerDay: 1e9 }, "ZEC", r, rising, { move1: 0.0001 });
+    expect(d.quant.verdict + " | " + d.refused).toContain("low confidence");
+    expect(d.order).toMatchObject({ action: "buy", outcome: "yes" });
+    expect(d.order!.count * d.order!.priceCents).toBeLessThanOrEqual(12);
+  });
+
   it("refuses a buy past a daily limit or the balance, and says why", () => {
     const m = market();
     expect(decide(m, 729.88, sigma, flat, 1500, { buys: 30, spentCents: 0 }, limits).refused).toMatch(/30 buys/);
