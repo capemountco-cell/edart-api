@@ -5,7 +5,7 @@
 
 import { dedupeKey, kalshi, onOfferUpTo, type Coin, type KalshiCredentials, type ZecMarket } from "./kalshi";
 import { analyse, driftPerSecond, maxBuy, EXIT_BY_SECONDS, expectedReturn, quantLine, signalFor, type Quant, type Readings } from "./quant";
-import { buyGuard, HARD_MAX_BET_CENTS, HARD_MAX_BOUNCE_BET_CENTS, minutesText, RULES, type Rules } from "./rules";
+import { buyGuard, HARD_MAX_BET_CENTS, HARD_MAX_BOUNCE_BET_CENTS, minutesText, RULES, type Bounce, type Rules } from "./rules";
 
 /**
  * Bets are sized by the Kelly rule: buying at price c a side whose real
@@ -108,7 +108,7 @@ export function decide(
   /** Now, and today's closed-trade profit (Kalshi's numbers), for the rules' guards. */
   /** peakBid: the held side's best bid since it was bought (cents), for judging the trade live. */
   /** heldSeconds: how long the held trade has been held (since its latest buy). */
-  context: { nowMs?: number; dayProfitCents?: number | null; tradedHere?: boolean; peakBid?: number | null; heldSeconds?: number | null; blocked?: string | null; openUpCents?: number | null; positionKey?: string; lostHere?: boolean; follow?: { up?: string | null; down?: string | null }; move5?: number | null; prevEfficiency?: number | null; coinCold?: string | null; lossStreak?: number; trendCoins?: { up: number; down: number } | undefined } = {},
+  context: { nowMs?: number; dayProfitCents?: number | null; tradedHere?: boolean; peakBid?: number | null; heldSeconds?: number | null; blocked?: string | null; openUpCents?: number | null; positionKey?: string; lostHere?: boolean; follow?: { up?: string | null; down?: string | null }; move5?: number | null; move1?: number | null; prevEfficiency?: number | null; coinCold?: string | null; lossStreak?: number; trendCoins?: { up: number; down: number } | undefined } = {},
 ): Decision {
   // Busy hours (the rules' busyHours): smaller bets and, when set, a tighter loss cut.
   const busy = rules.busyHours !== null && inBusyHours(rules.busyHours, context.nowMs ?? Date.now());
@@ -166,6 +166,7 @@ export function decide(
   const bounce = rules.manualMode ? null : rules.bounce;
   const modeName = rules.manualMode ? "manual mode" : "bounce test";
   let bounceSide: "up" | "down" | null = null;
+  let highConf = false;
   if (rules.manualMode || bounce) {
     if (position.side !== "none" && position.entryCents > 0) {
       const bid = position.side === "up" ? market.upBid : market.downBid;
@@ -245,10 +246,13 @@ export function decide(
         bounceSide = toward && inBand(toward === "up" ? market.upAsk : market.downAsk) ? toward : null;
       }
       const band = `${bounce.fromCents}-${bounce.toCents}¢`;
+      // Confidence (bounce.confidence): 5-10 min left and a calm last minute (no spike) was the one group that made money
+      // on the 2-second log (rnd_log 2026-11-29 11:30 UTC); those buys skip the timing, don't-chase and signal A filters.
+      highConf = isHighConfidence(bounce, bounceSide, market.secondsLeft, context.move1);
       if (bounce.coins && !bounce.coins.includes(coin.toUpperCase())) {
         bounceSide = null;
         quant.verdict = `NO BUY: bounce test trades ${bounce.coins.join(", ")} only`;
-      } else if (market.secondsLeft < bounce.minSecondsLeft) {
+      } else if (market.secondsLeft < bounce.minSecondsLeft && !highConf) {
         bounceSide = null;
         quant.verdict = `NO BUY: bounce test, under ${minutesText(bounce.minSecondsLeft)} left`;
       } else if (bounce.maxSecondsLeft !== undefined && market.secondsLeft > bounce.maxSecondsLeft) {
@@ -274,11 +278,12 @@ export function decide(
         const moved = recentDrift * rules.trendMinutes * 60 * 100;
         quant.verdict = `NO BUY: bounce test waits for a ${(bounce.againstMove * 100).toFixed(1)}%+ ${rules.trendMinutes}-minute move against ${bounceSide === "up" ? "Up" : "Down"}; ${coin} moved ${moved >= 0 ? "+" : ""}${moved.toFixed(2)}%`;
         bounceSide = null;
-      } else if (bounce.maxRiseCents !== undefined && (context.openUpCents === undefined || context.openUpCents === null)) {
+      } else if (!highConf && bounce.maxRiseCents !== undefined && (context.openUpCents === undefined || context.openUpCents === null)) {
         // Don't chase: without the window's opening price, don't buy.
         quant.verdict = `NO BUY: couldn't read where ${coin}'s window opened (don't-chase rule)`;
         bounceSide = null;
       } else if (
+        !highConf &&
         bounce.maxRiseCents !== undefined &&
         (bounceSide === "up" ? market.upAsk! : market.downAsk!) > (bounceSide === "up" ? context.openUpCents! : 100 - context.openUpCents!) + bounce.maxRiseCents
       ) {
@@ -292,10 +297,10 @@ export function decide(
         // A coin that has been losing for the last few hours tends to keep losing for a while.
         quant.verdict = `NO BUY: ${context.coinCold} (coin cooldown)`;
         bounceSide = null;
-      } else if (bounce.minMove5 !== undefined && !signalAOff(bounce, bounceSide, context.trendCoins, context.nowMs ?? Date.now()) && (context.move5 === undefined || context.move5 === null)) {
+      } else if (!highConf && bounce.minMove5 !== undefined && !signalAOff(bounce, bounceSide, context.trendCoins, context.nowMs ?? Date.now()) && (context.move5 === undefined || context.move5 === null)) {
         quant.verdict = `NO BUY: couldn't read ${coin}'s last 5 minutes on the exchange (signal A)`;
         bounceSide = null;
-      } else if (bounce.minMove5 !== undefined && !signalAOff(bounce, bounceSide, context.trendCoins, context.nowMs ?? Date.now()) && (bounceSide === "up" ? context.move5! : -context.move5!) < bounce.minMove5) {
+      } else if (!highConf && bounce.minMove5 !== undefined && !signalAOff(bounce, bounceSide, context.trendCoins, context.nowMs ?? Date.now()) && (bounceSide === "up" ? context.move5! : -context.move5!) < bounce.minMove5) {
         // Signal A: Kalshi's price ticks toward a side on noise; the coin itself must be moving that way.
         const toward = (bounceSide === "up" ? context.move5! : -context.move5!) * 100;
         quant.verdict = `NO BUY: ${coin} moved ${toward >= 0 ? "+" : ""}${toward.toFixed(3)}% toward ${bounceSide === "up" ? "Up" : "Down"} in 5 min; needs +${(bounce.minMove5 * 100).toFixed(2)}% (signal A)`;
@@ -310,6 +315,7 @@ export function decide(
       } else {
         const ask = (bounceSide === "up" ? market.upAsk : market.downAsk)!;
         quant.verdict = `BUY ${bounceSide === "up" ? "UP" : "DOWN"}: bounce test, ask ${ask}¢ in ${band}; sells at ${Math.min(99, Math.ceil(Math.ceil(ask) * (1 + rules.takeProfit)))}¢`;
+        if (bounce.confidence) quant.verdict += highConf ? " · high confidence, bigger bet" : " · low confidence, smaller bet";
         // Signal A in shadow (bounce.minMove5Shadow): buy anyway, but say it would have skipped, for the tally.
         if (bounce.minMove5 !== undefined && signalAOff(bounce, bounceSide, context.trendCoins, context.nowMs ?? Date.now()) && context.move5 != null && (bounceSide === "up" ? context.move5 : -context.move5) < bounce.minMove5)
           quant.verdict += ` · signal A would skip (moved ${((bounceSide === "up" ? context.move5 : -context.move5) * 100).toFixed(3)}%${bounce.minMove5Shadow ? "" : `; off: ${context.trendCoins?.[bounceSide] ?? 0} coins trending ${bounceSide}`})`;
@@ -387,7 +393,8 @@ export function decide(
     const ceiling = steps ? steps.filter(([from]) => balanceCents >= from).reduce((cap, [, c]) => c, steps[0]![1]) : HARD_MAX_STAKE_CENTS;
     // Strong signal (bounce.strongMove): a bigger bet when the coin itself moved clearly our way.
     const toward = context.move5 == null ? null : bounceSide === "up" ? context.move5 : -context.move5;
-    const strongScale = bounce.strongMove && toward !== null && toward >= bounce.strongMove.min ? bounce.strongMove.scale : 1;
+    // With bounce.confidence set, the confidence tier replaces the strong-move boost.
+    const strongScale = bounce.confidence ? (highConf ? bounce.confidence.highScale : bounce.confidence.lowScale) : bounce.strongMove && toward !== null && toward >= bounce.strongMove.min ? bounce.strongMove.scale : 1;
     // Losing streak (bounce.lossStreak): smaller bets right away after 2 or 3 losses in a row, back to full after a win.
     const streak = context.lossStreak ?? 0;
     const streakScale = bounce.lossStreak && streak >= 3 ? bounce.lossStreak.after3 : bounce.lossStreak && streak >= 2 ? bounce.lossStreak.after2 : 1;
@@ -615,14 +622,14 @@ export async function coinbaseSpotSigma(
   product: string,
   now = Date.now(),
   trendMinutes = RULES.trendMinutes,
-): Promise<{ spot: number; sigma: number | null; drift: number; move5: number | null }> {
+): Promise<{ spot: number; sigma: number | null; drift: number; move5: number | null; move1: number | null }> {
   const [ticker, info] = await Promise.all([
     json<{ bid: string; ask: string }>(`https://api.exchange.coinbase.com/products/${product}/ticker`),
     candleInfo(product, now),
   ]);
   const spot = (Number(ticker.bid) + Number(ticker.ask)) / 2;
   if (!(spot > 0)) throw new Error(`no exchange price for ${product} right now`);
-  return { spot, sigma: info.sigma, drift: recentDrift(spot, info.closes, trendMinutes, now), move5: moveOver(spot, info.closes, 5, now) };
+  return { spot, sigma: info.sigma, drift: recentDrift(spot, info.closes, trendMinutes, now), move5: moveOver(spot, info.closes, 5, now), move1: moveOver(spot, info.closes, 1, now) };
 }
 
 /** Log change of the coin's price over the last `minutes` (from Coinbase 1-minute closes); null when unknown. */
@@ -643,6 +650,12 @@ export function signalAOff(
     if (mins >= mt.alwaysOnFromMinutePT && mins < mt.alwaysOnToMinutePT) return false;
   }
   return true;
+}
+
+/** High confidence (bounce.confidence): the side the coin moves toward, with minSecondsLeft-maxSecondsLeft left and the last minute's move at most maxMove1 (no spike). */
+export function isHighConfidence(bounce: Bounce, side: "up" | "down" | null, secondsLeft: number, move1: number | null | undefined): boolean {
+  const c = bounce.confidence;
+  return !!c && side !== null && secondsLeft >= c.minSecondsLeft && secondsLeft <= c.maxSecondsLeft && move1 != null && Math.abs(move1) <= c.maxMove1;
 }
 
 export function moveOver(spot: number, closes: Closes, minutes: number, nowMs = Date.now()): number | null {
