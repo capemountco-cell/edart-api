@@ -93,7 +93,8 @@ if act:
     top = max(l[0] for l in levels)
     scales = [conf.get("highScale", 1), conf.get("lowScale", 1), (conf.get("medium") or {}).get("scale", 1), (b.get("strongMove") or {}).get("scale", 1) if not conf else 1]
     bal = act.get("balanceCents") or 0
-    cap = max(b.get("betCents", 0), bal * top) * max(scales) * 1.1 + 5
+    hmax = ((conf.get("highLevel") or {}).get("maxFraction") or 0)
+    cap = max(max(b.get("betCents", 0), bal * top) * max(scales), bal * hmax) * 1.1 + 5
     cut = repo.get("cutLossPct") or 0.3
     changed = os.environ.get("RULES_SINCE", "2026-11-29T12:08:00Z")
     for t in act["history"]["trades"]:

@@ -104,11 +104,12 @@
         "scale": 0.5
       },
       "highLevel": {
-        "ladder": [0.03, 0.045, 0.06, 0.08],
+        "ladder": [0.03, 0.045, 0.06, 0.08, 0.1],
         "minTrades": 10,
         "fullTrades": 20,
+        "topTrades": 40,
         "up": 0.03,
-        "maxFraction": 0.08,
+        "maxFraction": 0.1,
         "since": "2026-11-29T11:27:00Z"
       }
     },

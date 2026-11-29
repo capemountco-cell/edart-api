@@ -324,3 +324,9 @@ Keep or bring back at the next hourly check on live numbers; ZEC returns once re
   - After 2 real-size losses in a row, bets halve; after 3, EVERY tier (high confidence too) bets the flat ~10-12c token until a win.
   - Token bets (under 25c) neither count toward nor break a streak.
   - Effect: a run of 3+ losses costs about $0.04 a trade instead of $0.35-0.50.
+- 2026-11-29 12:50 UTC: the user's call ("add another level to unlock level 5 10% so that high confidence can get us bigger bet sizes"): the high-confidence ladder gains Level 5 = 10% of the balance (bounce.confidence.highLevel ladder [3, 4.5, 6, 8, 10]%, topTrades 40, maxFraction 0.10).
+  - Unlocks only after 40 high-confidence trades at +3c per $1 or better; Level 4 (8%) still needs 20.
+  - High-confidence bets only: medium stays 0.5x, low stays the token bet.
+  - A loss streak still drops every tier to the token bet.
+  - This lifts the earlier "no bets above Level 4" limit for this tier only, at the user's instruction.
+  - The LOW tier (flat ~10-12c) is the user's data test: it decides whether low-confidence buys stay at the token size or are skipped (review after ~30 low trades: keep at the dime if their price result per $1, fees aside, is at or above break-even; skip them if clearly negative).
