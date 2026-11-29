@@ -346,3 +346,10 @@ the same window n=45, 34 won, +10.7c (+2.2/+19.5) [first of the group +2.8c, 2nd
 windows every coin had the same result: they win and lose together, so a bad window costs 2-3 stakes, but the group
 trades are as profitable as single ones. No cap on same-window buys (would cut profit); the hourly hold review counts
 a shared window as one result.
+
+## 2026-11-29 19:40 UTC: time-of-day across 6 days (1-minute data, calm filter not available)
+high-style buys (5-10 min left, 65-72% toward the 15-min move, held to the close), per $1 by PT block and day
+(11-24..11-29): midnight-6 AM -8/-20/-0/-14/-0 (0 of 5 positive, -7.3c n=142); 6 AM-noon +43/+14/+8/+3/+1/+4 (6 of 6,
++6.3c n=140); noon-6 PM -19/-18/+15/-0/+10 (2 of 5, -2.3c n=162); 6 PM-midnight -53/-37/-2/-6/-2 (0 of 5, -20.5c n=144).
+Early 10-13 min buys: midnight-6 AM -17.1c (1 of 5), 6 PM-midnight -15.6c (2 of 5), daytime ~0 to +3.4c.
+Shipped as live tests: half size 8 PM-8 AM; weekday-morning halving off. The add-on test already runs 8 AM-8 PM only.

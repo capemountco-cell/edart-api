@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clearHighBuys, isHighPosition, markHighBuy, spotHistoryDense, ownPriceAt, backfillSpotHistory, spotHistoryCovers, calmReading, clearSpotHistory, isHighConfidence, recordSpot, choose, decide, outcomeAverage, fillIsBuy, kellyCents, orderBody, sigmaFromCloses, type Candidate, type Day, type Limits, type Position } from "./apitrade";
+import { inBusyHours, clearHighBuys, isHighPosition, markHighBuy, spotHistoryDense, ownPriceAt, backfillSpotHistory, spotHistoryCovers, calmReading, clearSpotHistory, isHighConfidence, recordSpot, choose, decide, outcomeAverage, fillIsBuy, kellyCents, orderBody, sigmaFromCloses, type Candidate, type Day, type Limits, type Position } from "./apitrade";
 import { COINS } from "./kalshi";
 import type { ZecMarket } from "./kalshi";
 import type { Rules } from "./rules";
@@ -319,6 +319,15 @@ describe("API trading decisions", () => {
     expect(night.order).toBeNull();
     // A swing in the last minute: no buy.
     expect(decide(m, 729, sigma, flat, 10000, fresh, big, "ETH", r, rising, { nowMs: noonPT, move1: 0.0001, range1: 0.0009, openUpCents: 50, move5: null }).order).toBeNull();
+  });
+
+  it("a time window can run past midnight (8 PM-8 AM)", () => {
+    const w = { fromMinutePT: 1200, toMinutePT: 480, weekdaysOnly: false };
+    expect(inBusyHours(w, Date.parse("2026-11-30T05:00:00Z"))).toBe(true); // 9 PM PT
+    expect(inBusyHours(w, Date.parse("2026-11-30T11:00:00Z"))).toBe(true); // 3 AM PT
+    expect(inBusyHours(w, Date.parse("2026-11-30T17:00:00Z"))).toBe(false); // 9 AM PT
+    expect(inBusyHours(w, Date.parse("2026-11-30T01:00:00Z"))).toBe(false); // 5 PM PT
+    expect(inBusyHours({ fromMinutePT: 390, toMinutePT: 780, weekdaysOnly: false }, Date.parse("2026-11-30T17:00:00Z"))).toBe(true); // 9 AM PT, normal window
   });
 
   it("night hours shrink real-size bets by nightHours.betScale", async () => {

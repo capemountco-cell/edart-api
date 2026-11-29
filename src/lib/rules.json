@@ -144,12 +144,12 @@
     "secondsLeft": 540
   },
   "timerOnly": true,
-  "nightHours": { "fromMinutePT": 0, "toMinutePT": 480, "betScale": 0.5 },
+  "nightHours": { "fromMinutePT": 1200, "toMinutePT": 480, "betScale": 0.5 },
   "busyHours": {
     "fromMinutePT": 390,
     "toMinutePT": 780,
     "weekdaysOnly": true,
-    "betScale": 0.5
+    "betScale": 1
   },
   "balanceFloor": {
     "cents": 500

@@ -781,7 +781,8 @@ export function inBusyHours(b: { fromMinutePT: number; toMinutePT: number; weekd
   );
   if (b.weekdaysOnly && (parts["weekday"] === "Sat" || parts["weekday"] === "Sun")) return false;
   const m = Number(parts["hour"]) * 60 + Number(parts["minute"]);
-  return m >= b.fromMinutePT && m < b.toMinutePT;
+  // A window that runs past midnight (from > to, e.g. 8 PM-8 AM) is in when the time is after `from` or before `to`.
+  return b.fromMinutePT <= b.toMinutePT ? m >= b.fromMinutePT && m < b.toMinutePT : m >= b.fromMinutePT || m < b.toMinutePT;
 }
 
 export function recentDrift(spot: number, closes: Closes, minutes: number, nowMs = Date.now()): number {
