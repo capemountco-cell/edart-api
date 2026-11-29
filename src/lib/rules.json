@@ -96,8 +96,8 @@
   "dailyLossOffUntil": "2026-11-29T08:00:00Z",
   "cutLossPct": 0.4,
   "holdToSettle": {
-    "bidCents": 90,
-    "secondsLeft": 300
+    "bidCents": 85,
+    "secondsLeft": 540
   },
   "timerOnly": true,
   "busyHours": {
