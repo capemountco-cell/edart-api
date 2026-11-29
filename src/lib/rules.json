@@ -18,7 +18,7 @@
   "manualMode": false,
   "takeProfit": 0.35,
   "bounce": {
-    "coins": ["BTC", "ETH", "SOL", "XRP", "DOGE"],
+    "coins": ["BTC", "ETH", "SOL", "XRP"],
     "fromCents": 65,
     "toCents": 80,
     "betCents": 75,
