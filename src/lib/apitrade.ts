@@ -3,7 +3,7 @@
 // its volatility from exchange prices, and the decision from the same pricing
 // model as signal mode. `decide` is pure; the rest talks to the network.
 
-import { dedupeKey, kalshi, onOfferUpTo, type Coin, type KalshiCredentials, type ZecMarket } from "./kalshi";
+import { COINS, dedupeKey, kalshi, onOfferUpTo, type Coin, type KalshiCredentials, type ZecMarket } from "./kalshi";
 import { analyse, driftPerSecond, maxBuy, EXIT_BY_SECONDS, expectedReturn, quantLine, signalFor, type Quant, type Readings } from "./quant";
 import { buyGuard, HARD_MAX_BET_CENTS, HARD_MAX_BOUNCE_BET_CENTS, minutesText, RULES, type Bounce, type Rules } from "./rules";
 
@@ -280,6 +280,11 @@ export function decide(
       if (bounce.coins && !bounce.coins.includes(coin.toUpperCase()) && !trial) {
         bounceSide = null;
         quant.verdict = `NO BUY: bounce test trades ${bounce.coins.join(", ")} only`;
+      } else if (!/15M-/.test(market.ticker) && !highConf) {
+        // An hourly market (live trial): only the high-confidence setup, held to the close; the 15-minute tiers'
+        // timing (window open, previous window) doesn't carry over to an hour.
+        quant.verdict = `NO BUY: hourly market, high confidence only${highSkipReason(bounce, bounceSide, market.secondsLeft, context.move1, context.range1)}`;
+        bounceSide = null;
       } else if (market.secondsLeft < bounce.minSecondsLeft && !tiered) {
         quant.verdict = `NO BUY: bounce test, under ${minutesText(bounce.minSecondsLeft)} left${highExcluded && isHighConfidence(bounce, bounceSide, market.secondsLeft, context.move1, context.range1) ? `; not high confidence: ${coin.toUpperCase()} is left out of high confidence` : highSkipReason(bounce, bounceSide, market.secondsLeft, context.move1, context.range1)}`;
         bounceSide = null;
@@ -619,7 +624,7 @@ export function isTrialCoin(bounce: { trialCoins?: { coins: string[]; until: str
 /** Whether a ticker belongs to a trial coin (active or not): its trades are kept out of the other coins' streaks and levels. */
 export function isTrialTicker(bounce: { trialCoins?: { coins: string[] } } | null | undefined, ticker: string): boolean {
   const tc = bounce?.trialCoins;
-  return !!tc && tc.coins.some((c) => ticker.startsWith(`KX${c}15M-`));
+  return !!tc && COINS.some((c) => tc.coins.includes(c.coin) && ticker.startsWith(`${c.series}-`));
 }
 
 export function isHighPosition(ticker: string, side: "up" | "down" | "none", secondsLeft: number, heldSeconds: number | null | undefined, nowMs: number): boolean {

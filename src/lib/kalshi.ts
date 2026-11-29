@@ -25,7 +25,7 @@ const API_PREFIX = "/trade-api/v2";
 export const ZEC_15M_SERIES = "KXZEC15M";
 
 /** A coin Edart trades: its Kalshi 15-minute series and its Coinbase product. */
-export type Coin = { coin: string; series: string; coinbase: string };
+export type Coin = { coin: string; series: string; coinbase: string; /** An hourly price series (many strikes) instead of a 15-minute one. */ hourly?: boolean };
 /**
  * The coins traded, ZEC first (the one shown when nothing else is on). Each
  * was backtested on its settled markets with the same rules (Nov 24-25:
@@ -43,6 +43,12 @@ export const COINS: Coin[] = [
   { coin: "NEAR", series: "KXNEAR15M", coinbase: "NEAR-USD" },
   { coin: "HYPE", series: "KXHYPE15M", coinbase: "HYPE-USD" },
   { coin: "BNB", series: "KXBNB15M", coinbase: "BNB-USD" },
+  // Hourly markets on a live trial (the user, Nov 29: "we should also go live with a bet tied to this too"): one strike
+  // per hour, the one whose favourite side is priced nearest 68c (see pickHourlyStrike).
+  { coin: "BTCH", series: "KXBTCD", coinbase: "BTC-USD", hourly: true },
+  { coin: "ETHH", series: "KXETHD", coinbase: "ETH-USD", hourly: true },
+  { coin: "SOLH", series: "KXSOLD", coinbase: "SOL-USD", hourly: true },
+  { coin: "XRPH", series: "KXXRPD", coinbase: "XRP-USD", hourly: true },
 ];
 
 // --- PEM and DER ------------------------------------------------------------
@@ -371,7 +377,7 @@ export type ZecMarket = {
   depth?: Depth;
 };
 
-type RawMarket = {
+export type RawMarket = {
   ticker: string;
   close_time: string;
   floor_strike?: number;
@@ -556,6 +562,59 @@ export async function liveQuote(ticker: string): Promise<(ReturnType<typeof book
  */
 /** Each coin's current market (its ticker, target and close), reused until it closes. */
 const marketCache = new Map<string, RawMarket>();
+
+/**
+ * Of an hourly event's strikes (all closing at the same time), the one to trade: the strike whose favourite side (the
+ * dearer of Yes and No) is priced nearest 68c, preferring one inside 65-72c. Pure.
+ */
+export function pickHourlyStrike(markets: RawMarket[], nowMs: number): RawMarket | null {
+  const live = markets.filter((m) => typeof m.floor_strike === "number" && Date.parse(m.close_time) > nowMs);
+  if (!live.length) return null;
+  const soon = Math.min(...live.map((m) => Date.parse(m.close_time)));
+  const fav = (m: RawMarket) => Math.max(Number(m.yes_ask_dollars ?? 0), Number(m.no_ask_dollars ?? 0)) * 100;
+  const pool = live.filter((m) => Date.parse(m.close_time) === soon && fav(m) > 0 && fav(m) < 100);
+  if (!pool.length) return null;
+  return [...pool].sort((a, b) => {
+    const ia = fav(a) >= 65 && fav(a) <= 72 ? 0 : 1;
+    const ib = fav(b) >= 65 && fav(b) <= 72 ? 0 : 1;
+    return ia - ib || Math.abs(fav(a) - 68) - Math.abs(fav(b) - 68);
+  })[0]!;
+}
+const HOURLY_LIST = new Map<string, { at: number; markets: RawMarket[] }>();
+const HOURLY_BY_TICKER = new Map<string, RawMarket>();
+
+/**
+ * The hourly market to look at for `series`: the strike already held (`heldTicker`, so a position is always managed on
+ * its own market), else pickHourlyStrike over the open strikes (the list is read at most every 10 s).
+ */
+export async function currentHourlyMarket(series: string, heldTicker: string | null, now = Date.now()): Promise<ZecMarket | null> {
+  let list = HOURLY_LIST.get(series);
+  if (!list || now - list.at > 10_000) {
+    const res = await withRetry(() => fetch(`${KALSHI_BASE}${API_PREFIX}/markets?series_ticker=${series}&status=open&limit=200`));
+    if (!res.ok) throw new KalshiError(`Kalshi market data answered ${res.status}`, res.status);
+    const data = (await res.json()) as { markets?: RawMarket[] };
+    list = { at: now, markets: data.markets ?? [] };
+    HOURLY_LIST.set(series, list);
+    for (const m of list.markets) HOURLY_BY_TICKER.set(m.ticker, m);
+    if (HOURLY_BY_TICKER.size > 2000) HOURLY_BY_TICKER.clear();
+  }
+  let m: RawMarket | null | undefined = heldTicker ? (list.markets.find((x) => x.ticker === heldTicker) ?? HOURLY_BY_TICKER.get(heldTicker)) : null;
+  if (heldTicker && !m) {
+    // A held strike that left the open list (closing): read it directly.
+    const res = await withRetry(() => fetch(`${KALSHI_BASE}${API_PREFIX}/markets/${encodeURIComponent(heldTicker)}`)).catch(() => null);
+    if (res?.ok) m = ((await res.json()) as { market?: RawMarket }).market ?? null;
+  }
+  if (!m) m = pickHourlyStrike(list.markets, now);
+  if (!m || typeof m.floor_strike !== "number") return null;
+  const live = await liveQuote(m.ticker).catch(() => null);
+  return {
+    ticker: m.ticker,
+    target: m.floor_strike,
+    closeTime: m.close_time,
+    secondsLeft: Math.max(0, Math.round((Date.parse(m.close_time) - now) / 1000)),
+    ...(live ?? { upBid: null, upAsk: null, downBid: null, downAsk: null }),
+  };
+}
 
 export async function currentMarket(series: string, now = Date.now()): Promise<ZecMarket | null> {
   let m = marketCache.get(series);

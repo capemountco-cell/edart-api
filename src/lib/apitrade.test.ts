@@ -362,6 +362,27 @@ describe("API trading decisions", () => {
     expect(btc.order!.count * btc.order!.priceCents).toBeGreaterThan(50);
   });
 
+  it("an hourly market (trial) buys only the high-confidence setup", async () => {
+    const { DEFAULT_RULES } = await import("./rules");
+    const conf = { minSecondsLeft: 300, maxSecondsLeft: 600, maxMove1: 0.00026, highScale: 1.5, lowScale: 0.5 };
+    const r = { ...DEFAULT_RULES, takeProfit: 0.25, trendMinutes: 15, bounce: { fromCents: 65, toCents: 72, betCents: 400, minSecondsLeft: 600, withMove: true, maxRiseCents: 0, minMove5: 0.0004, coins: ["BTC"], confidence: conf, trialCoins: { coins: ["BTCH"], until: "2026-11-29T23:55:00Z", maxBetCents: 50 } } };
+    const rising = 1 / 100 / (15 * 60);
+    const big = { ...limits, maxSpentCentsPerDay: 1e9 };
+    const at = Date.parse("2026-11-29T22:52:00Z");
+    const hourly = (secondsLeft: number) => market({ ticker: "KXBTCD-26NOV2918-T59249.99", secondsLeft, upAsk: 68, upBid: 66, downAsk: 34, downBid: 32 });
+    const hi = decide(hourly(450), 729, sigma, flat, 10000, fresh, big, "BTCH", r, rising, { move1: 0.0001, range1: 0.0001, openUpCents: null, move5: null, nowMs: at });
+    expect(hi.order).toMatchObject({ action: "buy", outcome: "yes" });
+    expect(hi.order!.count * hi.order!.priceCents).toBeLessThanOrEqual(50);
+    // 12 min left (a 15-minute market's medium/low minutes): no buy on an hourly market.
+    const early = decide(hourly(720), 729, sigma, flat, 10000, fresh, big, "BTCH", r, rising, { move1: 0.0001, range1: 0.0001, openUpCents: 50, move5: 0.001, nowMs: at });
+    expect(early.order).toBeNull();
+    expect(early.quant.verdict).toContain("hourly market, high confidence only");
+    // A jumpy last minute: no buy, and the verdict says why.
+    const jumpy = decide(hourly(450), 729, sigma, flat, 10000, fresh, big, "BTCH", r, rising, { move1: 0.001, range1: 0.001, openUpCents: null, move5: null, nowMs: at });
+    expect(jumpy.order).toBeNull();
+    expect(jumpy.quant.verdict).toContain("moved 10.0 bp");
+  });
+
   it("records a high-confidence buy so its position holds to the close", async () => {
     const { DEFAULT_RULES } = await import("./rules");
     clearHighBuys();
@@ -866,5 +887,19 @@ describe("trial coins (bounce.trialCoins)", () => {
   it("knows a trial coin's tickers, so their trades stay out of the other coins' streaks and levels", () => {
     expect(isTrialTicker(b, "KXBNB15M-26NOV291700-00")).toBe(true);
     expect(isTrialTicker(b, "KXBTC15M-26NOV291700-00")).toBe(false);
+  });
+});
+
+describe("hourly markets on trial", () => {
+  it("picks the strike whose favourite side is nearest 68c, preferring 65-72c, in the soonest hour", async () => {
+    const { pickHourlyStrike } = await import("./kalshi");
+    const close = "2026-11-29T23:00:00Z", later = "2026-11-30T00:00:00Z";
+    const mk = (ticker: string, yes: number, no: number, c = close) => ({ ticker, close_time: c, floor_strike: 1, status: "active", yes_ask_dollars: String(yes), no_ask_dollars: String(no) });
+    const pick = pickHourlyStrike([mk("A", 0.9, 0.12), mk("B", 0.63, 0.39), mk("C", 0.33, 0.7), mk("D", 0.68, 0.34, later)], Date.parse("2026-11-29T22:50:00Z"));
+    expect(pick?.ticker).toBe("C"); // No at 70c is in the band; B's 63c isn't; D closes later
+  });
+  it("knows hourly tickers as trial tickers", () => {
+    expect(isTrialTicker({ trialCoins: { coins: ["BTCH"] } }, "KXBTCD-26NOV2917-T59249.99")).toBe(true);
+    expect(isTrialTicker({ trialCoins: { coins: ["NEAR"] } }, "KXBTCD-26NOV2917-T59249.99")).toBe(false);
   });
 });
