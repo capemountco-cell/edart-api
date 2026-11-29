@@ -119,7 +119,7 @@
         "up": 0.03,
         "maxFraction": 0.2,
         "since": "2026-11-29T11:27:00Z",
-        "override": { "fraction": 0.0667, "until": "2026-11-29T23:00:00Z" },
+        "override": { "fraction": 0.0667, "until": "2026-12-02T08:00:00Z" },
           "hourBoost": { "fraction": 0.06, "lookbackMinutes": 60 }
       }
     },
