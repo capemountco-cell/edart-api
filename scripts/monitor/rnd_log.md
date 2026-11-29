@@ -26,3 +26,22 @@ won, the log often has no Up bid near the close, so Down wins were missed. band_
 
 Next studies: (a) the same exits on the bot's actual signal-A entries only; (b) fee-free resting entries vs taking the
 ask; (c) cut in the last 2 minutes without the 60 s grace; (d) calibration: does a 65c side win 65% here, by coin and hour.
+
+## 2026-11-29 ~06:40 UTC: calibration by coin (2-second log, Nov 28 20:12 - Nov 29 06:25 UTC)
+
+Favorite side with 11-12 min left vs how often it won (winners via coalesce(up_bid, 100 - down_ask)):
+
+| Coin | n | avg price | won | edge | 65-80c: n / won / price |
+|---|---|---|---|---|---|
+| BTC | 30 | 65c | 53% | -11.3c | 6 / 67% / 74c |
+| DOGE | 23 | 66c | 52% | -14.0c | 12 / 50% / 71c |
+| ETH | 25 | 68c | 72% | +3.7c | 12 / 83% / 72c |
+| SOL | 25 | 69c | 76% | +7.0c | 13 / 92% / 73c |
+| XRP | 26 | 68c | 73% | +4.6c | 12 / 75% / 70c |
+| ZEC | 27 | 71c | 74% | +2.8c | 11 / 82% / 72c |
+| all | 156 | 68c | 67% | -1.3c | 66 / 76% / 72c |
+
+Live trades Nov 25-29 at 58c+ agree on DOGE: 69 trades, 68% won, -7.7c per $1 (worst; ETH +0.4c, BTC -2.7c, SOL -2.9c,
+XRP -2.8c, ZEC -5.8c). Standard error per coin is about 9 points, so each alone is about 1-1.5 SE: hypothesis.
+Action: DOGE paused as a one-hour live test (PR #174, review 07:48 UTC). BTC kept (the user's choice). The 65-80c band
+favorites won 76% at 72c (+4c) across coins, consistent with the 65c entry test (PR #171).
