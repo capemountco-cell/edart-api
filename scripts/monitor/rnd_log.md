@@ -362,3 +362,14 @@ Today's 9 medium trades (tier from the new trade `tier` field; settlements from 
 Reading: the medium tier keeps its exits (unlike high, whose 65-68% band held better). n 9, one day: revisit at n 30.
 Data note: tick_log has no last-20-s rows for markets the bot isn't watching closely, so a settlement must come from Kalshi's market result, not from the log's last up_bid.
 Next: per-tier live tally daily from the `tier` field; revisit medium hold vs exits at n 30.
+
+## 2026-11-29 ~22:40 UTC: buying in the last minute (the user asked)
+Favourite side with 25-60 s left, first tick per market and price band, held to the close, taker fee in (2-second log, BTC/ETH/SOL/XRP):
+| band | n | won | per $1 | halves |
+|---|---|---|---|---|
+| 75-84% | 38 | 78% | -4.9c | -23.2 / +8.4 |
+| 85-89% | 41 | 80% | -11.1c | -27.0 / -2.9 |
+| 90-94% | 55 | 85% | -9.4c | -16.3 / -4.8 |
+| 95-97% | 55 | 96% | +0.05c | -5.3 / +3.9 |
+| 98-99% | 81 | 99% | +0.2c | +1.4 / -1.0 |
+Reading: the last-minute price is already accurate; 75-94% loses in both halves (except 75-84 h2), 95-99% is break-even with a tail (one upset = 25-50 wins). An hour live (5-10 trades) cannot separate a 1c edge from luck, so no live test: added as paper rule C in paper_addons.sql (95-98%, 25-60 s left). Revisit at 100+ paper trades.
