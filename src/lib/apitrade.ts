@@ -108,7 +108,7 @@ export function decide(
   /** Now, and today's closed-trade profit (Kalshi's numbers), for the rules' guards. */
   /** peakBid: the held side's best bid since it was bought (cents), for judging the trade live. */
   /** heldSeconds: how long the held trade has been held (since its latest buy). */
-  context: { nowMs?: number; dayProfitCents?: number | null; tradedHere?: boolean; peakBid?: number | null; heldSeconds?: number | null; blocked?: string | null; openUpCents?: number | null; positionKey?: string; lostHere?: boolean; follow?: { up?: string | null; down?: string | null }; move5?: number | null; move1?: number | null; range1?: number | null; prevEfficiency?: number | null; prevSide?: "up" | "down" | null; coinCold?: string | null; lossStreak?: number; openUnderwater?: boolean; trendCoins?: { up: number; down: number } | undefined } = {},
+  context: { nowMs?: number; dayProfitCents?: number | null; tradedHere?: boolean; peakBid?: number | null; heldSeconds?: number | null; blocked?: string | null; openUpCents?: number | null; positionKey?: string; lostHere?: boolean; follow?: { up?: string | null; down?: string | null }; move5?: number | null; move1?: number | null; range1?: number | null; driftKnown?: boolean; prevEfficiency?: number | null; prevSide?: "up" | "down" | null; coinCold?: string | null; lossStreak?: number; openUnderwater?: boolean; trendCoins?: { up: number; down: number } | undefined } = {},
 ): Decision {
   // Busy hours (the rules' busyHours): smaller bets and, when set, a tighter loss cut.
   const busy = rules.busyHours !== null && inBusyHours(rules.busyHours, context.nowMs ?? Date.now());
@@ -273,7 +273,7 @@ export function decide(
         quant.verdict = "NO BUY: the last trade in this market lost; no re-buy here";
       } else if (!bounceSide) {
         quant.verdict = bounce.withMove
-          ? `NO BUY: buys the side ${coin} is moving toward at ${band}; it's moving ${recentDrift > 0 ? "up" : recentDrift < 0 ? "down" : "nowhere (direction unknown: no price from 15 min ago)"}, Up ${market.upAsk ?? "?"}¢, Down ${market.downAsk ?? "?"}¢`
+          ? `NO BUY: buys the side ${coin} is moving toward at ${band}; it's moving ${recentDrift > 0 ? "up" : recentDrift < 0 ? "down" : context.driftKnown === false ? "nowhere (direction unknown: no price from 15 min ago)" : "nowhere (price unchanged in 15 min)"}, Up ${market.upAsk ?? "?"}¢, Down ${market.downAsk ?? "?"}¢`
           : `NO BUY: bounce test buys a side at ${band}; Up ${market.upAsk ?? "?"}¢, Down ${market.downAsk ?? "?"}¢`;
       } else if (
         bounce.againstMove &&
@@ -724,7 +724,7 @@ export async function coinbaseSpotSigma(
   product: string,
   now = Date.now(),
   trendMinutes = RULES.trendMinutes,
-): Promise<{ spot: number; sigma: number | null; drift: number; move5: number | null; move1: number | null; range1: number | null }> {
+): Promise<{ spot: number; sigma: number | null; drift: number; driftKnown: boolean; move5: number | null; move1: number | null; range1: number | null }> {
   const [ticker, info] = await Promise.all([
     json<{ bid: string; ask: string }>(`https://api.exchange.coinbase.com/products/${product}/ticker`),
     candleInfo(product, now),
@@ -749,7 +749,7 @@ export async function coinbaseSpotSigma(
     then15 = Array.isArray(one) ? closeAt(one.map((c) => [c[0]!, c[4]!] as [number, number]).sort((a, b) => b[0] - a[0]), sec - trendMinutes * 60) : null;
   }
   const then5 = closeAt(info.closes, sec - 300) ?? ownPriceAt(product, now - 300_000);
-  return { spot, sigma: info.sigma, drift: driftPerSecond(spot, then15, trendMinutes), move5: then5 && then5 > 0 ? Math.log(spot / then5) : null, move1, range1 };
+  return { spot, sigma: info.sigma, drift: driftPerSecond(spot, then15, trendMinutes), driftKnown: then15 !== null && then15 > 0, move5: then5 && then5 > 0 ? Math.log(spot / then5) : null, move1, range1 };
 }
 
 /** Log change of the coin's price over the last `minutes` (from Coinbase 1-minute closes); null when unknown. */

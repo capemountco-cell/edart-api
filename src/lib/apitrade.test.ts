@@ -316,6 +316,15 @@ describe("API trading decisions", () => {
     expect(ownPriceAt("XRP-USD", now - 2_000_000)).toBeNull(); // older than kept
   });
 
+  it("says 'price unchanged' when the 15-minute direction is truly flat, and 'direction unknown' only when the price is missing", async () => {
+    // XRP, Nov 29 15:17: price 0.9448 both now and 15 min ago (0.0001 steps) was logged as "direction unknown".
+    const { DEFAULT_RULES } = await import("./rules");
+    const r = { ...DEFAULT_RULES, trendMinutes: 15, bounce: { fromCents: 65, toCents: 72, betCents: 100, minSecondsLeft: 600, withMove: true } };
+    const m = market({ secondsLeft: 760, upAsk: 64, upBid: 63, downAsk: 38, downBid: 37 });
+    expect(decide(m, 729, sigma, flat, 10000, fresh, limits, "XRP", r, 0, { driftKnown: true }).quant.verdict).toContain("price unchanged in 15 min");
+    expect(decide(m, 729, sigma, flat, 10000, fresh, limits, "XRP", r, 0, { driftKnown: false }).quant.verdict).toContain("direction unknown");
+  });
+
   it("medium confidence: an early buy only when the previous window ended on that side and the coin hasn't already run", async () => {
     const { DEFAULT_RULES } = await import("./rules");
     const conf = { minSecondsLeft: 300, maxSecondsLeft: 600, maxMove1: 0.00026, highScale: 1.5, lowScale: 0.5, medium: { minSecondsLeft: 600, maxSecondsLeft: 780, maxMove5: 0.0005, scale: 0.5 } };
