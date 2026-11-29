@@ -122,11 +122,13 @@ for t in sorted((t for t in trades if t.get("closedAt") and ts(t["closedAt"]) >=
     why = []
     if t["profitCents"] <= -50:
         why.append("loss $0.50+")
-    if pct <= -100 * (_cut + 0.08):
+    # On the sale price (fees add a few points to every loss): more than 8 points past the cut.
+    if sold is not None and t.get("how") == "sold" and sold / t["boughtAtCents"] - 1 <= -(_cut + 0.08):
         why.append(f"sold far below the -{round(_cut * 100)}% cut")
     if left is not None and _b.get("maxSecondsLeft") and left > _b["maxSecondsLeft"] + 5:
         why.append(f"bought with {left / 60:.1f} min left, outside the rule (max {_b['maxSecondsLeft'] / 60:.1f}): BUG?")
-    if _b.get("fromCents") is not None and not (_b["fromCents"] - 0.5 <= t["boughtAtCents"] <= _b["toCents"] + 2.5):
+    # Fee-free waiting orders buy a cent or so under the ask (by design), so allow 1.5 below the band.
+    if _b.get("fromCents") is not None and not (_b["fromCents"] - 1.5 <= t["boughtAtCents"] <= _b["toCents"] + 2.5):
         why.append(f"bought at {t['boughtAtCents']:.0f}c, outside the {_b['fromCents']}-{_b['toCents']}c band: BUG?")
     found.append(("LOSS-FLAG " if why else "LOSS ") + head + (" | " + "; ".join(why) if why else "") + " | check: trade_check.sql with this ticker")
 
