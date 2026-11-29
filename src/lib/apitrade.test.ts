@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clearHighBuys, isHighPosition, markHighBuy, ownPriceAt, backfillSpotHistory, spotHistoryCovers, calmReading, clearSpotHistory, isHighConfidence, recordSpot, choose, decide, outcomeAverage, fillIsBuy, kellyCents, orderBody, sigmaFromCloses, type Candidate, type Day, type Limits, type Position } from "./apitrade";
+import { clearHighBuys, isHighPosition, markHighBuy, spotHistoryDense, ownPriceAt, backfillSpotHistory, spotHistoryCovers, calmReading, clearSpotHistory, isHighConfidence, recordSpot, choose, decide, outcomeAverage, fillIsBuy, kellyCents, orderBody, sigmaFromCloses, type Candidate, type Day, type Limits, type Position } from "./apitrade";
 import { COINS } from "./kalshi";
 import type { ZecMarket } from "./kalshi";
 import type { Rules } from "./rules";
@@ -345,7 +345,9 @@ describe("API trading decisions", () => {
     clearSpotHistory();
     const now = 1_800_000_000_000;
     const closes: [number, number][] = [[Math.floor(now / 1000) - 120, 70.51]]; // a half-built candle that reads calm
-    for (const [ago, px] of [[100, 70.475], [80, 70.46], [60, 70.475], [40, 70.535], [20, 70.53], [4, 70.52]] as const) recordSpot("SOL-USD", now - ago * 1000, px);
+    // Dense: a price every 4 s (each holds until the next listed change).
+    const sol = [[100, 70.475], [80, 70.46], [60, 70.475], [40, 70.535], [20, 70.53], [4, 70.52]] as const;
+    for (let ago = 100; ago >= 4; ago -= 4) recordSpot("SOL-USD", now - ago * 1000, [...sol].reverse().find(([a]) => a >= ago)![1]);
     const r = calmReading("SOL-USD", 70.52, { closes }, now);
     expect(Math.abs(r.move1!)).toBeGreaterThan(0.00026); // own prices: +6.4 bp, larger than the candle's +1.4 bp
     expect(r.range1!).toBeGreaterThan(0.0005);
@@ -368,11 +370,35 @@ describe("API trading decisions", () => {
     const now = 1_800_000_000_000;
     expect(spotHistoryCovers("XRP-USD", now)).toBe(false);
     const iso = (ago: number) => new Date(now - ago * 1000).toISOString();
-    backfillSpotHistory("XRP-USD", [[2, "0.9258"], [20, "0.9257"], [45, "0.9256"], [70, "0.9255"], [100, "0.9256"], [400, "0.9"]].map(([a, p]) => ({ time: iso(a as number), price: p as string })), now);
+    const px = (a: number) => (a <= 2 ? "0.9258" : a <= 20 ? "0.9257" : a <= 60 ? "0.9256" : a <= 70 ? "0.9255" : "0.9256");
+    const trades = [{ time: iso(400), price: "0.9" }];
+    for (let a = 100; a >= 2; a -= 3) trades.push({ time: iso(a), price: px(a) });
+    backfillSpotHistory("XRP-USD", trades, now);
     expect(spotHistoryCovers("XRP-USD", now)).toBe(true);
     const r = calmReading("XRP-USD", 0.9258, { closes: [] }, now);
     expect(r.range1).not.toBeNull();
     expect(r.range1!).toBeCloseTo(Math.log(0.9258 / 0.9256), 6); // last 60 s only; the 400 s-old trade is ignored
+  });
+
+  it("a server copy with a sparse last minute can't call it calm (XRP Up, Nov 29 10:52 AM PT)", () => {
+    // One copy logged "swung 5.8 bp"; 2 s later another copy, whose history missed the minute's high and low, bought.
+    clearSpotHistory();
+    const now = 1_800_000_000_000;
+    // Sparse: prices 20 s apart, covering the minute but missing the extremes in between.
+    for (const ago of [70, 50, 30, 10]) recordSpot("XRP-USD", now - ago * 1000, 0.9493);
+    recordSpot("XRP-USD", now, 0.9493);
+    expect(spotHistoryCovers("XRP-USD", now)).toBe(true);
+    expect(spotHistoryDense("XRP-USD", now)).toBe(false);
+    const sparse = calmReading("XRP-USD", 0.9493, { closes: [] }, now);
+    expect(sparse.range1).toBeNull(); // unknown, so not high confidence
+    // Backfilled from exchange trades that saw the high (0.9496) and low (0.94905): dense, and the real swing shows.
+    const iso = (ago: number) => new Date(now - ago * 1000).toISOString();
+    const trades: { time: string; price: string }[] = [];
+    for (let a = 66; a >= 1; a -= 3) trades.push({ time: iso(a), price: a === 39 ? "0.9496" : a === 21 ? "0.94905" : "0.9493" });
+    backfillSpotHistory("XRP-USD", trades, now);
+    expect(spotHistoryDense("XRP-USD", now)).toBe(true);
+    const r = calmReading("XRP-USD", 0.9493, { closes: [] }, now);
+    expect(r.range1!).toBeGreaterThan(0.0005); // 5.8 bp: not calm
   });
 
   it("keeps 20 minutes of own prices so the 15-minute direction has a fallback when the candles can't be read", () => {
