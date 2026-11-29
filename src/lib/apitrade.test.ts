@@ -234,6 +234,19 @@ describe("API trading decisions", () => {
     expect(decide(m(95, 600), 0.9316, sigma, pos, 2600, fresh, limits, "XRP", r, 0, { nowMs: t0, positionKey: "xrp3" }).order).toMatchObject({ action: "sell" });
   });
 
+  it("once a trade was up 15%, sells it when it falls back to about break-even (ETH/XRP, Nov 29)", async () => {
+    const { DEFAULT_RULES } = await import("./rules");
+    const r = { ...DEFAULT_RULES, takeProfit: 0.25, cutLossPct: 0.25, cutGrace: { graceSeconds: 0, hardPct: 0.5 }, lockGain: { armPct: 0.15, giveCents: 30, floorPct: 0.02 }, bounce: { fromCents: 65, toCents: 80, betCents: 100, minSecondsLeft: 300 } };
+    const pos: Position = { side: "down", contracts: 4.54, entryCents: 72 };
+    const m = (downBid: number) => market({ secondsLeft: 300, downBid, downAsk: downBid + 1, upBid: 99 - downBid, upAsk: 100 - downBid });
+    // Peaked at 88c (+22%), now 73c (+1.4%): sell.
+    expect(decide(m(73), 1645, sigma, pos, 2600, fresh, limits, "ETH", r, 0, { peakBid: 88, positionKey: "f1" }).order).toMatchObject({ action: "sell" });
+    // Peaked at 88c, now 80c (+11%): keep holding for the target.
+    expect(decide(m(80), 1645, sigma, pos, 2600, fresh, limits, "ETH", r, 0, { peakBid: 88, positionKey: "f2" }).order).toBeNull();
+    // Never up 15% (peak 78c), now 73c: no floor sale.
+    expect(decide(m(73), 1645, sigma, pos, 2600, fresh, limits, "ETH", r, 0, { peakBid: 78, positionKey: "f3" }).order).toBeNull();
+  });
+
   it("refuses a buy past a daily limit or the balance, and says why", () => {
     const m = market();
     expect(decide(m, 729.88, sigma, flat, 1500, { buys: 30, spentCents: 0 }, limits).refused).toMatch(/30 buys/);

@@ -84,7 +84,8 @@ export type Rules = {
    * the price paid), and sell any trade in profit in its last minute.
    * null = off.
    */
-  lockGain: { armPct: number; giveCents: number } | null;
+  /** floorPct: once armed (bid reached armPct over the price paid), sell at once if the bid falls back to floorPct over it (about break-even), even after the fee. */
+  lockGain: { armPct: number; giveCents: number; floorPct?: number } | null;
   /** Near the close, a side priced holdToSettle.bidCents+ with holdToSettle.secondsLeft or less to go is held for the $1 payout. */
   holdToSettle?: { bidCents: number; secondsLeft: number } | null;
   /**
@@ -259,6 +260,7 @@ export function parseRules(value: unknown): Rules {
   const lg = v["lockGain"] as Record<string, unknown> | null | undefined;
   if (lg && typeof lg === "object" && inRange(lg["armPct"], [0.01, 2]) && inRange(lg["giveCents"], [1, 30])) {
     out.lockGain = { armPct: lg["armPct"] as number, giveCents: lg["giveCents"] as number };
+    if (inRange(lg["floorPct"], [0, 0.5]) && (lg["floorPct"] as number) < (lg["armPct"] as number)) out.lockGain.floorPct = lg["floorPct"] as number;
   }
   const b = v["bounce"] as Record<string, unknown> | null | undefined;
   if (
