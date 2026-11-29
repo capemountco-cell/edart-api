@@ -301,3 +301,8 @@ Keep or bring back at the next hourly check on live numbers; ZEC returns once re
   - The previous-window split did not help high-confidence buys, so they are unchanged.
   - Bug fixed with it: the candle reads (window open, previous window) were gated to minSecondsLeft-maxSecondsLeft, which became empty when early buys went off (600 > 599). They now also run in the medium window.
   - n 16 is small and was found in-sample; half size limits the risk. Review with the 12:50 UTC review: each medium buy against the skipped early buys.
+- 2026-11-29 12:15 UTC: BUG FIX, the "calm last minute" check for high-confidence buys.
+  - What happened: BTC Up KXBTC15M-26NOV290715-15 was bought at 67% at 12:07:28 UTC ("high confidence") right after BTC Up jumped from 39% to 71% in 30 s (BTC +0.1% in the minute). It was cut at 44% 38 s later, -$0.44.
+  - Cause: move1 used moveOver(spot, closes, 1), which compares with the close of the 1-minute candle that STARTED a minute ago. That close is the end of its minute, so "1 minute ago" could be only seconds old, and a spike inside the current minute looked calm. The replay that found the rule measured a true 60 s back, where this buy fails the check.
+  - Fix: move1 now uses moveSince(), the close of the candle that ENDED at least a minute ago (the price 60-120 s back). Regression test with this trade's prices.
+  - bug_scan now flags high-confidence buys whose logged spot moved more than the calm limit in the 60 s before the buy (CALM-MISS).

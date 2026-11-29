@@ -637,7 +637,7 @@ export async function coinbaseSpotSigma(
   ]);
   const spot = (Number(ticker.bid) + Number(ticker.ask)) / 2;
   if (!(spot > 0)) throw new Error(`no exchange price for ${product} right now`);
-  return { spot, sigma: info.sigma, drift: recentDrift(spot, info.closes, trendMinutes, now), move5: moveOver(spot, info.closes, 5, now), move1: moveOver(spot, info.closes, 1, now) };
+  return { spot, sigma: info.sigma, drift: recentDrift(spot, info.closes, trendMinutes, now), move5: moveOver(spot, info.closes, 5, now), move1: moveSince(spot, info.closes, 1, now) };
 }
 
 /** Log change of the coin's price over the last `minutes` (from Coinbase 1-minute closes); null when unknown. */
@@ -672,6 +672,17 @@ export function isMediumConfidence(bounce: Bounce, side: "up" | "down" | null, s
   if (!m || side === null || move5 == null || !prevSide) return false;
   const toward = side === "up" ? move5 : -move5;
   return secondsLeft >= m.minSecondsLeft && secondsLeft <= m.maxSecondsLeft && prevSide === side && toward < m.maxMove5;
+}
+
+/**
+ * Log change from at least `minutes` ago to `spot`: compares with the close of the 1-minute candle that ENDED at or
+ * before then (price between `minutes` and `minutes`+1 ago). Fix, Nov 29: the 1-minute "calm" check used moveOver,
+ * whose candle closes at the end of its minute, so "1 minute ago" could be seconds old and a spike inside the current
+ * minute looked calm (BTC Up KXBTC15M-26NOV290715-15 bought at 67% after a 39% -> 71% jump, cut 38 s later).
+ */
+export function moveSince(spot: number, closes: Closes, minutes: number, nowMs = Date.now()): number | null {
+  const then = closeAt(closes, Math.floor(nowMs / 1000) - (minutes + 1) * 60);
+  return then && then > 0 && spot > 0 ? Math.log(spot / then) : null;
 }
 
 export function moveOver(spot: number, closes: Closes, minutes: number, nowMs = Date.now()): number | null {
