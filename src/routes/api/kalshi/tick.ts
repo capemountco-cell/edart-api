@@ -19,6 +19,7 @@ import {
 import { balanceCents, bestBidSince, COINS, credentialsFromEnv, fundCryptoShard, windowOpenMid, previousEfficiency, currentMarket, kalshi, liveQuote, ZEC_15M_SERIES, type Coin, type ZecMarket } from "@/lib/kalshi";
 import { RULES } from "@/lib/rules";
 import { hourlyTest } from "@/lib/hourly";
+import { fadeTest, isFadePosition } from "@/lib/fade";
 import { bounceBetCents, breaker, breakerState, noteOrder, sellWithinHeld, withinSizeCap } from "@/lib/guards";
 import { record } from "@/lib/activity";
 import { dayLedger, drawdownFrom, recentTrades } from "@/lib/ledger";
@@ -190,11 +191,16 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           }
           // The balance floor (the user's: keep the $25 they borrowed): no new buys once cash plus open positions'
           // cost is under the floor. Sales and loss cuts go on; buys resume by themselves once it's back above.
+          let aboveFloor = true;
           if (!blocked && RULES.balanceFloor) {
             const heldCents = [...held.values()].reduce((s, p) => s + (p.costCents ?? p.contracts * p.entryCents), 0);
-            if (balance + heldCents < RULES.balanceFloor.cents)
+            if (balance + heldCents < RULES.balanceFloor.cents) aboveFloor = false;
+            if (!aboveFloor)
               blocked = `balance floor: cash plus open positions is $${((balance + heldCents) / 100).toFixed(2)}, under the $${(RULES.balanceFloor.cents / 100).toFixed(2)} floor that protects the user's money; no new buys until it's back above`;
           }
+          // The one-hour fade test's positions (cheap sides, under 50c) are held to the close: the main bot leaves them alone.
+          const fadeHeld = new Set<string>();
+          for (const [t, p] of held) if (isFadePosition(p.entryCents, now)) { fadeHeld.add(t); held.delete(t); }
           // The refusal breaker: after many Kalshi refusals in a row, no new buys for a while.
           if (!blocked && fromRunner) blocked = breakerState(breaker, Date.now()).blocked;
           // Buys and spending for the daily limits, from Kalshi's own fills.
@@ -357,6 +363,10 @@ export const Route = createFileRoute("/api/kalshi/tick")({
             candidates.push(...(await look(buying ? rest : rest.filter((o) => o === open[0]))));
             candidates.sort((a, b) => COINS.indexOf(a.coin) - COINS.indexOf(b.coin));
           }
+          // One-hour fade test (the user's idea, Nov 28 evening): only inside its window, 1 contract, never blocks the bot.
+          const fadeP = fromRunner
+            ? fadeTest(creds, Date.now(), open.map((o) => ({ coin: o.coin.coin, market: o.market })), openUp, aboveFloor && !blocked?.startsWith("safety stop"), new Set([...held.keys(), ...fadeHeld])).catch((e: unknown) => [`fade test error: ${message(e)}`])
+            : Promise.resolve(null);
           const chosen = choose(pinned.length > 0 ? pinned : candidates, body.approve?.ticker);
           if (!chosen) return json({ error: "no exchange price right now" }, 502);
           const { coin, market, spot, sigma, drift, decision: d } = chosen;
@@ -605,6 +615,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
             // acts on several coins but orderError only covers the chosen one).
             autoLevel,
             hourly: await hourlyP,
+            fade: await fadeP,
             buyProblems: [...actions.entries()]
               .filter(([c, a]) => c.decision.order?.action === "buy" && !a.placed && a.orderError)
               .map(([c, a]) => `${c.coin.coin}: ${a.orderError}`),
