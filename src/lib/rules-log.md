@@ -352,3 +352,6 @@ SOL Up KXSOL15M-26NOV290800-00, 12:50 UTC: bought as high confidence at 67% with
 Fix: (1) the calm move uses the bot's own ~2 s exchange prices when they cover the last minute (the larger of that and the candle move); (2) new bounce.confidence.maxRange1 0.0005: the last minute's high/low swing must be 5 bp or less (own prices, else the candles' high/low over the last 2 minutes; unknown = not high).
 Basis (2-second log, high-confidence entries held to settlement): previous-minute swing <=5 bp n 56, ~70% won, about +2.4c per $1; >5 bp n 26, 57% won, about -14c per $1.
 Also: bug_check.sql CALM-SWING flags any high-confidence buy after a 5 bp+ swing. Test added.
+
+## 2026-11-29 ~13:50 UTC: fill the calm check's price history from recent trades after a restart (no rule change)
+XRP showed "last-minute swing unknown" twice at 13:08:04-05 UTC, two seconds after the swing was known: a fresh server copy starts with no price history, and Coinbase's 1-minute candles lag a few minutes, so the fallback had nothing. Unknown = not high confidence (safe), and those ticks were also blocked by no-re-buy, so it cost nothing. Fix: when the bot's own prices don't reach a minute back, it fills them from Coinbase's last 1,000 trades (XRP ~12 min, BTC ~50 s of trades). Test added.
