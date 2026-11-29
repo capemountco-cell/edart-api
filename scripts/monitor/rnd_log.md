@@ -218,3 +218,14 @@ Other flags this run:
 - Wins too small for the losses: old-rule history. The current rules replay at an average win of +$0.26 vs an average loss of -$0.29. Track it on live trades.
 
 Live trades since the 11:27 UTC change: 0. The 11:35-11:40 window had no 65-72c prices with 5-10 min left; all coins trended to 76-99c.
+
+## 2026-11-29 ~12:45 UTC: entry quality, spread at entry (2-second log)
+
+First 65-72c ask with 5-10 min left per market and side (BTC/ETH/SOL/XRP), held to settlement, no direction or calm filter:
+- spread <=1c: n 143, 62% won, -10.2c per $1 after fees (halves +0.4 / -8.4 before fees)
+- spread 2c: n 14, 86% won, +24.6c (one loss in half 1, n too small)
+- spread 3c+: none
+Reading: the spread is almost always 1c, so it can't split winners from losers. Without the toward-the-move and calm filters, 5-10 min entries lose ~10c per $1, which shows those filters carry the high tier.
+Decision: no rule. Slice-scan flags (7 days, old rules) all handled: 10-13 min = medium/low tiers (0.5x capped 1.5%, token after a loss, low token); DOGE/ZEC paused; SOL/Down 0.5x; BTC kept (user); 12-15 PT one afternoon (11:45 note); wins-vs-losses tracked live.
+Live since 11:27 UTC: 4 trades, 2 won, -$0.19 (high 2/1 -$0.16, medium 2/1 -$0.03, low 0).
+Next: does the size of the move toward the side (last 3-5 min) split high-confidence entries? Bucket by move5 strength on the 2-second log.
