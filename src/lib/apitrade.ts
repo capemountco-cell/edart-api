@@ -410,7 +410,10 @@ export function decide(
     // Side and coin scales (bounce.sideScale / bounce.coinScale): smaller bets where the data says a side or coin loses.
     const sideScale = bounce.sideScale?.[bounceSide] ?? 1;
     const coinScale = bounce.coinScale?.[coin.toUpperCase()] ?? 1;
-    const betCents = Math.round(Math.min(size * strongScale * sideScale * coinScale, ceiling, HARD_MAX_BOUNCE_BET_CENTS, Math.floor(balanceCents)) * busyScale * streakScale);
+    // Low confidence with bounce.confidence.lowBetCents: a flat token bet (e.g. 10 cents) so the tier keeps producing live
+    // data at almost no cost (the user, Nov 29: "if it's truly really low confidence we only bet cents like $0.10").
+    const lowFlat = bounce.confidence?.lowBetCents !== undefined && !highConf && !medConf ? Math.max(MIN_STAKE_CENTS, bounce.confidence.lowBetCents) + 2 : null; // +2: contracts round down to 0.01, so a bare 10c can land under the minimum stake
+    const betCents = lowFlat !== null ? Math.min(lowFlat, Math.floor(balanceCents)) : Math.round(Math.min(size * strongScale * sideScale * coinScale, ceiling, HARD_MAX_BOUNCE_BET_CENTS, Math.floor(balanceCents)) * busyScale * streakScale);
     let count = roundDown2(betCents / limit);
     const levels = market.depth ? (bounceSide === "up" ? market.depth.up : market.depth.down) : null;
     if (levels) count = Math.min(count, roundDown2(onOfferUpTo(levels, limit)));
