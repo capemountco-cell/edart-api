@@ -280,3 +280,9 @@ Keep or bring back at the next hourly check on live numbers; ZEC returns once re
   - XRP Up 66c, 757 s, -$0.25
   - BTC Up 57c, 774 s, -$1.56
   Early buys lost in both halves of the 2-second replay: n 99, -$6.42 per $1 bet (-$2.00 / -$4.43). The high-confidence group: n 39, +$1.25 per $1 (+$0.29 / +$0.97). The 2 hours blocked by the balance floor cost nothing: the one missed buy, SOL Up 70c at 10:47 UTC, would have been cut at -30% (-34%). Review with the confidence test, ~12:50 UTC.
+- 2026-11-29 11:45 UTC: the user's call ("fix the SOL and Down side losses now"), flagged by the new slice scan: smaller bets on the Down side and on SOL. New bounce.sideScale {down 0.5} and bounce.coinScale {SOL 0.5}, multiplied into the bet with the confidence tier (a high-confidence Down buy bets 0.75x, a SOL Down 0.375x).
+  - Down side, live 7 days: n 241, 75% won, -6.3c per $1, halves -2.4 / -9.1; Up -1.8c.
+  - Down side, high-confidence replay on the 2-second log: n 20, 60% won, -6.2c; Up n 19, 89% won, +13.1c.
+  - SOL, live 7 days: n 96, -3.9c, halves -1.0 / -6.8; high-confidence replay n 4, -20.3c (too few to judge alone).
+  - Shrink, not skip, so live data keeps coming (the user: "we should be gathering real data now").
+  - Review with the confidence test, ~12:50 UTC: go to a full skip if Down/SOL keep losing on 15+ live high-confidence trades, back to 1.0 if they win.

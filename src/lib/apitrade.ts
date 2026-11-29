@@ -398,7 +398,10 @@ export function decide(
     // Losing streak (bounce.lossStreak): smaller bets right away after 2 or 3 losses in a row, back to full after a win.
     const streak = context.lossStreak ?? 0;
     const streakScale = bounce.lossStreak && streak >= 3 ? bounce.lossStreak.after3 : bounce.lossStreak && streak >= 2 ? bounce.lossStreak.after2 : 1;
-    const betCents = Math.round(Math.min(size * strongScale, ceiling, HARD_MAX_BOUNCE_BET_CENTS, Math.floor(balanceCents)) * busyScale * streakScale);
+    // Side and coin scales (bounce.sideScale / bounce.coinScale): smaller bets where the data says a side or coin loses.
+    const sideScale = bounce.sideScale?.[bounceSide] ?? 1;
+    const coinScale = bounce.coinScale?.[coin.toUpperCase()] ?? 1;
+    const betCents = Math.round(Math.min(size * strongScale * sideScale * coinScale, ceiling, HARD_MAX_BOUNCE_BET_CENTS, Math.floor(balanceCents)) * busyScale * streakScale);
     let count = roundDown2(betCents / limit);
     const levels = market.depth ? (bounceSide === "up" ? market.depth.up : market.depth.down) : null;
     if (levels) count = Math.min(count, roundDown2(onOfferUpTo(levels, limit)));

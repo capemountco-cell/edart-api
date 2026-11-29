@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { choose, decide, outcomeAverage, fillIsBuy, kellyCents, orderBody, sigmaFromCloses, type Candidate, type Day, type Limits, type Position } from "./apitrade";
 import { COINS } from "./kalshi";
 import type { ZecMarket } from "./kalshi";
+import type { Rules } from "./rules";
 
 const limits: Limits = { stakeCents: 100, maxTradesPerDay: 30, maxSpentCentsPerDay: 1500 };
 const flat: Position = { side: "none", contracts: 0, entryCents: 0 };
@@ -265,6 +266,18 @@ describe("API trading decisions", () => {
     expect(lo.order).toMatchObject({ action: "buy", outcome: "yes" });
     expect(lo.quant.verdict).toContain("low confidence");
     expect(lo.order!.count * lo.order!.priceCents).toBeLessThan(hi.order!.count * hi.order!.priceCents / 2);
+  });
+
+  it("bets less on the Down side and on SOL when sideScale/coinScale say so", async () => {
+    const { DEFAULT_RULES } = await import("./rules");
+    const base: Rules = { ...DEFAULT_RULES, takeProfit: 0.25, bounce: { fromCents: 65, toCents: 72, betCents: 200, minSecondsLeft: 300 } };
+    const big = { ...limits, maxSpentCentsPerDay: 1e9 };
+    const down = market({ secondsLeft: 500, upAsk: 33, upBid: 31, downAsk: 68, downBid: 66 });
+    const cost = (r: Rules, coin: string) => { const o = decide(down, 729, sigma, flat, 10000, fresh, big, coin, r).order!; return o.count * o.priceCents; };
+    const full = cost(base, "ETH");
+    expect(cost({ ...base, bounce: { ...base.bounce!, sideScale: { down: 0.5 } } }, "ETH")).toBeLessThanOrEqual(full / 2 + 1);
+    expect(cost({ ...base, bounce: { ...base.bounce!, coinScale: { SOL: 0.5 } } }, "SOL")).toBeLessThanOrEqual(full / 2 + 1);
+    expect(cost({ ...base, bounce: { ...base.bounce!, coinScale: { SOL: 0.5 } } }, "ETH")).toBe(full);
   });
 
   it("refuses a buy past a daily limit or the balance, and says why", () => {
