@@ -48,7 +48,11 @@ export type Trade = {
   openedAt: string;
   closedAt: string;
   how: "sold" | "settled-won" | "settled-lost";
+  /** Which rule bought it, read from when it was bought and its size (see tierOf); absent when it can't be told. */
+  tier?: Tier;
 };
+
+export type Tier = "high" | "medium" | "low" | "addon";
 
 export type Today = { profitCents: number; wins: number; losses: number; trades: Trade[]; buys: number; spentCents: number };
 
@@ -86,6 +90,44 @@ type Open = {
  * back to zero, or when the market settles with contracts still held. A
  * position still open (no settlement yet) is left out.
  */
+const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+const etHourMin = (ms: number) =>
+  new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hourCycle: "h23", hour: "2-digit", minute: "2-digit" }).format(new Date(ms));
+
+/** When a 15-minute market closes, from its ticker ("KXXRP15M-26NOV291515-15" → 3:15 PM New York time on Nov 29 2026), or null. */
+export function closeMsOf(ticker: string): number | null {
+  const m = /-(\d{2})([A-Z]{3})(\d{2})(\d{2})(\d{2})-/.exec(ticker);
+  if (!m) return null;
+  const mon = MONTHS.indexOf(m[2]!);
+  if (mon < 0) return null;
+  const [y, d, h, mi] = [2000 + Number(m[1]), Number(m[3]), Number(m[4]), Number(m[5])];
+  for (const off of [5, 4]) {
+    const ms = Date.UTC(y, mon, d, h + off, mi);
+    if (etHourMin(ms) === `${m[4]}:${m[5]}`) return ms;
+  }
+  return null;
+}
+
+/** Most a low-confidence buy costs (flat 10c bet, +2c for rounding, +1c of fees). */
+const LOW_MAX_COST_CENTS = 13;
+
+/**
+ * Which rule bought a trade, from how long before the close it was bought and what it cost:
+ * a flat ~10c bet is low confidence; otherwise 3-5 min left is the add-on test, 5-10 min left
+ * high confidence, and 10+ min left medium confidence (the windows in rules.json's confidence).
+ */
+export function tierOf(t: Pick<Trade, "ticker" | "openedAt" | "costCents">): Tier | undefined {
+  const close = closeMsOf(t.ticker);
+  const opened = Date.parse(t.openedAt);
+  if (close === null || !Number.isFinite(opened)) return undefined;
+  if (t.costCents <= LOW_MAX_COST_CENTS) return "low";
+  const left = (close - opened) / 1000;
+  if (left < 0) return undefined;
+  if (left < 300) return "addon";
+  if (left <= 600) return "high";
+  return "medium";
+}
+
 export function tradesFrom(fills: RawFill[], settlements: RawSettlement[]): Trade[] {
   const byTicker = new Map<string, RawFill[]>();
   for (const f of fills) {
@@ -116,6 +158,9 @@ export function tradesFrom(fills: RawFill[], settlements: RawSettlement[]): Trad
       closedAt,
       how,
     });
+    const last = out[out.length - 1]!;
+    const tier = tierOf(last);
+    if (tier) last.tier = tier;
   };
 
   for (const [ticker, list] of byTicker) {
