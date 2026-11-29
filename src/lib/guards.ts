@@ -136,7 +136,10 @@ export function highLevelFraction(rules: Rules, recent: { ticker: string; opened
   if (!c || !hl || hl.ladder.length === 0) return null;
   // A time-limited level the user set by hand (Nov 29 15:30 UTC: "temporarily raise it to level 3 for the next hour,
   // then see if we should reduce it"); it ends on its own at `until`.
-  if (hl.override && nowMs < Date.parse(hl.override.until)) return hl.override.fraction;
+  // Several can be set (e.g. Level 9 for an hour, then Level 4 for days): the active one ending soonest applies, so a
+  // short raise falls back to the longer one on its own (the user, Nov 29: "raise the bid level to 9 just for the next hour").
+  const active = [hl.override, ...(hl.overrides ?? [])].filter((o): o is { fraction: number; until: string } => !!o && nowMs < Date.parse(o.until)).sort((a, b) => Date.parse(a.until) - Date.parse(b.until));
+  if (active.length) return active[0]!.fraction;
   const high = recent
     .filter((t) => (!hl.since || t.openedAt >= hl.since) && (() => { const s = secondsLeftAtEntry(t.ticker, t.openedAt); return s !== null && s >= c.minSecondsLeft - 5 && s <= c.maxSecondsLeft + 5; })())
     .sort((a, b) => b.closedAt.localeCompare(a.closedAt));
