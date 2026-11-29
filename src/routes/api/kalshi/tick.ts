@@ -564,8 +564,13 @@ export const Route = createFileRoute("/api/kalshi/tick")({
             // 17:47) both went out, since neither was held when the step began.
             // The first is the leader; the others wait for it to hold.
             const ledThisStep = new Map<string, string>();
+            const ledTicker = new Map<string, string>();
             // A fee-free buy still waiting (placed in an earlier step, not filled yet) leads too.
-            for (const [t, sd] of makerState.openSide) if (!held.has(t)) ledThisStep.set(`${windowOf(t)}|${sd}`, t.replace(/^KX|15M-.*$/g, ""));
+            for (const [t, sd] of makerState.openSide)
+              if (!held.has(t)) {
+                ledThisStep.set(`${windowOf(t)}|${sd}`, t.replace(/^KX|15M-.*$/g, ""));
+                ledTicker.set(`${windowOf(t)}|${sd}`, t);
+              }
             for (const c of candidates.filter((x) => x.decision.order?.action === "buy")) {
               const topUp = held.has(c.market.ticker);
               if (!topUp && positionsNow >= maxPositions) continue;
@@ -573,7 +578,10 @@ export const Route = createFileRoute("/api/kalshi/tick")({
               const key = `${windowOf(c.market.ticker)}|${side}`;
               const leader = ledThisStep.get(key);
               if (RULES.bounce?.followLeader && !topUp && leader) {
-                actions.set(c, { ...(await act({ ...c, decision: { ...c.decision, order: null } })), orderError: `waiting to see ${leader} ${side === "up" ? "Up" : "Down"} hold before following (bought this step)` });
+                // Its own fee-free buy still waiting is not a leader to follow (the log said "waiting to see ETH Down
+                // hold" about ETH's own order, Nov 29 15:04); say what is really happening.
+                const own = ledTicker.get(key) === c.market.ticker;
+                actions.set(c, { ...(await act({ ...c, decision: { ...c.decision, order: null } })), orderError: own ? "a fee-free buy is already waiting here" : `waiting to see ${leader} ${side === "up" ? "Up" : "Down"} hold before following (bought this step)` });
                 continue;
               }
               const r = await act(c);
