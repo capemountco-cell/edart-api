@@ -200,3 +200,21 @@ Reading:
 
 Decision: no live change. A ~1c difference is noise against the +3c benchmark, and the bot is barely trading, so a one-hour test would see 0-1 trades. I'll revisit it at the daily review with option B as the candidate.
 Next: entry quality. Look for a feature that splits the 65-72c signal entries into winners and losers: spot move size, seconds left, the other coins' direction, and spread.
+
+## 2026-11-29 ~11:45 UTC: slice-scan flag "12-15 PT", checked
+
+- **Live:** 92 trades, 63% won, -12.5c per $1.
+- **One afternoon:** 89 of the 92 were on Nov 27 (3 on Nov 28), so this is not a time-of-day pattern across days.
+- **All early buys:** every one was bought with 10+ min left, so the early-buy rule (PR #192, maxSecondsLeft 599) already covers it.
+- **High-confidence replay, 12-15 PT:** 3 entries (Nov 28 12:20 ETH Down target, 12:22 BTC Down target, 14:52 XRP Down cut), +$0.07 at a $1 base with live scales.
+
+Decision: no time-of-day rule. The 19:30 UTC time-of-day study still checks every hour block across all days.
+
+Other flags this run:
+- 10-13 min and 50-64c: off by rule.
+- DOGE/ZEC: paused.
+- SOL and the Down side: 0.5x since PR #194.
+- BTC: kept (the user's choice); the high-confidence replay has it at +7.9c, n 16.
+- Wins too small for the losses: old-rule history. The current rules replay at an average win of +$0.26 vs an average loss of -$0.29. Track it on live trades.
+
+Live trades since the 11:27 UTC change: 0. The 11:35-11:40 window had no 65-72c prices with 5-10 min left; all coins trended to 76-99c.
