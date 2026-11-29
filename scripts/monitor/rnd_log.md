@@ -285,3 +285,24 @@ side 65-72%, last minute calm by the log: move <=2.6 bp, swing <=5 bp).
   4 targets (BTC 12:52, XRP 13:06, ETH 15:09, ETH 16:08), 4 cuts (ETH 12:50, ETH 14:21, XRP 15:51, BTC 16:05).
   About -5% of a stake per trade before fees: the candle term screened out losers as often as winners. No rule change
   (working rule 3). Open item: the skip text should say the move came from the candles (a few minutes), not "last minute".
+
+## 2026-11-29 17:20 UTC: decision replay, every skip and take over the whole 2-second log (decision_replay.sql)
+336 windows (BTC/ETH/SOL/XRP, Nov 28 20:12 - Nov 29 16:57 UTC), first entry per window and group, live exits
+(+25% target, -30% cut, first touch on the log, else settlement), cents per $1 after taker fees, halves split 08:30 UTC.
+| group | n | won | per $1 | half 1 | half 2 | verdict |
+| A high taken (5-10, calm, not SOL) | 66 | 37 | -3.6 | +0.7 | -10.0 | NOT making money with these exits |
+| B high skipped: not calm | 46 | 27 | -2.3 | +9.5 | -5.2 | skip ~ take: the calm filter adds nothing measurable |
+| C SOL high (excluded) | 15 | 4 | -20.8 | -24.3 | -15.7 | skip right, both halves |
+| D 5-10 skipped: 65-72 only against the move | 28 | 16 | -4.0 | +10.5 | -12.0 | skip right overall, mixed halves |
+| E medium taken | 44 | 29 | +2.4 | +3.5 | -0.2 | the only positive group |
+| F 10-13 skipped: previous window other side | 48 | 24 | -7.6 | -10.5 | -5.1 | skip right, both halves |
+| G 10-13 skipped: moved 5 bp+ in 5 min | 80 | 42 | -5.6 | -4.0 | -6.7 | skip right, both halves |
+| H 10-13 skipped: 65-72 only against the move | 50 | 18 | -16.0 | -20.8 | -14.2 | skip right, both halves |
+Every skip filter is right (its group loses), the calm filter is neutral. The problem is the exits on high confidence:
+the 66 high entries ENDED ON THE WINNING SIDE 50 times (76%, paid ~68%). Per $1 (fee-free maker entry):
+- live exits (target, break-even lock, -30% cut): -1.6 (halves +1.9 / -6.7)
+- -30% cut, no target/lock: +0.3; -40%: -0.1; -50%: +0.8; -60%: +2.0 (all ~0)
+- no cut but target + break-even lock kept: -4.2 (worse: winners capped, losers ride to 0)
+- hold to settlement, no exits at all: +10.7 (halves +4.8 / +19.4), 16 full losses of 66
+Passes rule 3 (both halves after fees) only as a pure hold. That turns off hold-to-settle-with-floor and the
+last-2-minute sale for high trades, which need the user's yes. Asked, not shipped.
