@@ -45,3 +45,10 @@ Live trades Nov 25-29 at 58c+ agree on DOGE: 69 trades, 68% won, -7.7c per $1 (w
 XRP -2.8c, ZEC -5.8c). Standard error per coin is about 9 points, so each alone is about 1-1.5 SE: hypothesis.
 Action: DOGE paused as a one-hour live test (PR #174, review 07:48 UTC). BTC kept (the user's choice). The 65-80c band
 favorites won 76% at 72c (+4c) across coins, consistent with the 65c entry test (PR #171).
+
+## 2026-11-29 ~08:06 UTC: exit notes from tonight's live trades (65-72/80c entries)
+
+- Trades opened 07:10-08:06 UTC (ETH Up 76c, BTC Up 64c, SOL Up 70c): none reached +20%, so no profit target would have changed them.
+- ETH Down 72c (opened 07:02) peaked at 89c: a +20% target (86c) would have sold for about +$0.64; it was cut at 53c (-$1.01) and the market then went Down's way (won).
+- Cut trades tonight vs the market result: BTC Up 57c (cut, went to 0: cut right), ETH Down 72c (cut at -25%, won: cut wrong), ETH Up 76c (cut at -25%, Up won: cut wrong), BTC Up 64c and SOL Up 70c (cut at -30%, both went to 0: cuts right). 3 right, 2 wrong; the wrong ones cost more.
+- Hypotheses to test as data grows: a +20% target for entries of 70c+ (where +25% means 88-99c); whether the cut level should depend on time left.
