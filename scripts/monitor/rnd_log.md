@@ -353,3 +353,12 @@ high-style buys (5-10 min left, 65-72% toward the 15-min move, held to the close
 +6.3c n=140); noon-6 PM -19/-18/+15/-0/+10 (2 of 5, -2.3c n=162); 6 PM-midnight -53/-37/-2/-6/-2 (0 of 5, -20.5c n=144).
 Early 10-13 min buys: midnight-6 AM -17.1c (1 of 5), 6 PM-midnight -15.6c (2 of 5), daytime ~0 to +3.4c.
 Shipped as live tests: half size 8 PM-8 AM; weekday-morning halving off. The add-on test already runs 8 AM-8 PM only.
+
+## 2026-11-29 ~20:45 UTC: medium tier, +25%/-30% exits vs holding to the close (live trades today)
+Today's 9 medium trades (tier from the new trade `tier` field; settlements from Kalshi), dollars per trade estimated from cost:
+- Exits (live): -$0.16 total. Holding every one to the close: -$0.64.
+- Halves (first 4 by time / last 5): exits -0.20 / +0.04, hold -0.51 / -0.13. Exits better in both.
+- Holding wins more on the 6 trades that settled on their side (+$0.79 vs +$0.39), but the 3 that reversed cost the full stake (-$1.43 vs -$0.43).
+Reading: the medium tier keeps its exits (unlike high, whose 65-68% band held better). n 9, one day: revisit at n 30.
+Data note: tick_log has no last-20-s rows for markets the bot isn't watching closely, so a settlement must come from Kalshi's market result, not from the log's last up_bid.
+Next: per-tier live tally daily from the `tier` field; revisit medium hold vs exits at n 30.
