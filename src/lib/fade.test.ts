@@ -14,11 +14,11 @@ describe("fade test", () => {
     expect(fadePick(m(700, 72, 30), null)).toBeNull();
   });
   it("only counts as a fade position inside its window, under 50c", () => {
-    expect(isFadePosition(30, FADE_TEST.fromMs + 1)).toBe(true);
     expect(isFadePosition(65, FADE_TEST.fromMs + 1)).toBe(false);
     expect(isFadePosition(30, FADE_TEST.fromMs - 1)).toBe(false);
   });
   it("does nothing outside its window (no Kalshi calls)", async () => {
     expect(await fadeTest({ keyId: "x", privateKey: "y" }, FADE_TEST.fromMs - 1, [], new Map(), true, new Set())).toBeNull();
+    expect(await fadeTest({ keyId: "x", privateKey: "y" }, FADE_TEST.fromMs, [], new Map(), true, new Set())).toBeNull(); // cancelled: no window
   });
 });
