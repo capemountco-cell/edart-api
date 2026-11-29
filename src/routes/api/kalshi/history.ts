@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { balanceCents, credentialsFromEnv } from "@/lib/kalshi";
 import { historyLedger } from "@/lib/ledger";
+import { RULES } from "@/lib/rules";
 
 // Trade history for the app's History screen: every closed trade over the
 // last `days` days (1-365, default 30), rebuilt from Kalshi's own fills and
@@ -58,7 +59,11 @@ export const Route = createFileRoute("/api/kalshi/history")({
         const tz = zoneOrDefault(url.searchParams.get("tz"));
         try {
           const [history, balance] = await Promise.all([historyLedger(creds, days, tz), balanceCents(creds)]);
-          return json({ ...history, balanceCents: balance, days: history.days, period: { days, tz } });
+          // When the current setup (rules version) took effect, so the app can open History on "since the latest
+          // setup": the high-confidence ladder's start (the totals the trading reports use as "since the rule change").
+          const since = RULES.bounce?.confidence?.highLevel?.since ?? null;
+          const setup = since ? { since, name: "High-confidence ladder, hold to close" } : null;
+          return json({ ...history, balanceCents: balance, days: history.days, period: { days, tz }, setup });
         } catch (e) {
           return json({ error: e instanceof Error ? e.message : "unknown error" }, 502);
         }
