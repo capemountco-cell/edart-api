@@ -197,6 +197,12 @@ export function decide(
         quant.verdict = `SELL NOW: it was held for the $1 at ${holdFloor}¢+ and turned back (bid ${Math.floor(bid)}¢, paid ${paid}¢); taking the profit`;
       } else if (bid !== null && bid >= target) {
         quant.verdict = `SELL NOW: ${modeName}, bid ${Math.floor(bid)}¢ is ${Math.round(rules.takeProfit * 100)}%+ over the ${paid}¢ paid`;
+      } else if (lock && lock.floorPct !== undefined && bid !== null && bid >= 1 && peak >= position.entryCents * (1 + lock.armPct) && bid <= position.entryCents * (1 + lock.floorPct)) {
+        // It was up armPct+ and has fallen back to about break-even: get out before the gain turns into a loss (the user,
+        // Nov 28 ~9:50 PM PT: "It reverses, you're in the profit and you don't take a profit is your issue"; XRP 75c peaked
+        // at 89c and ETH 72c at 88c, both then lost). Sells even if the fee makes it a cent or two below break-even.
+        quant.sellAt = null;
+        quant.verdict = `SELL NOW: it reached ${Math.floor(peak)}¢ (${Math.round(lock.armPct * 100)}%+ over the ${paid}¢ paid) and fell back to ${Math.floor(bid)}¢; out at about break-even`;
       } else if (lock && inProfit && peak >= position.entryCents * (1 + lock.armPct) && bid! <= peak - lock.giveCents) {
         // It was up and is turning back: take the gain that's left.
         quant.sellAt = null;

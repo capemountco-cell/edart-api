@@ -90,7 +90,11 @@
       "scale": 1.5
     }
   },
-  "lockGain": null,
+  "lockGain": {
+    "armPct": 0.15,
+    "giveCents": 30,
+    "floorPct": 0.02
+  },
   "maxHoldSeconds": 600,
   "takeProfitLastSeconds": 120,
   "dailyLossFraction": 0.35,
