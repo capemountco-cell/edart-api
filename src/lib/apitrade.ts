@@ -273,7 +273,7 @@ export function decide(
         quant.verdict = "NO BUY: the last trade in this market lost; no re-buy here";
       } else if (!bounceSide) {
         quant.verdict = bounce.withMove
-          ? `NO BUY: buys the side ${coin} is moving toward at ${band}; it's moving ${recentDrift > 0 ? "up" : recentDrift < 0 ? "down" : "nowhere"}, Up ${market.upAsk ?? "?"}¢, Down ${market.downAsk ?? "?"}¢`
+          ? `NO BUY: buys the side ${coin} is moving toward at ${band}; it's moving ${recentDrift > 0 ? "up" : recentDrift < 0 ? "down" : "nowhere (direction unknown: no price from 15 min ago)"}, Up ${market.upAsk ?? "?"}¢, Down ${market.downAsk ?? "?"}¢`
           : `NO BUY: bounce test buys a side at ${band}; Up ${market.upAsk ?? "?"}¢, Down ${market.downAsk ?? "?"}¢`;
       } else if (
         bounce.againstMove &&
@@ -558,10 +558,18 @@ export type Ranges = [number, number, number][];
  * as "high confidence" at 12:50 after a 7 bp rise and an 11 bp swing in the minute before (bought 67%, cut at 38%).
  */
 const SPOT_HIST = new Map<string, [number, number][]>();
+/** Own prices are kept 20 minutes: the calm check needs 2, the 15-minute direction falls back on them (see ownPriceAt). */
+const SPOT_KEEP_MS = 1_200_000;
+/** The bot's own price at about `ms` (the latest sample at or before it, at most 60 s older); null if none. */
+export function ownPriceAt(product: string, ms: number): number | null {
+  const h = SPOT_HIST.get(product) ?? [];
+  for (let i = h.length - 1; i >= 0; i--) if (h[i]![0] <= ms) return ms - h[i]![0] <= 60_000 ? h[i]![1] : null;
+  return null;
+}
 export function recordSpot(product: string, ms: number, spot: number): void {
   const h = SPOT_HIST.get(product) ?? [];
   if (!h.length || ms > h[h.length - 1]![0]) h.push([ms, spot]);
-  while (h.length && h[0]![0] < ms - 180_000) h.shift();
+  while (h.length && h[0]![0] < ms - SPOT_KEEP_MS) h.shift();
   SPOT_HIST.set(product, h);
 }
 export function clearSpotHistory(): void {
@@ -588,7 +596,7 @@ export function backfillSpotHistory(product: string, trades: { time: string; pri
   const merged = [...add, ...(SPOT_HIST.get(product) ?? [])].sort((a, b) => a[0] - b[0]);
   const out: [number, number][] = [];
   for (const x of merged) if (!out.length || x[0] > out[out.length - 1]![0]) out.push(x);
-  SPOT_HIST.set(product, out.filter(([t]) => t >= nowMs - 180_000));
+  SPOT_HIST.set(product, out.filter(([t]) => t >= nowMs - SPOT_KEEP_MS));
 }
 
 /**
@@ -630,6 +638,8 @@ export async function candleInfo(product: string, now = Date.now()): Promise<{ s
     SIGMA_CACHE.set(product, info);
     return info;
   } catch {
+    // A failed read keeps the last good candles for up to 10 minutes rather than none (none = direction unknown).
+    if (cached && now - cached.at < 600_000) return cached;
     return { sigma: null, closes: [] };
   }
 }
@@ -727,7 +737,12 @@ export async function coinbaseSpotSigma(
   }
   recordSpot(product, now, spot);
   const { move1, range1 } = calmReading(product, spot, info, now);
-  return { spot, sigma: info.sigma, drift: recentDrift(spot, info.closes, trendMinutes, now), move5: moveOver(spot, info.closes, 5, now), move1, range1 };
+  // Fix, Nov 29 14:16 UTC: a missing candle read made the 15-minute direction 0 ("moving nowhere") and skipped the coin;
+  // 93 of 127 such skips in 24 h were coins that had moved. Fall back on the bot's own prices when the candles have none.
+  const sec = Math.floor(now / 1000);
+  const then15 = closeAt(info.closes, sec - trendMinutes * 60) ?? ownPriceAt(product, now - trendMinutes * 60_000);
+  const then5 = closeAt(info.closes, sec - 300) ?? ownPriceAt(product, now - 300_000);
+  return { spot, sigma: info.sigma, drift: driftPerSecond(spot, then15, trendMinutes), move5: then5 && then5 > 0 ? Math.log(spot / then5) : null, move1, range1 };
 }
 
 /** Log change of the coin's price over the last `minutes` (from Coinbase 1-minute closes); null when unknown. */
