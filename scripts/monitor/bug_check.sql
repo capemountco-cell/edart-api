@@ -64,6 +64,23 @@ unknown_reading as (
   from recent where verdict ilike '%unknown%' or verdict ilike '%couldn''t%' or verdict ilike '%no reading%'
   group by left(regexp_replace(verdict, '[0-9.]+', '#', 'g'), 100)
 ),
+-- MISSED-HIGH: an independent recompute of the high-confidence price test from raw log prices (the user, Nov 29: "are you
+-- rechecking if this was correct too?"). 5-10 min left, no position, the coin clearly moved one way over 15 min (>4 bp,
+-- past the gap between the log's spot and the bot's 1-minute candle reference), the ask on that side at 65-72%, a calm
+-- last minute, and yet the bot said "no 65-72 price on the side". SOL is left out of high confidence, so it's skipped.
+missed_high as (
+  select 'MISSED-HIGH', r.ticker, min(r.ts), count(*), left(min(r.verdict), 100)
+  from recent r
+  join lateral (select spot from tick_log x where x.coin = r.coin and x.spot is not null and x.ts <= r.ts - interval '15 minutes' order by x.ts desc limit 1) p15 on true
+  join lateral (select spot from tick_log x where x.ticker = r.ticker and x.spot is not null and x.ts <= r.ts - interval '60 seconds' order by x.ts desc limit 1) p on true
+  join lateral (select max(spot) hi, min(spot) lo from tick_log x where x.ticker = r.ticker and x.ts between r.ts - interval '60 seconds' and r.ts) g on true
+  where r.coin <> 'SOL' and r.seconds_left between 300 and 600 and r.spot is not null and r.pos_side is null
+    and abs(ln(r.spot / p15.spot)) * 1e4 > 4
+    and (case when r.spot > p15.spot then r.up_ask else r.down_ask end) between 65 and 72
+    and abs(ln(r.spot / p.spot)) * 1e4 <= 2.6 and g.lo > 0 and ln(g.hi / g.lo) * 1e4 <= 5
+    and r.verdict ilike '%no 65-72%price on the side%'
+  group by r.ticker
+),
 -- STALE-LOG: the log stopped arriving (ingestion or the bot itself).
 stale as (
   select 'STALE-LOG', null::text, max(ts), null::bigint, 'last tick ' || extract(epoch from now() - max(ts))::int || ' s ago'
@@ -77,5 +94,6 @@ union all select * from calm_miss
 union all select * from calm_swing
 union all select * from swing_unknown
 union all select * from unknown_reading
+union all select * from missed_high
 union all select * from stale
 order by 3;
