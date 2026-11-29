@@ -365,3 +365,6 @@ ETH at 15:04 (and 14:21): while ETH's own fee-free buy was resting, its next dec
 
 ## 2026-11-29 ~15:15 UTC: 15-minute price, last resort: fetch that one minute's candle (no rule change)
 XRP logged "direction unknown" 3x at 15:03 (prices 63-64%, outside the band; no cost): the candle read had failed and, after a restart, the bot's own prices reached back only ~12 minutes. Now, when both are missing, it asks Coinbase for just that one minute's candle.
+
+## 2026-11-29 ~15:28 UTC: "price unchanged" vs "direction unknown" in the log (no rule change)
+XRP at 15:17 logged "direction unknown" 3x, but the price was simply the same as 15 minutes earlier (0.9448; XRP moves in 0.0001 steps), so the direction flickered up / nowhere / down tick by tick. The bot behaved right (no buy on a flat reading; it bought a second later when XRP moved up, +$0.08). The log now says "nowhere (price unchanged in 15 min)" for a real flat price and keeps "direction unknown" only when the price from 15 min ago is actually missing, so the UNKNOWN-READING check only flags real gaps. Test added.
