@@ -387,6 +387,10 @@ describe("API trading decisions", () => {
     expect(highLevelFraction(r, Array.from({ length: 10 }, (_, i) => hi(i, -10)))).toBe(0.03); // losing: bottom
     // Medium-confidence wins don't count toward the high-confidence level.
     expect(highLevelFraction(r, Array.from({ length: 20 }, (_, i) => med(i, 50)))).toBe(0.03);
+    // A level set by hand for a limited time (the user, Nov 29: Level 3 for an hour) holds until `until`, then the ladder rules again.
+    const ro: Rules = { ...r, bounce: { ...r.bounce!, confidence: { ...r.bounce!.confidence!, highLevel: { ...r.bounce!.confidence!.highLevel!, override: { fraction: 0.06, until: "2026-11-29T16:35:00Z" } } } } };
+    expect(highLevelFraction(ro, [hi(0, -25)], Date.parse("2026-11-29T16:00:00Z"))).toBe(0.06);
+    expect(highLevelFraction(ro, [hi(0, -25)], Date.parse("2026-11-29T16:36:00Z"))).toBe(0.03);
   });
 
   it("low confidence with lowBetCents bets a flat 10 cents, whatever the balance or level", async () => {

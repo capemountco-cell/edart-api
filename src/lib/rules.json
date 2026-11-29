@@ -113,7 +113,8 @@
         "topTrades": 40,
         "up": 0.03,
         "maxFraction": 0.1,
-        "since": "2026-11-29T11:27:00Z"
+        "since": "2026-11-29T11:27:00Z",
+          "override": { "fraction": 0.06, "until": "2026-11-29T16:35:00Z" }
       }
     },
     "sideScale": {
