@@ -82,8 +82,8 @@
       "down": -0.02
     },
     "lossStreak": {
-      "after2": 0.5,
-      "after3": 0.5,
+      "after2": 1,
+      "after3": 1,
       "flatAfter": 1,
       "flatWhileUnderwater": true
     },
