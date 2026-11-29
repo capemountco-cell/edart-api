@@ -164,9 +164,14 @@ try:
     def stat(L):
         p = sum(t["profitCents"] for t in L); c = sum(t["costCents"] for t in L) or 1
         return len(L), sum(t["profitCents"] > 0.5 for t in L), p, 100 * p / c
-    since_reset = [t for t in trades if t["openedAt"] >= "2026-11-28T17:00"]
-    n, w, p, pc = stat(since_reset)
-    print(f"TALLY since 9 AM PT Nov 28: {n} trades, {w} won / {n - w} lost, {p / 100:+.2f}, {pc:+.1f}c per $1")
+    # The user (Nov 29): "I never want to know since 9am yesterday I want to know since today & since the rule changes".
+    # TODAY = since midnight Pacific; SINCE-CHANGE = since the latest rule change (RULES_SINCE; update it with each change).
+    pt = dt.timezone(dt.timedelta(hours=-8))
+    midnight = dt.datetime.now(pt).replace(hour=0, minute=0, second=0, microsecond=0).astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M")
+    rules_since = os.environ.get("RULES_SINCE", "2026-11-29T11:27")
+    for label, cut in (("TODAY (since midnight PT)", midnight), (f"SINCE-CHANGE (rules from {rules_since} UTC)", rules_since)):
+        n, w, p, pc = stat([t for t in trades if t["openedAt"] >= cut])
+        print(f"{label}: {n} trades, {w} won / {n - w} lost, {p / 100:+.2f}, {pc:+.1f}c per $1")
     last2 = [t for t in trades if ts(t["closedAt"]) >= now_s - 7200]
     n2, w2, p2, pc2 = stat(last2)
     closed = sorted(trades, key=lambda t: t["closedAt"])
