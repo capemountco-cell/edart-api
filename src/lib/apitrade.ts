@@ -180,10 +180,21 @@ export function decide(
       const sellFee = bid === null ? 0 : Math.ceil(7 * position.contracts * (bid / 100) * (1 - bid / 100) - 1e-9);
       const inProfit = bid !== null && (Math.floor(bid) - position.entryCents) * position.contracts - sellFee >= 0.5;
       if (rules.cutGrace && rules.cutLossPct !== null && bid !== null && bid > position.entryCents * (1 - Math.min(rules.cutLossPct, rules.cutGrace.resetPct ?? rules.cutLossPct))) cutRecovered(position, context.positionKey);
-      if (rules.holdToSettle && bid !== null && bid >= rules.holdToSettle.bidCents && market.secondsLeft <= rules.holdToSettle.secondsLeft) {
-        // Nearly certain to pay $1 at the close: holding beats selling at the bid (and saves the fee).
+      // Hold for the $1 only while the trade stays at or above its floor (the higher of the +25% target and
+      // holdToSettle.bidCents). Once it has been held there and the bid drops back under the floor, take the profit
+      // at once (the user, Nov 28 ~9:50 PM PT, after XRP went 97c -> 9c in the last 75 s: "It reverses, you're in
+      // the profit and you don't take a profit is your issue"). The "held" mark is kept between steps like the cut timer.
+      const holdFloor = rules.holdToSettle ? Math.max(target, rules.holdToSettle.bidCents) : null;
+      const heldKey = `${context.positionKey ?? `${position.side}|${position.contracts}|${Math.round(position.entryCents * 100)}`}|held`;
+      if (rules.holdToSettle && holdFloor !== null && bid !== null && bid >= holdFloor && market.secondsLeft <= rules.holdToSettle.secondsLeft) {
+        // Nearly certain to pay $1 at the close and still above the floor: hold (and save the fee).
+        holdMark(heldKey, context.nowMs ?? Date.now());
         quant.sellAt = null;
-        quant.verdict = `HOLD: ${Math.floor(bid)}¢ with ${Math.round(market.secondsLeft)}s left; holding for the $1 payout`;
+        quant.verdict = `HOLD: ${Math.floor(bid)}¢ with ${Math.round(market.secondsLeft)}s left; holding for the $1 payout while it stays at ${holdFloor}¢+`;
+      } else if (holdFloor !== null && bid !== null && bid >= 1 && bid < holdFloor && isHeld(heldKey)) {
+        // It was being held for the $1 and turned back under the floor: take what's there now.
+        quant.sellAt = null;
+        quant.verdict = `SELL NOW: it was held for the $1 at ${holdFloor}¢+ and turned back (bid ${Math.floor(bid)}¢, paid ${paid}¢); taking the profit`;
       } else if (bid !== null && bid >= target) {
         quant.verdict = `SELL NOW: ${modeName}, bid ${Math.floor(bid)}¢ is ${Math.round(rules.takeProfit * 100)}%+ over the ${paid}¢ paid`;
       } else if (lock && inProfit && peak >= position.entryCents * (1 + lock.armPct) && bid! <= peak - lock.giveCents) {
@@ -544,6 +555,13 @@ export function cutDue(rules: Rules, position: Position, bid: number, nowMs: num
 export function cutWaited(position: Position, nowMs: number, key?: string): number | null {
   const since = CUT_SINCE.get(key ?? `${position.side}|${position.contracts}|${Math.round(position.entryCents * 100)}`);
   return since === undefined ? null : (nowMs - since) / 1000;
+}
+/** Marks a position as being held for the $1 payout (kept with the grace timers, so it survives between steps). */
+export function holdMark(key: string, nowMs: number): void {
+  if (!CUT_SINCE.has(key)) CUT_SINCE.set(key, nowMs);
+}
+export function isHeld(key: string): boolean {
+  return CUT_SINCE.has(key);
 }
 /** The grace timers, so the server can keep them between steps (it may run each step on a fresh instance). */
 export function cutTimerGet(key: string): number | undefined {

@@ -210,6 +210,24 @@ describe("API trading decisions", () => {
     expect(decide(at(37, 60), 729, sigma, held, 1900, fresh, limits, "ZEC", live, 0, { peakBid: 37 }).order?.action).toBe("sell");
   });
 
+  it("holds for the $1 only while the bid stays at the floor, and takes the profit once it turns back (XRP, Nov 29)", async () => {
+    const { DEFAULT_RULES } = await import("./rules");
+    const r = { ...DEFAULT_RULES, takeProfit: 0.25, cutLossPct: 0.4, cutGrace: { graceSeconds: 60, hardPct: 0.5 }, holdToSettle: { bidCents: 85, secondsLeft: 540 }, bounce: { fromCents: 58, toCents: 80, betCents: 100, minSecondsLeft: 300 } };
+    const pos: Position = { side: "down", contracts: 3.53, entryCents: 75 };
+    const m = (downBid: number, secondsLeft: number) => market({ secondsLeft, downBid, downAsk: downBid + 1, upBid: 99 - downBid, upAsk: 100 - downBid });
+    const t0 = Date.parse("2026-11-29T05:41:52Z");
+    // 97c with 2 minutes left, over the 94c target: hold for the $1.
+    const h = decide(m(97, 125), 0.9316, sigma, pos, 2600, fresh, limits, "XRP", r, 0, { nowMs: t0, positionKey: "xrp1" });
+    expect(h.order).toBeNull();
+    // Back under the 94c floor (91c): sell now, don't wait for the close.
+    const s1 = decide(m(91, 114), 0.9318, sigma, pos, 2600, fresh, limits, "XRP", r, 0, { nowMs: t0 + 11_000, positionKey: "xrp1" });
+    expect(s1.order).toMatchObject({ action: "sell" });
+    // A trade never held for the $1 that sits at 91c (under its 94c target) just keeps waiting for the target.
+    expect(decide(m(91, 114), 0.9318, sigma, pos, 2600, fresh, limits, "XRP", r, 0, { nowMs: t0, positionKey: "xrp2" }).order).toBeNull();
+    // With more than 9 minutes left, reaching the target sells as before.
+    expect(decide(m(95, 600), 0.9316, sigma, pos, 2600, fresh, limits, "XRP", r, 0, { nowMs: t0, positionKey: "xrp3" }).order).toMatchObject({ action: "sell" });
+  });
+
   it("refuses a buy past a daily limit or the balance, and says why", () => {
     const m = market();
     expect(decide(m, 729.88, sigma, flat, 1500, { buys: 30, spentCents: 0 }, limits).refused).toMatch(/30 buys/);
