@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { backfillSpotHistory, spotHistoryCovers, calmReading, clearSpotHistory, isHighConfidence, recordSpot, choose, decide, outcomeAverage, fillIsBuy, kellyCents, orderBody, sigmaFromCloses, type Candidate, type Day, type Limits, type Position } from "./apitrade";
+import { ownPriceAt, backfillSpotHistory, spotHistoryCovers, calmReading, clearSpotHistory, isHighConfidence, recordSpot, choose, decide, outcomeAverage, fillIsBuy, kellyCents, orderBody, sigmaFromCloses, type Candidate, type Day, type Limits, type Position } from "./apitrade";
 import { COINS } from "./kalshi";
 import type { ZecMarket } from "./kalshi";
 import type { Rules } from "./rules";
@@ -305,6 +305,15 @@ describe("API trading decisions", () => {
     const r = calmReading("XRP-USD", 0.9258, { closes: [] }, now);
     expect(r.range1).not.toBeNull();
     expect(r.range1!).toBeCloseTo(Math.log(0.9258 / 0.9256), 6); // last 60 s only; the 400 s-old trade is ignored
+  });
+
+  it("keeps 20 minutes of own prices so the 15-minute direction has a fallback when the candles can't be read", () => {
+    // Nov 29: 93 of 127 "moving nowhere" skips in 24 h were coins that had moved; the 15-minute-ago candle was missing.
+    clearSpotHistory();
+    const now = 1_800_000_000_000;
+    for (let ago = 1000; ago >= 0; ago -= 10) recordSpot("XRP-USD", now - ago * 1000, 0.94 - ago * 0.00001);
+    expect(ownPriceAt("XRP-USD", now - 900_000)).toBeCloseTo(0.94 - 900 * 0.00001, 8);
+    expect(ownPriceAt("XRP-USD", now - 2_000_000)).toBeNull(); // older than kept
   });
 
   it("medium confidence: an early buy only when the previous window ended on that side and the coin hasn't already run", async () => {

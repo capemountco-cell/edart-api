@@ -355,3 +355,7 @@ Also: bug_check.sql CALM-SWING flags any high-confidence buy after a 5 bp+ swing
 
 ## 2026-11-29 ~13:50 UTC: fill the calm check's price history from recent trades after a restart (no rule change)
 XRP showed "last-minute swing unknown" twice at 13:08:04-05 UTC, two seconds after the swing was known: a fresh server copy starts with no price history, and Coinbase's 1-minute candles lag a few minutes, so the fallback had nothing. Unknown = not high confidence (safe), and those ticks were also blocked by no-re-buy, so it cost nothing. Fix: when the bot's own prices don't reach a minute back, it fills them from Coinbase's last 1,000 trades (XRP ~12 min, BTC ~50 s of trades). Test added.
+
+## 2026-11-29 ~14:20 UTC: "moving nowhere" was a missing price, not a flat coin (no rule change)
+When the bot couldn't read the coin's price from 15 minutes ago (Coinbase candle read failed), the direction came out as 0 and the coin was skipped as "moving nowhere". Last 24 h: 127 such skips (XRP 87, DOGE 20, SOL 15, ETH 5); our own log shows the coin had moved in 93 of them, 15 had a 65-72c price on one side (possible missed buys).
+Fix: (1) the 15-minute direction and 5-minute move fall back on the bot's own prices (now kept 20 minutes) when the candles have none; (2) a failed candle read reuses the last good candles for up to 10 minutes instead of none; (3) a truly unknown direction now says so in the verdict, so the UNKNOWN-READING check catches it. Test added.
