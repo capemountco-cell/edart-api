@@ -258,8 +258,8 @@ export function decide(
         bounceSide = null;
         quant.verdict = `NO BUY: bounce test trades ${bounce.coins.join(", ")} only`;
       } else if (market.secondsLeft < bounce.minSecondsLeft && !tiered) {
+        quant.verdict = `NO BUY: bounce test, under ${minutesText(bounce.minSecondsLeft)} left${highSkipReason(bounce, bounceSide, market.secondsLeft, context.move1)}`;
         bounceSide = null;
-        quant.verdict = `NO BUY: bounce test, under ${minutesText(bounce.minSecondsLeft)} left`;
       } else if (bounce.maxSecondsLeft !== undefined && market.secondsLeft > bounce.maxSecondsLeft && !medConf) {
         // Prices jump around right after a window opens; wait for them to settle.
         bounceSide = null;
@@ -681,6 +681,15 @@ export function signalAOff(
 }
 
 /** High confidence (bounce.confidence): the side the coin moves toward, with minSecondsLeft-maxSecondsLeft left and the last minute's move at most maxMove1 (no spike). */
+/** Why a buy in the high-confidence window isn't high confidence, for the verdict (so checks can see the real blocker). */
+export function highSkipReason(bounce: Bounce, side: "up" | "down" | null, secondsLeft: number, move1: number | null | undefined): string {
+  const c = bounce.confidence;
+  if (!c || secondsLeft < c.minSecondsLeft || secondsLeft > c.maxSecondsLeft) return "";
+  if (side === null) return `; not high confidence: no ${bounce.fromCents}-${bounce.toCents}¢ price on the side the coin moves toward`;
+  if (move1 == null) return "; not high confidence: last-minute move unknown";
+  return `; not high confidence: moved ${(Math.abs(move1) * 1e4).toFixed(1)} bp in the last minute (calm is ${(c.maxMove1 * 1e4).toFixed(1)} or less)`;
+}
+
 export function isHighConfidence(bounce: Bounce, side: "up" | "down" | null, secondsLeft: number, move1: number | null | undefined): boolean {
   const c = bounce.confidence;
   return !!c && side !== null && secondsLeft >= c.minSecondsLeft && secondsLeft <= c.maxSecondsLeft && move1 != null && Math.abs(move1) <= c.maxMove1;

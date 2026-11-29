@@ -260,7 +260,12 @@ describe("API trading decisions", () => {
     expect(hi.order).toMatchObject({ action: "buy", outcome: "yes" });
     expect(hi.quant.verdict).toContain("high confidence");
     // 450 s left after a spike in the last minute: low confidence, so the usual 10-minute rule refuses.
-    expect(decide(m(450), 729, sigma, flat, 10000, fresh, big, "ZEC", r, rising, { move1: 0.001, openUpCents: 50, move5: 0.001 }).order).toBeNull();
+    const spiked = decide(m(450), 729, sigma, flat, 10000, fresh, big, "ZEC", r, rising, { move1: 0.001, openUpCents: 50, move5: 0.001 });
+    expect(spiked.order).toBeNull();
+    // The verdict names the real blocker (not just "under 10 minutes"), so the checks can tell a quiet market from a bug.
+    expect(spiked.quant.verdict).toContain("moved 10.0 bp in the last minute");
+    expect(decide(m(450), 729, sigma, flat, 10000, fresh, big, "ZEC", r, rising, { move1: null, openUpCents: 50, move5: 0.001 }).quant.verdict).toContain("last-minute move unknown");
+    expect(decide(m(450), 729, sigma, flat, 10000, fresh, big, "ZEC", r, -rising, { move1: 0.0001, openUpCents: 50, move5: -0.001 }).quant.verdict).toContain("side the coin moves toward");
     // 700 s left (early): low confidence, filters apply; when they pass, a smaller bet.
     const lo = decide(m(700), 729, sigma, flat, 10000, fresh, big, "ZEC", r, rising, { move1: 0.0001, openUpCents: 70, move5: 0.001 });
     expect(lo.order).toMatchObject({ action: "buy", outcome: "yes" });
