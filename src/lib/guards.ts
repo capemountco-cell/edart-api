@@ -138,10 +138,18 @@ export function highLevelFraction(rules: Rules, recent: { ticker: string; opened
   // then see if we should reduce it"); it ends on its own at `until`.
   // Several can be set (e.g. Level 9 for an hour, then Level 4 for days): the active one ending soonest applies, so a
   // short raise falls back to the longer one on its own (the user, Nov 29: "raise the bid level to 9 just for the next hour").
-  const active = [hl.override, ...(hl.overrides ?? [])].filter((o): o is { fraction: number; until: string } => !!o && nowMs < Date.parse(o.until)).sort((a, b) => Date.parse(a.until) - Date.parse(b.until));
-  if (active.length) return active[0]!.fraction;
+  const isHigh = (t: { ticker: string; openedAt: string }) => { const s = secondsLeftAtEntry(t.ticker, t.openedAt); return s !== null && s >= c.minSecondsLeft - 5 && s <= c.maxSecondsLeft + 5; };
+  type Ov = { fraction: number; until: string; from?: string; onLossFraction?: number };
+  const active = ([hl.override, ...(hl.overrides ?? [])] as (Ov | undefined)[]).filter((o): o is Ov => !!o && nowMs < Date.parse(o.until)).sort((a, b) => Date.parse(a.until) - Date.parse(b.until));
+  if (active.length) {
+    const o = active[0]!;
+    // A raise that steps down on its first loss (the user, Nov 29: "the first loss bring it back to level 3"): once a
+    // high-confidence trade opened since `from` closes at a loss, `onLossFraction` applies for the rest of the window.
+    if (o.onLossFraction !== undefined && o.from && recent.some((t) => t.openedAt >= o.from! && t.profitCents < -0.5 && isHigh(t))) return o.onLossFraction;
+    return o.fraction;
+  }
   const high = recent
-    .filter((t) => (!hl.since || t.openedAt >= hl.since) && (() => { const s = secondsLeftAtEntry(t.ticker, t.openedAt); return s !== null && s >= c.minSecondsLeft - 5 && s <= c.maxSecondsLeft + 5; })())
+    .filter((t) => (!hl.since || t.openedAt >= hl.since) && isHigh(t))
     .sort((a, b) => b.closedAt.localeCompare(a.closedAt));
   const per = (n: number) => { const l = high.slice(0, n); const cost = l.reduce((s, t) => s + t.costCents, 0); return cost > 0 ? l.reduce((s, t) => s + t.profitCents, 0) / cost : null; };
   const top = hl.ladder.length - 1;
