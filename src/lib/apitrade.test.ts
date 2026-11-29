@@ -326,6 +326,19 @@ describe("API trading decisions", () => {
     expect(decide(m, 729, sigma, flat, 10000, fresh, limits, "XRP", r, 0, { driftKnown: false }).quant.verdict).toContain("direction unknown");
   });
 
+  it("a coin left out of high confidence (SOL) never gets the high-confidence bet, and the verdict says why", async () => {
+    const { DEFAULT_RULES } = await import("./rules");
+    const conf = { minSecondsLeft: 300, maxSecondsLeft: 600, maxMove1: 0.00026, highScale: 1.5, lowScale: 0.5, highExcludeCoins: ["SOL"] };
+    const r = { ...DEFAULT_RULES, takeProfit: 0.25, trendMinutes: 15, bounce: { fromCents: 65, toCents: 72, betCents: 100, minSecondsLeft: 600, withMove: true, maxRiseCents: 0, minMove5: 0.0004, confidence: conf } };
+    const rising = 1 / 100 / (15 * 60);
+    const m = market({ secondsLeft: 450, upAsk: 68, upBid: 66, downAsk: 34, downBid: 32 });
+    const big = { ...limits, maxSpentCentsPerDay: 1e9 };
+    expect(decide(m, 729, sigma, flat, 10000, fresh, big, "BTC", r, rising, { move1: 0.0001, openUpCents: 50, move5: null }).quant.verdict).toContain("high confidence");
+    const sol = decide(m, 729, sigma, flat, 10000, fresh, big, "SOL", r, rising, { move1: 0.0001, openUpCents: 50, move5: null });
+    expect(sol.order).toBeNull();
+    expect(sol.quant.verdict).toContain("SOL is left out of high confidence");
+  });
+
   it("medium confidence: an early buy only when the previous window ended on that side and the coin hasn't already run", async () => {
     const { DEFAULT_RULES } = await import("./rules");
     const conf = { minSecondsLeft: 300, maxSecondsLeft: 600, maxMove1: 0.00026, highScale: 1.5, lowScale: 0.5, medium: { minSecondsLeft: 600, maxSecondsLeft: 780, maxMove5: 0.0005, scale: 0.5 } };

@@ -249,7 +249,10 @@ export function decide(
       const band = `${bounce.fromCents}-${bounce.toCents}¢`;
       // Confidence (bounce.confidence): 5-10 min left and a calm last minute (no spike) was the one group that made money
       // on the 2-second log (rnd_log 2026-11-29 11:30 UTC); those buys skip the timing, don't-chase and signal A filters.
-      highConf = isHighConfidence(bounce, bounceSide, market.secondsLeft, context.move1, context.range1);
+      // Coins left out of high confidence (bounce.confidence.highExcludeCoins): SOL's high-confidence setups lost in both
+      // halves of the 2-second log (n 13, 54% won, -23c per $1 after fees; Nov 29 16:25 UTC study).
+      const highExcluded = (bounce.confidence?.highExcludeCoins ?? []).includes(coin.toUpperCase());
+      highConf = !highExcluded && isHighConfidence(bounce, bounceSide, market.secondsLeft, context.move1, context.range1);
       // Medium confidence (bounce.confidence.medium): an early buy (10-13 min left) only when the previous window ended on
       // this side (the trend is carrying on) and the coin hasn't already run in the last 5 minutes (not chasing).
       medConf = !highConf && isMediumConfidence(bounce, bounceSide, market.secondsLeft, context.move5, context.prevSide);
@@ -258,7 +261,7 @@ export function decide(
         bounceSide = null;
         quant.verdict = `NO BUY: bounce test trades ${bounce.coins.join(", ")} only`;
       } else if (market.secondsLeft < bounce.minSecondsLeft && !tiered) {
-        quant.verdict = `NO BUY: bounce test, under ${minutesText(bounce.minSecondsLeft)} left${highSkipReason(bounce, bounceSide, market.secondsLeft, context.move1, context.range1)}`;
+        quant.verdict = `NO BUY: bounce test, under ${minutesText(bounce.minSecondsLeft)} left${highExcluded && isHighConfidence(bounce, bounceSide, market.secondsLeft, context.move1, context.range1) ? `; not high confidence: ${coin.toUpperCase()} is left out of high confidence` : highSkipReason(bounce, bounceSide, market.secondsLeft, context.move1, context.range1)}`;
         bounceSide = null;
       } else if (bounce.maxSecondsLeft !== undefined && market.secondsLeft > bounce.maxSecondsLeft && !medConf) {
         // Prices jump around right after a window opens; wait for them to settle.
