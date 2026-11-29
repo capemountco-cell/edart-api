@@ -81,7 +81,11 @@ try:
         found.append(f"BLOCKED balance floor: cash plus open positions is under the ${_floor / 100:.2f} floor; no buys until it's back above")
     _dl = _r.get("dailyLossFraction")
     _today = (d.get("today") or {}).get("profitCents")
-    if _dl and _today is not None and d.get("balanceCents") and -_today >= max(50, d["balanceCents"] * _dl):
+    # The user can switch the limit off for a while (dailyLossOffUntil); then it isn't a blocker (Nov 29 16:08: this
+    # line kept reporting BLOCKED after the user's "Resume normally").
+    _off = _r.get("dailyLossOffUntil")
+    _off_now = bool(_off) and dt.datetime.now(dt.timezone.utc) < dt.datetime.fromisoformat(_off.replace("Z", "+00:00"))
+    if _dl and not _off_now and _today is not None and d.get("balanceCents") and -_today >= max(50, d["balanceCents"] * _dl):
         found.append(f"BLOCKED daily loss limit: today's loss {_today / 100:+.2f} reached {round(_dl * 100)}% of the balance")
 except Exception as e:
     found.append(f"BLOCK-CHECK FAILED {e}")
