@@ -18,6 +18,7 @@ import {
 } from "@/lib/apitrade";
 import { balanceCents, bestBidSince, COINS, credentialsFromEnv, fundCryptoShard, windowOpenMid, previousEfficiency, currentMarket, kalshi, liveQuote, ZEC_15M_SERIES, type Coin, type ZecMarket } from "@/lib/kalshi";
 import { RULES } from "@/lib/rules";
+import { hourlyTest } from "@/lib/hourly";
 import { bounceBetCents, breaker, breakerState, noteOrder, sellWithinHeld, withinSizeCap } from "@/lib/guards";
 import { record } from "@/lib/activity";
 import { dayLedger, drawdownFrom, recentTrades } from "@/lib/ledger";
@@ -156,6 +157,8 @@ export const Route = createFileRoute("/api/kalshi/tick")({
             ...(bounceTrading ? { maxTradesPerDay: 1_000_000, maxSpentCentsPerDay: 1_000_000_000 } : {}),
           };
           const now = Date.now();
+          // One-off hourly Bitcoin test (the user's request, Nov 28 evening): runs only inside its fixed window, never blocks the bot.
+          const hourlyP = fromRunner ? hourlyTest(creds, now).catch((e: unknown) => ({ verdict: `hourly test error: ${message(e)}` })) : Promise.resolve(null);
           // Cash on another Kalshi shard can't pay for crypto orders: move it over first (the server timer only).
           let funding: string | null = null;
           if (fromRunner) {
@@ -594,6 +597,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
             // Every coin's buy that didn't go out this step, and why (multi mode
             // acts on several coins but orderError only covers the chosen one).
             autoLevel,
+            hourly: await hourlyP,
             buyProblems: [...actions.entries()]
               .filter(([c, a]) => c.decision.order?.action === "buy" && !a.placed && a.orderError)
               .map(([c, a]) => `${c.coin.coin}: ${a.orderError}`),
