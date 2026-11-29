@@ -306,3 +306,12 @@ Keep or bring back at the next hourly check on live numbers; ZEC returns once re
   - Cause: move1 used moveOver(spot, closes, 1), which compares with the close of the 1-minute candle that STARTED a minute ago. That close is the end of its minute, so "1 minute ago" could be only seconds old, and a spike inside the current minute looked calm. The replay that found the rule measured a true 60 s back, where this buy fails the check.
   - Fix: move1 now uses moveSince(), the close of the candle that ENDED at least a minute ago (the price 60-120 s back). Regression test with this trade's prices.
   - bug_scan now flags high-confidence buys whose logged spot moved more than the calm limit in the 60 s before the buy (CALM-MISS).
+- 2026-11-29 12:20 UTC: the user's idea ("add more level unlocks tied to high confidence not low"): high-confidence bet levels. New bounce.confidence.highLevel {ladder [3%, 4.5%, 6%, 8%], minTrades 10, fullTrades 20, up +3c per $1, maxFraction 8%, since 11:27 UTC}.
+  - High-confidence buys bet balance x level x highScale (1.5), capped at 8% (Level 4).
+  - The level comes ONLY from high-confidence trades: entry with 5-10 min left, since the confidence rules began.
+    - Fewer than 10, or losing over the last 10: 3%.
+    - 0 to +3c per $1 over the last 10: 4.5%.
+    - +3c or better over the last 10: 6%.
+    - +3c or better over the last 20: 8%.
+  - Medium and low results can't move it, and medium buys keep the general automatic level at 0.5x.
+  - Today (2 high-confidence trades, 1 won) it stays at 3% x 1.5 = 4.5%, the same as before. It only grows as high-confidence trades prove themselves.

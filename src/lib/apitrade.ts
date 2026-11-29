@@ -392,14 +392,18 @@ export function decide(
       size = Math.round(bounce.minBetCents + (bounce.betCents - bounce.minBetCents) * share);
     }
     // Compounding: a share of the balance, so wins grow the next bet and losses shrink it.
-    if (bounce.betFraction !== undefined) size = Math.max(size, Math.round(balanceCents * bounce.betFraction));
+    // High-confidence buys use their own level (bounce.highBetFraction, from high-confidence trades only) times
+    // highScale, never more than highLevel.maxFraction of the balance (Level 4 = 8%).
+    const highFrac = highConf && bounce.highBetFraction !== undefined && bounce.confidence?.highLevel ? Math.min(bounce.highBetFraction * bounce.confidence.highScale, bounce.confidence.highLevel.maxFraction) : null;
+    if (highFrac !== null) size = Math.max(size, Math.round(balanceCents * highFrac));
+    else if (bounce.betFraction !== undefined) size = Math.max(size, Math.round(balanceCents * bounce.betFraction));
     // The most per buy rises with the balance in steps (the rules' ceilingSteps), never past the hard ceiling.
     const steps = bounce.ceilingSteps;
     const ceiling = steps ? steps.filter(([from]) => balanceCents >= from).reduce((cap, [, c]) => c, steps[0]![1]) : HARD_MAX_STAKE_CENTS;
     // Strong signal (bounce.strongMove): a bigger bet when the coin itself moved clearly our way.
     const toward = context.move5 == null ? null : bounceSide === "up" ? context.move5 : -context.move5;
     // With bounce.confidence set, the confidence tier replaces the strong-move boost.
-    const strongScale = bounce.confidence ? (highConf ? bounce.confidence.highScale : medConf && bounce.confidence.medium ? bounce.confidence.medium.scale : bounce.confidence.lowScale) : bounce.strongMove && toward !== null && toward >= bounce.strongMove.min ? bounce.strongMove.scale : 1;
+    const strongScale = highFrac !== null ? 1 : bounce.confidence ? (highConf ? bounce.confidence.highScale : medConf && bounce.confidence.medium ? bounce.confidence.medium.scale : bounce.confidence.lowScale) : bounce.strongMove && toward !== null && toward >= bounce.strongMove.min ? bounce.strongMove.scale : 1;
     // Losing streak (bounce.lossStreak): smaller bets right away after 2 or 3 losses in a row, back to full after a win.
     const streak = context.lossStreak ?? 0;
     const streakScale = bounce.lossStreak && streak >= 3 ? bounce.lossStreak.after3 : bounce.lossStreak && streak >= 2 ? bounce.lossStreak.after2 : 1;

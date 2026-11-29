@@ -100,6 +100,14 @@
         "maxSecondsLeft": 780,
         "maxMove5": 0.0005,
         "scale": 0.5
+      },
+      "highLevel": {
+        "ladder": [0.03, 0.045, 0.06, 0.08],
+        "minTrades": 10,
+        "fullTrades": 20,
+        "up": 0.03,
+        "maxFraction": 0.08,
+        "since": "2026-11-29T11:27:00Z"
       }
     },
     "sideScale": {

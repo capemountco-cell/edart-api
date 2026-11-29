@@ -109,3 +109,40 @@ export function autoLevelRules(rules: Rules, recent: { closedAt: string; profitC
   const [betFraction, betCents] = al.levels[i]!;
   return { rules: { ...rules, bounce: { ...rules.bounce, betFraction, betCents } }, level: i + 1, perDollar };
 }
+
+/** Seconds left in a 15-minute market when a trade was opened, from the ticker's close time (Eastern). */
+export function secondsLeftAtEntry(ticker: string, openedAt: string): number | null {
+  const m = /-(\d\d)([A-Z]{3})(\d\d)(\d\d)(\d\d)-/.exec(ticker);
+  if (!m) return null;
+  const month = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"].indexOf(m[2]!);
+  if (month < 0) return null;
+  // The close time is Eastern; find its UTC offset (-5 in winter, -4 in summer) for that date.
+  const guess = Date.UTC(2000 + Number(m[1]), month, Number(m[3]), Number(m[4]), Number(m[5]));
+  const etHour = Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }).format(new Date(guess + 5 * 3_600_000)));
+  const offset = ((Number(m[4]) - etHour + 24) % 24) === 0 ? 5 : 4;
+  const close = guess + offset * 3_600_000;
+  return (close - Date.parse(openedAt)) / 1000;
+}
+
+/**
+ * The high-confidence bet level (bounce.confidence.highLevel), from high-confidence trades only (the user, Nov 29:
+ * "add more level unlocks tied to high confidence not low"). Steps through the ladder only while those trades make
+ * money: fewer than minTrades or losing -> ladder[0]; up to +up per $1 over the last minTrades -> ladder[1]; +up or
+ * better -> ladder[2]; +up or better over the last fullTrades -> the top. Returns the bet fraction, or null when off.
+ */
+export function highLevelFraction(rules: Rules, recent: { ticker: string; openedAt: string; closedAt: string; profitCents: number; costCents: number }[]): number | null {
+  const c = rules.bounce?.confidence;
+  const hl = c?.highLevel;
+  if (!c || !hl || hl.ladder.length === 0) return null;
+  const high = recent
+    .filter((t) => (!hl.since || t.openedAt >= hl.since) && (() => { const s = secondsLeftAtEntry(t.ticker, t.openedAt); return s !== null && s >= c.minSecondsLeft - 5 && s <= c.maxSecondsLeft + 5; })())
+    .sort((a, b) => b.closedAt.localeCompare(a.closedAt));
+  const per = (n: number) => { const l = high.slice(0, n); const cost = l.reduce((s, t) => s + t.costCents, 0); return cost > 0 ? l.reduce((s, t) => s + t.profitCents, 0) / cost : null; };
+  const top = hl.ladder.length - 1;
+  if (high.length < hl.minTrades) return hl.ladder[0]!;
+  const recentPer = per(hl.minTrades)!;
+  if (recentPer < 0) return hl.ladder[0]!;
+  if (recentPer < hl.up) return hl.ladder[Math.min(1, top)]!;
+  if (high.length >= hl.fullTrades && (per(hl.fullTrades) ?? -1) >= hl.up) return hl.ladder[top]!;
+  return hl.ladder[Math.min(2, top)]!;
+}
