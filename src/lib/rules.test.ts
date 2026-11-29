@@ -230,7 +230,7 @@ describe("balanceFloor", () => {
   it("reads the floor from rules.json and rejects nonsense", async () => {
     const { parseRules } = await import("./rules");
     const real = JSON.parse(readFileSync(join(__dirname, "rules.json"), "utf8")) as Record<string, unknown>;
-    expect(parseRules(real).balanceFloor).toEqual({ cents: 2600 });
+    expect(parseRules(real).balanceFloor).toEqual({ cents: 500 });
     expect(parseRules({ balanceFloor: { cents: 2500 } }).balanceFloor).toEqual({ cents: 2500 });
     expect(parseRules({ balanceFloor: { cents: -5 } }).balanceFloor).toBeNull();
     expect(parseRules({}).balanceFloor).toBeNull();

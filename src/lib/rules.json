@@ -112,7 +112,7 @@
     "betScale": 0.5
   },
   "balanceFloor": {
-    "cents": 2600
+    "cents": 500
   },
   "drawdownStop": {
     "fraction": 0.4,
