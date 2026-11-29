@@ -96,6 +96,40 @@ else:
     lastc = max((ts(t["openedAt"]) for t in d.get("history", {}).get("trades", [])), default=None)
     found.append("STALL no orders in the activity feed's recent window" + (f" (last buy {(now - lastc) / 60:.0f} minutes ago)" if lastc else ""))
 
+# Every closed trade, one line each (the user, Nov 29: "It needs to flag individual trades too ... What if a single
+# trade like before loses $0.50"). Losses are checked against the live rules; anything a known rule should have
+# prevented, or a loss of $0.50+, or a sale far below the -30% cut, is flagged for a tick_log look (trade_check.sql).
+_re = __import__("re")
+_MON = {m: i + 1 for i, m in enumerate("JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split())}
+try:
+    _rules = json.load(open(os.path.join(S, "..", "..", "src", "lib", "rules.json")))
+except Exception:
+    _rules = {}
+_b = _rules.get("bounce") or {}
+_cut = _rules.get("cutLossPct") or 0.3
+for t in sorted((t for t in trades if t.get("closedAt") and ts(t["closedAt"]) >= since), key=lambda t: t["closedAt"]):
+    m = _re.search(r"-(\d\d)([A-Z]{3})(\d\d)(\d\d)(\d\d)-", t["ticker"])
+    left = None
+    if m:
+        close = dt.datetime(2000 + int(m.group(1)), _MON[m.group(2)], int(m.group(3)), int(m.group(4)), int(m.group(5)), tzinfo=dt.timezone(dt.timedelta(hours=-5)))
+        left = close.timestamp() - ts(t["openedAt"])
+    pct = 100 * t["profitCents"] / t["costCents"] if t["costCents"] else 0
+    sold = t.get("soldAtCents")
+    head = f"{t['coin']} {t['ticker']} {t['side']} {t['boughtAtCents']:.0f}c -> {sold if sold is not None else '?'}{'c' if sold is not None else ''} {t['profitCents'] / 100:+.2f} ({pct:+.0f}%), bought with {left / 60 if left else 0:.1f} min left, {t.get('how', '?')}"
+    if t["profitCents"] >= 0:
+        found.append(f"WIN {head}")
+        continue
+    why = []
+    if t["profitCents"] <= -50:
+        why.append("loss $0.50+")
+    if pct <= -100 * (_cut + 0.08):
+        why.append(f"sold far below the -{round(_cut * 100)}% cut")
+    if left is not None and _b.get("maxSecondsLeft") and left > _b["maxSecondsLeft"] + 5:
+        why.append(f"bought with {left / 60:.1f} min left, outside the rule (max {_b['maxSecondsLeft'] / 60:.1f}): BUG?")
+    if _b.get("fromCents") is not None and not (_b["fromCents"] - 0.5 <= t["boughtAtCents"] <= _b["toCents"] + 2.5):
+        why.append(f"bought at {t['boughtAtCents']:.0f}c, outside the {_b['fromCents']}-{_b['toCents']}c band: BUG?")
+    found.append(("LOSS-FLAG " if why else "LOSS ") + head + (" | " + "; ".join(why) if why else "") + " | check: trade_check.sql with this ticker")
+
 p = sum(t["profitCents"] for t in recent)
 c = sum(t["costCents"] for t in recent) or 1
 w = sum(t["profitCents"] > 0.5 for t in recent)
