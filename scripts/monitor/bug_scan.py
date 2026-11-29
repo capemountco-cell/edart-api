@@ -1,0 +1,118 @@
+"""Bug scan: checks the live bot against its own rules, so bugs are found by me, not by the user.
+
+Run: python3 -I bug_scan.py [minutes]   (default 60)
+Prints one BUG line per problem, or "NO BUGS". Exit code 1 when something is found.
+
+Why it exists (the user, 2026-11-29: "Start checking for bugs regularly. This isn't ok that you have so many so
+often"). Bugs found by hand on Nov 28-29, and the check that now catches each kind:
+  - the $26 balance floor blocked every buy for 2 hours, read as a quiet market -> BLOCKED (anomalies.py) + BUY-NO-ORDER (bug_check.sql)
+  - loss alerts looked back 8 minutes every 15, missing trades           -> COVERAGE (scheduled checks overlap; noted here)
+  - candle reads gated to an empty window after a rule change             -> GATE-WINDOW below + CANDLE-MISS (bug_check.sql)
+  - a flag rule that missed slow losses                                   -> slice_scan.py thresholds
+Checks here (no database access; bug_check.sql covers the 2-second log):
+  DRIFT        the deployed rules (/api/health) differ from src/lib/rules.json in the repo (deploy didn't land)
+  GATE-WINDOW  a rule window that is empty or that a gate in the code can't reach (e.g. min > max)
+  OFF-RULE     a buy outside every allowed timing window or the price band (any trade, win or loss)
+  LATE-CUT     a sale more than 8 points below the loss cut
+  OVERSIZE     a buy bigger than the largest tier allows (top level x highest scale x 1.1)
+  STALE        the activity feed or health endpoint didn't answer, or rules couldn't be read
+"""
+import datetime as dt
+import json
+import os
+import re
+import sys
+import time
+import urllib.request
+
+MIN = int(sys.argv[1]) if len(sys.argv) > 1 else 60
+S = os.path.dirname(os.path.abspath(__file__))
+T = os.environ.get("EDART_DIAG_TOKEN", "")
+ET = dt.timezone(dt.timedelta(hours=-5))
+MONTHS = {m: i + 1 for i, m in enumerate("JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split())}
+bugs = []
+
+
+def get(url):
+    for i in range(4):
+        try:
+            req = urllib.request.Request(url, headers={**({"x-edart-diag-token": T} if T else {}), "User-Agent": "monemetrics-review/1.0"})
+            return json.load(urllib.request.urlopen(req, timeout=120))
+        except Exception:
+            time.sleep(3 + 2 * i)
+    return None
+
+
+repo = json.load(open(os.path.join(S, "..", "..", "src", "lib", "rules.json")))
+health = get("https://edart-api.lovable.app/api/health")
+act = get("https://edart-api.lovable.app/api/kalshi/activity?historyDays=1")
+if not health or not health.get("ok"):
+    bugs.append("STALE health endpoint didn't answer ok")
+if not act:
+    bugs.append("STALE activity feed didn't answer")
+
+# DRIFT: the deployed bounce rules vs the repo's.
+if health and health.get("rules"):
+    live, mine = health["rules"].get("bounce") or {}, repo.get("bounce") or {}
+    for k in ("fromCents", "toCents", "minSecondsLeft", "maxSecondsLeft", "maxRiseCents", "coins", "confidence", "sideScale", "coinScale"):
+        if json.dumps(live.get(k), sort_keys=True) != json.dumps(mine.get(k), sort_keys=True):
+            bugs.append(f"DRIFT bounce.{k}: deployed {json.dumps(live.get(k))} vs repo {json.dumps(mine.get(k))}")
+    for k in ("takeProfit", "cutLossPct", "balanceFloor", "drawdownStop", "holdToSettle", "lockGain"):
+        if json.dumps(health["rules"].get(k), sort_keys=True) != json.dumps(repo.get(k), sort_keys=True):
+            bugs.append(f"DRIFT {k}: deployed {json.dumps(health['rules'].get(k))} vs repo {json.dumps(repo.get(k))}")
+
+# GATE-WINDOW: every buy window must be non-empty or intentionally replaced by tier windows; list them.
+b = repo.get("bounce") or {}
+conf = b.get("confidence") or {}
+windows = []
+if b.get("minSecondsLeft") is not None:
+    lo, hi = b["minSecondsLeft"], b.get("maxSecondsLeft", 900)
+    if lo <= hi:
+        windows.append(("normal", lo, hi))
+if conf:
+    windows.append(("high", conf["minSecondsLeft"], conf["maxSecondsLeft"]))
+    if conf.get("medium"):
+        windows.append(("medium", conf["medium"]["minSecondsLeft"], conf["medium"]["maxSecondsLeft"]))
+for name, lo, hi in windows:
+    if lo > hi:
+        bugs.append(f"GATE-WINDOW {name} window is empty ({lo}-{hi} s)")
+if not windows:
+    bugs.append("GATE-WINDOW no buy window at all: the bot can't buy")
+# The candle gate in tick.ts must cover every window that needs candles (normal, medium); high-confidence buys skip
+# don't-chase so they don't need them. Check the code still mentions the medium window in candleWorth.
+tick = open(os.path.join(S, "..", "..", "src", "routes", "api", "kalshi", "tick.ts")).read()
+cw = tick[tick.find("const candleWorth"): tick.find("const candleWorth") + 900]
+if conf.get("medium") and "confidence?.medium" not in cw:
+    bugs.append("GATE-WINDOW candleWorth (tick.ts) doesn't cover the medium-confidence window: medium buys can't see the previous window")
+
+# Trades: OFF-RULE, LATE-CUT, OVERSIZE.
+if act:
+    since = time.time() - MIN * 60
+    ts = lambda s: dt.datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp()
+    levels = (b.get("autoLevel") or {}).get("levels") or [[0.06, 100]]
+    top = max(l[0] for l in levels)
+    scales = [conf.get("highScale", 1), conf.get("lowScale", 1), (conf.get("medium") or {}).get("scale", 1), (b.get("strongMove") or {}).get("scale", 1) if not conf else 1]
+    bal = act.get("balanceCents") or 0
+    cap = max(b.get("betCents", 0), bal * top) * max(scales) * 1.1 + 5
+    cut = repo.get("cutLossPct") or 0.3
+    changed = os.environ.get("RULES_SINCE", "2026-11-29T12:08:00Z")
+    for t in act["history"]["trades"]:
+        if ts(t["openedAt"]) < since:
+            continue
+        m = re.search(r"-(\d\d)([A-Z]{3})(\d\d)(\d\d)(\d\d)-", t["ticker"])
+        left = None
+        if m:
+            close = dt.datetime(2000 + int(m.group(1)), MONTHS[m.group(2)], int(m.group(3)), int(m.group(4)), int(m.group(5)), tzinfo=ET)
+            left = close.timestamp() - ts(t["openedAt"])
+        tag = f"{t['coin']} {t['ticker']} {t['side']} bought {t['boughtAtCents']:.0f}% at {t['openedAt'][11:19]} UTC"
+        if t["openedAt"] >= changed and left is not None and not any(lo - 5 <= left <= hi + 5 for _, lo, hi in windows):
+            bugs.append(f"OFF-RULE {tag} with {left / 60:.1f} min left, outside every buy window {[(n, lo, hi) for n, lo, hi in windows]}")
+        if t["openedAt"] >= changed and not (b.get("fromCents", 0) - 1.5 <= t["boughtAtCents"] <= b.get("toCents", 100) + 2.5):
+            bugs.append(f"OFF-RULE {tag}: price outside the {b.get('fromCents')}-{b.get('toCents')}% band")
+        if t.get("costCents") and 100 * t["profitCents"] / t["costCents"] <= -100 * (cut + 0.08) and t.get("how") == "sold":
+            bugs.append(f"LATE-CUT {tag}: sold at {t.get('soldAtCents')}% ({100 * t['profitCents'] / t['costCents']:+.0f}%), more than 8 points past the -{round(cut * 100)}% cut")
+        if t["openedAt"] >= changed and t.get("costCents", 0) > cap:
+            bugs.append(f"OVERSIZE {tag}: cost ${t['costCents'] / 100:.2f} over the ${cap / 100:.2f} most any tier allows")
+
+print("\n".join(bugs) if bugs else "NO BUGS")
+sys.exit(1 if bugs else 0)

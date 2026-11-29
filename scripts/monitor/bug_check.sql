@@ -1,0 +1,45 @@
+-- Bug checks on the 2-second log (Supabase owmjaetntlnugtaelvkr), last 60 minutes, BTC/ETH/SOL/XRP.
+-- Each row is a problem; no rows = no bugs. Run with bug_scan.py on every bug check.
+with recent as (
+  select * from tick_log where ts > now() - interval '60 minutes' and coin in ('BTC','ETH','SOL','XRP')
+),
+-- BUY-NO-ORDER: the bot decided to buy, no order went out and no position followed within 10 s (a hidden blocker:
+-- balance floor, safety stop, daily limit, refusals). One row per market.
+buy_no_order as (
+  select 'BUY-NO-ORDER' as bug, r.ticker, min(r.ts) as first_seen, count(*) as ticks, left(min(r.verdict), 100) as detail
+  from recent r
+  where r.verdict ilike 'BUY%' and r."order" is null
+    and not exists (select 1 from recent q where q.ticker = r.ticker and q.ts between r.ts and r.ts + interval '10 seconds' and (q.pos_side is not null or q."order" is not null))
+  group by r.ticker having count(*) >= 3
+),
+-- CANDLE-MISS: the bot couldn't read the window open / previous window (rate limits or a gate that skips the read).
+candle_miss as (
+  select 'CANDLE-MISS', ticker, min(ts), count(*), left(min(verdict), 100) from recent
+  where verdict ilike '%couldn''t read%' group by ticker having count(*) >= 5
+),
+-- NO-CUT: a held position whose bid sat 30%+ under its entry for over 10 s without a sell order.
+no_cut as (
+  select 'NO-CUT', ticker, min(ts), count(*), 'bid ' || min(case when pos_side = 'up' then up_bid else down_bid end)::text || '% vs entry ' || max(pos_entry_cents)::text || '%'
+  from recent where pos_side is not null and pos_entry_cents > 0
+    and (case when pos_side = 'up' then up_bid else down_bid end) < pos_entry_cents * 0.70 and "order" is null
+  group by ticker having count(*) >= 6
+),
+-- NO-TARGET: a held position whose bid sat at its +25% target for over 10 s without a sale (and not held for the $1).
+no_target as (
+  select 'NO-TARGET', ticker, min(ts), count(*), 'bid at target, verdict: ' || left(min(verdict), 70)
+  from recent where pos_side is not null and pos_entry_cents > 0
+    and (case when pos_side = 'up' then up_bid else down_bid end) >= pos_entry_cents * 1.25 and "order" is null
+    and verdict not ilike '%hold%for the $1%' and verdict not ilike '%held for%' and seconds_left > 540
+  group by ticker having count(*) >= 6
+),
+-- STALE-LOG: the log stopped arriving (ingestion or the bot itself).
+stale as (
+  select 'STALE-LOG', null::text, max(ts), null::bigint, 'last tick ' || extract(epoch from now() - max(ts))::int || ' s ago'
+  from tick_log having max(ts) < now() - interval '3 minutes'
+)
+select * from buy_no_order
+union all select * from candle_miss
+union all select * from no_cut
+union all select * from no_target
+union all select * from stale
+order by 3;
