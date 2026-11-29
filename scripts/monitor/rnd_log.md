@@ -130,3 +130,22 @@ always got there by rising from ~50c at the open). That is why the bot trades so
 n=4 says nothing about whether don't-chase adds edge. Loosening don't-chase was rejected earlier on its own replay, so
 no change now. Next: replay maxRiseCents 5 / 10 / 15 on the live exits (target, floor, -30% cut), not held to close,
 with 100+ entries, before any live test.
+
+## 2026-11-29 ~10:15 UTC: don't-chase replay with live-style exits (maxRiseCents buckets)
+
+Signal entries only (spot moving toward the side over 60 s), first 65-72c touch with 5-11 min left, BTC/ETH/SOL/XRP.
+Exits replayed on the 2-second log: +25% target, -30% cut (filled 1c under), else held to the close. The break-even
+floor and last-2-minute rules are not modelled. Bucketed by how far the side rose since the window open:
+
+| rise since open | n | avg price | per $1 after fees | before 01:00 UTC | after 01:00 UTC |
+|---|---|---|---|---|---|
+| <= 0c (live rule, maxRiseCents 0) | 4 | 66.5c | -20.3c | -34.5c | -6.3c |
+| 0-5c | 5 | 65.4c | +10.5c | n/a | +10.6c |
+| 5-10c | 10 | 67.0c | -6.6c | -6.2c | -6.2c |
+| 10-15c | 21 | 66.1c | -5.1c | -34.5c | -1.8c |
+| > 15c | 68 | 67.1c | +0.4c | -10.9c | +2.8c |
+
+Reading: no bucket clears the +3c benchmark with enough trades. The rise since the open does not sort winners from
+losers (n=4-21 per bucket is noise). Loosening don't-chase would add ~100 trades at about break-even: more volume,
+no proven edge. Decision: no change; don't-chase stays at 0 (it was rejected for loosening before as well).
+The edge, if any, is in exits: next study is the break-even floor and last-2-minute rules added to this replay.
