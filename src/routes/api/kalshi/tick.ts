@@ -188,6 +188,13 @@ export const Route = createFileRoute("/api/kalshi/tick")({
               // Kalshi didn't answer: the daily loss limit still applies; try again next step.
             }
           }
+          // The balance floor (the user's: keep the $25 they borrowed): no new buys once cash plus open positions'
+          // cost is under the floor. Sales and loss cuts go on; buys resume by themselves once it's back above.
+          if (!blocked && RULES.balanceFloor) {
+            const heldCents = [...held.values()].reduce((s, p) => s + (p.costCents ?? p.contracts * p.entryCents), 0);
+            if (balance + heldCents < RULES.balanceFloor.cents)
+              blocked = `balance floor: cash plus open positions is $${((balance + heldCents) / 100).toFixed(2)}, under the $${(RULES.balanceFloor.cents / 100).toFixed(2)} floor that protects the user's money; no new buys until it's back above`;
+          }
           // The refusal breaker: after many Kalshi refusals in a row, no new buys for a while.
           if (!blocked && fromRunner) blocked = breakerState(breaker, Date.now()).blocked;
           // Buys and spending for the daily limits, from Kalshi's own fills.

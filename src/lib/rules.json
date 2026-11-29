@@ -106,6 +106,9 @@
     "weekdaysOnly": true,
     "betScale": 0.5
   },
+  "balanceFloor": {
+    "cents": 2600
+  },
   "drawdownStop": {
     "fraction": 0.4,
     "days": 7,
