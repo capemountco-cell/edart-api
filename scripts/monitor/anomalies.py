@@ -135,6 +135,9 @@ except Exception as e:
 # (the betCents minimum made Level 3 bets ~12-19% of the balance instead of 6%; I described 6%).
 try:
     b = rules.get("bounce", {}); frac = b.get("betFraction"); floor = (b.get("betCents") or 0) / 100
+    # The bot picks its level from autoLevel at run time, so judge sizes against the highest level it can use.
+    lv = (b.get("autoLevel") or {}).get("levels")
+    if lv: frac, floor = max(l[0] for l in lv), max(l[1] for l in lv) / 100
     bal = float(d.get("balanceCents") or 0) / 100
     if frac and bal > 0:
         strong = (b.get("strongMove") or {}).get("scale", 1)
