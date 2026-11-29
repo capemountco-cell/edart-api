@@ -568,6 +568,29 @@ export function clearSpotHistory(): void {
   SPOT_HIST.clear();
 }
 
+/** Whether the bot's own prices for `product` reach back a full minute (a sample 60-120 s old, 5+ samples). */
+export function spotHistoryCovers(product: string, nowMs: number): boolean {
+  const h = (SPOT_HIST.get(product) ?? []).filter(([t]) => t >= nowMs - 120_000 && t <= nowMs);
+  return h.length >= 5 && h.some(([t]) => t <= nowMs - 60_000);
+}
+
+/**
+ * Fills the bot's own price history from Coinbase's recent trades when it doesn't cover the last minute (a fresh server
+ * copy starts with none; found Nov 29 13:08 UTC: XRP showed "swing unknown" twice right after a restart, because the
+ * 1-minute candles lag a few minutes and gave no fallback). Trades: newest first, [{ time, price }].
+ */
+export function backfillSpotHistory(product: string, trades: { time: string; price: string }[], nowMs: number): void {
+  const add: [number, number][] = trades
+    .map((t) => [Date.parse(t.time), Number(t.price)] as [number, number])
+    .filter(([t, p]) => Number.isFinite(t) && p > 0 && t >= nowMs - 150_000 && t <= nowMs)
+    .sort((a, b) => a[0] - b[0]);
+  if (!add.length) return;
+  const merged = [...add, ...(SPOT_HIST.get(product) ?? [])].sort((a, b) => a[0] - b[0]);
+  const out: [number, number][] = [];
+  for (const x of merged) if (!out.length || x[0] > out[out.length - 1]![0]) out.push(x);
+  SPOT_HIST.set(product, out.filter(([t]) => t >= nowMs - 180_000));
+}
+
 /**
  * The last minute's move (log, signed) and swing (log high/low), for the high-confidence calm check. Uses the bot's own
  * prices when they cover the last minute (a sample 50-120 s old); the move is then the larger of that and the candle
@@ -698,6 +721,10 @@ export async function coinbaseSpotSigma(
   ]);
   const spot = (Number(ticker.bid) + Number(ticker.ask)) / 2;
   if (!(spot > 0)) throw new Error(`no exchange price for ${product} right now`);
+  if (!spotHistoryCovers(product, now)) {
+    const trades = await json<{ time: string; price: string }[]>(`https://api.exchange.coinbase.com/products/${product}/trades?limit=1000`).catch(() => []);
+    backfillSpotHistory(product, Array.isArray(trades) ? trades : [], now);
+  }
   recordSpot(product, now, spot);
   const { move1, range1 } = calmReading(product, spot, info, now);
   return { spot, sigma: info.sigma, drift: recentDrift(spot, info.closes, trendMinutes, now), move5: moveOver(spot, info.closes, 5, now), move1, range1 };

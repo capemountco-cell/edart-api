@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calmReading, clearSpotHistory, isHighConfidence, recordSpot, choose, decide, outcomeAverage, fillIsBuy, kellyCents, orderBody, sigmaFromCloses, type Candidate, type Day, type Limits, type Position } from "./apitrade";
+import { backfillSpotHistory, spotHistoryCovers, calmReading, clearSpotHistory, isHighConfidence, recordSpot, choose, decide, outcomeAverage, fillIsBuy, kellyCents, orderBody, sigmaFromCloses, type Candidate, type Day, type Limits, type Position } from "./apitrade";
 import { COINS } from "./kalshi";
 import type { ZecMarket } from "./kalshi";
 import type { Rules } from "./rules";
@@ -292,6 +292,19 @@ describe("API trading decisions", () => {
     const fb = calmReading("SOL-USD", 70.52, { closes, ranges: [[Math.floor(now / 1000) - 60, 70.46, 70.54]] }, now);
     expect(fb.range1!).toBeCloseTo(Math.log(70.54 / 70.46), 6);
     expect(calmReading("SOL-USD", 70.52, { closes }, now).range1).toBeNull();
+  });
+
+  it("a fresh server copy fills its last-minute prices from recent exchange trades, so the swing is known at once", () => {
+    // XRP, Nov 29 13:08 UTC: "swing unknown" twice right after a restart (no own history, candles lagging).
+    clearSpotHistory();
+    const now = 1_800_000_000_000;
+    expect(spotHistoryCovers("XRP-USD", now)).toBe(false);
+    const iso = (ago: number) => new Date(now - ago * 1000).toISOString();
+    backfillSpotHistory("XRP-USD", [[2, "0.9258"], [20, "0.9257"], [45, "0.9256"], [70, "0.9255"], [100, "0.9256"], [400, "0.9"]].map(([a, p]) => ({ time: iso(a as number), price: p as string })), now);
+    expect(spotHistoryCovers("XRP-USD", now)).toBe(true);
+    const r = calmReading("XRP-USD", 0.9258, { closes: [] }, now);
+    expect(r.range1).not.toBeNull();
+    expect(r.range1!).toBeCloseTo(Math.log(0.9258 / 0.9256), 6); // last 60 s only; the 400 s-old trade is ignored
   });
 
   it("medium confidence: an early buy only when the previous window ended on that side and the coin hasn't already run", async () => {
