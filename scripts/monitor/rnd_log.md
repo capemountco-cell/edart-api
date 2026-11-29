@@ -52,3 +52,24 @@ favorites won 76% at 72c (+4c) across coins, consistent with the 65c entry test 
 - ETH Down 72c (opened 07:02) peaked at 89c: a +20% target (86c) would have sold for about +$0.64; it was cut at 53c (-$1.01) and the market then went Down's way (won).
 - Cut trades tonight vs the market result: BTC Up 57c (cut, went to 0: cut right), ETH Down 72c (cut at -25%, won: cut wrong), ETH Up 76c (cut at -25%, Up won: cut wrong), BTC Up 64c and SOL Up 70c (cut at -30%, both went to 0: cuts right). 3 right, 2 wrong; the wrong ones cost more.
 - Hypotheses to test as data grows: a +20% target for entries of 70c+ (where +25% means 88-99c); whether the cut level should depend on time left.
+
+## 2026-11-29 ~08:14 UTC: does the 65-72c favorite win by hour of day? (2-second log, Nov 28 12:12 PM - Nov 29 0:00 PT)
+
+First 65-72c side with 10-13 min left, one per market, BTC/ETH/SOL/XRP, held to the close (no fees):
+
+| PT hour | n | won | per $1 |
+|---|---|---|---|
+| 12 | 4 | 75% | +9.5c |
+| 13 | 4 | 100% | +45.5c |
+| 14 | 4 | 25% | -64.5c |
+| 15 | 11 | 73% | +8.0c |
+| 16 | 9 | 89% | +27.6c |
+| 17 | 13 | 69% | +3.2c |
+| 18 | 11 | 64% | -4.6c |
+| 19 | 6 | 67% | -1.0c |
+| 20 | 13 | 54% | -18.5c |
+| 21 | 11 | 73% | +8.4c |
+| 22 | 8 | 38% | -44.6c |
+| 23 | 10 | 50% | -27.7c |
+
+Afternoon (3-6 PM PT) favorites won ~76%; late evening (10 PM-midnight) only ~44%, which matches tonight's losses. One day only, n 4-13 per hour: hypothesis. Next: repeat over more days (the daily review has 5 days of 1-minute data) before any time-of-day pause; the bot already halves bets on weekday mornings.
