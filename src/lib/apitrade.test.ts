@@ -302,6 +302,38 @@ describe("API trading decisions", () => {
     clearHighBuys();
   });
 
+  it("add-on live test: a calm minute with 3-5 min left at 65-72% buys at medium size inside its hours only", async () => {
+    const { DEFAULT_RULES } = await import("./rules");
+    const conf = { minSecondsLeft: 300, maxSecondsLeft: 600, maxMove1: 0.00026, maxRange1: 0.0005, highScale: 1.5, lowScale: 0.5, medium: { minSecondsLeft: 600, maxSecondsLeft: 780, maxMove5: 0.0005, scale: 0.5, maxFraction: 0.015 }, addOn: { minSecondsLeft: 180, maxSecondsLeft: 290, fromMinutePT: 480, toMinutePT: 1200 } };
+    const r = { ...DEFAULT_RULES, takeProfit: 0.25, trendMinutes: 15, bounce: { fromCents: 65, toCents: 72, betCents: 100, minSecondsLeft: 600, withMove: true, maxRiseCents: 0, minMove5: 0.0004, betFraction: 0.03, confidence: conf } };
+    const rising = 1 / 100 / (15 * 60);
+    const big = { ...limits, maxSpentCentsPerDay: 1e9 };
+    const m = market({ ticker: "KXETH15M-ADDON", secondsLeft: 240, upAsk: 68, upBid: 66, downAsk: 34, downBid: 32 });
+    const noonPT = Date.parse("2026-11-29T20:00:00Z"); // 12:00 PM PT
+    const at = decide(m, 729, sigma, flat, 10000, fresh, big, "ETH", r, rising, { nowMs: noonPT, move1: 0.0001, range1: 0.0002, openUpCents: 50, move5: null });
+    expect(at.order).toMatchObject({ action: "buy", outcome: "yes" });
+    expect(at.quant.verdict).toContain("add-on test");
+    expect(at.order!.count * at.order!.priceCents).toBeLessThanOrEqual(10000 * 0.015 + 70); // medium cap (1.5%)
+    // Outside its hours (3 AM PT): no buy (under 10 minutes and not high).
+    const night = decide(m, 729, sigma, flat, 10000, fresh, big, "ETH", r, rising, { nowMs: Date.parse("2026-11-29T11:00:00Z"), move1: 0.0001, range1: 0.0002, openUpCents: 50, move5: null });
+    expect(night.order).toBeNull();
+    // A swing in the last minute: no buy.
+    expect(decide(m, 729, sigma, flat, 10000, fresh, big, "ETH", r, rising, { nowMs: noonPT, move1: 0.0001, range1: 0.0009, openUpCents: 50, move5: null }).order).toBeNull();
+  });
+
+  it("night hours shrink real-size bets by nightHours.betScale", async () => {
+    const { DEFAULT_RULES } = await import("./rules");
+    const conf = { minSecondsLeft: 300, maxSecondsLeft: 600, maxMove1: 0.00026, highScale: 1.5, lowScale: 0.5 };
+    const r = { ...DEFAULT_RULES, takeProfit: 0.25, trendMinutes: 15, nightHours: { fromMinutePT: 0, toMinutePT: 480, betScale: 0.5 }, bounce: { fromCents: 65, toCents: 72, betCents: 100, minSecondsLeft: 600, withMove: true, maxRiseCents: 0, minMove5: 0.0004, betFraction: 0.03, confidence: conf } };
+    const rising = 1 / 100 / (15 * 60);
+    const big = { ...limits, maxSpentCentsPerDay: 1e9 };
+    const m = market({ secondsLeft: 450, upAsk: 68, upBid: 66, downAsk: 34, downBid: 32 });
+    const ctx = { move1: 0.0001, range1: 0.0002, openUpCents: 50, move5: null };
+    const day = decide(m, 729, sigma, flat, 10000, fresh, big, "ZEC", r, rising, { ...ctx, nowMs: Date.parse("2026-11-29T20:00:00Z") }).order!;
+    const nite = decide(m, 729, sigma, flat, 10000, fresh, big, "ZEC", r, rising, { ...ctx, nowMs: Date.parse("2026-11-29T11:00:00Z") }).order!;
+    expect(nite.count).toBeLessThan(day.count * 0.6);
+  });
+
   it("records a high-confidence buy so its position holds to the close", async () => {
     const { DEFAULT_RULES } = await import("./rules");
     clearHighBuys();

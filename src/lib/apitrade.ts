@@ -112,10 +112,14 @@ export function decide(
 ): Decision {
   // Busy hours (the rules' busyHours): smaller bets and, when set, a tighter loss cut.
   const busy = rules.busyHours !== null && inBusyHours(rules.busyHours, context.nowMs ?? Date.now());
-  const busyScale = busy ? rules.busyHours!.betScale : 1;
+  const night = !!rules.nightHours && inBusyHours({ ...rules.nightHours, weekdaysOnly: false }, context.nowMs ?? Date.now());
+  // Night hours (the user, Nov 29 ~11:25 AM PT: "test it live ... go live conditionally hourly"): live trades lost from
+  // midnight to 8 AM PT (-4.7c and -10.3c per $1 over 51 trades) and won from 8 AM to 8 PM; nightHours.betScale shrinks
+  // bets then (still trading, so the data keeps coming).
+  const busyScale = (busy ? rules.busyHours!.betScale : 1) * (night && rules.nightHours!.betScale !== undefined ? rules.nightHours!.betScale : 1);
   if (busy && rules.busyHours!.cutLossPct !== undefined) rules = { ...rules, cutLossPct: rules.busyHours!.cutLossPct };
-  // Night hours: night prices dip and bounce back, so the loss cut is looser then.
-  if (rules.nightHours && inBusyHours({ ...rules.nightHours, weekdaysOnly: false }, context.nowMs ?? Date.now())) rules = { ...rules, cutLossPct: rules.nightHours.cutLossPct };
+  // Night hours: night prices dip and bounce back, so the loss cut is looser then (when nightHours.cutLossPct is set).
+  if (night && rules.nightHours!.cutLossPct !== undefined) rules = { ...rules, cutLossPct: rules.nightHours!.cutLossPct };
   // A daily loss limit that grows with the balance (the rules' dailyLossFraction).
   if (rules.dailyLossFraction !== null) rules = { ...rules, dailyLossLimitCents: Math.max(50, Math.round(balanceCents * rules.dailyLossFraction)) };
   // Switched off for a while by the user (dailyLossOffUntil); the safety stop still applies.
@@ -168,6 +172,7 @@ export function decide(
   let bounceSide: "up" | "down" | null = null;
   let highConf = false;
   let medConf = false;
+  let addOnConf = false;
   if (rules.manualMode || bounce) {
     if (position.side !== "none" && position.entryCents > 0) {
       const bid = position.side === "up" ? market.upBid : market.downBid;
@@ -262,6 +267,14 @@ export function decide(
       // Medium confidence (bounce.confidence.medium): an early buy (10-13 min left) only when the previous window ended on
       // this side (the trend is carrying on) and the coin hasn't already run in the last 5 minutes (not chasing).
       medConf = !highConf && isMediumConfidence(bounce, bounceSide, market.secondsLeft, context.move5, context.prevSide);
+      // Add-on live test (bounce.confidence.addOn; the user, Nov 29 ~11:25 AM PT: "test it live for an hour"): a calm last
+      // minute with 3-5 min left at 65-72%, only in the add-on's hours, medium size, held to the close (entries this late
+      // count as high positions for the exits, but not for the high bet ladder, which counts 5-10 min entries).
+      const ao = bounce.confidence?.addOn;
+      addOnConf = !!ao && !highConf && !medConf && !highExcluded
+        && inBusyHours({ fromMinutePT: ao.fromMinutePT, toMinutePT: ao.toMinutePT, weekdaysOnly: false }, context.nowMs ?? Date.now())
+        && isHighConfidence({ ...bounce, confidence: { ...bounce.confidence!, minSecondsLeft: ao.minSecondsLeft, maxSecondsLeft: ao.maxSecondsLeft } }, bounceSide, market.secondsLeft, context.move1, context.range1);
+      if (addOnConf) medConf = true; // sized like medium
       const tiered = highConf || medConf;
       if (bounce.coins && !bounce.coins.includes(coin.toUpperCase())) {
         bounceSide = null;
@@ -333,7 +346,7 @@ export function decide(
         quant.verdict = `BUY ${bounceSide === "up" ? "UP" : "DOWN"}: bounce test, ask ${ask}¢ in ${band}; sells at ${Math.min(99, Math.ceil(Math.ceil(ask) * (1 + rules.takeProfit)))}¢`;
         if (!highConf && bounce.lossStreak?.flatAfter !== undefined && ((context.lossStreak ?? 0) >= bounce.lossStreak.flatAfter || (bounce.lossStreak.flatWhileUnderwater && context.openUnderwater)))
           quant.verdict += (context.lossStreak ?? 0) >= bounce.lossStreak.flatAfter ? " · after a loss: token bet until a win" : " · an open trade is 15%+ down: token bet";
-        if (bounce.confidence) quant.verdict += highConf ? " · high confidence, bigger bet" : medConf ? " · medium confidence (trend carrying on), half bet" : " · low confidence, smaller bet";
+        if (bounce.confidence) quant.verdict += highConf ? " · high confidence, bigger bet" : addOnConf ? " · add-on test (calm, 3-5 min left), medium size, held to the close" : medConf ? " · medium confidence (trend carrying on), half bet" : " · low confidence, smaller bet";
         if (highConf && context.lostHere) quant.verdict += " · re-buy after a loss in this market";
         // Signal A in shadow (bounce.minMove5Shadow): buy anyway, but say it would have skipped, for the tally.
         if (bounce.minMove5 !== undefined && signalAOff(bounce, bounceSide, context.trendCoins, context.nowMs ?? Date.now()) && context.move5 != null && (bounceSide === "up" ? context.move5 : -context.move5) < bounce.minMove5)
