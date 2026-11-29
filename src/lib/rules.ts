@@ -120,6 +120,11 @@ export type Rules = {
    * null = off.
    */
   drawdownStop: { fraction: number; days: number; since?: string } | null;
+  /**
+   * Balance floor (the user's, Nov 28: protect the $25 they borrowed): no new buys once cash plus
+   * the cost of open positions is under `cents`. Sales and loss cuts go on. null = off.
+   */
+  balanceFloor?: { cents: number } | null;
 };
 
 /** The hard ceiling per buy (cents) whatever the rules say. */
@@ -174,6 +179,7 @@ export const DEFAULT_RULES: Rules = {
   cutLossPct: null,
   busyHours: null,
   drawdownStop: null,
+  balanceFloor: null,
   timerOnly: false,
 };
 
@@ -191,7 +197,7 @@ export const RULE_RANGES = {
   trendWeight: [0, 3],
   trendMinutes: [3, 60],
   takeProfit: [0.05, 5],
-} as const satisfies Record<Exclude<keyof Rules, "stopLoss" | "onlyWithTrend" | "noBuyHoursET" | "dailyLossLimitCents" | "dailyLossFraction" | "dailyLossOffUntil" | "manualMode" | "bounce" | "lockGain" | "maxHoldSeconds" | "cutLossPct" | "timerOnly" | "busyHours" | "nightHours" | "cutGrace" | "drawdownStop" | "holdToSettle">, readonly [number, number]>;
+} as const satisfies Record<Exclude<keyof Rules, "stopLoss" | "onlyWithTrend" | "noBuyHoursET" | "dailyLossLimitCents" | "dailyLossFraction" | "dailyLossOffUntil" | "manualMode" | "bounce" | "lockGain" | "maxHoldSeconds" | "cutLossPct" | "timerOnly" | "busyHours" | "nightHours" | "cutGrace" | "drawdownStop" | "holdToSettle" | "balanceFloor">, readonly [number, number]>;
 
 const inRange = (v: unknown, [lo, hi]: readonly [number, number]): v is number =>
   typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi;
@@ -224,6 +230,8 @@ export function parseRules(value: unknown): Rules {
   if (hs && typeof hs === "object" && inRange(hs["bidCents"], [50, 99]) && inRange(hs["secondsLeft"], [30, 900])) out.holdToSettle = { bidCents: hs["bidCents"] as number, secondsLeft: hs["secondsLeft"] as number };
   if (inRange(v["cutLossPct"], [0.05, 0.95])) out.cutLossPct = v["cutLossPct"] as number;
   if (v["timerOnly"] === true) out.timerOnly = true;
+  const bf = v["balanceFloor"] as Record<string, unknown> | null | undefined;
+  if (bf && typeof bf === "object" && inRange(bf["cents"], [100, 10_000_000])) out.balanceFloor = { cents: bf["cents"] as number };
   const ds = v["drawdownStop"] as Record<string, unknown> | null | undefined;
   if (ds && typeof ds === "object" && inRange(ds["fraction"], [0.05, 0.95]) && inRange(ds["days"], [1, 30])) {
     out.drawdownStop = { fraction: ds["fraction"] as number, days: ds["days"] as number };
