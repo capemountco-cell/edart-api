@@ -96,14 +96,16 @@ const etHourMin = (ms: number) =>
 
 /** When a 15-minute market closes, from its ticker ("KXXRP15M-26NOV291515-15" → 3:15 PM New York time on Nov 29 2026), or null. */
 export function closeMsOf(ticker: string): number | null {
-  const m = /-(\d{2})([A-Z]{3})(\d{2})(\d{2})(\d{2})-/.exec(ticker);
+  // 15-minute tickers end -YYMONDDHHMM-; hourly ones (KXBTCD-26NOV2918-T59299.99) -YYMONDDHH-, closing on the hour.
+  const m = /-(\d{2})([A-Z]{3})(\d{2})(\d{2})(\d{2})?-/.exec(ticker);
   if (!m) return null;
   const mon = MONTHS.indexOf(m[2]!);
   if (mon < 0) return null;
-  const [y, d, h, mi] = [2000 + Number(m[1]), Number(m[3]), Number(m[4]), Number(m[5])];
+  const mm = m[5] ?? "00";
+  const [y, d, h, mi] = [2000 + Number(m[1]), Number(m[3]), Number(m[4]), Number(mm)];
   for (const off of [5, 4]) {
     const ms = Date.UTC(y, mon, d, h + off, mi);
-    if (etHourMin(ms) === `${m[4]}:${m[5]}`) return ms;
+    if (etHourMin(ms) === `${m[4]}:${mm}`) return ms;
   }
   return null;
 }
