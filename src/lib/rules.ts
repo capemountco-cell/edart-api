@@ -228,6 +228,7 @@ export function parseRules(value: unknown): Rules {
   if (inRange(v["maxHoldSeconds"], [30, 900])) out.maxHoldSeconds = v["maxHoldSeconds"] as number;
   const hs = v["holdToSettle"] as Record<string, unknown> | undefined;
   if (hs && typeof hs === "object" && inRange(hs["bidCents"], [50, 99]) && inRange(hs["secondsLeft"], [30, 900])) out.holdToSettle = { bidCents: hs["bidCents"] as number, secondsLeft: hs["secondsLeft"] as number };
+  else if (v["holdToSettle"] === null) out.holdToSettle = null;
   if (inRange(v["cutLossPct"], [0.05, 0.95])) out.cutLossPct = v["cutLossPct"] as number;
   if (v["timerOnly"] === true) out.timerOnly = true;
   const bf = v["balanceFloor"] as Record<string, unknown> | null | undefined;
