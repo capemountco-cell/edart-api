@@ -38,6 +38,10 @@ export type CoinLine = {
   verdict: string;
   sentence: string;
   tag: "bargain" | "almost" | "fair";
+  /** This coin's held position (absent when flat), so the 2-second log records every open position, not only the chosen coin's. */
+  position?: { side: "up" | "down"; contracts: number; entryCents: number };
+  upBid?: number | null;
+  downBid?: number | null;
 };
 
 /** How many cents a side's ask is above the most worth paying (null: no buy on that side). */
@@ -84,6 +88,9 @@ export function coinLine(c: Candidate): CoinLine {
     verdict: d.quant.verdict,
     sentence: where + rest,
     tag,
+    ...(d.position.side !== "none" && d.position.contracts > 0 ? { position: { side: d.position.side, contracts: d.position.contracts, entryCents: d.position.entryCents } } : {}),
+    upBid: market.upBid,
+    downBid: market.downBid,
   };
 }
 
