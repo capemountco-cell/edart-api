@@ -188,7 +188,13 @@ export function decide(
       // the profit and you don't take a profit is your issue"). The "held" mark is kept between steps like the cut timer.
       const holdFloor = rules.holdToSettle ? Math.max(target, rules.holdToSettle.bidCents) : null;
       const heldKey = `${context.positionKey ?? `${position.side}|${position.contracts}|${Math.round(position.entryCents * 100)}`}|held`;
-      if (rules.holdToSettle && holdFloor !== null && bid !== null && bid >= holdFloor && market.secondsLeft <= rules.holdToSettle.secondsLeft) {
+      if (bounce?.confidence?.highHoldToSettle && isHighPosition(market.ticker, position.side, market.secondsLeft, context.heldSeconds, context.nowMs ?? Date.now())) {
+        // High-confidence trades hold to the close: no target, floor, cut, time limit or last-minute sale (the user's yes,
+        // Nov 29 ~17:30 UTC, after the 2-second log replay: those entries ended on the winning side 76% of the time, held
+        // to the close +10.7c per $1 in both halves, while the exits turned them into a loss; rnd_log 17:20 UTC).
+        quant.sellAt = null;
+        quant.verdict = `HOLD: high confidence, held to the close (paid ${paid}¢, bid ${bid === null ? "?" : Math.floor(bid)}¢, ${Math.round(market.secondsLeft)}s left)`;
+      } else if (rules.holdToSettle && holdFloor !== null && bid !== null && bid >= holdFloor && market.secondsLeft <= rules.holdToSettle.secondsLeft) {
         // Nearly certain to pay $1 at the close and still above the floor: hold (and save the fee).
         holdMark(heldKey, context.nowMs ?? Date.now());
         quant.sellAt = null;
@@ -444,6 +450,7 @@ export function decide(
     else if (cost > balanceCents) refused = "the balance can't cover it";
     else {
       order = { ticker: market.ticker, outcome: bounceSide === "up" ? "yes" : "no", action: "buy", count, priceCents: limit };
+      if (highConf) markHighBuy(market.ticker, bounceSide!, context.nowMs ?? Date.now());
       // Ranks coins when several qualify: the cheaper, the more room to bounce.
       edge = (bounce.toCents - price + 1) / 100;
     }
@@ -568,6 +575,28 @@ export function ownPriceAt(product: string, ms: number): number | null {
   const h = SPOT_HIST.get(product) ?? [];
   for (let i = h.length - 1; i >= 0; i--) if (h[i]![0] <= ms) return ms - h[i]![0] <= 60_000 ? h[i]![1] : null;
   return null;
+}
+/** High-confidence buys made by this server copy (ticker|side -> when), so their positions hold to the close. */
+const HIGH_BUYS = new Map<string, number>();
+export function markHighBuy(ticker: string, side: "up" | "down", ms: number): void {
+  for (const [k, t] of HIGH_BUYS) if (ms - t > 1_800_000) HIGH_BUYS.delete(k);
+  HIGH_BUYS.set(`${ticker}|${side}`, ms);
+}
+export function clearHighBuys(): void {
+  HIGH_BUYS.clear();
+}
+/**
+ * Whether a held position was a high-confidence buy. Two sources, so a restart doesn't lose it: this copy's own record
+ * of the buy, or the fill time from Kalshi (heldSeconds): bought with HIGH_ENTRY_MAX_LEFT s or less left means high,
+ * since only high confidence buys under 10 minutes (medium decides at 600 s+, and a fee-free buy can fill up to ~10 s
+ * later, so 590-600 s is left to the record). Unknown (no record, no fill time) = not high: the normal exits apply.
+ */
+export const HIGH_ENTRY_MAX_LEFT = 590;
+export function isHighPosition(ticker: string, side: "up" | "down" | "none", secondsLeft: number, heldSeconds: number | null | undefined, nowMs: number): boolean {
+  if (side === "none") return false;
+  const t = HIGH_BUYS.get(`${ticker}|${side}`);
+  if (t !== undefined && nowMs - t <= 1_800_000) return true;
+  return heldSeconds !== null && heldSeconds !== undefined && heldSeconds >= 0 && secondsLeft + heldSeconds <= HIGH_ENTRY_MAX_LEFT;
 }
 export function recordSpot(product: string, ms: number, spot: number): void {
   const h = SPOT_HIST.get(product) ?? [];

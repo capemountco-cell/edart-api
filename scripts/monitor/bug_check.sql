@@ -81,6 +81,15 @@ missed_high as (
     and r.verdict ilike '%no 65-72%price on the side%'
   group by r.ticker
 ),
+-- HIGH-SOLD: a high-confidence position sold before the close (it should hold to settlement since 2026-11-29 ~17:30 UTC,
+-- bounce.confidence.highHoldToSettle). A SELL order on a ticker where a high-confidence buy filled, after the change.
+high_sold as (
+  select 'HIGH-SOLD', s.ticker, min(s.ts), count(*), left(min(s.verdict), 100)
+  from recent s
+  where s.verdict ilike 'SELL NOW%' and s."order" is not null and s.ts > '2026-11-29T17:45:00Z'
+    and exists (select 1 from recent b where b.ticker = s.ticker and b.ts < s.ts and b.verdict ilike 'BUY%high confidence%' and b."order" is not null)
+  group by s.ticker
+),
 -- STALE-LOG: the log stopped arriving (ingestion or the bot itself).
 stale as (
   select 'STALE-LOG', null::text, max(ts), null::bigint, 'last tick ' || extract(epoch from now() - max(ts))::int || ' s ago'
@@ -95,5 +104,6 @@ union all select * from calm_swing
 union all select * from swing_unknown
 union all select * from unknown_reading
 union all select * from missed_high
+union all select * from high_sold
 union all select * from stale
 order by 3;
