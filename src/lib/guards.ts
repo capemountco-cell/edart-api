@@ -130,10 +130,13 @@ export function secondsLeftAtEntry(ticker: string, openedAt: string): number | n
  * money: fewer than minTrades or losing -> ladder[0]; up to +up per $1 over the last minTrades -> ladder[1]; +up or
  * better -> ladder[2]; +up or better over the last fullTrades -> ladder[3]; over the last topTrades -> ladder[4] (Level 5). Returns the bet fraction, or null when off.
  */
-export function highLevelFraction(rules: Rules, recent: { ticker: string; openedAt: string; closedAt: string; profitCents: number; costCents: number }[]): number | null {
+export function highLevelFraction(rules: Rules, recent: { ticker: string; openedAt: string; closedAt: string; profitCents: number; costCents: number }[], nowMs = Date.now()): number | null {
   const c = rules.bounce?.confidence;
   const hl = c?.highLevel;
   if (!c || !hl || hl.ladder.length === 0) return null;
+  // A time-limited level the user set by hand (Nov 29 15:30 UTC: "temporarily raise it to level 3 for the next hour,
+  // then see if we should reduce it"); it ends on its own at `until`.
+  if (hl.override && nowMs < Date.parse(hl.override.until)) return hl.override.fraction;
   const high = recent
     .filter((t) => (!hl.since || t.openedAt >= hl.since) && (() => { const s = secondsLeftAtEntry(t.ticker, t.openedAt); return s !== null && s >= c.minSecondsLeft - 5 && s <= c.maxSecondsLeft + 5; })())
     .sort((a, b) => b.closedAt.localeCompare(a.closedAt));
