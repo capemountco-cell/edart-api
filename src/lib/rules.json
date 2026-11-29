@@ -20,7 +20,7 @@
   "bounce": {
     "coins": ["BTC", "ETH", "SOL", "XRP"],
     "fromCents": 65,
-    "toCents": 80,
+    "toCents": 72,
     "betCents": 75,
     "minSecondsLeft": 600,
     "reenter": true,
@@ -75,10 +75,10 @@
       "minTrades": 3
     },
     "autoLevel": {
-      "levels": [[0.06, 100], [0.06, 100], [0.08, 100]],
-      "lastTrades": 20,
-      "minTrades": 20,
-      "up": 0.03,
+      "levels": [[0.03, 50], [0.045, 75], [0.06, 100]],
+      "lastTrades": 5,
+      "minTrades": 3,
+      "up": 0.02,
       "down": -0.02
     },
     "lossStreak": {
