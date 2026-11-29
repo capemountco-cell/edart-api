@@ -71,6 +71,21 @@ for x, y in zip(buys, buys[1:]):
     if x["ticker"] == y["ticker"] and ts(y["created_time"]) - ts(x["created_time"]) < 20:
         found.append(f"DUP-BUY {x['ticker']} at {x['created_time'][11:19]} and {y['created_time'][11:19]}")
 
+# Buy blockers the bot applies before any order: name them, so a "stall" isn't misread as the market (2026-11-29:
+# the $26 balance floor blocked every buy for 2 hours while the checks blamed the price range).
+try:
+    _r = json.load(open(os.path.join(S, "..", "..", "src", "lib", "rules.json")))
+    _floor = (_r.get("balanceFloor") or {}).get("cents")
+    _held = sum(float(p.get("market_exposure_dollars") or 0) * 100 for p in d.get("positions", []))
+    if _floor and d.get("balanceCents") is not None and d["balanceCents"] + _held < _floor:
+        found.append(f"BLOCKED balance floor: cash plus open positions is under the ${_floor / 100:.2f} floor; no buys until it's back above")
+    _dl = _r.get("dailyLossFraction")
+    _today = (d.get("today") or {}).get("profitCents")
+    if _dl and _today is not None and d.get("balanceCents") and -_today >= max(50, d["balanceCents"] * _dl):
+        found.append(f"BLOCKED daily loss limit: today's loss {_today / 100:+.2f} reached {round(_dl * 100)}% of the balance")
+except Exception as e:
+    found.append(f"BLOCK-CHECK FAILED {e}")
+
 orders = d.get("orders", [])
 if orders:
     last = max(ts(o["created_time"]) for o in orders)
