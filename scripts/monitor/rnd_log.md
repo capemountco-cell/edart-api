@@ -229,3 +229,13 @@ Reading: the spread is almost always 1c, so it can't split winners from losers. 
 Decision: no rule. Slice-scan flags (7 days, old rules) all handled: 10-13 min = medium/low tiers (0.5x capped 1.5%, token after a loss, low token); DOGE/ZEC paused; SOL/Down 0.5x; BTC kept (user); 12-15 PT one afternoon (11:45 note); wins-vs-losses tracked live.
 Live since 11:27 UTC: 4 trades, 2 won, -$0.19 (high 2/1 -$0.16, medium 2/1 -$0.03, low 0).
 Next: does the size of the move toward the side (last 3-5 min) split high-confidence entries? Bucket by move5 strength on the 2-second log.
+
+## 2026-11-29 ~13:15 UTC: high-confidence entries by 5-min move toward the side (2-second log, new calm rules)
+Entries: 5-10 min left, 65-72c on the side of the 15-min move, last-minute move <=2.6 bp AND swing <=5 bp (PR #212), held to settlement:
+- 5-min move against the side: n 15, 67% won, -3.4c per $1 (halves +47 / -11, noisy)
+- 0-5 bp toward: n 29, 76% won, +11.7c (halves +17 / +10.5)
+- 5-10 bp toward: n 18, 72% won, +5.9c
+- 10+ bp toward: n 7, 71% won, +7.3c
+All calm+swing entries: n 69, ~+6c per $1 before fees. A 5-min move against the side is the only weak group, but n 15 with halves that disagree: no rule now. Watch it live; revisit at n 30.
+Slice-scan flags (7 days, old rules) unchanged and all handled (see 12:45 note). Live since 11:27: 9 trades, 2 won, -$0.69; the 3 high losses were all calm-check misses (fixed in PR #212, live ~12:55; 13:05-13:10 window verdicts confirm own-price readings work).
+Next: does the swing limit hold up live; compare medium-tier entries by prevSide strength.
