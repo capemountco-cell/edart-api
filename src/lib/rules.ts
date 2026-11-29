@@ -93,6 +93,8 @@ export type Rules = {
    * instead of holding to the end. null = off.
    */
   maxHoldSeconds: number | null;
+  /** In a market's last takeProfitLastSeconds, a held trade in profit (after the sell fee) is sold at once. null = off. */
+  takeProfitLastSeconds?: number | null;
   /** Manual mode and the bounce test: sell a held trade at once when its bid falls this share under the price paid (0.5 = half); null = off. */
   cutLossPct: number | null;
   /** Only the server timer (EDART_RUNNER_TOKEN) places and cancels orders; the Mac app's checks are view-only. */
@@ -176,6 +178,7 @@ export const DEFAULT_RULES: Rules = {
   bounce: null,
   lockGain: null,
   maxHoldSeconds: null,
+  takeProfitLastSeconds: null,
   cutLossPct: null,
   busyHours: null,
   drawdownStop: null,
@@ -197,7 +200,7 @@ export const RULE_RANGES = {
   trendWeight: [0, 3],
   trendMinutes: [3, 60],
   takeProfit: [0.05, 5],
-} as const satisfies Record<Exclude<keyof Rules, "stopLoss" | "onlyWithTrend" | "noBuyHoursET" | "dailyLossLimitCents" | "dailyLossFraction" | "dailyLossOffUntil" | "manualMode" | "bounce" | "lockGain" | "maxHoldSeconds" | "cutLossPct" | "timerOnly" | "busyHours" | "nightHours" | "cutGrace" | "drawdownStop" | "holdToSettle" | "balanceFloor">, readonly [number, number]>;
+} as const satisfies Record<Exclude<keyof Rules, "stopLoss" | "onlyWithTrend" | "noBuyHoursET" | "dailyLossLimitCents" | "dailyLossFraction" | "dailyLossOffUntil" | "manualMode" | "bounce" | "lockGain" | "maxHoldSeconds" | "cutLossPct" | "timerOnly" | "busyHours" | "nightHours" | "cutGrace" | "drawdownStop" | "holdToSettle" | "balanceFloor" | "takeProfitLastSeconds">, readonly [number, number]>;
 
 const inRange = (v: unknown, [lo, hi]: readonly [number, number]): v is number =>
   typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi;
@@ -226,6 +229,7 @@ export function parseRules(value: unknown): Rules {
   if (typeof v["onlyWithTrend"] === "boolean") out.onlyWithTrend = v["onlyWithTrend"];
   if (typeof v["manualMode"] === "boolean") out.manualMode = v["manualMode"];
   if (inRange(v["maxHoldSeconds"], [30, 900])) out.maxHoldSeconds = v["maxHoldSeconds"] as number;
+  if (inRange(v["takeProfitLastSeconds"], [10, 600])) out.takeProfitLastSeconds = v["takeProfitLastSeconds"] as number;
   const hs = v["holdToSettle"] as Record<string, unknown> | undefined;
   if (hs && typeof hs === "object" && inRange(hs["bidCents"], [50, 99]) && inRange(hs["secondsLeft"], [30, 900])) out.holdToSettle = { bidCents: hs["bidCents"] as number, secondsLeft: hs["secondsLeft"] as number };
   else if (v["holdToSettle"] === null) out.holdToSettle = null;

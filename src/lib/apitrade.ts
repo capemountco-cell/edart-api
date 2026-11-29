@@ -214,6 +214,12 @@ export function decide(
         // Swift trading: out after the time limit, whatever the price.
         quant.sellAt = null;
         quant.verdict = `SELL NOW: time's up, held ${Math.round(context.heldSeconds!)}s (bid ${Math.floor(bid)}¢, paid ${paid}¢)`;
+      } else if (rules.takeProfitLastSeconds && inProfit && market.secondsLeft <= rules.takeProfitLastSeconds) {
+        // The last minutes: a trade in profit is sold now rather than risked on the final seconds (the user, Nov 28
+        // ~10 PM PT: "only literally under 2 min left that was foolish"). Trades held for the $1 above their floor
+        // are handled above.
+        quant.sellAt = null;
+        quant.verdict = `SELL NOW: in profit with ${Math.round(market.secondsLeft)}s left; taking it (bid ${Math.floor(bid!)}¢, paid ${paid}¢)`;
       } else if (lock && inProfit && market.secondsLeft <= 75) {
         quant.sellAt = null;
         quant.verdict = `SELL NOW: in profit with under a minute left (bid ${Math.floor(bid!)}¢, paid ${paid}¢)`;

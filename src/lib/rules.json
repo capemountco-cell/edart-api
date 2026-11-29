@@ -92,6 +92,7 @@
   },
   "lockGain": null,
   "maxHoldSeconds": 600,
+  "takeProfitLastSeconds": 120,
   "dailyLossFraction": 0.35,
   "dailyLossOffUntil": "2026-11-29T08:00:00Z",
   "cutLossPct": 0.4,
