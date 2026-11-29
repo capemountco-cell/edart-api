@@ -112,3 +112,21 @@ is only break-even (-3.4c; +1.6c in the later, larger half), so the profit has t
 break-even floor, -30% cut) and the don't-chase filter, not from the entry alone. No rule change. Halves are uneven
 (32 vs 134), so the first-half numbers are noisy.
 Next: the same split with don't-chase applied (side's price rise since the window opened under the limit).
+
+## 2026-11-29 ~09:45 UTC: 65-72c band, signal x don't-chase
+
+Same set as the 09:15 study, also split by don't-chase (maxRiseCents 0: the side's ask is at or under its price at the
+window open; open = mid of the first logged tick with 14+ min left, a proxy for the bot's openUpCents):
+
+| signal | don't-chase passes | n | won | per $1 after fees |
+|---|---|---|---|---|
+| moving toward | no (side already rose) | 122 | 66% | -3.7c (second half n=100: 69%, +0.4c) |
+| moving toward | yes | 4 | 50% | -27.8c |
+| moving away / flat | no | 44 | 48% | -33.8c |
+| moving away / flat | yes | 7 | 57% | -19.6c |
+
+Reading: with maxRiseCents 0, only about 4 of 126 signal entries in the band pass don't-chase (a side at 65-72c almost
+always got there by rising from ~50c at the open). That is why the bot trades so rarely tonight (one buy in two hours).
+n=4 says nothing about whether don't-chase adds edge. Loosening don't-chase was rejected earlier on its own replay, so
+no change now. Next: replay maxRiseCents 5 / 10 / 15 on the live exits (target, floor, -30% cut), not held to close,
+with 100+ entries, before any live test.
