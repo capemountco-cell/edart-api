@@ -76,6 +76,10 @@ if orders:
     last = max(ts(o["created_time"]) for o in orders)
     if now - last > 30 * 60:
         found.append(f"STALL no order for {(now - last) / 60:.0f} minutes (last at {dt.datetime.fromtimestamp(last, dt.timezone.utc).isoformat()[11:19]} UTC)")
+else:
+    # The activity feed only lists recent orders, so an empty list means a long stall, not "all fine".
+    lastc = max((ts(t["openedAt"]) for t in d.get("history", {}).get("trades", [])), default=None)
+    found.append("STALL no orders in the activity feed's recent window" + (f" (last buy {(now - lastc) / 60:.0f} minutes ago)" if lastc else ""))
 
 p = sum(t["profitCents"] for t in recent)
 c = sum(t["costCents"] for t in recent) or 1
