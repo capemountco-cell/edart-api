@@ -224,6 +224,12 @@ describe("API trading decisions", () => {
     expect(s1.order).toMatchObject({ action: "sell" });
     // A trade never held for the $1 that sits at 91c (under its 94c target) just keeps waiting for the target.
     expect(decide(m(91, 114), 0.9318, sigma, pos, 2600, fresh, limits, "XRP", r, 0, { nowMs: t0, positionKey: "xrp2" }).order).toBeNull();
+    // In the last 2 minutes, a trade in profit but under its target sells now (takeProfitLastSeconds 120).
+    const last = { ...r, takeProfitLastSeconds: 120 };
+    expect(decide(m(82, 100), 0.9316, sigma, pos, 2600, fresh, limits, "XRP", last, 0, { nowMs: t0, positionKey: "xrp4" }).order).toMatchObject({ action: "sell" });
+    expect(decide(m(82, 200), 0.9316, sigma, pos, 2600, fresh, limits, "XRP", last, 0, { nowMs: t0, positionKey: "xrp5" }).order).toBeNull();
+    // Still held for the $1 at 97c with 100 s left (above the floor).
+    expect(decide(m(97, 100), 0.9316, sigma, pos, 2600, fresh, limits, "XRP", last, 0, { nowMs: t0, positionKey: "xrp6" }).order).toBeNull();
     // With more than 9 minutes left, reaching the target sells as before.
     expect(decide(m(95, 600), 0.9316, sigma, pos, 2600, fresh, limits, "XRP", r, 0, { nowMs: t0, positionKey: "xrp3" }).order).toMatchObject({ action: "sell" });
   });
