@@ -203,7 +203,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           const fadeHeld = new Set<string>();
           for (const [t, p] of held) if (isFadePosition(p.entryCents, now)) { fadeHeld.add(t); held.delete(t); }
           // Loss-cut grace timers survive between steps (each step may run on a fresh server instance).
-          const timerKeys = [...held].map(([t, p]) => `${t}|${p.side}|${p.contracts}|${Math.round(p.entryCents * 100)}`);
+          const timerKeys = [...held].flatMap(([t, p]) => { const k = `${t}|${p.side}|${p.contracts}|${Math.round(p.entryCents * 100)}`; return [k, `${k}|held`]; });
           await loadCutTimers(timerKeys).catch(() => undefined);
           // The refusal breaker: after many Kalshi refusals in a row, no new buys for a while.
           if (!blocked && fromRunner) blocked = breakerState(breaker, Date.now()).blocked;
