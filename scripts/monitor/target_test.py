@@ -17,7 +17,8 @@ import time
 import urllib.request
 
 S = os.path.dirname(os.environ.get("MONITOR_DATA", os.path.join(os.path.dirname(os.path.abspath(globals().get("__file__", "x"))), "data")))
-T = open(f"{S}/diag-token.txt").read().strip()
+# The diagnostics token: env var, else a local file, else none (the Monemetrics environment's proxy adds it).
+T = os.environ.get("EDART_DIAG_TOKEN") or (open(f"{S}/diag-token.txt").read().strip() if os.path.exists(f"{S}/diag-token.txt") else "")
 UA = {"User-Agent": "monemetrics-review/1.0"}
 os.makedirs(f"{S}/tape", exist_ok=True)
 
