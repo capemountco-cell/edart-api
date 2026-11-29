@@ -179,7 +179,7 @@ export function decide(
       // ~7 cents a contract, so a 1-2 cent rise sold at the market loses).
       const sellFee = bid === null ? 0 : Math.ceil(7 * position.contracts * (bid / 100) * (1 - bid / 100) - 1e-9);
       const inProfit = bid !== null && (Math.floor(bid) - position.entryCents) * position.contracts - sellFee >= 0.5;
-      if (rules.cutGrace && rules.cutLossPct !== null && bid !== null && bid > position.entryCents * (1 - rules.cutLossPct)) cutRecovered(position, context.positionKey);
+      if (rules.cutGrace && rules.cutLossPct !== null && bid !== null && bid > position.entryCents * (1 - Math.min(rules.cutLossPct, rules.cutGrace.resetPct ?? rules.cutLossPct))) cutRecovered(position, context.positionKey);
       if (rules.holdToSettle && bid !== null && bid >= rules.holdToSettle.bidCents && market.secondsLeft <= rules.holdToSettle.secondsLeft) {
         // Nearly certain to pay $1 at the close: holding beats selling at the bid (and saves the fee).
         quant.sellAt = null;
@@ -197,7 +197,8 @@ export function decide(
         quant.verdict = `SELL NOW: cut the loss, bid ${Math.floor(bid)}¢ is ${Math.round(rules.cutLossPct * 100)}%+ under the ${paid}¢ paid${rules.cutGrace ? " and didn't bounce back" : ""}`;
       } else if (rules.cutGrace && rules.cutLossPct !== null && bid !== null && bid >= 1 && bid <= position.entryCents * (1 - rules.cutLossPct)) {
         quant.sellAt = null;
-        quant.verdict = `HOLD: ${Math.round(rules.cutLossPct * 100)}%+ down (bid ${Math.floor(bid)}¢, paid ${paid}¢); giving it ${rules.cutGrace.graceSeconds}s to bounce back, sells at once at -${Math.round(rules.cutGrace.hardPct * 100)}%`;
+        const waited = cutWaited(position, context.nowMs ?? Date.now(), context.positionKey);
+        quant.verdict = `HOLD: ${Math.round(rules.cutLossPct * 100)}%+ down (bid ${Math.floor(bid)}¢, paid ${paid}¢); giving it ${rules.cutGrace.graceSeconds}s to bounce back (${waited === null ? "timer just started" : `${Math.round(waited)}s so far`}), sells at once at -${Math.round(rules.cutGrace.hardPct * 100)}%`;
       } else if (rules.maxHoldSeconds !== null && bid !== null && bid >= 1 && (context.heldSeconds ?? 0) >= rules.maxHoldSeconds) {
         // Swift trading: out after the time limit, whatever the price.
         quant.sellAt = null;
@@ -539,7 +540,12 @@ export function cutDue(rules: Rules, position: Position, bid: number, nowMs: num
   }
   return nowMs - since >= g.graceSeconds * 1000;
 }
-/** Forget a position's grace timer once its bid is back above the cut. */
+/** Seconds since a position's grace timer started, or null if none is running (also shows if the timer was lost). */
+export function cutWaited(position: Position, nowMs: number, key?: string): number | null {
+  const since = CUT_SINCE.get(key ?? `${position.side}|${position.contracts}|${Math.round(position.entryCents * 100)}`);
+  return since === undefined ? null : (nowMs - since) / 1000;
+}
+/** Forget a position's grace timer once its bid is back above the reset level (cutGrace.resetPct, else the cut). */
 export function cutRecovered(position: Position, key?: string): void {
   CUT_SINCE.delete(key ?? `${position.side}|${position.contracts}|${Math.round(position.entryCents * 100)}`);
 }

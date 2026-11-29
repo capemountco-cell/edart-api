@@ -126,6 +126,7 @@
   },
   "cutGrace": {
     "graceSeconds": 60,
-    "hardPct": 0.5
+    "hardPct": 0.5,
+    "resetPct": 0.3
   }
 }

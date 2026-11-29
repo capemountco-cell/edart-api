@@ -106,8 +106,12 @@ export type Rules = {
   busyHours: { fromMinutePT: number; toMinutePT: number; weekdaysOnly: boolean; betScale: number; cutLossPct?: number } | null;
   /** Night hours (Pacific, every day): a different loss cut between fromMinutePT and toMinutePT. */
   nightHours?: { fromMinutePT: number; toMinutePT: number; cutLossPct: number } | null;
-  /** Loss cut with a grace period: at -cutLossPct wait graceSeconds for a bounce back above it; sell at once at -hardPct. */
-  cutGrace?: { graceSeconds: number; hardPct: number } | null;
+  /**
+   * Loss cut with a grace period: at -cutLossPct wait graceSeconds for a bounce back; sell at once at -hardPct.
+   * resetPct: the bounce must get the bid back above -resetPct to start the wait over (default: back above the cut),
+   * so 1-2c flickers around the cut don't keep restarting the timer.
+   */
+  cutGrace?: { graceSeconds: number; hardPct: number; resetPct?: number } | null;
   /**
    * Overall safety stop: no new buys once the bot's own trading profit over
    * the last `days` days has fallen `fraction` of the account (0.4 = 40%)
@@ -235,7 +239,10 @@ export function parseRules(value: unknown): Rules {
   if (nh && typeof nh === "object" && inRange(nh["fromMinutePT"], [0, 1440]) && inRange(nh["toMinutePT"], [0, 1440]) && inRange(nh["cutLossPct"], [0.05, 0.95]) && (nh["fromMinutePT"] as number) < (nh["toMinutePT"] as number))
     out.nightHours = { fromMinutePT: nh["fromMinutePT"] as number, toMinutePT: nh["toMinutePT"] as number, cutLossPct: nh["cutLossPct"] as number };
   const cg = v["cutGrace"] as Record<string, unknown> | null | undefined;
-  if (cg && typeof cg === "object" && inRange(cg["graceSeconds"], [0, 600]) && inRange(cg["hardPct"], [0.05, 0.95])) out.cutGrace = { graceSeconds: cg["graceSeconds"] as number, hardPct: cg["hardPct"] as number };
+  if (cg && typeof cg === "object" && inRange(cg["graceSeconds"], [0, 600]) && inRange(cg["hardPct"], [0.05, 0.95])) {
+    out.cutGrace = { graceSeconds: cg["graceSeconds"] as number, hardPct: cg["hardPct"] as number };
+    if (inRange(cg["resetPct"], [0.01, 0.95]) && (cg["resetPct"] as number) < (cg["hardPct"] as number)) out.cutGrace.resetPct = cg["resetPct"] as number;
+  }
   const lg = v["lockGain"] as Record<string, unknown> | null | undefined;
   if (lg && typeof lg === "object" && inRange(lg["armPct"], [0.01, 2]) && inRange(lg["giveCents"], [1, 30])) {
     out.lockGain = { armPct: lg["armPct"] as number, giveCents: lg["giveCents"] as number };

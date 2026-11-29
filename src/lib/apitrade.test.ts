@@ -198,6 +198,14 @@ describe("API trading decisions", () => {
     expect(decide(at(16), 729, sigma, held, 1900, fresh, limits, "ZEC", grace, 0, { peakBid: 34, nowMs: t0, positionKey: "g3" }).order).toBeNull();
     decide(at(20), 729, sigma, held, 1900, fresh, limits, "ZEC", grace, 0, { peakBid: 34, nowMs: t0 + 40_000, positionKey: "g3" });
     expect(decide(at(16), 729, sigma, held, 1900, fresh, limits, "ZEC", grace, 0, { peakBid: 34, nowMs: t0 + 70_000, positionKey: "g3" }).order).toBeNull();
+    // With resetPct 0.30 a small bounce (to -41%, above the -50% cut) doesn't restart the wait; a bounce past -30% does.
+    const hyst = { ...cut, cutGrace: { graceSeconds: 60, hardPct: 0.65, resetPct: 0.3 } };
+    expect(decide(at(16), 729, sigma, held, 1900, fresh, limits, "ZEC", hyst, 0, { peakBid: 34, nowMs: t0, positionKey: "h1" }).order).toBeNull();
+    decide(at(20), 729, sigma, held, 1900, fresh, limits, "ZEC", hyst, 0, { peakBid: 34, nowMs: t0 + 40_000, positionKey: "h1" });
+    expect(decide(at(16), 729, sigma, held, 1900, fresh, limits, "ZEC", hyst, 0, { peakBid: 34, nowMs: t0 + 61_000, positionKey: "h1" }).order).toMatchObject({ action: "sell" });
+    expect(decide(at(16), 729, sigma, held, 1900, fresh, limits, "ZEC", hyst, 0, { peakBid: 34, nowMs: t0, positionKey: "h2" }).order).toBeNull();
+    decide(at(25), 729, sigma, held, 1900, fresh, limits, "ZEC", hyst, 0, { peakBid: 34, nowMs: t0 + 40_000, positionKey: "h2" });
+    expect(decide(at(16), 729, sigma, held, 1900, fresh, limits, "ZEC", hyst, 0, { peakBid: 34, nowMs: t0 + 70_000, positionKey: "h2" }).order).toBeNull();
     // In profit with under a minute left: sell.
     expect(decide(at(37, 60), 729, sigma, held, 1900, fresh, limits, "ZEC", live, 0, { peakBid: 37 }).order?.action).toBe("sell");
   });
