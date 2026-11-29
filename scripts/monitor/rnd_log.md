@@ -336,3 +336,6 @@ the side of the 15-min move, held to the close): n=49, 80% won, +20.5c (halves +
 (+24.3/+23.0). The only volume candidate that holds in both halves (~2.4 extra trades an hour). One day, ZEC is thin
 (~$220-680 within 3c), and ZEC lost with the old exits: next step is the 5-day 1-minute data (zec_study.py) and, if it
 holds, a small live test (medium size, held to the close) as the next single rule change after the hold-rule verdict.
+ZEC early check on the 1-minute replay data: spot coverage only reaches ~0.5 days, where ZEC early 10-13m 60-76 held
+was -0.3c (n=31, halves -3.9/+3.0): NOT confirmed. Needs more days (spot_fetch.py refresh at the daily review) before
+any live test. Same data: BTC 5-10m 65-72 +11.9c, ETH -10.2c, XRP -11.2c without the calm filter (calm filter matters).
