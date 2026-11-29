@@ -1,5 +1,5 @@
 -- Bug checks on the 2-second log (Supabase owmjaetntlnugtaelvkr), last 60 minutes, BTC/ETH/SOL/XRP.
--- Each row is a problem; no rows = no bugs. Run with bug_scan.py on every bug check.
+-- Each row is a problem; no rows = no bugs. EVERY row gets a cause before reporting (never print a count without asking why). Run with bug_scan.py on every bug check.
 with recent as (
   select * from tick_log where ts > now() - interval '60 minutes' and coin in ('BTC','ETH','SOL','XRP')
 ),
@@ -56,6 +56,14 @@ swing_unknown as (
   select 'SWING-UNKNOWN', null::text, min(ts), count(*), 'last-minute swing unknown ' || count(*)::text || 'x in the hour'
   from recent where verdict ilike '%swing unknown%' having count(*) >= 5
 ),
+-- UNKNOWN-READING: ANY verdict that says a reading was unknown / missing / couldn't be read, even once or twice (the user,
+-- Nov 29: "It's then an issue you look into always", after I printed 2 "swing unknown" skips without asking why).
+-- Every row here gets a cause before the check is reported: harmless with the reason, or fixed.
+unknown_reading as (
+  select 'UNKNOWN-READING', min(ticker), min(ts), count(*), left(regexp_replace(verdict, '[0-9.]+', '#', 'g'), 100)
+  from recent where verdict ilike '%unknown%' or verdict ilike '%couldn''t%' or verdict ilike '%no reading%'
+  group by left(regexp_replace(verdict, '[0-9.]+', '#', 'g'), 100)
+),
 -- STALE-LOG: the log stopped arriving (ingestion or the bot itself).
 stale as (
   select 'STALE-LOG', null::text, max(ts), null::bigint, 'last tick ' || extract(epoch from now() - max(ts))::int || ' s ago'
@@ -68,5 +76,6 @@ union all select * from no_target
 union all select * from calm_miss
 union all select * from calm_swing
 union all select * from swing_unknown
+union all select * from unknown_reading
 union all select * from stale
 order by 3;
