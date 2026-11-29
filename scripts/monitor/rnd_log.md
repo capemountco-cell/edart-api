@@ -1,0 +1,28 @@
+# R&D log (2-second tick log studies)
+
+Principles (the user's Simons / Medallion benchmark): many small edges, each proven on its own; judge out of sample, both
+halves, after fees; costs (fees, spread) decide everything at this size; risk control first; keep collecting data.
+
+## 2026-11-29 ~06:00 UTC: exit rules on the 2-second log (first pass, Nov 28 20:12 - Nov 29 05:40 UTC)
+
+Entry model: the first moment a side's ask is 58-80c with 10-13 min left, one entry per market, BTC/ETH/SOL/XRP/DOGE.
+No signal A/B filter and no fees, so absolute numbers are pessimistic for the bot; compare rows, not levels.
+
+| Group | n | avg ask | won | hold to end | +25% / -40% | +15% / -40% | +35% / -40% | +25% / -50% |
+|---|---|---|---|---|---|---|---|---|
+| not risen since open (what the bot may buy) | 29 | 63c | 59% | -7.0c | -10.9c | -13.4c | -6.4c | -13.8c |
+| risen since open (don't-chase blocks) | 112 | 66c | 63% | -5.8c | -7.0c | -7.6c | -5.1c | -7.3c |
+
+Per $1; exits fall back to the bid with 2 min left, else the settle.
+
+Reading: (1) a plain in-band buy loses ~6-7c per $1 before fees tonight, so the bot's edge has to come from its
+filters (signal A, signal B, follow-the-leader); (2) selling at +15% is worst in both groups, which matches the live
+log (7 of 7 winners that touched +15% went on to +25%); (3) +35% looks a little better than +25%, but n is small and
+it is one night: hypothesis only; (4) don't-chase blocks are NOT clearly worse than allowed buys tonight (63% vs 59%
+won). Not significant either way at these sample sizes.
+
+CORRECTION: an earlier figure ("146 blocked windows, blocked side won 36%, about -47c per $1") was a bug: when Down
+won, the log often has no Up bid near the close, so Down wins were missed. band_check.sql had the same bug (fixed).
+
+Next studies: (a) the same exits on the bot's actual signal-A entries only; (b) fee-free resting entries vs taking the
+ask; (c) cut in the last 2 minutes without the 60 s grace; (d) calibration: does a 65c side win 65% here, by coin and hour.
