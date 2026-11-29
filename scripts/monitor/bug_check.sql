@@ -99,6 +99,23 @@ rebuy_block_high as (
   from recent where ts > '2026-11-29T17:26:00Z' and verdict ilike '%no re-buy here%' and seconds_left <= 600
   group by ticker
 ),
+-- UNKNOWN-COST: a "last-minute move unknown" skip (a server copy with too little price history, e.g. right after a deploy;
+-- Coinbase trade backfill can't fill an XRP/ETH minute with 8+ s between trades) on a setup that WAS calm on the merged
+-- log (move <=2.6 bp, swing <=5 bp, ask 65-72) while no other copy in the 15 s before / 5 s after rejected it as
+-- moved/swung (their move includes the lagging candle move the log can't recompute: ETH 11:08:43 AM, 9.7 bp) and no buy
+-- followed in that market. I.e. the unknown actually cost a high trade (Nov 29 review: 15 unknowns since 18:30 UTC, 0 cost).
+unknown_cost as (
+  select 'UNKNOWN-COST', r.ticker, min(r.ts), count(*), left(min(r.verdict), 100)
+  from recent r
+  join lateral (select spot from tick_log x where x.coin = r.coin and x.spot is not null and x.ts <= r.ts - interval '60 seconds' order by x.ts desc limit 1) p on true
+  join lateral (select max(spot) hi, min(spot) lo from tick_log x where x.coin = r.coin and x.ts between r.ts - interval '60 seconds' and r.ts) g on true
+  where r.verdict ilike '%last-minute move unknown%' and r.coin <> 'SOL' and r.spot is not null
+    and (r.up_ask between 65 and 72 or r.down_ask between 65 and 72)
+    and abs(ln(r.spot / p.spot)) * 1e4 <= 2.6 and g.lo > 0 and ln(g.hi / g.lo) * 1e4 <= 5
+    and not exists (select 1 from recent q where q.ticker = r.ticker and q.ts between r.ts - interval '15 seconds' and r.ts + interval '5 seconds' and (q.verdict ilike '%moved % bp in the last minute%' or q.verdict ilike '%swung%'))
+    and not exists (select 1 from recent b where b.ticker = r.ticker and b.ts > r.ts and b.verdict ilike 'BUY%' and b."order" is not null)
+  group by r.ticker
+),
 -- STALE-LOG: the log stopped arriving (ingestion or the bot itself).
 stale as (
   select 'STALE-LOG', null::text, max(ts), null::bigint, 'last tick ' || extract(epoch from now() - max(ts))::int || ' s ago'
@@ -115,5 +132,6 @@ union all select * from unknown_reading
 union all select * from missed_high
 union all select * from high_sold
 union all select * from rebuy_block_high
+union all select * from unknown_cost
 union all select * from stale
 order by 3;
