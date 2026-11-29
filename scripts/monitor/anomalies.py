@@ -185,6 +185,15 @@ try:
     for t in reversed(closed):
         if t["profitCents"] < -0.5: streak += 1
         else: break
+    # The user (Nov 29 ~10:45 AM PT): "Why didn't you update me on our recent streak of losers?" Every report leads with
+    # the run once 3+ trades in a row lose: each trade in Las Vegas time (the user's request), coin, side, dollars.
+    if streak >= 3:
+        from zoneinfo import ZoneInfo
+        run = list(reversed(closed))[:streak][::-1]
+        lv = lambda iso: dt.datetime.fromisoformat(iso.replace("Z", "+00:00")).astimezone(ZoneInfo("America/Los_Angeles")).strftime("%-I:%M %p")
+        print(f"LOSS-FLAG STREAK: {streak} losses in a row, {sum(t['profitCents'] for t in run) / 100:+.2f} in the run: "
+              + "; ".join(f"{lv(t['openedAt'])} {t['coin']} {t['side']} {t['boughtAtCents']:.0f}% {t['profitCents'] / 100:+.2f}" for t in run)
+              + " | say it to the user plainly with the cause of each loss and what is being done")
     wins_by_window = {}
     for t in [t for t in trades if ts(t["closedAt"]) >= now_s - 1800 and t["profitCents"] < -0.5]:
         wins_by_window.setdefault(t["ticker"].split("-")[1], []).append(t["coin"])
