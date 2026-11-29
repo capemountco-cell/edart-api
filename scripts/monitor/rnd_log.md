@@ -252,3 +252,8 @@ First tick per market skipped by the calm check (5-10 min left, 65-72c on the mo
 n 11, 8 won (XRP/ETH/ETH/BTC/SOL/BTC/XRP/ETH), 3 lost (BTC/SOL/XRP Down in the 9:00 ET window, all one reversal). Held to settlement ~+4c per $1 before fees and cuts.
 Reading: one hour, n 11, three losses from a single window: noise against the replay basis (calm <=2.6 bp n 56 +2.4c vs jumpy >5 bp swing n 26 -14c). No change; the calm rule stays. Re-check at the daily review with all live skips since 12:56 (n 50+).
 Slice-scan flags unchanged (all handled). Live since 11:27: 8 trades, 2 won, -$0.70; no trades 13:06-14:13.
+
+## 2026-11-29 ~14:45 UTC: fee-free (maker) buys: fill rate, and the 14:21 ETH miss
+Live BUY decisions with an order since Nov 28 20:00: fee-free orders filled within 90 s in 20 of 24. The 14:21 ETH Down high-confidence order (67c, 1c under the ask) didn't fill in its 10 s; the fallback to a normal buy re-checks the rules first, and by then ETH's last minute had moved 5.3 bp, so it rightly didn't buy. ETH Down then fell 68% -> ~50% within a minute (a cut would have cost ~$0.18). No change: the re-check before the fallback is doing its job.
+Stall 13:06-14:45: the "moving nowhere" fix (PR #219) is confirmed (0 of 1,646 ticks since 14:20); remaining skips are real (price off the move's side 395x, calm/swing 87x per 15 min).
+Slice-scan flags unchanged, all handled.
