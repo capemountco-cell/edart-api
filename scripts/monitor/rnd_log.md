@@ -257,3 +257,9 @@ Slice-scan flags unchanged (all handled). Live since 11:27: 8 trades, 2 won, -$0
 Live BUY decisions with an order since Nov 28 20:00: fee-free orders filled within 90 s in 20 of 24. The 14:21 ETH Down high-confidence order (67c, 1c under the ask) didn't fill in its 10 s; the fallback to a normal buy re-checks the rules first, and by then ETH's last minute had moved 5.3 bp, so it rightly didn't buy. ETH Down then fell 68% -> ~50% within a minute (a cut would have cost ~$0.18). No change: the re-check before the fallback is doing its job.
 Stall 13:06-14:45: the "moving nowhere" fix (PR #219) is confirmed (0 of 1,646 ticks since 14:20); remaining skips are real (price off the move's side 395x, calm/swing 87x per 15 min).
 Slice-scan flags unchanged, all handled.
+
+## 2026-11-29 ~15:15 UTC: token bets after a loss vs full size; first high-confidence trade under the new calm check
+- Token (10c) bets after a loss, live: SOL Up -$0.04, XRP Up -$0.01, BTC Down +$0.03 = -$0.02. The medium bets they replaced cost ~$0.18 each (~1.6x), so full size would have made about -$0.03: the token rule cost/saved ~1c so far. Too few to judge; keep.
+- High confidence under PR #212 (calm move <=2.6 bp AND swing <=5 bp): BTC Down 15:08, 69% -> 87%, +$0.14 (move 1.0 bp, swing 4.7 bp at entry; fee-free both ways). High since the fix: 1 trade, 1 won. ETH 14:21 attempt unfilled (would have lost ~$0.18).
+- Live since 11:27: 10 trades, 4 won, -$0.53; avg win +$0.12 vs avg loss -$0.17 (break-even needs ~59% wins at that ratio; actual 40%). The three high losses were calm-check misses before PR #212.
+Slice-scan flags unchanged, all handled.
