@@ -276,7 +276,9 @@ export function decide(
       } else if (context.tradedHere && !bounce.reenter) {
         bounceSide = null;
         quant.verdict = "NO BUY: bounce test, already traded this market";
-      } else if (bounce.noRebuyAfterLoss && context.lostHere) {
+      } else if (bounce.noRebuyAfterLoss && context.lostHere && !(highConf && bounce.rebuyHighAfterLoss)) {
+        // High-confidence setups are exempt with rebuyHighAfterLoss (Nov 29 replay: after a losing medium trade in the
+        // same window, the later high setup won 12 of 13, +34.8c per $1 held to the close, both halves positive).
         // A market that just cut a trade is usually still moving the wrong way.
         bounceSide = null;
         quant.verdict = "NO BUY: the last trade in this market lost; no re-buy here";
@@ -332,6 +334,7 @@ export function decide(
         if (!highConf && bounce.lossStreak?.flatAfter !== undefined && ((context.lossStreak ?? 0) >= bounce.lossStreak.flatAfter || (bounce.lossStreak.flatWhileUnderwater && context.openUnderwater)))
           quant.verdict += (context.lossStreak ?? 0) >= bounce.lossStreak.flatAfter ? " · after a loss: token bet until a win" : " · an open trade is 15%+ down: token bet";
         if (bounce.confidence) quant.verdict += highConf ? " · high confidence, bigger bet" : medConf ? " · medium confidence (trend carrying on), half bet" : " · low confidence, smaller bet";
+        if (highConf && context.lostHere) quant.verdict += " · re-buy after a loss in this market";
         // Signal A in shadow (bounce.minMove5Shadow): buy anyway, but say it would have skipped, for the tally.
         if (bounce.minMove5 !== undefined && signalAOff(bounce, bounceSide, context.trendCoins, context.nowMs ?? Date.now()) && context.move5 != null && (bounceSide === "up" ? context.move5 : -context.move5) < bounce.minMove5)
           quant.verdict += ` · signal A would skip (moved ${((bounceSide === "up" ? context.move5 : -context.move5) * 100).toFixed(3)}%${bounce.minMove5Shadow ? "" : `; off: ${context.trendCoins?.[bounceSide] ?? 0} coins trending ${bounceSide}`})`;
