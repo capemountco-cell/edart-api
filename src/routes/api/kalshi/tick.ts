@@ -11,6 +11,7 @@ import {
   positions,
   recentDrift,
   moveOver,
+  moveSince,
   zecSpot,
   HARD_MAX_STAKE_CENTS,
   type Candidate,
@@ -113,7 +114,7 @@ const FLAT: Position = { side: "none", contracts: 0, entryCents: 0 };
 async function spotSigma(coin: Coin): Promise<{ spot: number; sigma: number | null; drift: number; move5: number | null; move1: number | null }> {
   if (coin.series === ZEC_15M_SERIES) {
     const [spot, info] = await Promise.all([zecSpot(), candleInfo(coin.coinbase)]);
-    return { spot, sigma: info.sigma, drift: recentDrift(spot, info.closes, RULES.trendMinutes), move5: moveOver(spot, info.closes, 5), move1: moveOver(spot, info.closes, 1) };
+    return { spot, sigma: info.sigma, drift: recentDrift(spot, info.closes, RULES.trendMinutes), move5: moveOver(spot, info.closes, 5), move1: moveSince(spot, info.closes, 1) };
   }
   return coinbaseSpotSigma(coin.coinbase);
 }

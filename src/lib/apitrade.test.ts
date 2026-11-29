@@ -297,6 +297,17 @@ describe("API trading decisions", () => {
     expect(cost({ ...base, bounce: { ...base.bounce!, coinScale: { SOL: 0.5 } } }, "ETH")).toBe(full);
   });
 
+  it("the 1-minute calm check compares with a price a full minute old, not the current candle's close (BTC, Nov 29)", async () => {
+    const { moveSince, moveOver } = await import("./apitrade");
+    const now = Date.parse("2026-11-29T12:07:27Z");
+    const m = (iso: string) => Date.parse(iso) / 1000;
+    // Newest first: the in-progress 12:07 candle, then 12:06 (closed after the spike, 59068), then 12:05 (59020).
+    const closes: [number, number][] = [[m("2026-11-29T12:07:00Z"), 59078], [m("2026-11-29T12:06:00Z"), 59068], [m("2026-11-29T12:05:00Z"), 59020]];
+    // The old measure saw almost no move (calm); the fixed one sees the ~+10 bp spike.
+    expect(Math.abs(moveOver(59078, closes, 1, now)!)).toBeLessThan(0.00026);
+    expect(moveSince(59078, closes, 1, now)!).toBeGreaterThan(0.00026);
+  });
+
   it("refuses a buy past a daily limit or the balance, and says why", () => {
     const m = market();
     expect(decide(m, 729.88, sigma, flat, 1500, { buys: 30, spentCents: 0 }, limits).refused).toMatch(/30 buys/);

@@ -32,6 +32,15 @@ no_target as (
     and verdict not ilike '%hold%for the $1%' and verdict not ilike '%held for%' and seconds_left > 540
   group by ticker having count(*) >= 6
 ),
+-- CALM-MISS: a "high confidence" buy whose own logged spot moved more than 2.6 bp in the 60 s before (the calm check
+-- failed to see a spike; found Nov 29 on BTC Up KXBTC15M-26NOV290715-15).
+calm_miss as (
+  select 'CALM-MISS', r.ticker, r.ts, null::bigint,
+         'spot moved ' || round((abs(ln(r.spot / p.spot)) * 1e4)::numeric, 1)::text || ' bp in the 60 s before a high-confidence buy'
+  from recent r
+  join lateral (select spot from tick_log q where q.ticker = r.ticker and q.spot is not null and q.ts <= r.ts - interval '60 seconds' order by q.ts desc limit 1) p on true
+  where r.verdict ilike '%high confidence%' and r.spot is not null and abs(ln(r.spot / p.spot)) * 1e4 > 2.6
+),
 -- STALE-LOG: the log stopped arriving (ingestion or the bot itself).
 stale as (
   select 'STALE-LOG', null::text, max(ts), null::bigint, 'last tick ' || extract(epoch from now() - max(ts))::int || ' s ago'
@@ -41,5 +50,6 @@ select * from buy_no_order
 union all select * from candle_miss
 union all select * from no_cut
 union all select * from no_target
+union all select * from calm_miss
 union all select * from stale
 order by 3;
