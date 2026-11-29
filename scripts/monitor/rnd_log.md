@@ -92,3 +92,23 @@ calibration study, so the filter is doing the work. Next: the same table split b
 Method note: reading the winner from the last tick with <= 20-30 s left gives a false 28% win rate, because near the
 close the losing side often has no ask and the winning side no bid, so coalesce(up_bid, 100 - down_ask) is null.
 Use the last non-null mark (as band_check.sql does) or coalesce(up_bid, 100 - down_ask, 100 - down_bid, up_ask).
+
+## 2026-11-29 ~09:15 UTC: 65-72c band split by the signal ("moving toward")
+
+Same set as the 08:45 baseline (first 65-72c touch with 5-11 min left, held to the close, BTC/ETH/SOL/XRP/DOGE),
+split by whether the coin's spot price moved toward that side over the previous 60 s:
+
+| signal | half | n | avg price | won | per $1 after fees |
+|---|---|---|---|---|---|
+| moving toward | before 01:00 UTC | 24 | 67.5c | 54% | -22.7c |
+| moving toward | after 01:00 UTC | 93 | 66.8c | 70% | +1.6c |
+| moving toward | all | 117 | 66.9c | 67% | -3.4c |
+| moving away / flat | before 01:00 UTC | 8 | 70.1c | 63% | -13.7c |
+| moving away / flat | after 01:00 UTC | 41 | 68.7c | 49% | -31.9c |
+| moving away / flat | all | 49 | 69.0c | 51% | -28.9c |
+
+Reading: the signal is worth about +25c per $1 (67% vs 51% won), so keep it. Held to the close, even the signal side
+is only break-even (-3.4c; +1.6c in the later, larger half), so the profit has to come from exits (+25% target,
+break-even floor, -30% cut) and the don't-chase filter, not from the entry alone. No rule change. Halves are uneven
+(32 vs 134), so the first-half numbers are noisy.
+Next: the same split with don't-chase applied (side's price rise since the window opened under the limit).
