@@ -112,10 +112,11 @@ except Exception:
 _b = _rules.get("bounce") or {}
 _cut = _rules.get("cutLossPct") or 0.3
 for t in sorted((t for t in trades if t.get("closedAt") and ts(t["closedAt"]) >= since), key=lambda t: t["closedAt"]):
-    m = _re.search(r"-(\d\d)([A-Z]{3})(\d\d)(\d\d)(\d\d)-", t["ticker"])
+    # 15-minute tickers end -YYMONDDHHMM-; hourly ones (KXBTCD-26NOV2918-T...) -YYMONDDHH- with the close on the hour.
+    m = _re.search(r"-(\d\d)([A-Z]{3})(\d\d)(\d\d)(\d\d)?-", t["ticker"])
     left = None
     if m:
-        close = dt.datetime(2000 + int(m.group(1)), _MON[m.group(2)], int(m.group(3)), int(m.group(4)), int(m.group(5)), tzinfo=dt.timezone(dt.timedelta(hours=-5)))
+        close = dt.datetime(2000 + int(m.group(1)), _MON[m.group(2)], int(m.group(3)), int(m.group(4)), int(m.group(5) or 0), tzinfo=dt.timezone(dt.timedelta(hours=-5)))
         left = close.timestamp() - ts(t["openedAt"])
     pct = 100 * t["profitCents"] / t["costCents"] if t["costCents"] else 0
     sold = t.get("soldAtCents")
