@@ -98,6 +98,7 @@
       "maxMove1": 0.00026,
       "maxRange1": 0.0005,
       "highHoldToSettle": true,
+      "skipLow": true,
       "addOn": { "minSecondsLeft": 180, "maxSecondsLeft": 290, "fromMinutePT": 480, "toMinutePT": 1200 },
       "highExcludeCoins": ["SOL"],
       "highScale": 1.5,

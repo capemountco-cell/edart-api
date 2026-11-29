@@ -383,6 +383,25 @@ describe("API trading decisions", () => {
     expect(jumpy.quant.verdict).toContain("moved 10.0 bp");
   });
 
+  it("skipLow: low confidence doesn't buy; high still does", async () => {
+    const { DEFAULT_RULES } = await import("./rules");
+    const conf = { minSecondsLeft: 300, maxSecondsLeft: 600, maxMove1: 0.00026, highScale: 1.5, lowScale: 0.5, skipLow: true };
+    const r = { ...DEFAULT_RULES, takeProfit: 0.25, trendMinutes: 15, bounce: { fromCents: 65, toCents: 72, betCents: 100, minSecondsLeft: 600, withMove: true, maxRiseCents: 0, minMove5: 0.0004, confidence: conf } };
+    const rising = 1 / 100 / (15 * 60);
+    const m = (secondsLeft: number) => market({ secondsLeft, upAsk: 68, upBid: 66, downAsk: 34, downBid: 32 });
+    const big = { ...limits, maxSpentCentsPerDay: 1e9 };
+    // 700 s left with the filters passing: a low-confidence buy before, now skipped.
+    const lo = decide(m(700), 729, sigma, flat, 10000, fresh, big, "ZEC", r, rising, { move1: 0.0001, openUpCents: 70, move5: 0.001 });
+    expect(lo.order).toBeNull();
+    expect(lo.quant.verdict).toContain("low confidence, skipped");
+    // 450 s left, calm: high confidence buys as before.
+    const hi = decide(m(450), 729, sigma, flat, 10000, fresh, big, "ZEC", r, rising, { move1: 0.0001, openUpCents: 50, move5: null });
+    expect(hi.order).toMatchObject({ action: "buy" });
+    // 450 s left but jumpy: no buy, and the verdict still names why it wasn't high.
+    const jumpy = decide(m(450), 729, sigma, flat, 10000, fresh, big, "ZEC", r, rising, { move1: 0.001, openUpCents: 50, move5: 0.001 });
+    expect(jumpy.quant.verdict).toContain("moved 10.0 bp in the last minute");
+  });
+
   it("records a high-confidence buy so its position holds to the close", async () => {
     const { DEFAULT_RULES } = await import("./rules");
     clearHighBuys();
