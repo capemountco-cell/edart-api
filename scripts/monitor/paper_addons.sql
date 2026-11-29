@@ -6,7 +6,7 @@
 with base as (
   select ts, coin, ticker, seconds_left, up_ask, down_ask, spot,
     first_value(spot) over w60 spot60, max(spot) over w60 hi60, min(spot) over w60 lo60
-  from tick_log where spot is not null and seconds_left between 60 and 780 and coin in ('BTC','ETH','XRP')
+  from tick_log where spot is not null and seconds_left between 25 and 780 and coin in ('BTC','ETH','XRP')
     and ts > timestamptz '2026-11-29 18:05:00+00'
   window w60 as (partition by ticker order by ts range between interval '60 seconds' preceding and current row)
 ),
@@ -25,6 +25,10 @@ live as (select distinct ticker from c where sl between 300 and 600 and ask betw
 adds as (
   select 'A 3-5 min, 65-72%, calm' r, * from c where sl between 180 and 300 and ask between 65 and 72 and mv1<=2.6 and sw1<=5
   union all select 'B 1-5 min, 73-82%, calm (late)', * from c where sl between 60 and 300 and ask between 73 and 82 and mv1<=2.6 and sw1<=5
+  -- C (the user, Nov 29 2:40 PM: "What about buying at the very last minute"): the favourite at 95-98% with 25-60 s left.
+  -- Replay (2-second log, ~3 days, held to the close, fees in): 75-94% loses (-5 to -11c per $1); 95-97% n 55 +0.05c,
+  -- 98-99% n 81 +0.2c: break-even, each upset costs ~25-50 wins. Paper only until 100+ trades show an edge.
+  union all select 'C last minute, favourite 95-98%', * from c where sl between 25 and 60 and ask between 95 and 98
 ),
 e as (select distinct on (r, ticker) * from adds where ticker not in (select ticker from live) and ts > timestamptz '2026-11-29 18:20:00+00' order by r, ticker, ts)
 select r, count(*) n, sum(won::int) won,
