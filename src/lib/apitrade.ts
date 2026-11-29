@@ -276,7 +276,8 @@ export function decide(
         && isHighConfidence({ ...bounce, confidence: { ...bounce.confidence!, minSecondsLeft: ao.minSecondsLeft, maxSecondsLeft: ao.maxSecondsLeft } }, bounceSide, market.secondsLeft, context.move1, context.range1);
       if (addOnConf) medConf = true; // sized like medium
       const tiered = highConf || medConf;
-      if (bounce.coins && !bounce.coins.includes(coin.toUpperCase())) {
+      const trial = isTrialCoin(bounce, coin, context.nowMs ?? Date.now());
+      if (bounce.coins && !bounce.coins.includes(coin.toUpperCase()) && !trial) {
         bounceSide = null;
         quant.verdict = `NO BUY: bounce test trades ${bounce.coins.join(", ")} only`;
       } else if (market.secondsLeft < bounce.minSecondsLeft && !tiered) {
@@ -452,7 +453,9 @@ export function decide(
     // bounce.confidence.medium.maxFraction of the balance whatever the general level says.
     const medCap = medConf && bounce.confidence?.medium?.maxFraction !== undefined ? Math.round(balanceCents * bounce.confidence.medium.maxFraction) : Infinity;
     const betCents = lowFlat !== null ? Math.min(lowFlat, Math.floor(balanceCents)) : medCap !== Infinity ? Math.max(MIN_STAKE_CENTS + 2, Math.min(medCap, Math.round(Math.min(size * strongScale * sideScale * coinScale, ceiling, HARD_MAX_BOUNCE_BET_CENTS, Math.floor(balanceCents)) * busyScale * streakScale))) : Math.round(Math.min(size * strongScale * sideScale * coinScale, ceiling, HARD_MAX_BOUNCE_BET_CENTS, Math.floor(balanceCents)) * busyScale * streakScale);
-    let count = roundDown2(betCents / limit);
+    // A coin on a live trial bets at most bounce.trialCoins.maxBetCents, whatever its tier says.
+    const trialCap = isTrialCoin(bounce, coin, context.nowMs ?? Date.now()) ? bounce.trialCoins!.maxBetCents : Infinity;
+    let count = roundDown2(Math.min(betCents, trialCap) / limit);
     const levels = market.depth ? (bounceSide === "up" ? market.depth.up : market.depth.down) : null;
     if (levels) count = Math.min(count, roundDown2(onOfferUpTo(levels, limit)));
     const cost = Math.round(count * limit * 100) / 100;
@@ -608,6 +611,17 @@ export function clearHighBuys(): void {
  * later, so 590-600 s is left to the record). Unknown (no record, no fill time) = not high: the normal exits apply.
  */
 export const HIGH_ENTRY_MAX_LEFT = 590;
+/** Whether `coin` is on a live trial now (bounce.trialCoins, until its end time): it may buy, at a capped size. */
+export function isTrialCoin(bounce: { trialCoins?: { coins: string[]; until: string } } | null | undefined, coin: string, nowMs: number): boolean {
+  const tc = bounce?.trialCoins;
+  return !!tc && tc.coins.includes(coin.toUpperCase()) && nowMs < Date.parse(tc.until);
+}
+/** Whether a ticker belongs to a trial coin (active or not): its trades are kept out of the other coins' streaks and levels. */
+export function isTrialTicker(bounce: { trialCoins?: { coins: string[] } } | null | undefined, ticker: string): boolean {
+  const tc = bounce?.trialCoins;
+  return !!tc && tc.coins.some((c) => ticker.startsWith(`KX${c}15M-`));
+}
+
 export function isHighPosition(ticker: string, side: "up" | "down" | "none", secondsLeft: number, heldSeconds: number | null | undefined, nowMs: number): boolean {
   if (side === "none") return false;
   const t = HIGH_BUYS.get(`${ticker}|${side}`);

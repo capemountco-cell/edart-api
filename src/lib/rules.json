@@ -128,7 +128,8 @@
     },
     "coinScale": {
       "SOL": 0.5
-    }
+    },
+    "trialCoins": { "coins": ["NEAR", "HYPE", "BNB"], "until": "2026-11-29T22:55:00Z", "maxBetCents": 50 }
   },
   "lockGain": {
     "armPct": 0.15,

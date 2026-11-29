@@ -39,6 +39,10 @@ export const COINS: Coin[] = [
   { coin: "SOL", series: "KXSOL15M", coinbase: "SOL-USD" },
   { coin: "XRP", series: "KXXRP15M", coinbase: "XRP-USD" },
   { coin: "DOGE", series: "KXDOGE15M", coinbase: "DOGE-USD" },
+  // Live trial coins (bounce.trialCoins), last so the six above win when buy slots are short.
+  { coin: "NEAR", series: "KXNEAR15M", coinbase: "NEAR-USD" },
+  { coin: "HYPE", series: "KXHYPE15M", coinbase: "HYPE-USD" },
+  { coin: "BNB", series: "KXBNB15M", coinbase: "BNB-USD" },
 ];
 
 // --- PEM and DER ------------------------------------------------------------
