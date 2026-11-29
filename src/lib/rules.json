@@ -113,7 +113,8 @@
         "topTrades": 40,
         "up": 0.03,
         "maxFraction": 0.1,
-        "since": "2026-11-29T11:27:00Z"
+        "since": "2026-11-29T11:27:00Z",
+          "hourBoost": { "fraction": 0.06, "lookbackMinutes": 60 }
       }
     },
     "sideScale": {

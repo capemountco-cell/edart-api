@@ -140,6 +140,15 @@ export function highLevelFraction(rules: Rules, recent: { ticker: string; opened
   const high = recent
     .filter((t) => (!hl.since || t.openedAt >= hl.since) && (() => { const s = secondsLeftAtEntry(t.ticker, t.openedAt); return s !== null && s >= c.minSecondsLeft - 5 && s <= c.maxSecondsLeft + 5; })())
     .sort((a, b) => b.closedAt.localeCompare(a.closedAt));
+  // Hour by hour (the user, Nov 29: "we still should do hour by hour and assess ... we turn it on and off based on that
+  // hour's performance"): Level 3 while the last hour's high-confidence trades are net positive; off (the ladder below)
+  // while net negative; with none in the hour, the most recent high-confidence trade decides (win on, loss off).
+  if (hl.hourBoost) {
+    const since = new Date(nowMs - hl.hourBoost.lookbackMinutes * 60_000).toISOString();
+    const lastHour = high.filter((t) => t.closedAt >= since);
+    const net = lastHour.length ? lastHour.reduce((s, t) => s + t.profitCents, 0) : high.length ? high[0]!.profitCents : 0;
+    if (net > 0) return hl.hourBoost.fraction;
+  }
   const per = (n: number) => { const l = high.slice(0, n); const cost = l.reduce((s, t) => s + t.costCents, 0); return cost > 0 ? l.reduce((s, t) => s + t.profitCents, 0) / cost : null; };
   const top = hl.ladder.length - 1;
   if (high.length < hl.minTrades) return hl.ladder[0]!;
