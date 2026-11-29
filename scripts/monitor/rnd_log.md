@@ -339,3 +339,10 @@ holds, a small live test (medium size, held to the close) as the next single rul
 ZEC early check on the 1-minute replay data: spot coverage only reaches ~0.5 days, where ZEC early 10-13m 60-76 held
 was -0.3c (n=31, halves -3.9/+3.0): NOT confirmed. Needs more days (spot_fetch.py refresh at the daily review) before
 any live test. Same data: BTC 5-10m 65-72 +11.9c, ETH -10.2c, XRP -11.2c without the calm filter (calm filter matters).
+
+## 2026-11-29 18:45 UTC: same-window high trades (after ETH + BTC Down both lost at 10:15 AM PT)
+67 high setups, 2-second log, held to the close: alone in its window n=22, 17 won, +12.7c (-3.8/+24.1); 2+ coins in
+the same window n=45, 34 won, +10.7c (+2.2/+19.5) [first of the group +2.8c, 2nd+ +17.0c]. In 14 of 20 multi-coin
+windows every coin had the same result: they win and lose together, so a bad window costs 2-3 stakes, but the group
+trades are as profitable as single ones. No cap on same-window buys (would cut profit); the hourly hold review counts
+a shared window as one result.
