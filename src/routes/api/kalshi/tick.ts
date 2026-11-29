@@ -20,6 +20,7 @@ import { balanceCents, bestBidSince, COINS, credentialsFromEnv, fundCryptoShard,
 import { RULES } from "@/lib/rules";
 import { hourlyTest } from "@/lib/hourly";
 import { fadeTest, isFadePosition } from "@/lib/fade";
+import { loadCutTimers, saveCutTimers } from "@/lib/cuttimer";
 import { bounceBetCents, breaker, breakerState, noteOrder, sellWithinHeld, withinSizeCap } from "@/lib/guards";
 import { record } from "@/lib/activity";
 import { dayLedger, drawdownFrom, recentTrades } from "@/lib/ledger";
@@ -201,6 +202,9 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           // The one-hour fade test's positions (cheap sides, under 50c) are held to the close: the main bot leaves them alone.
           const fadeHeld = new Set<string>();
           for (const [t, p] of held) if (isFadePosition(p.entryCents, now)) { fadeHeld.add(t); held.delete(t); }
+          // Loss-cut grace timers survive between steps (each step may run on a fresh server instance).
+          const timerKeys = [...held].map(([t, p]) => `${t}|${p.side}|${p.contracts}|${Math.round(p.entryCents * 100)}`);
+          await loadCutTimers(timerKeys).catch(() => undefined);
           // The refusal breaker: after many Kalshi refusals in a row, no new buys for a while.
           if (!blocked && fromRunner) blocked = breakerState(breaker, Date.now()).blocked;
           // Buys and spending for the daily limits, from Kalshi's own fills.
@@ -602,6 +606,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
             placed: placed ? { filled: placed.filled, remaining: placed.remaining } : null,
             problem: orderError ?? restingError,
           });
+          await saveCutTimers(timerKeys).catch(() => undefined);
           return json({
             ticker: market.ticker,
             secondsLeft: market.secondsLeft,
