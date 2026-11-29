@@ -308,6 +308,21 @@ describe("API trading decisions", () => {
     expect(moveSince(59078, closes, 1, now)!).toBeGreaterThan(0.00026);
   });
 
+  it("high-confidence bet levels step up only on high-confidence results and never pass 8% of the balance", async () => {
+    const { highLevelFraction } = await import("./guards");
+    const { DEFAULT_RULES } = await import("./rules");
+    const r: Rules = { ...DEFAULT_RULES, bounce: { fromCents: 65, toCents: 72, betCents: 75, minSecondsLeft: 600, confidence: { minSecondsLeft: 300, maxSecondsLeft: 600, maxMove1: 0.00026, highScale: 1.5, lowScale: 0.5, highLevel: { ladder: [0.03, 0.045, 0.06, 0.08], minTrades: 10, fullTrades: 20, up: 0.03, maxFraction: 0.08 } } } };
+    // A high-confidence trade: bought with 8 min left (market closes 12:15 UTC = 07:15 ET); a medium one with 12 min left.
+    const hi = (i: number, profit: number) => ({ ticker: "KXBTC15M-26NOV290715-15", openedAt: "2026-11-29T12:07:00Z", closedAt: `2026-11-29T12:${String(10 + i).padStart(2, "0")}:00Z`, profitCents: profit, costCents: 100 });
+    const med = (i: number, profit: number) => ({ ...hi(i, profit), openedAt: "2026-11-29T12:03:00Z" });
+    expect(highLevelFraction(r, [hi(0, 25)])).toBe(0.03); // too few high-confidence trades: bottom
+    expect(highLevelFraction(r, Array.from({ length: 10 }, (_, i) => hi(i, 10)))).toBe(0.06); // +10c per $1 over 10: third step
+    expect(highLevelFraction(r, Array.from({ length: 20 }, (_, i) => hi(i, 10)))).toBe(0.08); // and over 20: the top (Level 4)
+    expect(highLevelFraction(r, Array.from({ length: 10 }, (_, i) => hi(i, -10)))).toBe(0.03); // losing: bottom
+    // Medium-confidence wins don't count toward the high-confidence level.
+    expect(highLevelFraction(r, Array.from({ length: 20 }, (_, i) => med(i, 50)))).toBe(0.03);
+  });
+
   it("refuses a buy past a daily limit or the balance, and says why", () => {
     const m = market();
     expect(decide(m, 729.88, sigma, flat, 1500, { buys: 30, spentCents: 0 }, limits).refused).toMatch(/30 buys/);
