@@ -335,6 +335,19 @@ describe("API trading decisions", () => {
     expect(d.order!.count * d.order!.priceCents).toBeLessThanOrEqual(12);
   });
 
+  it("after 3 real-size losses in a row every tier, even high confidence, drops to the token bet until a win", async () => {
+    const { DEFAULT_RULES } = await import("./rules");
+    const conf = { minSecondsLeft: 300, maxSecondsLeft: 600, maxMove1: 0.00026, highScale: 1.5, lowScale: 0.5, lowBetCents: 10 };
+    const r: Rules = { ...DEFAULT_RULES, takeProfit: 0.25, trendMinutes: 15, bounce: { fromCents: 65, toCents: 72, betCents: 200, minSecondsLeft: 600, withMove: true, confidence: conf, lossStreak: { after2: 0.5, after3: 0.5, flatAfter: 3 } } };
+    const rising = 1 / 100 / (15 * 60);
+    const m = market({ secondsLeft: 450, upAsk: 68, upBid: 66, downAsk: 34, downBid: 32 });
+    const big = { ...limits, maxSpentCentsPerDay: 1e9 };
+    const cost = (streak: number) => { const o = decide(m, 729, sigma, flat, 10000, fresh, big, "ZEC", r, rising, { move1: 0.0001, lossStreak: streak }).order!; return o.count * o.priceCents; };
+    expect(cost(0)).toBeGreaterThan(100); // high confidence, full size
+    expect(cost(2)).toBeGreaterThan(50); // after 2: half size
+    expect(cost(3)).toBeLessThanOrEqual(12); // after 3: the token bet
+  });
+
   it("refuses a buy past a daily limit or the balance, and says why", () => {
     const m = market();
     expect(decide(m, 729.88, sigma, flat, 1500, { buys: 30, spentCents: 0 }, limits).refused).toMatch(/30 buys/);

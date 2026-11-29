@@ -309,6 +309,8 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           // Losses in a row among today's closed trades (bounce.lossStreak shrinks bets right away).
           let lossStreak = 0;
           for (const t of [...ledger.trades].sort((a, b) => b.closedAt.localeCompare(a.closedAt))) {
+            // Token low-confidence bets (under 25c) neither count nor break a streak: they are data, not risk.
+            if (t.costCents < 25) continue;
             if (t.profitCents < -0.5) lossStreak++;
             else break;
           }
