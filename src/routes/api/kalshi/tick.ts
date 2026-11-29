@@ -18,7 +18,7 @@ import {
   type Candidate,
   type Position,
 } from "@/lib/apitrade";
-import { balanceCents, bestBidSince, COINS, credentialsFromEnv, fundCryptoShard, windowOpenMid, previousEfficiency, previousWinner, currentMarket, kalshi, liveQuote, ZEC_15M_SERIES, type Coin, type ZecMarket } from "@/lib/kalshi";
+import { balanceCents, bestBidSince, COINS, credentialsFromEnv, fundCryptoShard, windowOpenMid, previousEfficiency, previousWinner, currentMarket, currentHourlyMarket, kalshi, liveQuote, ZEC_15M_SERIES, type Coin, type ZecMarket } from "@/lib/kalshi";
 import { RULES } from "@/lib/rules";
 import { hourlyTest } from "@/lib/hourly";
 import { fadeTest, isFadePosition } from "@/lib/fade";
@@ -178,9 +178,13 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           const tcr = RULES.bounce?.trialCoins;
           const LOOKED = COINS.filter((c) => !tcr || !tcr.coins.includes(c.coin) || now < Date.parse(tcr.until) + 20 * 60_000);
           const trialT = (ticker: string) => isTrialTicker(RULES.bounce, ticker);
+          // Hourly coins look at the strike already held (so it's always managed), else the one nearest 68c.
+          const heldP = positions(creds);
+          const marketFor = (c: Coin) =>
+            c.hourly ? heldP.then((h) => currentHourlyMarket(c.series, [...h.keys()].find((t) => t.startsWith(`${c.series}-`)) ?? null, now)) : currentMarket(c.series, now);
           const [found, held, balance, ledger] = await Promise.all([
-            Promise.all(LOOKED.map((c) => currentMarket(c.series, now).catch((e: unknown) => (e instanceof Error ? e : new Error(String(e)))))),
-            positions(creds),
+            Promise.all(LOOKED.map((c) => marketFor(c).catch((e: unknown) => (e instanceof Error ? e : new Error(String(e)))))),
+            heldP,
             balanceCents(creds),
             dayLedger(creds, body.daySinceSec),
           ]);
@@ -369,7 +373,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
                     // Kalshi's candle endpoint rate-limits hard (429s blocked every
                     // buy for ~3 h on Nov 28), so candles are read only when a buy
                     // could happen now: flat, in the buy minutes, a side in the band.
-                    if (pos.side === "none" && candleWorth(market)) {
+                    if (pos.side === "none" && candleWorth(market) && !coin.hourly) {
                       if (RULES.bounce?.maxRiseCents !== undefined)
                         openUp.set(market.ticker, await windowOpenMid(coin.series, market.ticker, market.closeTime).catch(() => null));
                       if ((RULES.bounce?.skipAfterTrend || RULES.bounce?.confidence?.medium) && openUp.get(market.ticker) != null) {
