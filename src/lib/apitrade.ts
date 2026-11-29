@@ -545,6 +545,14 @@ export function cutWaited(position: Position, nowMs: number, key?: string): numb
   const since = CUT_SINCE.get(key ?? `${position.side}|${position.contracts}|${Math.round(position.entryCents * 100)}`);
   return since === undefined ? null : (nowMs - since) / 1000;
 }
+/** The grace timers, so the server can keep them between steps (it may run each step on a fresh instance). */
+export function cutTimerGet(key: string): number | undefined {
+  return CUT_SINCE.get(key);
+}
+/** Restore a grace timer saved by an earlier step, unless this instance already has it. */
+export function cutTimerSeed(key: string, sinceMs: number): void {
+  if (!CUT_SINCE.has(key) && Number.isFinite(sinceMs)) CUT_SINCE.set(key, sinceMs);
+}
 /** Forget a position's grace timer once its bid is back above the reset level (cutGrace.resetPct, else the cut). */
 export function cutRecovered(position: Position, key?: string): void {
   CUT_SINCE.delete(key ?? `${position.side}|${position.contracts}|${Math.round(position.entryCents * 100)}`);
