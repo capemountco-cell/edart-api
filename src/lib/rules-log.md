@@ -346,3 +346,9 @@ Keep or bring back at the next hourly check on live numbers; ZEC returns once re
 
 ## 2026-11-29 ~12:50 UTC: log the real reason a 5-10 min buy isn't high confidence (no rule change)
 Every skip with 5-10 min left read "under 10 minutes left", which hid whether the high-confidence filter or a bug blocked it. The verdict now adds the reason: no 65-72¢ price on the side the coin moves toward / moved X bp in the last minute (calm is 2.6 or less) / last-minute move unknown. Checked by hand at 12:46: the 12:20 XRP Down skip had moved 10.8 bp; the 12:39-12:40 ETH/SOL Down prices were against a rising coin. Test added.
+
+## 2026-11-29 ~13:00 UTC: calm check also needs a quiet last minute (maxRange1 0.0005) and uses the bot's own prices
+SOL Up KXSOL15M-26NOV290800-00, 12:50 UTC: bought as high confidence at 67% with 599 s left; 12 s later the price dropped 65% -> 39% in one tick, the cut fired at once, sold 38%, -$0.25. SOL had risen ~7 bp and swung 11 bp (70.46-70.54) in the minute before, yet passed the 2.6 bp calm check: Coinbase's 1-minute candles lag and can show a half-built minute.
+Fix: (1) the calm move uses the bot's own ~2 s exchange prices when they cover the last minute (the larger of that and the candle move); (2) new bounce.confidence.maxRange1 0.0005: the last minute's high/low swing must be 5 bp or less (own prices, else the candles' high/low over the last 2 minutes; unknown = not high).
+Basis (2-second log, high-confidence entries held to settlement): previous-minute swing <=5 bp n 56, ~70% won, about +2.4c per $1; >5 bp n 26, 57% won, about -14c per $1.
+Also: bug_check.sql CALM-SWING flags any high-confidence buy after a 5 bp+ swing. Test added.

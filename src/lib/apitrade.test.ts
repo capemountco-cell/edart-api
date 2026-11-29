@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { choose, decide, outcomeAverage, fillIsBuy, kellyCents, orderBody, sigmaFromCloses, type Candidate, type Day, type Limits, type Position } from "./apitrade";
+import { calmReading, clearSpotHistory, isHighConfidence, recordSpot, choose, decide, outcomeAverage, fillIsBuy, kellyCents, orderBody, sigmaFromCloses, type Candidate, type Day, type Limits, type Position } from "./apitrade";
 import { COINS } from "./kalshi";
 import type { ZecMarket } from "./kalshi";
 import type { Rules } from "./rules";
@@ -271,6 +271,27 @@ describe("API trading decisions", () => {
     expect(lo.order).toMatchObject({ action: "buy", outcome: "yes" });
     expect(lo.quant.verdict).toContain("low confidence");
     expect(lo.order!.count * lo.order!.priceCents).toBeLessThan(hi.order!.count * hi.order!.priceCents / 2);
+  });
+
+  it("calm check: a swing in the last minute (the bot's own prices) blocks high confidence, even when the candle move looks calm", async () => {
+    // SOL Up, Nov 29 12:50 UTC: bought as high confidence at 67% after a 7 bp rise and 11 bp swing; cut at 38%.
+    clearSpotHistory();
+    const now = 1_800_000_000_000;
+    const closes: [number, number][] = [[Math.floor(now / 1000) - 120, 70.51]]; // a half-built candle that reads calm
+    for (const [ago, px] of [[100, 70.475], [80, 70.46], [60, 70.475], [40, 70.535], [20, 70.53], [4, 70.52]] as const) recordSpot("SOL-USD", now - ago * 1000, px);
+    const r = calmReading("SOL-USD", 70.52, { closes }, now);
+    expect(Math.abs(r.move1!)).toBeGreaterThan(0.00026); // own prices: +6.4 bp, larger than the candle's +1.4 bp
+    expect(r.range1!).toBeGreaterThan(0.0005);
+    const conf = { minSecondsLeft: 300, maxSecondsLeft: 600, maxMove1: 0.00026, maxRange1: 0.0005, highScale: 1.5, lowScale: 0.5 };
+    const b = { fromCents: 65, toCents: 72, betCents: 100, minSecondsLeft: 600, confidence: conf };
+    expect(isHighConfidence(b, "up", 599, 0.0001, 0.0011)).toBe(false); // calm move, but an 11 bp swing
+    expect(isHighConfidence(b, "up", 599, 0.0001, null)).toBe(false); // swing unknown: not high
+    expect(isHighConfidence(b, "up", 599, 0.0001, 0.0003)).toBe(true);
+    // Without its own history it falls back to the candles' high/low over the last 2 minutes.
+    clearSpotHistory();
+    const fb = calmReading("SOL-USD", 70.52, { closes, ranges: [[Math.floor(now / 1000) - 60, 70.46, 70.54]] }, now);
+    expect(fb.range1!).toBeCloseTo(Math.log(70.54 / 70.46), 6);
+    expect(calmReading("SOL-USD", 70.52, { closes }, now).range1).toBeNull();
   });
 
   it("medium confidence: an early buy only when the previous window ended on that side and the coin hasn't already run", async () => {

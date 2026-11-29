@@ -108,7 +108,7 @@ export function decide(
   /** Now, and today's closed-trade profit (Kalshi's numbers), for the rules' guards. */
   /** peakBid: the held side's best bid since it was bought (cents), for judging the trade live. */
   /** heldSeconds: how long the held trade has been held (since its latest buy). */
-  context: { nowMs?: number; dayProfitCents?: number | null; tradedHere?: boolean; peakBid?: number | null; heldSeconds?: number | null; blocked?: string | null; openUpCents?: number | null; positionKey?: string; lostHere?: boolean; follow?: { up?: string | null; down?: string | null }; move5?: number | null; move1?: number | null; prevEfficiency?: number | null; prevSide?: "up" | "down" | null; coinCold?: string | null; lossStreak?: number; openUnderwater?: boolean; trendCoins?: { up: number; down: number } | undefined } = {},
+  context: { nowMs?: number; dayProfitCents?: number | null; tradedHere?: boolean; peakBid?: number | null; heldSeconds?: number | null; blocked?: string | null; openUpCents?: number | null; positionKey?: string; lostHere?: boolean; follow?: { up?: string | null; down?: string | null }; move5?: number | null; move1?: number | null; range1?: number | null; prevEfficiency?: number | null; prevSide?: "up" | "down" | null; coinCold?: string | null; lossStreak?: number; openUnderwater?: boolean; trendCoins?: { up: number; down: number } | undefined } = {},
 ): Decision {
   // Busy hours (the rules' busyHours): smaller bets and, when set, a tighter loss cut.
   const busy = rules.busyHours !== null && inBusyHours(rules.busyHours, context.nowMs ?? Date.now());
@@ -249,7 +249,7 @@ export function decide(
       const band = `${bounce.fromCents}-${bounce.toCents}¢`;
       // Confidence (bounce.confidence): 5-10 min left and a calm last minute (no spike) was the one group that made money
       // on the 2-second log (rnd_log 2026-11-29 11:30 UTC); those buys skip the timing, don't-chase and signal A filters.
-      highConf = isHighConfidence(bounce, bounceSide, market.secondsLeft, context.move1);
+      highConf = isHighConfidence(bounce, bounceSide, market.secondsLeft, context.move1, context.range1);
       // Medium confidence (bounce.confidence.medium): an early buy (10-13 min left) only when the previous window ended on
       // this side (the trend is carrying on) and the coin hasn't already run in the last 5 minutes (not chasing).
       medConf = !highConf && isMediumConfidence(bounce, bounceSide, market.secondsLeft, context.move5, context.prevSide);
@@ -258,7 +258,7 @@ export function decide(
         bounceSide = null;
         quant.verdict = `NO BUY: bounce test trades ${bounce.coins.join(", ")} only`;
       } else if (market.secondsLeft < bounce.minSecondsLeft && !tiered) {
-        quant.verdict = `NO BUY: bounce test, under ${minutesText(bounce.minSecondsLeft)} left${highSkipReason(bounce, bounceSide, market.secondsLeft, context.move1)}`;
+        quant.verdict = `NO BUY: bounce test, under ${minutesText(bounce.minSecondsLeft)} left${highSkipReason(bounce, bounceSide, market.secondsLeft, context.move1, context.range1)}`;
         bounceSide = null;
       } else if (bounce.maxSecondsLeft !== undefined && market.secondsLeft > bounce.maxSecondsLeft && !medConf) {
         // Prices jump around right after a window opens; wait for them to settle.
@@ -549,6 +549,46 @@ export function sigmaFromCloses(closesNewestFirst: number[]): number | null {
 
 /** One-minute closes, newest first: [start time (unix s), close]. */
 export type Closes = [number, number][];
+/** One-minute candles' [start, low, high], newest first. */
+export type Ranges = [number, number, number][];
+
+/**
+ * The bot's own exchange prices (every ~2 s tick, while the server stays warm), per product. Fix, Nov 29 12:50 UTC:
+ * the calm check read Coinbase's 1-minute candles, which lag and can show a half-built minute, so SOL Up was bought
+ * as "high confidence" at 12:50 after a 7 bp rise and an 11 bp swing in the minute before (bought 67%, cut at 38%).
+ */
+const SPOT_HIST = new Map<string, [number, number][]>();
+export function recordSpot(product: string, ms: number, spot: number): void {
+  const h = SPOT_HIST.get(product) ?? [];
+  if (!h.length || ms > h[h.length - 1]![0]) h.push([ms, spot]);
+  while (h.length && h[0]![0] < ms - 180_000) h.shift();
+  SPOT_HIST.set(product, h);
+}
+export function clearSpotHistory(): void {
+  SPOT_HIST.clear();
+}
+
+/**
+ * The last minute's move (log, signed) and swing (log high/low), for the high-confidence calm check. Uses the bot's own
+ * prices when they cover the last minute (a sample 50-120 s old); the move is then the larger of that and the candle
+ * reading. Without that history, falls back to the candles: moveSince for the move, the high/low of the candles that
+ * started in the last 2 minutes for the swing (null when none).
+ */
+export function calmReading(product: string, spot: number, info: { closes: Closes; ranges?: Ranges }, nowMs = Date.now()): { move1: number | null; range1: number | null } {
+  const candleMove = moveSince(spot, info.closes, 1, nowMs);
+  const h = (SPOT_HIST.get(product) ?? []).filter(([t]) => t >= nowMs - 120_000 && t <= nowMs);
+  const base = [...h].reverse().find(([t]) => t <= nowMs - 60_000);
+  if (base && base[0] >= nowMs - 120_000 && h.length >= 5) {
+    const own = Math.log(spot / base[1]);
+    const lastMin = h.filter(([t]) => t >= nowMs - 60_000).map(([, v]) => v).concat(spot);
+    const range1 = Math.log(Math.max(...lastMin) / Math.min(...lastMin));
+    const move1 = candleMove !== null && Math.abs(candleMove) > Math.abs(own) ? candleMove : own;
+    return { move1, range1 };
+  }
+  const recent = (info.ranges ?? []).filter(([t]) => t >= Math.floor(nowMs / 1000) - 120);
+  const range1 = recent.length ? Math.log(Math.max(...recent.map((r) => r[2])) / Math.min(...recent.map((r) => r[1]))) : null;
+  return { move1: candleMove, range1 };
+}
 
 /**
  * A coin's volatility and recent closes from Coinbase's one-minute candles,
@@ -556,13 +596,14 @@ export type Closes = [number, number][];
  * moves in that time, and six coins a second would strain Coinbase's limit.
  * The candles lag a few minutes, so they never give the price.
  */
-export async function candleInfo(product: string, now = Date.now()): Promise<{ sigma: number | null; closes: Closes }> {
+export async function candleInfo(product: string, now = Date.now()): Promise<{ sigma: number | null; closes: Closes; ranges?: Ranges }> {
   const cached = SIGMA_CACHE.get(product);
   if (cached && now - cached.at < SIGMA_TTL_MS) return cached;
   try {
     const candles = await json<number[][]>(`https://api.exchange.coinbase.com/products/${product}/candles?granularity=60`);
     const closes: Closes = candles.slice(0, 120).map((c) => [c[0]!, c[4]!]);
-    const info = { at: now, sigma: sigmaFromCloses(closes.slice(0, 61).map((c) => c[1])), closes };
+    const ranges: Ranges = candles.slice(0, 5).map((c) => [c[0]!, c[1]!, c[2]!]);
+    const info = { at: now, sigma: sigmaFromCloses(closes.slice(0, 61).map((c) => c[1])), closes, ranges };
     SIGMA_CACHE.set(product, info);
     return info;
   } catch {
@@ -650,14 +691,16 @@ export async function coinbaseSpotSigma(
   product: string,
   now = Date.now(),
   trendMinutes = RULES.trendMinutes,
-): Promise<{ spot: number; sigma: number | null; drift: number; move5: number | null; move1: number | null }> {
+): Promise<{ spot: number; sigma: number | null; drift: number; move5: number | null; move1: number | null; range1: number | null }> {
   const [ticker, info] = await Promise.all([
     json<{ bid: string; ask: string }>(`https://api.exchange.coinbase.com/products/${product}/ticker`),
     candleInfo(product, now),
   ]);
   const spot = (Number(ticker.bid) + Number(ticker.ask)) / 2;
   if (!(spot > 0)) throw new Error(`no exchange price for ${product} right now`);
-  return { spot, sigma: info.sigma, drift: recentDrift(spot, info.closes, trendMinutes, now), move5: moveOver(spot, info.closes, 5, now), move1: moveSince(spot, info.closes, 1, now) };
+  recordSpot(product, now, spot);
+  const { move1, range1 } = calmReading(product, spot, info, now);
+  return { spot, sigma: info.sigma, drift: recentDrift(spot, info.closes, trendMinutes, now), move5: moveOver(spot, info.closes, 5, now), move1, range1 };
 }
 
 /** Log change of the coin's price over the last `minutes` (from Coinbase 1-minute closes); null when unknown. */
@@ -682,17 +725,19 @@ export function signalAOff(
 
 /** High confidence (bounce.confidence): the side the coin moves toward, with minSecondsLeft-maxSecondsLeft left and the last minute's move at most maxMove1 (no spike). */
 /** Why a buy in the high-confidence window isn't high confidence, for the verdict (so checks can see the real blocker). */
-export function highSkipReason(bounce: Bounce, side: "up" | "down" | null, secondsLeft: number, move1: number | null | undefined): string {
+export function highSkipReason(bounce: Bounce, side: "up" | "down" | null, secondsLeft: number, move1: number | null | undefined, range1?: number | null): string {
   const c = bounce.confidence;
   if (!c || secondsLeft < c.minSecondsLeft || secondsLeft > c.maxSecondsLeft) return "";
   if (side === null) return `; not high confidence: no ${bounce.fromCents}-${bounce.toCents}¢ price on the side the coin moves toward`;
   if (move1 == null) return "; not high confidence: last-minute move unknown";
+  if (Math.abs(move1) <= c.maxMove1 && c.maxRange1 !== undefined)
+    return range1 == null ? "; not high confidence: last-minute swing unknown" : `; not high confidence: swung ${(range1 * 1e4).toFixed(1)} bp in the last minute (calm is ${(c.maxRange1 * 1e4).toFixed(1)} or less)`;
   return `; not high confidence: moved ${(Math.abs(move1) * 1e4).toFixed(1)} bp in the last minute (calm is ${(c.maxMove1 * 1e4).toFixed(1)} or less)`;
 }
 
-export function isHighConfidence(bounce: Bounce, side: "up" | "down" | null, secondsLeft: number, move1: number | null | undefined): boolean {
+export function isHighConfidence(bounce: Bounce, side: "up" | "down" | null, secondsLeft: number, move1: number | null | undefined, range1?: number | null): boolean {
   const c = bounce.confidence;
-  return !!c && side !== null && secondsLeft >= c.minSecondsLeft && secondsLeft <= c.maxSecondsLeft && move1 != null && Math.abs(move1) <= c.maxMove1;
+  return !!c && side !== null && secondsLeft >= c.minSecondsLeft && secondsLeft <= c.maxSecondsLeft && move1 != null && Math.abs(move1) <= c.maxMove1 && (c.maxRange1 === undefined || (range1 != null && range1 <= c.maxRange1));
 }
 
 /** Medium confidence (bounce.confidence.medium): minSecondsLeft-maxSecondsLeft left, the previous window ended on this side, and the coin moved less than maxMove5 toward it in 5 minutes. */
@@ -720,7 +765,7 @@ export function moveOver(spot: number, closes: Closes, minutes: number, nowMs = 
 }
 
 const SIGMA_TTL_MS = 30_000;
-const SIGMA_CACHE = new Map<string, { at: number; sigma: number | null; closes: Closes }>();
+const SIGMA_CACHE = new Map<string, { at: number; sigma: number | null; closes: Closes; ranges?: Ranges }>();
 
 export async function zecSigma(): Promise<number | null> {
   const candles = await json<number[][]>("https://api.exchange.coinbase.com/products/ZEC-USD/candles?granularity=60");
