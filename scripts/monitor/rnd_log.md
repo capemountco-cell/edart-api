@@ -373,3 +373,14 @@ Favourite side with 25-60 s left, first tick per market and price band, held to 
 | 95-97% | 55 | 96% | +0.05c | -5.3 / +3.9 |
 | 98-99% | 81 | 99% | +0.2c | +1.4 / -1.0 |
 Reading: the last-minute price is already accurate; 75-94% loses in both halves (except 75-84 h2), 95-99% is break-even with a tail (one upset = 25-50 wins). An hour live (5-10 trades) cannot separate a 1c edge from luck, so no live test: added as paper rule C in paper_addons.sql (95-98%, 25-60 s left). Revisit at 100+ paper trades.
+
+## 2026-11-29 ~23:15 UTC: thin markets (the user, after BNB gapped past its cut twice): does a wide spread at entry predict losses?
+Order-book depth isn't in the 2-second log; the bid-ask spread at entry is the proxy (wide = thin). Replay, BTC/ETH/SOL/XRP, first entry per market, high held to the close, medium with the live exits, fees in:
+| tier | spread | n | won | per $1 | halves |
+|---|---|---|---|---|---|
+| high | 1c | 80 | 74% | +6.4c | -2.1 / +14.1 |
+| high | 2c | 14 | 86% | +21.5c | +17.4 / +24.5 |
+| medium | 1c | 56 | 66% | +4.1c | +5.8 / +2.3 |
+| medium | 2c | 4 | 25% | -18.9c | (n 4) |
+Reading: the four main coins are almost always 1-2c wide and a 2c spread doesn't hurt high (n 14, both halves positive); medium 2c is n 4, noise. No spread filter for the main coins. The gaps are a thin-coin problem (BNB): handled by the trial's $0.50 cap and the hourly keep/drop review; NEAR/HYPE/BNB aren't in the replay window yet (trial since 21:47 UTC). Revisit with their trial ticks after a day.
+Next: trial-coin spreads and gap-past-cut rate after 24 h of trial data.
