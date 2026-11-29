@@ -39,7 +39,16 @@ calm_miss as (
          'spot moved ' || round((abs(ln(r.spot / p.spot)) * 1e4)::numeric, 1)::text || ' bp in the 60 s before a high-confidence buy'
   from recent r
   join lateral (select spot from tick_log q where q.ticker = r.ticker and q.spot is not null and q.ts <= r.ts - interval '60 seconds' order by q.ts desc limit 1) p on true
-  where r.verdict ilike '%high confidence%' and r.spot is not null and abs(ln(r.spot / p.spot)) * 1e4 > 2.6
+  where r.verdict ilike 'BUY%high confidence%' and r.spot is not null and abs(ln(r.spot / p.spot)) * 1e4 > 2.6
+),
+-- CALM-SWING: a high-confidence buy whose own logged spot swung more than 5 bp (high/low) in the 60 s before
+-- (found Nov 29 on SOL Up KXSOL15M-26NOV290800-00: 11 bp swing, bought 67%, cut at 38%).
+calm_swing as (
+  select 'CALM-SWING', r.ticker, r.ts, null::bigint,
+         'spot swung ' || round((ln(g.hi / g.lo) * 1e4)::numeric, 1)::text || ' bp in the 60 s before a high-confidence buy'
+  from recent r
+  join lateral (select max(spot) hi, min(spot) lo from tick_log q where q.ticker = r.ticker and q.ts between r.ts - interval '60 seconds' and r.ts) g on true
+  where r.verdict ilike 'BUY%high confidence%' and g.lo > 0 and ln(g.hi / g.lo) * 1e4 > 5
 ),
 -- STALE-LOG: the log stopped arriving (ingestion or the bot itself).
 stale as (
@@ -51,5 +60,6 @@ union all select * from candle_miss
 union all select * from no_cut
 union all select * from no_target
 union all select * from calm_miss
+union all select * from calm_swing
 union all select * from stale
 order by 3;
