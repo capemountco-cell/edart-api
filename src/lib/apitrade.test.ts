@@ -317,7 +317,12 @@ describe("API trading decisions", () => {
     const med = (i: number, profit: number) => ({ ...hi(i, profit), openedAt: "2026-11-29T12:03:00Z" });
     expect(highLevelFraction(r, [hi(0, 25)])).toBe(0.03); // too few high-confidence trades: bottom
     expect(highLevelFraction(r, Array.from({ length: 10 }, (_, i) => hi(i, 10)))).toBe(0.06); // +10c per $1 over 10: third step
-    expect(highLevelFraction(r, Array.from({ length: 20 }, (_, i) => hi(i, 10)))).toBe(0.08); // and over 20: the top (Level 4)
+    expect(highLevelFraction(r, Array.from({ length: 20 }, (_, i) => hi(i, 10)))).toBe(0.08); // and over 20: Level 4
+    // Level 5 (10%) only with a fifth rung and 40 winning high-confidence trades.
+    const r5: Rules = { ...r, bounce: { ...r.bounce!, confidence: { ...r.bounce!.confidence!, highLevel: { ladder: [0.03, 0.045, 0.06, 0.08, 0.1], minTrades: 10, fullTrades: 20, topTrades: 40, up: 0.03, maxFraction: 0.1 } } } };
+    const many = (n: number) => Array.from({ length: n }, (_, i) => ({ ...hi(0, 10), closedAt: new Date(Date.parse("2026-11-29T12:10:00Z") + i * 60000).toISOString() }));
+    expect(highLevelFraction(r5, many(20))).toBe(0.08);
+    expect(highLevelFraction(r5, many(40))).toBe(0.1);
     expect(highLevelFraction(r, Array.from({ length: 10 }, (_, i) => hi(i, -10)))).toBe(0.03); // losing: bottom
     // Medium-confidence wins don't count toward the high-confidence level.
     expect(highLevelFraction(r, Array.from({ length: 20 }, (_, i) => med(i, 50)))).toBe(0.03);

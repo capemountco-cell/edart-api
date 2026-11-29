@@ -128,7 +128,7 @@ export function secondsLeftAtEntry(ticker: string, openedAt: string): number | n
  * The high-confidence bet level (bounce.confidence.highLevel), from high-confidence trades only (the user, Nov 29:
  * "add more level unlocks tied to high confidence not low"). Steps through the ladder only while those trades make
  * money: fewer than minTrades or losing -> ladder[0]; up to +up per $1 over the last minTrades -> ladder[1]; +up or
- * better -> ladder[2]; +up or better over the last fullTrades -> the top. Returns the bet fraction, or null when off.
+ * better -> ladder[2]; +up or better over the last fullTrades -> ladder[3]; over the last topTrades -> ladder[4] (Level 5). Returns the bet fraction, or null when off.
  */
 export function highLevelFraction(rules: Rules, recent: { ticker: string; openedAt: string; closedAt: string; profitCents: number; costCents: number }[]): number | null {
   const c = rules.bounce?.confidence;
@@ -143,6 +143,8 @@ export function highLevelFraction(rules: Rules, recent: { ticker: string; opened
   const recentPer = per(hl.minTrades)!;
   if (recentPer < 0) return hl.ladder[0]!;
   if (recentPer < hl.up) return hl.ladder[Math.min(1, top)]!;
-  if (high.length >= hl.fullTrades && (per(hl.fullTrades) ?? -1) >= hl.up) return hl.ladder[top]!;
+  // Level 5 (the user, Nov 29: "add another level to unlock level 5 10%"): only after topTrades high-confidence trades at +up.
+  if (hl.topTrades !== undefined && top >= 4 && high.length >= hl.topTrades && (per(hl.topTrades) ?? -1) >= hl.up) return hl.ladder[top]!;
+  if (high.length >= hl.fullTrades && (per(hl.fullTrades) ?? -1) >= hl.up) return hl.ladder[Math.min(3, top)]!;
   return hl.ladder[Math.min(2, top)]!;
 }
