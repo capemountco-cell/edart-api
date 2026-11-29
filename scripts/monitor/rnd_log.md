@@ -179,3 +179,24 @@ Reading:
 
 Decision: no live change now. Flag the floor for the 11:17 PT daily review. Option for a one-hour live test there: arm the floor at +20% instead of +15%, or set its fallback at -5% instead of +2%.
 Next: replay those two floor variants on this set.
+
+## 2026-11-29 ~11:15 UTC: break-even floor variants, full exit replay
+
+Same setup as the 10:45 study (all live exits modelled), now n=118 (more windows logged). Variants of the floor (arm at +X%, then sell if the bid falls back to Y):
+
+| floor | per $1 after fees | before 01:00 UTC | after 01:00 UTC |
+|---|---|---|---|
+| A live: arm +15%, sell at +2% | -3.7c | -14.5c | -1.4c |
+| B: arm +20%, sell at +2% | -2.6c | -13.0c | -0.4c |
+| C: arm +15%, sell at -5% | -4.0c | -15.4c | -1.7c |
+| D: arm +20%, sell at -5% | -2.6c | -13.0c | -0.4c |
+| E: no floor | -2.5c | -14.0c | -0.1c |
+
+Reading:
+- Arming at +20% is about 1c per $1 better than the live +15% in both halves. That is close to no floor at all.
+- Selling at -5% instead of +2% doesn't help.
+- Every variant loses money, so the entry, not the exit, is what keeps the strategy below break-even.
+- Arming at +20% would have lost the floor's protection on the XRP Down trade (75c, peaked at 89c, +19%). That trade lost $2.34 and was the reason the floor exists, although the hold-to-settle floor now covers that case.
+
+Decision: no live change. A ~1c difference is noise against the +3c benchmark, and the bot is barely trading, so a one-hour test would see 0-1 trades. I'll revisit it at the daily review with option B as the candidate.
+Next: entry quality. Look for a feature that splits the 65-72c signal entries into winners and losers: spot move size, seconds left, the other coins' direction, and spread.
