@@ -92,6 +92,13 @@ high_sold as (
     and exists (select 1 from recent b where b.ticker = s.ticker and b.ts < s.ts and b.verdict ilike 'BUY%high confidence%' and b."order" is not null)
   group by s.ticker
 ),
+-- REBUY-BLOCK-HIGH: since 2026-11-29 17:25 UTC high-confidence setups are exempt from the no-re-buy rule
+-- (bounce.rebuyHighAfterLoss); a "no re-buy here" verdict with 5-10 min left (only high buys then) means it wasn't applied.
+rebuy_block_high as (
+  select 'REBUY-BLOCK-HIGH', ticker, min(ts), count(*), left(min(verdict), 100)
+  from recent where ts > '2026-11-29T17:26:00Z' and verdict ilike '%no re-buy here%' and seconds_left <= 600
+  group by ticker
+),
 -- STALE-LOG: the log stopped arriving (ingestion or the bot itself).
 stale as (
   select 'STALE-LOG', null::text, max(ts), null::bigint, 'last tick ' || extract(epoch from now() - max(ts))::int || ' s ago'
@@ -107,5 +114,6 @@ union all select * from swing_unknown
 union all select * from unknown_reading
 union all select * from missed_high
 union all select * from high_sold
+union all select * from rebuy_block_high
 union all select * from stale
 order by 3;
