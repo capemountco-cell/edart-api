@@ -323,3 +323,19 @@ High setups that came after a LOSING medium trade in the same window (blocked by
 close +34.8c per $1 (halves +24.7 n=7 / +46.5 n=6). After a WINNING medium trade: 5 of 7, +4.8c. All high: 51 of 67,
 +11.4c. A losing early trade means the market moved against the early side and then back; a calm high setup after it
 is the move confirmed. Shipped as rebuyHighAfterLoss (high only; medium/low stay blocked). n=13: watch it.
+
+## 2026-11-29 17:58 UTC: more trades (volume) study, held to the close, 2-second log (~20 h)
+Grid of time left x price x calm x coin, first entry per window, held to the close. Whole-rule tests (BTC/ETH/XRP):
+R0 now (5-10m 65-72 calm) n=67 +11.4c (+4.8/+20.6), total +7.63 per $1-stake; semi-calm (move<=5, swing<=8) n=99 +5.3
+(+0.8/+9.1) total +5.25; 65-76 semi n=109 +3.0; 3-10m semi n=110 +6.8 total +7.43; + late calm 73-82 n=112 +6.9
+total +7.71. Loosening adds trades but each is weaker: total profit about the same. Windows R0 never enters (incremental):
+semi-calm +0.3 (n=32), calm 3-5m +4.6 (n=14, -3.8 in half 2), calm 1-5m 73-82 +3.9 (n=26, -4.3 in half 2), 73-76 -2.8.
+None holds in both halves: no change. R0 already picks the right windows on BTC/ETH/XRP.
+Paused/excluded coins: DOGE high rule -23.5c (n=15), SOL -25.9c (n=16): stay out. ZEC EARLY (10-13 min left, 60-76% on
+the side of the 15-min move, held to the close): n=49, 80% won, +20.5c (halves +16.4 / +24.1); calm-only n=24 +23.7c
+(+24.3/+23.0). The only volume candidate that holds in both halves (~2.4 extra trades an hour). One day, ZEC is thin
+(~$220-680 within 3c), and ZEC lost with the old exits: next step is the 5-day 1-minute data (zec_study.py) and, if it
+holds, a small live test (medium size, held to the close) as the next single rule change after the hold-rule verdict.
+ZEC early check on the 1-minute replay data: spot coverage only reaches ~0.5 days, where ZEC early 10-13m 60-76 held
+was -0.3c (n=31, halves -3.9/+3.0): NOT confirmed. Needs more days (spot_fetch.py refresh at the daily review) before
+any live test. Same data: BTC 5-10m 65-72 +11.9c, ETH -10.2c, XRP -11.2c without the calm filter (calm filter matters).
