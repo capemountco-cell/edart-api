@@ -420,7 +420,10 @@ export function decide(
       (bounce.lossStreak?.flatAfter !== undefined && (context.lossStreak ?? 0) >= bounce.lossStreak.flatAfter) ||
       (bounce.lossStreak?.flatWhileUnderwater === true && context.openUnderwater === true);
     const lowFlat = bounce.confidence?.lowBetCents !== undefined && ((!highConf && !medConf) || streakFlat) ? Math.max(MIN_STAKE_CENTS, bounce.confidence.lowBetCents) + 2 : null; // +2: contracts round down to 0.01, so a bare 10c can land under the minimum stake
-    const betCents = lowFlat !== null ? Math.min(lowFlat, Math.floor(balanceCents)) : Math.round(Math.min(size * strongScale * sideScale * coinScale, ceiling, HARD_MAX_BOUNCE_BET_CENTS, Math.floor(balanceCents)) * busyScale * streakScale);
+    // Medium confidence never climbs (the user, Nov 29: "only high confidence is tied to higher bets"): capped at
+    // bounce.confidence.medium.maxFraction of the balance whatever the general level says.
+    const medCap = medConf && bounce.confidence?.medium?.maxFraction !== undefined ? Math.round(balanceCents * bounce.confidence.medium.maxFraction) : Infinity;
+    const betCents = lowFlat !== null ? Math.min(lowFlat, Math.floor(balanceCents)) : medCap !== Infinity ? Math.max(MIN_STAKE_CENTS + 2, Math.min(medCap, Math.round(Math.min(size * strongScale * sideScale * coinScale, ceiling, HARD_MAX_BOUNCE_BET_CENTS, Math.floor(balanceCents)) * busyScale * streakScale))) : Math.round(Math.min(size * strongScale * sideScale * coinScale, ceiling, HARD_MAX_BOUNCE_BET_CENTS, Math.floor(balanceCents)) * busyScale * streakScale);
     let count = roundDown2(betCents / limit);
     const levels = market.depth ? (bounceSide === "up" ? market.depth.up : market.depth.down) : null;
     if (levels) count = Math.min(count, roundDown2(onOfferUpTo(levels, limit)));

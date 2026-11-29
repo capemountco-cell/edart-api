@@ -102,7 +102,8 @@
         "minSecondsLeft": 600,
         "maxSecondsLeft": 780,
         "maxMove5": 0.0005,
-        "scale": 0.5
+        "scale": 0.5,
+        "maxFraction": 0.015
       },
       "highLevel": {
         "ladder": [0.03, 0.045, 0.06, 0.08, 0.1],

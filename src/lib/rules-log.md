@@ -335,3 +335,7 @@ Keep or bring back at the next hourly check on live numbers; ZEC returns once re
   - New buys are also token-size while any real-size open position is 15%+ under its price paid.
   - A token win now ends the streak, so full size returns once the market is winning again; a token loss still doesn't count.
   - Trade-off to measure: if wins and losses come independently, this gives up the next trade's edge after each loss; if they bunch (the user's experience and last night's run), it saves the run. Each review reports what full size would have made on the token trades that followed a loss.
+- 2026-11-29 13:05 UTC: the user's direction ("only high confidence is tied to higher bets as medium and low confidence should be tied to the lower bets"): bounce.confidence.medium.maxFraction 0.015.
+  - Medium buys are capped at 1.5% of the balance (about $0.39 now; a quarter of that on SOL or the Down side) whatever the general level does.
+  - Only the high-confidence ladder (3/4.5/6/8/10%) can grow bets.
+  - Low stays at the ~10-12c token.
