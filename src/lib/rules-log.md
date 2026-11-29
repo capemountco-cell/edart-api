@@ -272,3 +272,11 @@ Keep or bring back at the next hourly check on live numbers; ZEC returns once re
     - Live trades Nov 24-29 bought with 10+ min left: -1.6c to -9.7c per $1 in every minute bucket.
   - Max loss per trade stays about 30% of the bet, so the smaller bets cut losses outright.
   - Review ~12:45 UTC: every buy's tier and result, against what the old rule would have done (tick_log).
+- 2026-11-29 11:35 UTC: high-confidence buys only. bounce.maxSecondsLeft 780 -> 599: no buys with 10+ minutes left; under 10 minutes, only high-confidence buys pass (PR #191: 5-10 min left, calm last minute). Why: the last 6 losses in a row were all bought with 11-13 minutes left:
+  - ETH Down 72c, 762 s left, -$1.01
+  - ETH Up 76c, 774 s, -$0.64
+  - BTC Up 64c, 747 s, -$0.19
+  - SOL Up 70c, 668 s, -$0.19
+  - XRP Up 66c, 757 s, -$0.25
+  - BTC Up 57c, 774 s, -$1.56
+  Early buys lost in both halves of the 2-second replay: n 99, -$6.42 per $1 bet (-$2.00 / -$4.43). The high-confidence group: n 39, +$1.25 per $1 (+$0.29 / +$0.97). The 2 hours blocked by the balance floor cost nothing: the one missed buy, SOL Up 70c at 10:47 UTC, would have been cut at -30% (-34%). Review with the confidence test, ~12:50 UTC.

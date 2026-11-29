@@ -53,7 +53,7 @@
     ],
     "maxRiseCents": 0,
     "noRebuyAfterLoss": true,
-    "maxSecondsLeft": 780,
+    "maxSecondsLeft": 599,
     "followLeader": {
       "waitSeconds": 120
     },
