@@ -617,6 +617,25 @@ export function spotHistoryCovers(product: string, nowMs: number): boolean {
   return h.length >= 5 && h.some(([t]) => t <= nowMs - 60_000);
 }
 
+/** Largest gap allowed between this copy's prices inside the last minute for the calm check to trust its swing. */
+export const CALM_MAX_GAP_MS = 8_000;
+/**
+ * Whether this server copy's prices cover the last minute DENSELY: it reaches back a full minute and no two prices in
+ * [now-60 s, now] are more than CALM_MAX_GAP_MS apart. Found Nov 29 10:52 AM PT (XRP Up 64%): the bot runs as several
+ * server copies, each with its own price history; one copy logged "swung 5.8 bp" and 2 s later another, with a sparse
+ * history that missed the minute's high and low, called the same minute calm and bought. A sparse copy now backfills
+ * from Coinbase's trades, and if still sparse the swing is unknown (not high confidence).
+ */
+export function spotHistoryDense(product: string, nowMs: number): boolean {
+  if (!spotHistoryCovers(product, nowMs)) return false;
+  const h = SPOT_HIST.get(product) ?? [];
+  const base = [...h].reverse().find(([t]) => t <= nowMs - 60_000);
+  const pts = [base![0], ...h.filter(([t]) => t > nowMs - 60_000 && t <= nowMs).map(([t]) => t), nowMs];
+  for (let i = 1; i < pts.length; i++) if (pts[i]! - Math.max(pts[i - 1]!, nowMs - 60_000) > CALM_MAX_GAP_MS) return false;
+  return true;
+}
+const BACKFILL_AT = new Map<string, number>();
+
 /**
  * Fills the bot's own price history from Coinbase's recent trades when it doesn't cover the last minute (a fresh server
  * copy starts with none; found Nov 29 13:08 UTC: XRP showed "swing unknown" twice right after a restart, because the
@@ -644,7 +663,7 @@ export function calmReading(product: string, spot: number, info: { closes: Close
   const candleMove = moveSince(spot, info.closes, 1, nowMs);
   const h = (SPOT_HIST.get(product) ?? []).filter(([t]) => t >= nowMs - 120_000 && t <= nowMs);
   const base = [...h].reverse().find(([t]) => t <= nowMs - 60_000);
-  if (base && base[0] >= nowMs - 120_000 && h.length >= 5) {
+  if (base && base[0] >= nowMs - 120_000 && h.length >= 5 && spotHistoryDense(product, nowMs)) {
     const own = Math.log(spot / base[1]);
     const lastMin = h.filter(([t]) => t >= nowMs - 60_000).map(([, v]) => v).concat(spot);
     const range1 = Math.log(Math.max(...lastMin) / Math.min(...lastMin));
@@ -768,11 +787,14 @@ export async function coinbaseSpotSigma(
   ]);
   const spot = (Number(ticker.bid) + Number(ticker.ask)) / 2;
   if (!(spot > 0)) throw new Error(`no exchange price for ${product} right now`);
-  if (!spotHistoryCovers(product, now)) {
+  recordSpot(product, now, spot);
+  // A copy whose own prices don't cover the last minute densely (a restart, or few of the steps reaching this copy) fills
+  // it from Coinbase's recent trades; at most every 4 s per coin per copy, to stay well under Coinbase's rate limit.
+  if (!spotHistoryDense(product, now) && now - (BACKFILL_AT.get(product) ?? 0) >= 4_000) {
+    BACKFILL_AT.set(product, now);
     const trades = await json<{ time: string; price: string }[]>(`https://api.exchange.coinbase.com/products/${product}/trades?limit=1000`).catch(() => []);
     backfillSpotHistory(product, Array.isArray(trades) ? trades : [], now);
   }
-  recordSpot(product, now, spot);
   const { move1, range1 } = calmReading(product, spot, info, now);
   // Fix, Nov 29 14:16 UTC: a missing candle read made the 15-minute direction 0 ("moving nowhere") and skipped the coin;
   // 93 of 127 such skips in 24 h were coins that had moved. Fall back on the bot's own prices when the candles have none.
