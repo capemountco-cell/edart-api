@@ -50,6 +50,12 @@ calm_swing as (
   join lateral (select max(spot) hi, min(spot) lo from tick_log q where q.ticker = r.ticker and q.ts between r.ts - interval '60 seconds' and r.ts) g on true
   where r.verdict ilike 'BUY%high confidence%' and g.lo > 0 and ln(g.hi / g.lo) * 1e4 > 5
 ),
+-- SWING-UNKNOWN: the calm check couldn't measure the last minute's swing 5+ times in an hour (price history lost on a
+-- restart and the trade backfill failed; found Nov 29 13:08 on XRP). Unknown blocks high confidence, so it hides trades.
+swing_unknown as (
+  select 'SWING-UNKNOWN', null::text, min(ts), count(*), 'last-minute swing unknown ' || count(*)::text || 'x in the hour'
+  from recent where verdict ilike '%swing unknown%' having count(*) >= 5
+),
 -- STALE-LOG: the log stopped arriving (ingestion or the bot itself).
 stale as (
   select 'STALE-LOG', null::text, max(ts), null::bigint, 'last tick ' || extract(epoch from now() - max(ts))::int || ' s ago'
@@ -61,5 +67,6 @@ union all select * from no_cut
 union all select * from no_target
 union all select * from calm_miss
 union all select * from calm_swing
+union all select * from swing_unknown
 union all select * from stale
 order by 3;
