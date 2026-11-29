@@ -84,7 +84,8 @@
     "lossStreak": {
       "after2": 0.5,
       "after3": 0.5,
-      "flatAfter": 3
+      "flatAfter": 1,
+      "flatWhileUnderwater": true
     },
     "strongMove": {
       "min": 0.0008,

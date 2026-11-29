@@ -309,10 +309,19 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           // Losses in a row among today's closed trades (bounce.lossStreak shrinks bets right away).
           let lossStreak = 0;
           for (const t of [...ledger.trades].sort((a, b) => b.closedAt.localeCompare(a.closedAt))) {
-            // Token low-confidence bets (under 25c) neither count nor break a streak: they are data, not risk.
-            if (t.costCents < 25) continue;
+            // Token bets (under 25c): a token loss doesn't count (data, not risk) but a token win ends the streak, so
+            // full size comes back once the market is winning again.
+            if (t.costCents < 25) { if (t.profitCents > 0.5) break; continue; }
             if (t.profitCents < -0.5) lossStreak++;
             else break;
+          }
+          // A potential loss (the user, Nov 29): any real-size open position 15%+ under its price paid.
+          let openUnderwater = false;
+          for (const { market: mk } of open) {
+            const p = held.get(mk.ticker);
+            if (!p || p.side === "none" || !(p.entryCents > 0) || p.contracts * p.entryCents < 25) continue;
+            const bid = p.side === "up" ? mk.upBid : mk.downBid;
+            if (bid != null && bid <= p.entryCents * 0.85) openUnderwater = true;
           }
           // Signal A (the coin's own 5-minute move) and signal B (the previous window's efficiency), by ticker.
           const move5 = new Map<string, number | null>();
@@ -357,7 +366,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
                         prevSide.set(market.ticker, previousWinner(coin.series, market.closeTime));
                       }
                     }
-                    return { coin, market, spot, sigma, drift, decision: decide(market, spot, sigma, pos, balance, day, limits, coin.coin, R, drift, { dayProfitCents: ledger.profitCents, tradedHere: ledger.trades.some((t) => t.ticker === market.ticker), peakBid: peak?.peak ?? null, heldSeconds: peak?.heldSeconds ?? null, positionKey: `${market.ticker}|${pos.side}|${pos.contracts}|${Math.round(pos.entryCents * 100)}`, blocked, openUpCents: openUp.get(market.ticker) ?? null, lostHere: lostHere(market.ticker), follow: follow(market.ticker), move5: m5, move1: m1, prevEfficiency: prevEff.get(market.ticker) ?? null, prevSide: prevSide.get(market.ticker) ?? null, coinCold: coldCoins.get(coin.coin) ?? null, lossStreak, trendCoins }) };
+                    return { coin, market, spot, sigma, drift, decision: decide(market, spot, sigma, pos, balance, day, limits, coin.coin, R, drift, { dayProfitCents: ledger.profitCents, tradedHere: ledger.trades.some((t) => t.ticker === market.ticker), peakBid: peak?.peak ?? null, heldSeconds: peak?.heldSeconds ?? null, positionKey: `${market.ticker}|${pos.side}|${pos.contracts}|${Math.round(pos.entryCents * 100)}`, blocked, openUpCents: openUp.get(market.ticker) ?? null, lostHere: lostHere(market.ticker), follow: follow(market.ticker), move5: m5, move1: m1, prevEfficiency: prevEff.get(market.ticker) ?? null, prevSide: prevSide.get(market.ticker) ?? null, coinCold: coldCoins.get(coin.coin) ?? null, lossStreak, openUnderwater, trendCoins }) };
                   } catch {
                     return null;
                   }
@@ -460,6 +469,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
                       prevSide: prevSide.get(mk.ticker) ?? null,
                       coinCold: coldCoins.get(c.coin.coin) ?? null,
                       lossStreak,
+                      openUnderwater,
                       trendCoins,
                     });
                     toPlace = again.order?.action === "buy" ? again.order : null;

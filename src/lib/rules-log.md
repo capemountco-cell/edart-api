@@ -330,3 +330,8 @@ Keep or bring back at the next hourly check on live numbers; ZEC returns once re
   - A loss streak still drops every tier to the token bet.
   - This lifts the earlier "no bets above Level 4" limit for this tier only, at the user's instruction.
   - The LOW tier (flat ~10-12c) is the user's data test: it decides whether low-confidence buys stay at the token size or are skipped (review after ~30 low trades: keep at the dime if their price result per $1, fees aside, is at or above break-even; skip them if clearly negative).
+- 2026-11-29 13:00 UTC: the user's direction ("not a streak a single loss should do this ... it should take a loss or potential loss"): bounce.lossStreak.flatAfter 3 -> 1, new flatWhileUnderwater true.
+  - After ONE real-size loss (25c+), every tier bets the ~10-12c token until a win.
+  - New buys are also token-size while any real-size open position is 15%+ under its price paid.
+  - A token win now ends the streak, so full size returns once the market is winning again; a token loss still doesn't count.
+  - Trade-off to measure: if wins and losses come independently, this gives up the next trade's edge after each loss; if they bunch (the user's experience and last night's run), it saves the run. Each review reports what full size would have made on the token trades that followed a loss.

@@ -108,7 +108,7 @@ export function decide(
   /** Now, and today's closed-trade profit (Kalshi's numbers), for the rules' guards. */
   /** peakBid: the held side's best bid since it was bought (cents), for judging the trade live. */
   /** heldSeconds: how long the held trade has been held (since its latest buy). */
-  context: { nowMs?: number; dayProfitCents?: number | null; tradedHere?: boolean; peakBid?: number | null; heldSeconds?: number | null; blocked?: string | null; openUpCents?: number | null; positionKey?: string; lostHere?: boolean; follow?: { up?: string | null; down?: string | null }; move5?: number | null; move1?: number | null; prevEfficiency?: number | null; prevSide?: "up" | "down" | null; coinCold?: string | null; lossStreak?: number; trendCoins?: { up: number; down: number } | undefined } = {},
+  context: { nowMs?: number; dayProfitCents?: number | null; tradedHere?: boolean; peakBid?: number | null; heldSeconds?: number | null; blocked?: string | null; openUpCents?: number | null; positionKey?: string; lostHere?: boolean; follow?: { up?: string | null; down?: string | null }; move5?: number | null; move1?: number | null; prevEfficiency?: number | null; prevSide?: "up" | "down" | null; coinCold?: string | null; lossStreak?: number; openUnderwater?: boolean; trendCoins?: { up: number; down: number } | undefined } = {},
 ): Decision {
   // Busy hours (the rules' busyHours): smaller bets and, when set, a tighter loss cut.
   const busy = rules.busyHours !== null && inBusyHours(rules.busyHours, context.nowMs ?? Date.now());
@@ -320,6 +320,8 @@ export function decide(
       } else {
         const ask = (bounceSide === "up" ? market.upAsk : market.downAsk)!;
         quant.verdict = `BUY ${bounceSide === "up" ? "UP" : "DOWN"}: bounce test, ask ${ask}¢ in ${band}; sells at ${Math.min(99, Math.ceil(Math.ceil(ask) * (1 + rules.takeProfit)))}¢`;
+        if (bounce.lossStreak?.flatAfter !== undefined && ((context.lossStreak ?? 0) >= bounce.lossStreak.flatAfter || (bounce.lossStreak.flatWhileUnderwater && context.openUnderwater)))
+          quant.verdict += (context.lossStreak ?? 0) >= bounce.lossStreak.flatAfter ? " · after a loss: token bet until a win" : " · an open trade is 15%+ down: token bet";
         if (bounce.confidence) quant.verdict += highConf ? " · high confidence, bigger bet" : medConf ? " · medium confidence (trend carrying on), half bet" : " · low confidence, smaller bet";
         // Signal A in shadow (bounce.minMove5Shadow): buy anyway, but say it would have skipped, for the tally.
         if (bounce.minMove5 !== undefined && signalAOff(bounce, bounceSide, context.trendCoins, context.nowMs ?? Date.now()) && context.move5 != null && (bounceSide === "up" ? context.move5 : -context.move5) < bounce.minMove5)
@@ -414,7 +416,9 @@ export function decide(
     // data at almost no cost (the user, Nov 29: "if it's truly really low confidence we only bet cents like $0.10").
     // Losing streak (bounce.lossStreak.flatAfter): after that many real-size losses in a row, every tier drops to the
     // token bet until a win, so stacked losses cost cents and earlier profits don't evaporate (the user, Nov 29).
-    const streakFlat = bounce.lossStreak?.flatAfter !== undefined && (context.lossStreak ?? 0) >= bounce.lossStreak.flatAfter;
+    const streakFlat =
+      (bounce.lossStreak?.flatAfter !== undefined && (context.lossStreak ?? 0) >= bounce.lossStreak.flatAfter) ||
+      (bounce.lossStreak?.flatWhileUnderwater === true && context.openUnderwater === true);
     const lowFlat = bounce.confidence?.lowBetCents !== undefined && ((!highConf && !medConf) || streakFlat) ? Math.max(MIN_STAKE_CENTS, bounce.confidence.lowBetCents) + 2 : null; // +2: contracts round down to 0.01, so a bare 10c can land under the minimum stake
     const betCents = lowFlat !== null ? Math.min(lowFlat, Math.floor(balanceCents)) : Math.round(Math.min(size * strongScale * sideScale * coinScale, ceiling, HARD_MAX_BOUNCE_BET_CENTS, Math.floor(balanceCents)) * busyScale * streakScale);
     let count = roundDown2(betCents / limit);

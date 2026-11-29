@@ -351,6 +351,12 @@ describe("API trading decisions", () => {
     expect(cost(0)).toBeGreaterThan(100); // high confidence, full size
     expect(cost(2)).toBeGreaterThan(50); // after 2: half size
     expect(cost(3)).toBeLessThanOrEqual(12); // after 3: the token bet
+    // flatAfter 1 (the user: "a single loss should do this"): the token bet right after one loss, and while an open trade is 15%+ down.
+    const r1: Rules = { ...r, bounce: { ...r.bounce!, lossStreak: { after2: 0.5, after3: 0.5, flatAfter: 1, flatWhileUnderwater: true } } };
+    const cost1 = (ctx: { lossStreak?: number; openUnderwater?: boolean }) => { const o = decide(m, 729, sigma, flat, 10000, fresh, big, "ZEC", r1, rising, { move1: 0.0001, ...ctx }).order!; return o.count * o.priceCents; };
+    expect(cost1({ lossStreak: 0 })).toBeGreaterThan(100);
+    expect(cost1({ lossStreak: 1 })).toBeLessThanOrEqual(12);
+    expect(cost1({ lossStreak: 0, openUnderwater: true })).toBeLessThanOrEqual(12);
   });
 
   it("refuses a buy past a daily limit or the balance, and says why", () => {
