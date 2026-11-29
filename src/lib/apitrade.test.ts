@@ -392,6 +392,16 @@ describe("API trading decisions", () => {
     const ro: Rules = { ...r, bounce: { ...r.bounce!, confidence: { ...r.bounce!.confidence!, highLevel: { ...r.bounce!.confidence!.highLevel!, override: { fraction: 0.06, until: "2026-11-29T16:35:00Z" } } } } };
     expect(highLevelFraction(ro, [hi(0, -25)], Date.parse("2026-11-29T16:00:00Z"))).toBe(0.06);
     expect(highLevelFraction(ro, [hi(0, -25)], Date.parse("2026-11-29T16:36:00Z"))).toBe(0.03);
+    // Hour by hour (the user): Level 3 while the last hour's high-confidence trades are net positive, else the ladder;
+    // with none in the hour, the most recent high-confidence trade decides.
+    const rb: Rules = { ...r, bounce: { ...r.bounce!, confidence: { ...r.bounce!.confidence!, highLevel: { ...r.bounce!.confidence!.highLevel!, hourBoost: { fraction: 0.06, lookbackMinutes: 60 } } } } };
+    const at = (closed: string, profit: number) => ({ ...hi(0, profit), closedAt: closed });
+    const now = Date.parse("2026-11-29T13:00:00Z");
+    expect(highLevelFraction(rb, [at("2026-11-29T12:30:00Z", 14)], now)).toBe(0.06); // last hour +: on
+    expect(highLevelFraction(rb, [at("2026-11-29T12:30:00Z", 14), at("2026-11-29T12:40:00Z", -79)], now)).toBe(0.03); // net -: off
+    expect(highLevelFraction(rb, [at("2026-11-29T10:30:00Z", -64)], now)).toBe(0.03); // none this hour, last one lost: off
+    expect(highLevelFraction(rb, [at("2026-11-29T10:30:00Z", 14)], now)).toBe(0.06); // none this hour, last one won: on
+    expect(highLevelFraction(rb, [], now)).toBe(0.03); // no high-confidence trades at all: off
   });
 
   it("low confidence with lowBetCents bets a flat 10 cents, whatever the balance or level", async () => {
