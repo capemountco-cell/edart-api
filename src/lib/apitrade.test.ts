@@ -922,3 +922,15 @@ describe("hourly markets on trial", () => {
     expect(isTrialTicker({ trialCoins: { coins: ["NEAR"] } }, "KXBTCD-26NOV2917-T59249.99")).toBe(false);
   });
 });
+
+describe("timed bet levels (highLevel.override / overrides)", () => {
+  it("the active level ending soonest applies, then the longer one takes over", async () => {
+    const { DEFAULT_RULES } = await import("./rules");
+    const { highLevelFraction } = await import("./guards");
+    const hl = { ladder: [0.03, 0.045, 0.06, 0.0667, 0.08, 0.0933, 0.1067, 0.12, 0.1333], minTrades: 10, fullTrades: 20, up: 0.03, maxFraction: 0.2, override: { fraction: 0.0667, until: "2026-12-02T08:00:00Z" }, overrides: [{ fraction: 0.1333, until: "2026-11-30T00:30:00Z" }] };
+    const r = { ...DEFAULT_RULES, bounce: { fromCents: 65, toCents: 72, betCents: 100, minSecondsLeft: 600, confidence: { minSecondsLeft: 300, maxSecondsLeft: 600, maxMove1: 0.00026, highScale: 1.5, lowScale: 0.5, highLevel: hl } } };
+    expect(highLevelFraction(r, [], Date.parse("2026-11-29T23:40:00Z"))).toBe(0.1333); // Level 9 this hour
+    expect(highLevelFraction(r, [], Date.parse("2026-11-30T00:31:00Z"))).toBe(0.0667); // back to Level 4
+    expect(highLevelFraction(r, [], Date.parse("2026-12-02T09:00:00Z"))).toBe(0.03); // both ended: earned level
+  });
+});
