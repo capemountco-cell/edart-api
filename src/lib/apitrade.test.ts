@@ -934,3 +934,24 @@ describe("timed bet levels (highLevel.override / overrides)", () => {
     expect(highLevelFraction(r, [], Date.parse("2026-12-02T09:00:00Z"))).toBe(0.03); // both ended: earned level
   });
 });
+
+describe("a raised level that steps down on its first loss", () => {
+  it("Level 9 until a high trade opened since `from` loses, then Level 3; a win keeps Level 9", async () => {
+    const { DEFAULT_RULES } = await import("./rules");
+    const { highLevelFraction } = await import("./guards");
+    const hl = { ladder: [0.03, 0.045, 0.06, 0.0667, 0.08, 0.0933, 0.1067, 0.12, 0.1333], minTrades: 10, fullTrades: 20, up: 0.03, maxFraction: 0.2, override: { fraction: 0.0667, until: "2026-12-02T08:00:00Z" }, overrides: [{ fraction: 0.1333, until: "2026-11-30T00:30:00Z", from: "2026-11-29T23:25:00Z", onLossFraction: 0.06 }] };
+    const r = { ...DEFAULT_RULES, bounce: { fromCents: 65, toCents: 72, betCents: 100, minSecondsLeft: 600, confidence: { minSecondsLeft: 300, maxSecondsLeft: 600, maxMove1: 0.00026, highScale: 1.5, lowScale: 0.5, highLevel: hl } } };
+    const now = Date.parse("2026-11-29T23:50:00Z");
+    // A high trade (bought 8 min before the 3:45 PM PT close) that won: still Level 9.
+    const win = { ticker: "KXBTC15M-26NOV291845-45", openedAt: "2026-11-29T23:37:00Z", closedAt: "2026-11-29T23:45:05Z", profitCents: 60, costCents: 110 };
+    expect(highLevelFraction(r, [win], now)).toBe(0.1333);
+    // The same but lost: Level 3 for the rest of the hour.
+    expect(highLevelFraction(r, [{ ...win, profitCents: -110 }], now)).toBe(0.06);
+    // A loss from before the raise doesn't count.
+    expect(highLevelFraction(r, [{ ...win, openedAt: "2026-11-29T23:07:00Z", ticker: "KXBTC15M-26NOV291815-15", profitCents: -110 }], now)).toBe(0.1333);
+    // A medium loss (bought 12 min before the close) doesn't count either.
+    expect(highLevelFraction(r, [{ ...win, openedAt: "2026-11-29T23:33:00Z", profitCents: -30 }], now)).toBe(0.1333);
+    // After the hour: Level 4.
+    expect(highLevelFraction(r, [{ ...win, profitCents: -110 }], Date.parse("2026-11-30T00:31:00Z"))).toBe(0.0667);
+  });
+});
