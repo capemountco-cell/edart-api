@@ -343,3 +343,6 @@ Keep or bring back at the next hourly check on live numbers; ZEC returns once re
   - After a loss, or while an open trade is 15%+ down, only medium buys drop to the ~10-12c token (low is always the token).
   - High confidence keeps the size its own ladder gives: 3-10%, stepped by high-confidence results only, so high-confidence losses still pull it down to 3%.
   - lossStreak after2/after3 1 (no halving): the token rule already covers the other tiers.
+
+## 2026-11-29 ~12:50 UTC: log the real reason a 5-10 min buy isn't high confidence (no rule change)
+Every skip with 5-10 min left read "under 10 minutes left", which hid whether the high-confidence filter or a bug blocked it. The verdict now adds the reason: no 65-72¢ price on the side the coin moves toward / moved X bp in the last minute (calm is 2.6 or less) / last-minute move unknown. Checked by hand at 12:46: the 12:20 XRP Down skip had moved 10.8 bp; the 12:39-12:40 ETH/SOL Down prices were against a rising coin. Test added.
