@@ -247,6 +247,26 @@ describe("API trading decisions", () => {
     expect(decide(m(73), 1645, sigma, pos, 2600, fresh, limits, "ETH", r, 0, { peakBid: 78, positionKey: "f3" }).order).toBeNull();
   });
 
+  it("sizes bounce buys by confidence: 5-10 min left with a calm last minute bets more and skips the timing/don't-chase/signal A filters", async () => {
+    const { DEFAULT_RULES } = await import("./rules");
+    const conf = { minSecondsLeft: 300, maxSecondsLeft: 600, maxMove1: 0.00026, highScale: 1.5, lowScale: 0.5 };
+    const r = { ...DEFAULT_RULES, takeProfit: 0.25, trendMinutes: 15, bounce: { fromCents: 65, toCents: 72, betCents: 100, minSecondsLeft: 600, withMove: true, maxRiseCents: 0, minMove5: 0.0004, confidence: conf } };
+    const rising = 1 / 100 / (15 * 60);
+    const m = (secondsLeft: number) => market({ secondsLeft, upAsk: 68, upBid: 66, downAsk: 34, downBid: 32 });
+    const big = { ...limits, maxSpentCentsPerDay: 1e9 };
+    // 450 s left, calm minute: buys Up even though Up rose since the open and signal A has no reading; bigger bet, labelled.
+    const hi = decide(m(450), 729, sigma, flat, 10000, fresh, big, "ZEC", r, rising, { move1: 0.0001, openUpCents: 50, move5: null });
+    expect(hi.order).toMatchObject({ action: "buy", outcome: "yes" });
+    expect(hi.quant.verdict).toContain("high confidence");
+    // 450 s left after a spike in the last minute: low confidence, so the usual 10-minute rule refuses.
+    expect(decide(m(450), 729, sigma, flat, 10000, fresh, big, "ZEC", r, rising, { move1: 0.001, openUpCents: 50, move5: 0.001 }).order).toBeNull();
+    // 700 s left (early): low confidence, filters apply; when they pass, a smaller bet.
+    const lo = decide(m(700), 729, sigma, flat, 10000, fresh, big, "ZEC", r, rising, { move1: 0.0001, openUpCents: 70, move5: 0.001 });
+    expect(lo.order).toMatchObject({ action: "buy", outcome: "yes" });
+    expect(lo.quant.verdict).toContain("low confidence");
+    expect(lo.order!.count * lo.order!.priceCents).toBeLessThan(hi.order!.count * hi.order!.priceCents / 2);
+  });
+
   it("refuses a buy past a daily limit or the balance, and says why", () => {
     const m = market();
     expect(decide(m, 729.88, sigma, flat, 1500, { buys: 30, spentCents: 0 }, limits).refused).toMatch(/30 buys/);

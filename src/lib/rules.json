@@ -88,6 +88,13 @@
     "strongMove": {
       "min": 0.0008,
       "scale": 1.5
+    },
+    "confidence": {
+      "minSecondsLeft": 300,
+      "maxSecondsLeft": 600,
+      "maxMove1": 0.00026,
+      "highScale": 1.5,
+      "lowScale": 0.5
     }
   },
   "lockGain": {
