@@ -11,8 +11,10 @@ import { place, type Order } from "@/lib/apitrade";
  * inside the window, never below the balance floor. The main bot leaves these positions alone (entry under 50c).
  */
 export const FADE_TEST = {
-  fromMs: Date.parse("2026-11-29T05:00:00Z"), // 9:00 PM PT
-  toMs: Date.parse("2026-11-29T06:00:00Z"), // 10:00 PM PT
+  // CANCELLED before it started (Nov 29 ~04:05 UTC): on Nov 28's real 2-second prices the fade lost -26c per $1
+  // (47 trades, 23% won), so the window is closed. Set a new window only after a new paper test passes.
+  fromMs: Date.parse("2026-11-29T05:00:00Z"),
+  toMs: Date.parse("2026-11-29T05:00:00Z") - 1,
   minRiseCents: 20,
   loCents: 58,
   hiCents: 80,
