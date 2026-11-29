@@ -250,7 +250,7 @@ export function parseRules(value: unknown): Rules {
     if (inRange(bh["cutLossPct"], [0.05, 0.95])) out.busyHours.cutLossPct = bh["cutLossPct"] as number;
   }
   const nh = v["nightHours"] as Record<string, unknown> | null | undefined;
-  if (nh && typeof nh === "object" && inRange(nh["fromMinutePT"], [0, 1440]) && inRange(nh["toMinutePT"], [0, 1440]) && (inRange(nh["cutLossPct"], [0.05, 0.95]) || inRange(nh["betScale"], [0.1, 1])) && (nh["fromMinutePT"] as number) < (nh["toMinutePT"] as number))
+  if (nh && typeof nh === "object" && inRange(nh["fromMinutePT"], [0, 1440]) && inRange(nh["toMinutePT"], [0, 1440]) && (inRange(nh["cutLossPct"], [0.05, 0.95]) || inRange(nh["betScale"], [0.1, 1])) && (nh["fromMinutePT"] as number) !== (nh["toMinutePT"] as number))
     out.nightHours = { fromMinutePT: nh["fromMinutePT"] as number, toMinutePT: nh["toMinutePT"] as number, ...(inRange(nh["cutLossPct"], [0.05, 0.95]) ? { cutLossPct: nh["cutLossPct"] as number } : {}), ...(inRange(nh["betScale"], [0.1, 1]) ? { betScale: nh["betScale"] as number } : {}) };
   const cg = v["cutGrace"] as Record<string, unknown> | null | undefined;
   if (cg && typeof cg === "object" && inRange(cg["graceSeconds"], [0, 600]) && inRange(cg["hardPct"], [0.05, 0.95])) {
