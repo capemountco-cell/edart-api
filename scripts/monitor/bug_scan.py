@@ -93,6 +93,10 @@ if act:
     top = max(l[0] for l in levels)
     scales = [conf.get("highScale", 1), conf.get("lowScale", 1), (conf.get("medium") or {}).get("scale", 1), (b.get("strongMove") or {}).get("scale", 1) if not conf else 1]
     bal = act.get("balanceCents") or 0
+    # The activity page once returned a non-number here (Nov 29 11:08 AM PT) and crashed the whole scan; skip sizing then.
+    if not isinstance(bal, (int, float)):
+        print(f"size check skipped: balance field was {type(bal).__name__}, not a number")
+        bal = 0
     hmax = ((conf.get("highLevel") or {}).get("maxFraction") or 0)
     cap = max(max(b.get("betCents", 0), bal * top) * max(scales), bal * hmax) * 1.1 + 5
     cut = repo.get("cutLossPct") or 0.3
