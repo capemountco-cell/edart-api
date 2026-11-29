@@ -155,7 +155,7 @@ export const HARD_MAX_BOUNCE_BET_CENTS = 6000;
  * side is only about fair, up to betCents when the model values it fullEdgeCents or more
  * over the ask.
  */
-export type Bounce = { fromCents: number; toCents: number; betCents: number; minSecondsLeft: number; coins?: string[]; againstMove?: number; reenter?: boolean; minBetCents?: number; fullEdgeCents?: number; withMove?: boolean; betFraction?: number; maxPositions?: number; makerCoins?: string[]; makerWaitSeconds?: number; makerFallback?: boolean; ceilingSteps?: [number, number][]; maxRiseCents?: number; noRebuyAfterLoss?: boolean; maxSecondsLeft?: number; followLeader?: { waitSeconds: number }; minMove5?: number; minMove5Shadow?: boolean; minMove5OffInTrend?: { coins: number; move: number; alwaysOnFromMinutePT?: number; alwaysOnToMinutePT?: number }; strongMove?: { min: number; scale: number }; confidence?: { minSecondsLeft: number; maxSecondsLeft: number; maxMove1: number; highScale: number; lowScale: number }; lossStreak?: { after2: number; after3: number }; autoLevel?: { levels: [number, number][]; lastTrades: number; minTrades: number; up: number; down: number }; coinCooldown?: { hours: number; minTrades: number }; skipAfterTrend?: { efficiency: number; shadow: boolean; liveFromMinutePT?: number; liveToMinutePT?: number } };
+export type Bounce = { fromCents: number; toCents: number; betCents: number; minSecondsLeft: number; coins?: string[]; againstMove?: number; reenter?: boolean; minBetCents?: number; fullEdgeCents?: number; withMove?: boolean; betFraction?: number; maxPositions?: number; makerCoins?: string[]; makerWaitSeconds?: number; makerFallback?: boolean; ceilingSteps?: [number, number][]; maxRiseCents?: number; noRebuyAfterLoss?: boolean; maxSecondsLeft?: number; followLeader?: { waitSeconds: number }; minMove5?: number; minMove5Shadow?: boolean; minMove5OffInTrend?: { coins: number; move: number; alwaysOnFromMinutePT?: number; alwaysOnToMinutePT?: number }; strongMove?: { min: number; scale: number }; confidence?: { minSecondsLeft: number; maxSecondsLeft: number; maxMove1: number; highScale: number; lowScale: number }; sideScale?: { up?: number; down?: number }; coinScale?: Record<string, number>; lossStreak?: { after2: number; after3: number }; autoLevel?: { levels: [number, number][]; lastTrades: number; minTrades: number; up: number; down: number }; coinCooldown?: { hours: number; minTrades: number }; skipAfterTrend?: { efficiency: number; shadow: boolean; liveFromMinutePT?: number; liveToMinutePT?: number } };
 
 export const DEFAULT_RULES: Rules = {
   minEntryCents: 10,
@@ -319,6 +319,19 @@ export function parseRules(value: unknown): Rules {
     const cf = b["confidence"] as Record<string, unknown> | undefined;
     if (cf && typeof cf === "object" && inRange(cf["minSecondsLeft"], [60, 900]) && inRange(cf["maxSecondsLeft"], [60, 900]) && (cf["minSecondsLeft"] as number) < (cf["maxSecondsLeft"] as number) && inRange(cf["maxMove1"], [0, 0.05]) && inRange(cf["highScale"], [0.1, 2]) && inRange(cf["lowScale"], [0.1, 2]))
       out.bounce.confidence = { minSecondsLeft: cf["minSecondsLeft"] as number, maxSecondsLeft: cf["maxSecondsLeft"] as number, maxMove1: cf["maxMove1"] as number, highScale: cf["highScale"] as number, lowScale: cf["lowScale"] as number };
+    // Side and coin bet scales (0.1-2): e.g. { "down": 0.5 } and { "SOL": 0.5 }.
+    const ss = b["sideScale"] as Record<string, unknown> | undefined;
+    if (ss && typeof ss === "object") {
+      const o: { up?: number; down?: number } = {};
+      for (const k of ["up", "down"] as const) if (inRange(ss[k], [0.1, 2])) o[k] = ss[k] as number;
+      if (Object.keys(o).length) out.bounce.sideScale = o;
+    }
+    const cs = b["coinScale"] as Record<string, unknown> | undefined;
+    if (cs && typeof cs === "object") {
+      const o: Record<string, number> = {};
+      for (const [k, v] of Object.entries(cs)) if (/^[A-Z]{2,6}$/.test(k) && inRange(v, [0.1, 2])) o[k] = v as number;
+      if (Object.keys(o).length) out.bounce.coinScale = o;
+    }
     const al = b["autoLevel"] as Record<string, unknown> | undefined;
     if (al && typeof al === "object" && Array.isArray(al["levels"]) && (al["levels"] as unknown[]).length >= 2 && (al["levels"] as unknown[]).every((l) => Array.isArray(l) && inRange(l[0], [0.005, 0.2]) && inRange(l[1], [10, 1000])) && inRange(al["lastTrades"], [2, 50]) && inRange(al["minTrades"], [1, 50]) && inRange(al["up"], [-1, 1]) && inRange(al["down"], [-1, 1]))
       out.bounce.autoLevel = { levels: al["levels"] as [number, number][], lastTrades: al["lastTrades"] as number, minTrades: al["minTrades"] as number, up: al["up"] as number, down: al["down"] as number };
