@@ -279,6 +279,10 @@ describe("API trading decisions", () => {
     const ok = decide(m, 729, sigma, flat, 10000, fresh, big, "ZEC", r, rising, { prevSide: "up", move5: 0.0002, openUpCents: 50 });
     expect(ok.order).toMatchObject({ action: "buy", outcome: "yes" });
     expect(ok.quant.verdict).toContain("medium confidence");
+    // Medium never climbs: with maxFraction 1.5%, a $100 balance at a 6% general level still bets at most $1.50.
+    const pinned: Rules = { ...r, bounce: { ...r.bounce!, betFraction: 0.06, confidence: { ...conf, medium: { ...conf.medium, maxFraction: 0.015 } } } };
+    const o = decide(m, 729, sigma, flat, 10000, fresh, big, "ZEC", pinned, rising, { prevSide: "up", move5: 0.0002, openUpCents: 50 }).order!;
+    expect(o.count * o.priceCents).toBeLessThanOrEqual(150);
     // Previous window ended Down: no early buy.
     expect(decide(m, 729, sigma, flat, 10000, fresh, big, "ZEC", r, rising, { prevSide: "down", move5: 0.0002, openUpCents: 50 }).order).toBeNull();
     // Coin already ran 0.1% in 5 min (chasing): no early buy.
