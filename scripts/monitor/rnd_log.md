@@ -246,3 +246,9 @@ Medium-style entries (10-13 min left, previous window settled on the side, 65-72
 - swing >5 bp: n 15, 73% won, +9.3c
 All: n 31, ~+1.5c. The swing limit doesn't help medium (if anything the reverse, small n): keep it on high only.
 Stall 13:06-13:44: no buys; 5-10 min window verdicts were 920x no 65-72c price on the move's side, 33x moved too much, 2x swing unknown. Quiet market, not a blocker.
+
+## 2026-11-29 ~14:15 UTC: the 13:06-14:13 stall: would the "moved too much" skips have won?
+First tick per market skipped by the calm check (5-10 min left, 65-72c on the move's side, moved 2.7-21.9 bp in the last minute), 12:56-14:10, settled:
+n 11, 8 won (XRP/ETH/ETH/BTC/SOL/BTC/XRP/ETH), 3 lost (BTC/SOL/XRP Down in the 9:00 ET window, all one reversal). Held to settlement ~+4c per $1 before fees and cuts.
+Reading: one hour, n 11, three losses from a single window: noise against the replay basis (calm <=2.6 bp n 56 +2.4c vs jumpy >5 bp swing n 26 -14c). No change; the calm rule stays. Re-check at the daily review with all live skips since 12:56 (n 50+).
+Slice-scan flags unchanged (all handled). Live since 11:27: 8 trades, 2 won, -$0.70; no trades 13:06-14:13.
