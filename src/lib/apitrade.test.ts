@@ -281,6 +281,27 @@ describe("API trading decisions", () => {
     expect(decide(m(300, 40), 729, sigma, pos, 10000, fresh, limits, "BTC", off, 0, { heldSeconds: 150, positionKey: "h9" }).order).toMatchObject({ action: "sell" });
   });
 
+  it("lets a high-confidence setup re-buy a market whose last trade lost; medium/low stay blocked (Nov 29 replay)", async () => {
+    const { DEFAULT_RULES } = await import("./rules");
+    const conf = { minSecondsLeft: 300, maxSecondsLeft: 600, maxMove1: 0.00026, highScale: 1.5, lowScale: 0.5, medium: { minSecondsLeft: 600, maxSecondsLeft: 780, maxMove5: 0.0005, scale: 0.5 } };
+    const r = { ...DEFAULT_RULES, takeProfit: 0.25, trendMinutes: 15, bounce: { fromCents: 65, toCents: 72, betCents: 100, minSecondsLeft: 600, withMove: true, maxRiseCents: 0, minMove5: 0.0004, noRebuyAfterLoss: true, rebuyHighAfterLoss: true, confidence: conf } };
+    const rising = 1 / 100 / (15 * 60);
+    const big = { ...limits, maxSpentCentsPerDay: 1e9 };
+    const m = (secondsLeft: number) => market({ ticker: "KXXRP15M-REBUY", secondsLeft, upAsk: 65, upBid: 63, downAsk: 37, downBid: 35 });
+    // High setup (483 s left, calm) after a loss here: buys, labelled.
+    const hi = decide(m(483), 729, sigma, flat, 10000, fresh, big, "XRP", r, rising, { move1: 0.0001, range1: 0.0001, openUpCents: 50, move5: null, lostHere: true });
+    expect(hi.order).toMatchObject({ action: "buy", outcome: "yes" });
+    expect(hi.quant.verdict).toContain("re-buy after a loss in this market");
+    // Medium setup (700 s left) after a loss here: still blocked.
+    const med = decide(m(700), 729, sigma, flat, 10000, fresh, big, "XRP", r, rising, { move1: 0.0001, range1: 0.0001, openUpCents: 50, move5: 0.0001, prevSide: "up", lostHere: true });
+    expect(med.order).toBeNull();
+    expect(med.quant.verdict).toContain("no re-buy here");
+    // Switched off: the high setup is blocked too.
+    const off = { ...r, bounce: { ...r.bounce, rebuyHighAfterLoss: false } };
+    expect(decide(m(483), 729, sigma, flat, 10000, fresh, big, "XRP", off, rising, { move1: 0.0001, range1: 0.0001, openUpCents: 50, move5: null, lostHere: true }).order).toBeNull();
+    clearHighBuys();
+  });
+
   it("records a high-confidence buy so its position holds to the close", async () => {
     const { DEFAULT_RULES } = await import("./rules");
     clearHighBuys();

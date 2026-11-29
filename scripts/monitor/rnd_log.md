@@ -317,3 +317,9 @@ Medium held to the close: +10.5 (-5.4/+33.0) vs exits +1.9 (+1.7/+2.3): not stab
 Balance over the 20 h (sizes as live: high 4.5%, 9% with hourBoost; medium 1.5%, token after a loss; no low tokens):
 $23 -> old exits $22.07 (-4%, worst drop 15%); high holds $41.04 (+78%, worst drop 23%); high holds without
 hourBoost $31.64 (+38%, worst drop 15%). $30 -> $28.72 / $53.47 / $41.22. One day, fills at the ask, no slippage.
+
+## 2026-11-29 17:25 UTC: no-re-buy rule vs high-confidence setups (rebuy_sim.py)
+High setups that came after a LOSING medium trade in the same window (blocked by no-re-buy): 12 of 13 won, held to the
+close +34.8c per $1 (halves +24.7 n=7 / +46.5 n=6). After a WINNING medium trade: 5 of 7, +4.8c. All high: 51 of 67,
++11.4c. A losing early trade means the market moved against the early side and then back; a calm high setup after it
+is the move confirmed. Shipped as rebuyHighAfterLoss (high only; medium/low stay blocked). n=13: watch it.
