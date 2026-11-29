@@ -17,11 +17,13 @@ candle_miss as (
   select 'CANDLE-MISS', ticker, min(ts), count(*), left(min(verdict), 100) from recent
   where verdict ilike '%couldn''t read%' group by ticker having count(*) >= 5
 ),
--- NO-CUT: a held position whose bid sat 30%+ under its entry for over 10 s without a sell order.
+-- NO-CUT: a held position whose bid sat 30%+ under its entry for over 10 s without a sell order (high-confidence trades
+-- hold to the close since 2026-11-29 17:30 UTC and are left out; HIGH-SOLD checks them the other way).
 no_cut as (
   select 'NO-CUT', ticker, min(ts), count(*), 'bid ' || min(case when pos_side = 'up' then up_bid else down_bid end)::text || '% vs entry ' || max(pos_entry_cents)::text || '%'
   from recent where pos_side is not null and pos_entry_cents > 0
     and (case when pos_side = 'up' then up_bid else down_bid end) < pos_entry_cents * 0.70 and "order" is null
+    and verdict not ilike 'HOLD: high confidence, held to the close%'
   group by ticker having count(*) >= 6
 ),
 -- NO-TARGET: a held position whose bid sat at its +25% target for over 10 s without a sale (and not held for the $1).
@@ -29,7 +31,7 @@ no_target as (
   select 'NO-TARGET', ticker, min(ts), count(*), 'bid at target, verdict: ' || left(min(verdict), 70)
   from recent where pos_side is not null and pos_entry_cents > 0
     and (case when pos_side = 'up' then up_bid else down_bid end) >= pos_entry_cents * 1.25 and "order" is null
-    and verdict not ilike '%hold%for the $1%' and verdict not ilike '%held for%' and seconds_left > 540
+    and verdict not ilike '%hold%for the $1%' and verdict not ilike '%held for%' and verdict not ilike 'HOLD: high confidence, held to the close%' and seconds_left > 540
   group by ticker having count(*) >= 6
 ),
 -- CALM-MISS: a "high confidence" buy whose own logged spot moved more than 2.6 bp in the 60 s before (the calm check
