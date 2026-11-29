@@ -239,3 +239,10 @@ Entries: 5-10 min left, 65-72c on the side of the 15-min move, last-minute move 
 All calm+swing entries: n 69, ~+6c per $1 before fees. A 5-min move against the side is the only weak group, but n 15 with halves that disagree: no rule now. Watch it live; revisit at n 30.
 Slice-scan flags (7 days, old rules) unchanged and all handled (see 12:45 note). Live since 11:27: 9 trades, 2 won, -$0.69; the 3 high losses were all calm-check misses (fixed in PR #212, live ~12:55; 13:05-13:10 window verdicts confirm own-price readings work).
 Next: does the swing limit hold up live; compare medium-tier entries by prevSide strength.
+
+## 2026-11-29 ~13:45 UTC: medium tier by last-minute swing (2-second log)
+Medium-style entries (10-13 min left, previous window settled on the side, 65-72c, 5-min move toward <5 bp), held to settlement:
+- swing <=5 bp: n 16, 63% won, -5.9c per $1 (halves +54 / -10)
+- swing >5 bp: n 15, 73% won, +9.3c
+All: n 31, ~+1.5c. The swing limit doesn't help medium (if anything the reverse, small n): keep it on high only.
+Stall 13:06-13:44: no buys; 5-10 min window verdicts were 920x no 65-72c price on the move's side, 33x moved too much, 2x swing unknown. Quiet market, not a blocker.
