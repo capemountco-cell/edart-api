@@ -16,7 +16,7 @@ import {
   type Candidate,
   type Position,
 } from "@/lib/apitrade";
-import { balanceCents, bestBidSince, COINS, credentialsFromEnv, fundCryptoShard, windowOpenMid, previousEfficiency, currentMarket, kalshi, liveQuote, ZEC_15M_SERIES, type Coin, type ZecMarket } from "@/lib/kalshi";
+import { balanceCents, bestBidSince, COINS, credentialsFromEnv, fundCryptoShard, windowOpenMid, previousEfficiency, previousWinner, currentMarket, kalshi, liveQuote, ZEC_15M_SERIES, type Coin, type ZecMarket } from "@/lib/kalshi";
 import { RULES } from "@/lib/rules";
 import { hourlyTest } from "@/lib/hourly";
 import { fadeTest, isFadePosition } from "@/lib/fade";
@@ -313,8 +313,13 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           const b = RULES.bounce;
           const inBand = (ask: number | null | undefined) => b != null && typeof ask === "number" && ask >= b.fromCents && ask <= b.toCents;
           const candleWorth = (m: { secondsLeft: number; upAsk?: number | null; downAsk?: number | null }) =>
-            b != null && m.secondsLeft >= b.minSecondsLeft && (b.maxSecondsLeft == null || m.secondsLeft <= b.maxSecondsLeft) && (inBand(m.upAsk) || inBand(m.downAsk));
+            b != null &&
+            (inBand(m.upAsk) || inBand(m.downAsk)) &&
+            ((m.secondsLeft >= b.minSecondsLeft && (b.maxSecondsLeft == null || m.secondsLeft <= b.maxSecondsLeft)) ||
+              // Medium-confidence early buys need the previous window's result in their own minutes.
+              (b.confidence?.medium != null && m.secondsLeft >= b.confidence.medium.minSecondsLeft && m.secondsLeft <= b.confidence.medium.maxSecondsLeft));
           const prevEff = new Map<string, number | null>();
+          const prevSide = new Map<string, "up" | "down" | null>();
           // Market-wide trend (bounce.minMove5OffInTrend): how many coins moved each way in 5 minutes.
           const pre = new Map<string, Awaited<ReturnType<typeof spotSigma>>>();
           let trendCoins: { up: number; down: number } | undefined;
@@ -340,10 +345,12 @@ export const Route = createFileRoute("/api/kalshi/tick")({
                     if (pos.side === "none" && candleWorth(market)) {
                       if (RULES.bounce?.maxRiseCents !== undefined)
                         openUp.set(market.ticker, await windowOpenMid(coin.series, market.ticker, market.closeTime).catch(() => null));
-                      if (RULES.bounce?.skipAfterTrend && openUp.get(market.ticker) != null)
+                      if ((RULES.bounce?.skipAfterTrend || RULES.bounce?.confidence?.medium) && openUp.get(market.ticker) != null) {
                         prevEff.set(market.ticker, await previousEfficiency(coin.series, market.closeTime).catch(() => null));
+                        prevSide.set(market.ticker, previousWinner(coin.series, market.closeTime));
+                      }
                     }
-                    return { coin, market, spot, sigma, drift, decision: decide(market, spot, sigma, pos, balance, day, limits, coin.coin, R, drift, { dayProfitCents: ledger.profitCents, tradedHere: ledger.trades.some((t) => t.ticker === market.ticker), peakBid: peak?.peak ?? null, heldSeconds: peak?.heldSeconds ?? null, positionKey: `${market.ticker}|${pos.side}|${pos.contracts}|${Math.round(pos.entryCents * 100)}`, blocked, openUpCents: openUp.get(market.ticker) ?? null, lostHere: lostHere(market.ticker), follow: follow(market.ticker), move5: m5, move1: m1, prevEfficiency: prevEff.get(market.ticker) ?? null, coinCold: coldCoins.get(coin.coin) ?? null, lossStreak, trendCoins }) };
+                    return { coin, market, spot, sigma, drift, decision: decide(market, spot, sigma, pos, balance, day, limits, coin.coin, R, drift, { dayProfitCents: ledger.profitCents, tradedHere: ledger.trades.some((t) => t.ticker === market.ticker), peakBid: peak?.peak ?? null, heldSeconds: peak?.heldSeconds ?? null, positionKey: `${market.ticker}|${pos.side}|${pos.contracts}|${Math.round(pos.entryCents * 100)}`, blocked, openUpCents: openUp.get(market.ticker) ?? null, lostHere: lostHere(market.ticker), follow: follow(market.ticker), move5: m5, move1: m1, prevEfficiency: prevEff.get(market.ticker) ?? null, prevSide: prevSide.get(market.ticker) ?? null, coinCold: coldCoins.get(coin.coin) ?? null, lossStreak, trendCoins }) };
                   } catch {
                     return null;
                   }
@@ -443,6 +450,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
                       move5: move5.get(mk.ticker) ?? null,
                       move1: move1.get(mk.ticker) ?? null,
                       prevEfficiency: prevEff.get(mk.ticker) ?? null,
+                      prevSide: prevSide.get(mk.ticker) ?? null,
                       coinCold: coldCoins.get(c.coin.coin) ?? null,
                       lossStreak,
                       trendCoins,

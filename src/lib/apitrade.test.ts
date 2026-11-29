@@ -268,6 +268,23 @@ describe("API trading decisions", () => {
     expect(lo.order!.count * lo.order!.priceCents).toBeLessThan(hi.order!.count * hi.order!.priceCents / 2);
   });
 
+  it("medium confidence: an early buy only when the previous window ended on that side and the coin hasn't already run", async () => {
+    const { DEFAULT_RULES } = await import("./rules");
+    const conf = { minSecondsLeft: 300, maxSecondsLeft: 600, maxMove1: 0.00026, highScale: 1.5, lowScale: 0.5, medium: { minSecondsLeft: 600, maxSecondsLeft: 780, maxMove5: 0.0005, scale: 0.5 } };
+    const r: Rules = { ...DEFAULT_RULES, takeProfit: 0.25, trendMinutes: 15, bounce: { fromCents: 65, toCents: 72, betCents: 200, minSecondsLeft: 600, maxSecondsLeft: 599, withMove: true, maxRiseCents: 0, minMove5: 0.0004, confidence: conf } };
+    const rising = 1 / 100 / (15 * 60);
+    const m = market({ secondsLeft: 700, upAsk: 68, upBid: 66, downAsk: 34, downBid: 32 });
+    const big = { ...limits, maxSpentCentsPerDay: 1e9 };
+    // Previous window ended Up, coin up only 0.02% in 5 min: buys (skipping don't-chase and signal A), labelled medium.
+    const ok = decide(m, 729, sigma, flat, 10000, fresh, big, "ZEC", r, rising, { prevSide: "up", move5: 0.0002, openUpCents: 50 });
+    expect(ok.order).toMatchObject({ action: "buy", outcome: "yes" });
+    expect(ok.quant.verdict).toContain("medium confidence");
+    // Previous window ended Down: no early buy.
+    expect(decide(m, 729, sigma, flat, 10000, fresh, big, "ZEC", r, rising, { prevSide: "down", move5: 0.0002, openUpCents: 50 }).order).toBeNull();
+    // Coin already ran 0.1% in 5 min (chasing): no early buy.
+    expect(decide(m, 729, sigma, flat, 10000, fresh, big, "ZEC", r, rising, { prevSide: "up", move5: 0.001, openUpCents: 50 }).order).toBeNull();
+  });
+
   it("bets less on the Down side and on SOL when sideScale/coinScale say so", async () => {
     const { DEFAULT_RULES } = await import("./rules");
     const base: Rules = { ...DEFAULT_RULES, takeProfit: 0.25, bounce: { fromCents: 65, toCents: 72, betCents: 200, minSecondsLeft: 300 } };
