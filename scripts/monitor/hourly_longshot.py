@@ -56,7 +56,21 @@ for evt, ev in sorted(idx.items(), key=lambda kv: kv[1]["open"]):
             for side, ask in (("yes", ya), ("no", None if yb is None else round(1 - yb, 2))):
                 if ask is None or not 0.01 <= ask <= 0.15: continue
                 n = max(1, int(1.90 / ask)); cost = n * ask; fee = math.ceil(7 * n * ask * (1 - ask)) / 100
-                buys.append(dict(hour=ev["open"], left=left, ask=ask, won=m["result"] == side, cost=cost, pnl=(n if m["result"] == side else 0) - cost - fee, pnl0=(n if m["result"] == side else 0) - cost))
+                settle = n if m["result"] == side else 0
+                # The user's take-profit idea (Nov 28 ~10 PM PT: "even 3% to 6% is $1 turned into $2"): sell the
+                # first minute the bid we could sell at reaches mult x the price paid; otherwise hold to the settle.
+                later = [bars[t] for t in sorted(bars) if ev["close"] - left * 60 < t < ev["close"]]
+                tp = {}
+                for mult in (1.5, 2.0, 3.0):
+                    out = None
+                    for k2 in later:
+                        if side == "yes": b2 = F(k2.get("yes_bid", {}).get("close_dollars"))
+                        else:
+                            a2 = F(k2.get("yes_ask", {}).get("close_dollars")); b2 = None if a2 is None else round(1 - a2, 2)
+                        if b2 is not None and b2 >= mult * ask: out = b2; break
+                    if out is None: tp[mult] = (settle - cost - fee, False)
+                    else: tp[mult] = (n * out - cost - fee - math.ceil(7 * n * out * (1 - out)) / 100, True)
+                buys.append(dict(hour=ev["open"], left=left, ask=ask, won=m["result"] == side, cost=cost, pnl=settle - cost - fee, pnl0=settle - cost, tp=tp))
     json.dump(idx, open(idx_p, "w"))
 def show(rows, lab):
     if not rows: print(f"{lab:>22}: none"); return
@@ -74,3 +88,9 @@ for lo, hi in ((0.01, 0.03), (0.04, 0.06), (0.07, 0.10), (0.11, 0.15)):
         show([r for r in buys if lo <= r["ask"] <= hi + 1e-9 and r["left"] == left], f"{int(lo*100)}-{int(hi*100)}c, {left} min left")
 show([r for r in buys if r["ask"] <= 0.06], "ALL 1-6c")
 show(buys, "ALL 1-15c")
+print("\nTAKE-PROFIT (sell the first minute the bid reaches N x the price paid, else hold to the settle; taker fees both ways):")
+for mult in (1.5, 2.0, 3.0):
+    for lo, hi in ((0.01, 0.03), (0.04, 0.06), (0.07, 0.10), (0.11, 0.15)):
+        for left in (45, 30, 15):
+            rows = [dict(r, pnl=r["tp"][mult][0], pnl0=r["tp"][mult][0], won=r["tp"][mult][1]) for r in buys if lo <= r["ask"] <= hi + 1e-9 and r["left"] == left]
+            show(rows, f"x{mult} {int(lo*100)}-{int(hi*100)}c {left}m")
