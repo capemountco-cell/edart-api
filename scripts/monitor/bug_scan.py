@@ -109,8 +109,9 @@ if act:
             bugs.append(f"OFF-RULE {tag} with {left / 60:.1f} min left, outside every buy window {[(n, lo, hi) for n, lo, hi in windows]}")
         if t["openedAt"] >= changed and not (b.get("fromCents", 0) - 1.5 <= t["boughtAtCents"] <= b.get("toCents", 100) + 2.5):
             bugs.append(f"OFF-RULE {tag}: price outside the {b.get('fromCents')}-{b.get('toCents')}% band")
-        if t.get("costCents") and 100 * t["profitCents"] / t["costCents"] <= -100 * (cut + 0.08) and t.get("how") == "sold":
-            bugs.append(f"LATE-CUT {tag}: sold at {t.get('soldAtCents')}% ({100 * t['profitCents'] / t['costCents']:+.0f}%), more than 8 points past the -{round(cut * 100)}% cut")
+        # On the sale price, not profit (fees add a few points to every loss): sold more than 8 points past the cut.
+        if t.get("how") == "sold" and t.get("soldAtCents") is not None and t["soldAtCents"] / t["boughtAtCents"] - 1 <= -(cut + 0.08):
+            bugs.append(f"LATE-CUT {tag}: sold at {t['soldAtCents']}% ({100 * (t['soldAtCents'] / t['boughtAtCents'] - 1):+.0f}% on price), more than 8 points past the -{round(cut * 100)}% cut")
         if t["openedAt"] >= changed and t.get("costCents", 0) > cap:
             bugs.append(f"OVERSIZE {tag}: cost ${t['costCents'] / 100:.2f} over the ${cap / 100:.2f} most any tier allows")
 
