@@ -285,12 +285,6 @@ export function decide(
         // timing (window open, previous window) doesn't carry over to an hour.
         quant.verdict = `NO BUY: hourly market, high confidence only${highSkipReason(bounce, bounceSide, market.secondsLeft, context.move1, context.range1)}`;
         bounceSide = null;
-      } else if (bounce.confidence?.skipLow && !tiered) {
-        // Low confidence is skipped (the user, Nov 29: "we did say trade low confidence to get data ... now have a
-        // condition tied to passing on this"): the 2-second log replay had the setups at -6.6c per $1 (n 120, halves
-        // -8.5 / -5.7) and the live token bets at -2.5c (n 32, both halves negative). High and medium still buy.
-        quant.verdict = `NO BUY: low confidence, skipped${highSkipReason(bounce, bounceSide, market.secondsLeft, context.move1, context.range1)}`;
-        bounceSide = null;
       } else if (market.secondsLeft < bounce.minSecondsLeft && !tiered) {
         quant.verdict = `NO BUY: bounce test, under ${minutesText(bounce.minSecondsLeft)} left${highExcluded && isHighConfidence(bounce, bounceSide, market.secondsLeft, context.move1, context.range1) ? `; not high confidence: ${coin.toUpperCase()} is left out of high confidence` : highSkipReason(bounce, bounceSide, market.secondsLeft, context.move1, context.range1)}`;
         bounceSide = null;
@@ -352,6 +346,14 @@ export function decide(
       } else if (bounce.followLeader && context.follow?.[bounceSide]) {
         // Coins reverse together: a later coin on this side only follows a first one that's holding.
         quant.verdict = `NO BUY: ${context.follow[bounceSide]}`;
+        bounceSide = null;
+      } else if (bounce.confidence?.skipLow && !tiered) {
+        // Low confidence is skipped (the user, Nov 29: "we did say trade low confidence to get data ... now have a
+        // condition tied to passing on this"): the 2-second log replay had the setups at -6.6c per $1 (n 120, halves
+        // -8.5 / -5.7) and the live token bets at -2.5c (n 32, both halves negative). High and medium still buy.
+        // Checked last, only where a low-confidence buy would have gone out, so every other skip keeps its own reason.
+        const ask = (bounceSide === "up" ? market.upAsk : market.downAsk)!;
+        quant.verdict = `NO BUY: low confidence, skipped (would buy ${bounceSide === "up" ? "Up" : "Down"} at ${ask}¢)`;
         bounceSide = null;
       } else {
         const ask = (bounceSide === "up" ? market.upAsk : market.downAsk)!;
