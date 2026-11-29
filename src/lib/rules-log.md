@@ -319,3 +319,8 @@ Keep or bring back at the next hourly check on live numbers; ZEC returns once re
   - Early buys (10-13 min left) that aren't medium confidence buy again under the old filters (don't-chase, signal A/B) at the token size, so the low tier produces live results for pennies.
   - High (5-10 min, calm) keeps 1.5x on its own level; medium (trend carrying on) keeps 0.5x.
   - Fees: a 1c fee on a 12c bet is ~8%, so the low tier will show a few cents of fees per trade. Judge it on win rate and price moves, not dollars.
+- 2026-11-29 12:40 UTC: the user's direction ("if losses start to stack ... our profits not evaporate"): losing streaks shrink bets toward the token size.
+  - bounce.lossStreak {after2 0.75 -> 0.5, after3 0.5, flatAfter 3 new}.
+  - After 2 real-size losses in a row, bets halve; after 3, EVERY tier (high confidence too) bets the flat ~10-12c token until a win.
+  - Token bets (under 25c) neither count toward nor break a streak.
+  - Effect: a run of 3+ losses costs about $0.04 a trade instead of $0.35-0.50.

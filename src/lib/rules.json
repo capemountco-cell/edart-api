@@ -82,8 +82,9 @@
       "down": -0.02
     },
     "lossStreak": {
-      "after2": 0.75,
-      "after3": 0.5
+      "after2": 0.5,
+      "after3": 0.5,
+      "flatAfter": 3
     },
     "strongMove": {
       "min": 0.0008,
