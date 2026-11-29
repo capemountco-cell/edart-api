@@ -263,3 +263,9 @@ Slice-scan flags unchanged, all handled.
 - High confidence under PR #212 (calm move <=2.6 bp AND swing <=5 bp): BTC Down 15:08, 69% -> 87%, +$0.14 (move 1.0 bp, swing 4.7 bp at entry; fee-free both ways). High since the fix: 1 trade, 1 won. ETH 14:21 attempt unfilled (would have lost ~$0.18).
 - Live since 11:27: 10 trades, 4 won, -$0.53; avg win +$0.12 vs avg loss -$0.17 (break-even needs ~59% wins at that ratio; actual 40%). The three high losses were calm-check misses before PR #212.
 Slice-scan flags unchanged, all handled.
+
+## 2026-11-29 ~15:45 UTC: medium tier by side; cheap-contract paper test stopped
+- Medium-style entries on the 2-second log (10-13 min left, previous window settled on the side, 65-72c, 5-min move toward <5 bp), held to settlement after fees: Down n 18, 72% won, +4.7c per $1; Up n 18, 67% won, -2.6c; all n 36, +1.1c. The Down-side 0.5x scale (PR #194, from old-rule losses) works against medium here, but n 18 per side is too small: no change; revisit at n 40.
+- Cheap-contract paper test (5-15c, 10-14 min left, hold to settle): out-of-sample now 139 buys, 11.5% won, -3.5c per $1 fee-free (was +10.1c at 109); the earlier gain came from DOGE/ZEC (both paused). STOPPED: no live test. Removed from the "continues" list.
+- Live since 11:27: 12 trades, 6 won, -$0.35 (last 5 won); counting only trades the current rules would take (calm + swing check): 8 trades, 5 won, +$0.26.
+Slice-scan flags unchanged, all handled.
