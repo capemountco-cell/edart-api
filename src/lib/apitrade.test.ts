@@ -287,11 +287,12 @@ describe("API trading decisions", () => {
     expect(isHighConfidence(b, "up", 599, 0.0001, 0.0011)).toBe(false); // calm move, but an 11 bp swing
     expect(isHighConfidence(b, "up", 599, 0.0001, null)).toBe(false); // swing unknown: not high
     expect(isHighConfidence(b, "up", 599, 0.0001, 0.0003)).toBe(true);
-    // Without its own history it falls back to the candles' high/low over the last 2 minutes.
+    // Without its own last minute there is no candle fallback (BTC Up, Nov 29 15:51: the lagging candles read calm after a
+    // 3.1 bp move): move and swing are unknown, so not high confidence.
     clearSpotHistory();
     const fb = calmReading("SOL-USD", 70.52, { closes, ranges: [[Math.floor(now / 1000) - 60, 70.46, 70.54]] }, now);
-    expect(fb.range1!).toBeCloseTo(Math.log(70.54 / 70.46), 6);
-    expect(calmReading("SOL-USD", 70.52, { closes }, now).range1).toBeNull();
+    expect(fb.move1).toBeNull();
+    expect(fb.range1).toBeNull();
   });
 
   it("a fresh server copy fills its last-minute prices from recent exchange trades, so the swing is known at once", () => {

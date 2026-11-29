@@ -616,9 +616,11 @@ export function calmReading(product: string, spot: number, info: { closes: Close
     const move1 = candleMove !== null && Math.abs(candleMove) > Math.abs(own) ? candleMove : own;
     return { move1, range1 };
   }
-  const recent = (info.ranges ?? []).filter(([t]) => t >= Math.floor(nowMs / 1000) - 120);
-  const range1 = recent.length ? Math.log(Math.max(...recent.map((r) => r[2])) / Math.min(...recent.map((r) => r[1]))) : null;
-  return { move1: candleMove, range1 };
+  // No fallback to the candles any more (Nov 29 15:51 UTC, BTC Up -$0.79 at Level 3: own prices didn't reach a minute
+  // back on that server copy, the lagging candles read calm while BTC had moved 3.1 bp; the same source caused the 12:07
+  // and 12:50 misses). Without the bot's own last minute, the move and swing are unknown, so it isn't high confidence.
+  void info;
+  return { move1: null, range1: null };
 }
 
 /**
