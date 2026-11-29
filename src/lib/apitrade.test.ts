@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ownPriceAt, backfillSpotHistory, spotHistoryCovers, calmReading, clearSpotHistory, isHighConfidence, recordSpot, choose, decide, outcomeAverage, fillIsBuy, kellyCents, orderBody, sigmaFromCloses, type Candidate, type Day, type Limits, type Position } from "./apitrade";
+import { clearHighBuys, isHighPosition, markHighBuy, ownPriceAt, backfillSpotHistory, spotHistoryCovers, calmReading, clearSpotHistory, isHighConfidence, recordSpot, choose, decide, outcomeAverage, fillIsBuy, kellyCents, orderBody, sigmaFromCloses, type Candidate, type Day, type Limits, type Position } from "./apitrade";
 import { COINS } from "./kalshi";
 import type { ZecMarket } from "./kalshi";
 import type { Rules } from "./rules";
@@ -246,6 +246,52 @@ describe("API trading decisions", () => {
     expect(decide(m(80), 1645, sigma, pos, 2600, fresh, limits, "ETH", r, 0, { peakBid: 88, positionKey: "f2" }).order).toBeNull();
     // Never up 15% (peak 78c), now 73c: no floor sale.
     expect(decide(m(73), 1645, sigma, pos, 2600, fresh, limits, "ETH", r, 0, { peakBid: 78, positionKey: "f3" }).order).toBeNull();
+  });
+
+  it("holds high-confidence trades to the close: no cut, target, floor, time limit or last-minute sale (Nov 29 replay)", async () => {
+    const { DEFAULT_RULES } = await import("./rules");
+    clearHighBuys();
+    const conf = { minSecondsLeft: 300, maxSecondsLeft: 600, maxMove1: 0.00026, highScale: 1.5, lowScale: 0.5, highHoldToSettle: true };
+    const r = { ...DEFAULT_RULES, takeProfit: 0.25, cutLossPct: 0.3, cutGrace: { graceSeconds: 0, hardPct: 0.5 }, maxHoldSeconds: 600, takeProfitLastSeconds: 120, holdToSettle: { bidCents: 85, secondsLeft: 540 }, lockGain: { armPct: 0.15, giveCents: 30, floorPct: 0.02 }, bounce: { fromCents: 65, toCents: 72, betCents: 100, minSecondsLeft: 600, confidence: conf } };
+    const pos: Position = { side: "up", contracts: 3, entryCents: 68 };
+    const m = (secondsLeft: number, upBid: number) => market({ ticker: "KXBTC15M-HOLD", secondsLeft, upBid, upAsk: upBid + 1, downBid: 99 - upBid, downAsk: 100 - upBid });
+    // Bought with 450 s left (held 150 s, 300 left): high. Down 40%: holds, no sale, no standing sell.
+    const down = decide(m(300, 40), 729, sigma, pos, 10000, fresh, limits, "BTC", r, 0, { heldSeconds: 150, positionKey: "h1" });
+    expect(down.order).toBeNull();
+    expect(down.quant.sellAt).toBeNull();
+    expect(down.quant.verdict).toContain("high confidence, held to the close");
+    // At the +25% target: still holds. Up 15% then back to break-even: holds. In profit in the last 2 min: holds.
+    expect(decide(m(300, 86), 729, sigma, pos, 10000, fresh, limits, "BTC", r, 0, { heldSeconds: 150, positionKey: "h2" }).order).toBeNull();
+    expect(decide(m(300, 69), 729, sigma, pos, 10000, fresh, limits, "BTC", r, 0, { heldSeconds: 150, peakBid: 80, positionKey: "h3" }).order).toBeNull();
+    expect(decide(m(60, 80), 729, sigma, pos, 10000, fresh, limits, "BTC", r, 0, { heldSeconds: 390, positionKey: "h4" }).order).toBeNull();
+    expect(decide(m(20, 80), 729, sigma, pos, 10000, fresh, limits, "BTC", r, 0, { heldSeconds: 430, positionKey: "h4b" }).order).toBeNull();
+    // A medium buy (bought with 700 s left) keeps the normal exits: the cut sells.
+    expect(decide(m(300, 40), 729, sigma, pos, 10000, fresh, limits, "BTC", r, 0, { heldSeconds: 400, positionKey: "h5" }).order).toMatchObject({ action: "sell" });
+    // Bought with 595 s left and no record of the buy: could be a late-filling medium buy, so the normal exits apply.
+    expect(decide(m(300, 40), 729, sigma, pos, 10000, fresh, limits, "BTC", r, 0, { heldSeconds: 295, positionKey: "h6" }).order).toMatchObject({ action: "sell" });
+    // No fill time (Kalshi's fills unreadable) and no record: the normal exits apply.
+    expect(decide(m(300, 40), 729, sigma, pos, 10000, fresh, limits, "BTC", r, 0, { heldSeconds: null, positionKey: "h7" }).order).toMatchObject({ action: "sell" });
+    // This copy's own record of a high-confidence buy holds it even without a fill time.
+    markHighBuy("KXBTC15M-HOLD", "up", Date.now());
+    expect(decide(m(300, 40), 729, sigma, pos, 10000, fresh, limits, "BTC", r, 0, { heldSeconds: null, positionKey: "h8" }).order).toBeNull();
+    expect(isHighPosition("KXBTC15M-HOLD", "down", 300, null, Date.now())).toBe(false);
+    clearHighBuys();
+    // Switched off in the rules: the cut sells again.
+    const off = { ...r, bounce: { ...r.bounce, confidence: { ...conf, highHoldToSettle: false } } };
+    expect(decide(m(300, 40), 729, sigma, pos, 10000, fresh, limits, "BTC", off, 0, { heldSeconds: 150, positionKey: "h9" }).order).toMatchObject({ action: "sell" });
+  });
+
+  it("records a high-confidence buy so its position holds to the close", async () => {
+    const { DEFAULT_RULES } = await import("./rules");
+    clearHighBuys();
+    const conf = { minSecondsLeft: 300, maxSecondsLeft: 600, maxMove1: 0.00026, highScale: 1.5, lowScale: 0.5, highHoldToSettle: true };
+    const r = { ...DEFAULT_RULES, takeProfit: 0.25, trendMinutes: 15, bounce: { fromCents: 65, toCents: 72, betCents: 100, minSecondsLeft: 600, withMove: true, maxRiseCents: 0, minMove5: 0.0004, confidence: conf } };
+    const rising = 1 / 100 / (15 * 60);
+    const mk = market({ ticker: "KXETH15M-REC", secondsLeft: 450, upAsk: 68, upBid: 66, downAsk: 34, downBid: 32 });
+    const hi = decide(mk, 729, sigma, flat, 10000, fresh, { ...limits, maxSpentCentsPerDay: 1e9 }, "ETH", r, rising, { move1: 0.0001, range1: 0.0001, openUpCents: 50, move5: null });
+    expect(hi.quant.verdict).toContain("high confidence");
+    expect(isHighPosition("KXETH15M-REC", "up", 440, null, Date.now())).toBe(true);
+    clearHighBuys();
   });
 
   it("sizes bounce buys by confidence: 5-10 min left with a calm last minute bets more and skips the timing/don't-chase/signal A filters", async () => {
