@@ -362,3 +362,6 @@ Fix: (1) the 15-minute direction and 5-minute move fall back on the bot's own pr
 
 ## 2026-11-29 ~15:12 UTC: log wording only: a coin's own waiting fee-free buy no longer reads as "waiting to see <coin> hold"
 ETH at 15:04 (and 14:21): while ETH's own fee-free buy was resting, its next decisions logged "waiting to see ETH Down hold before following", as if ETH followed itself. Behaviour was right (the order waits its 10 s, then the next buy pays the ask if the setup still holds; both times the setup had gone by then). The log now says "a fee-free buy is already waiting here". No rule change.
+
+## 2026-11-29 ~15:15 UTC: 15-minute price, last resort: fetch that one minute's candle (no rule change)
+XRP logged "direction unknown" 3x at 15:03 (prices 63-64%, outside the band; no cost): the candle read had failed and, after a restart, the bot's own prices reached back only ~12 minutes. Now, when both are missing, it asks Coinbase for just that one minute's candle.

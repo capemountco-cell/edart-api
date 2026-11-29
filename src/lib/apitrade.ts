@@ -740,7 +740,14 @@ export async function coinbaseSpotSigma(
   // Fix, Nov 29 14:16 UTC: a missing candle read made the 15-minute direction 0 ("moving nowhere") and skipped the coin;
   // 93 of 127 such skips in 24 h were coins that had moved. Fall back on the bot's own prices when the candles have none.
   const sec = Math.floor(now / 1000);
-  const then15 = closeAt(info.closes, sec - trendMinutes * 60) ?? ownPriceAt(product, now - trendMinutes * 60_000);
+  let then15 = closeAt(info.closes, sec - trendMinutes * 60) ?? ownPriceAt(product, now - trendMinutes * 60_000);
+  if (then15 === null) {
+    // Last resort (Nov 29 15:03, XRP "direction unknown" 3x after a restart: candles failed and own prices reached back
+    // only ~12 min): ask Coinbase for just that one minute's candle.
+    const t0 = sec - trendMinutes * 60 - 60;
+    const one = await json<number[][]>(`https://api.exchange.coinbase.com/products/${product}/candles?granularity=60&start=${new Date(t0 * 1000).toISOString()}&end=${new Date((t0 + 120) * 1000).toISOString()}`).catch(() => [] as number[][]);
+    then15 = Array.isArray(one) ? closeAt(one.map((c) => [c[0]!, c[4]!] as [number, number]).sort((a, b) => b[0] - a[0]), sec - trendMinutes * 60) : null;
+  }
   const then5 = closeAt(info.closes, sec - 300) ?? ownPriceAt(product, now - 300_000);
   return { spot, sigma: info.sigma, drift: driftPerSecond(spot, then15, trendMinutes), move5: then5 && then5 > 0 ? Math.log(spot / then5) : null, move1, range1 };
 }
