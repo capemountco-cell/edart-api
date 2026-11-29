@@ -21,8 +21,9 @@ def g(u):
     raise RuntimeError("Kalshi kept refusing")
 start = int(time.time()) - HOURS * 3600
 idx_p = os.path.join(D, "index.json"); idx = json.load(open(idx_p)) if os.path.exists(idx_p) else {}
+OFFLINE = os.environ.get("OFFLINE") == "1"  # OFFLINE=1: no Kalshi calls, use only the candles already saved
 cur = None
-while True:
+while not OFFLINE:
     d = g("/events?series_ticker=KXBTCD&status=settled&limit=25&with_nested_markets=true" + (f"&cursor={cur}" if cur else ""))
     stop = False
     for e in d["events"]:
@@ -39,12 +40,21 @@ def spot_open(o):
     r = json.load(urllib.request.urlopen(urllib.request.Request(f"https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=60&start={time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(o - 120))}&end={time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(o + 60))}", headers=UA), timeout=30))
     return r[-1][3] if r else None
 buys = []
-for evt, ev in sorted(idx.items(), key=lambda kv: kv[1]["open"]):
-    s0 = ev.get("s0") or spot_open(ev["open"]); ev["s0"] = s0
+# newest hours first and strikes nearest the price first, so a partial download covers the latest hours
+for evt, ev in sorted(((k, v) for k, v in idx.items() if v["open"] >= start), key=lambda kv: -kv[1]["open"]):
+    s0 = ev.get("s0") or (None if OFFLINE else spot_open(ev["open"])); ev["s0"] = s0
     if not s0: continue
-    for m in ev["markets"]:
-        if abs(m["strike"] - s0) > 900: continue
+    near = [m for m in ev["markets"] if abs(m["strike"] - s0) <= 900]
+    miss = [m["ticker"] for m in near if not os.path.exists(os.path.join(D, f"c_{m['ticker']}.json"))]
+    if miss and not OFFLINE:  # one batch call for the whole hour (Kalshi /markets/candlesticks), 25 tickers at a time
+        for i in range(0, len(miss), 25):
+            try:
+                got = g(f"/markets/candlesticks?market_tickers={','.join(miss[i:i+25])}&start_ts={ev['open']}&end_ts={ev['close']}&period_interval=1")
+                for x in got.get("markets", []): json.dump(x.get("candlesticks", []), open(os.path.join(D, f"c_{x['market_ticker']}.json"), "w"))
+            except Exception as x: print("batch skip", evt, x)
+    for m in sorted(near, key=lambda m: abs(m["strike"] - s0)):
         p = os.path.join(D, f"c_{m['ticker']}.json")
+        if not os.path.exists(p) and OFFLINE: continue
         if not os.path.exists(p):
             try: json.dump(g(f"/series/KXBTCD/markets/{m['ticker']}/candlesticks?start_ts={ev['open']}&end_ts={ev['close']}&period_interval=1")["candlesticks"], open(p, "w"))
             except Exception as x: print("skip", m["ticker"], x); continue
