@@ -73,3 +73,22 @@ First 65-72c side with 10-13 min left, one per market, BTC/ETH/SOL/XRP, held to 
 | 23 | 10 | 50% | -27.7c |
 
 Afternoon (3-6 PM PT) favorites won ~76%; late evening (10 PM-midnight) only ~44%, which matches tonight's losses. One day only, n 4-13 per hour: hypothesis. Next: repeat over more days (the daily review has 5 days of 1-minute data) before any time-of-day pause; the bot already halves bets on weekday mornings.
+
+## 2026-11-29 ~08:45 UTC: baseline for the 65-72c entry band (no signal filter)
+
+Every side whose ask first touched 65-72c with 5-11 min left, held to the close (BTC, ETH, SOL, XRP, DOGE; 2-second log,
+Nov 28 - Nov 29 08:30 UTC; settled windows only):
+
+| half | n | avg price | won | per $1 after fees |
+|---|---|---|---|---|
+| first | 74 | 67.7c | 57% | -19.1c |
+| second | 77 | 67.7c | 66% | -5.2c |
+| all | 151 | 67.7c | 62% | -12.0c |
+
+Reading: a 65-72c price alone has no edge here; it needs about 70% wins to break even. The edge has to come from the
+signal (buy the side the coin is moving toward, plus don't-chase). The live bot's 65c+ entries won 76% at 72c in the
+calibration study, so the filter is doing the work. Next: the same table split by "moving toward" (signal agrees) vs not.
+
+Method note: reading the winner from the last tick with <= 20-30 s left gives a false 28% win rate, because near the
+close the losing side often has no ask and the winning side no bid, so coalesce(up_bid, 100 - down_ask) is null.
+Use the last non-null mark (as band_check.sql does) or coalesce(up_bid, 100 - down_ask, 100 - down_bid, up_ask).
