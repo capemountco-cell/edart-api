@@ -415,6 +415,20 @@ describe("API trading decisions", () => {
     expect(highLevelFraction(rb, [at("2026-11-29T10:30:00Z", -64)], now)).toBe(0.03); // none this hour, last one lost: off
     expect(highLevelFraction(rb, [at("2026-11-29T10:30:00Z", 14)], now)).toBe(0.06); // none this hour, last one won: on
     expect(highLevelFraction(rb, [], now)).toBe(0.03); // no high-confidence trades at all: off
+    // Levels 4-9 (the user: up to Level 9, top bet 20%): one more level per 20 high-confidence trades at +3c per $1.
+    const ladder9 = [0.03, 0.045, 0.06, 0.0667, 0.08, 0.0933, 0.1067, 0.12, 0.1333];
+    const r9: Rules = { ...r, bounce: { ...r.bounce!, confidence: { ...r.bounce!.confidence!, highLevel: { ladder: ladder9, minTrades: 10, fullTrades: 20, topTrades: 40, stepTrades: 20, up: 0.03, maxFraction: 0.2, hourBoost: { fraction: 0.06, lookbackMinutes: 60 } } } } };
+    const wins = (n: number) => Array.from({ length: n }, (_, i) => ({ ...hi(0, 10), closedAt: new Date(Date.parse("2026-11-29T00:00:00Z") + i * 60000).toISOString() }));
+    const later = Date.parse("2026-11-30T12:00:00Z"); // no trades in the last hour; the latest one won
+    expect(highLevelFraction(r9, wins(10), later)).toBe(0.06); // 10 winners: Level 3
+    expect(highLevelFraction(r9, wins(20), later)).toBe(0.0667); // Level 4 (10% after x1.5)
+    expect(highLevelFraction(r9, wins(40), later)).toBe(0.08); // Level 5 (12%)
+    expect(highLevelFraction(r9, wins(60), later)).toBe(0.0933); // Level 6 (14%)
+    expect(highLevelFraction(r9, wins(119), later)).toBe(0.12); // Level 8 (18%)
+    expect(highLevelFraction(r9, wins(120), later)).toBe(0.1333); // Level 9 (20%)
+    // The hour-by-hour boost only raises the bet: with Level 6 earned and a winning last hour, it stays Level 6.
+    expect(highLevelFraction(r9, wins(60), Date.parse("2026-11-29T01:00:00Z"))).toBe(0.0933);
+    expect(Math.round(0.1333 * 1.5 * 1000) / 1000).toBe(0.2); // Level 9 bets 20% of the balance at highScale 1.5
   });
 
   it("low confidence with lowBetCents bets a flat 10 cents, whatever the balance or level", async () => {

@@ -108,12 +108,13 @@
         "maxFraction": 0.015
       },
       "highLevel": {
-        "ladder": [0.03, 0.045, 0.06, 0.08, 0.1],
+        "ladder": [0.03, 0.045, 0.06, 0.0667, 0.08, 0.0933, 0.1067, 0.12, 0.1333],
         "minTrades": 10,
         "fullTrades": 20,
         "topTrades": 40,
+        "stepTrades": 20,
         "up": 0.03,
-        "maxFraction": 0.1,
+        "maxFraction": 0.2,
         "since": "2026-11-29T11:27:00Z",
           "hourBoost": { "fraction": 0.06, "lookbackMinutes": 60 }
       }
