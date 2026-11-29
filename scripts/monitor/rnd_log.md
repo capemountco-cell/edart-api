@@ -149,3 +149,33 @@ Reading: no bucket clears the +3c benchmark with enough trades. The rise since t
 losers (n=4-21 per bucket is noise). Loosening don't-chase would add ~100 trades at about break-even: more volume,
 no proven edge. Decision: no change; don't-chase stays at 0 (it was rejected for loosening before as well).
 The edge, if any, is in exits: next study is the break-even floor and last-2-minute rules added to this replay.
+
+## 2026-11-29 ~10:45 UTC: exit replay with the break-even floor, hold-to-settle and last-2-minute rules
+
+Same entry set as the 10:15 study, with no don't-chase filter: signal entries, the first 65-72c touch with 5-11 min left, BTC/ETH/SOL/XRP, n=112.
+Exits replayed on the 2-second log in the order the live bot applies them:
+- -30% cut, filled 1c under
+- +25% target, unless the bid is 85c+ with 540 s or less left; then hold, and sell only if the bid drops below max(target, 85c)
+- break-even floor: once +15%, sell if the bid falls back to +2%
+- last 120 s: sell at any bid above the entry price
+- otherwise settle
+
+"Base" is target, cut, else settle.
+
+| exit that fired | n | avg price | full rules, per $1 | base, per $1 |
+|---|---|---|---|---|
+| cut | 39 | 67.1c | -34.5c | -34.5c |
+| floor | 22 | 66.3c | -4.9c | +1.3c |
+| hold-to-settle exit | 14 | 67.6c | +20.7c | +22.0c |
+| last 2 minutes | 4 | 68.8c | +40.0c | +22.1c |
+| target | 33 | 66.2c | +22.0c | +22.0c |
+| all | 112 | 66.8c | -2.5c (before 01:00 UTC -14.5c, after +0.2c) | -1.8c |
+
+Reading:
+- The break-even floor costs about 6c per $1 on the 22 trades it sells: they would have recovered and won more often than not. Over all trades that is about -1.2c per $1.
+- The last-2-minute rule helps (+18c on 4 trades).
+- Hold-to-settle is roughly neutral.
+- n=22 for the floor is small, and the floor protects against the big give-backs the user flagged.
+
+Decision: no live change now. Flag the floor for the 11:17 PT daily review. Option for a one-hour live test there: arm the floor at +20% instead of +15%, or set its fallback at -5% instead of +2%.
+Next: replay those two floor variants on this set.
