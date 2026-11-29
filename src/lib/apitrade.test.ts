@@ -442,6 +442,43 @@ describe("API trading decisions", () => {
     expect(r.range1!).toBeGreaterThan(0.0005); // 5.8 bp: not calm
   });
 
+  it("a quiet coin with 15-20 s between trades reads calm when Coinbase's trade record covers the whole minute", () => {
+    // Nov 29: XRP/ETH often go 15-20 s without a trade, so a fresh copy's backfill had 8+ s gaps and read "unknown".
+    clearSpotHistory();
+    const now = 1_800_000_000_000;
+    const iso = (ago: number) => new Date(now - ago * 1000).toISOString();
+    const trades = [90, 70, 52, 34, 16, 1].map((a) => ({ time: iso(a), price: "0.9493" })); // 18 s gaps, oldest 90 s ago
+    backfillSpotHistory("XRP-USD", trades, now);
+    recordSpot("XRP-USD", now, 0.9493);
+    expect(spotHistoryDense("XRP-USD", now)).toBe(true);
+    expect(calmReading("XRP-USD", 0.9493, { closes: [] }, now).range1).toBe(0);
+  });
+
+  it("still says unknown when the trade record doesn't reach back a full minute, or the fetch failed", () => {
+    clearSpotHistory();
+    const now = 1_800_000_000_000;
+    const iso = (ago: number) => new Date(now - ago * 1000).toISOString();
+    // Own prices 20 s apart (sparse), and a trade fetch that only reaches back 40 s: not proof of quiet.
+    for (const ago of [70, 50, 30, 10]) recordSpot("XRP-USD", now - ago * 1000, 0.9493);
+    backfillSpotHistory("XRP-USD", [40, 20, 1].map((a) => ({ time: iso(a), price: "0.9493" })), now);
+    recordSpot("XRP-USD", now, 0.9493);
+    expect(spotHistoryDense("XRP-USD", now)).toBe(false);
+    // A failed fetch (no trades) proves nothing either.
+    clearSpotHistory();
+    for (const ago of [70, 50, 30, 10]) recordSpot("XRP-USD", now - ago * 1000, 0.9493);
+    backfillSpotHistory("XRP-USD", [], now);
+    expect(spotHistoryDense("XRP-USD", now)).toBe(false);
+  });
+
+  it("a gap after the covered stretch (a copy that stopped getting steps) is unknown again", () => {
+    clearSpotHistory();
+    const t0 = 1_800_000_000_000;
+    const iso = (ago: number) => new Date(t0 - ago * 1000).toISOString();
+    backfillSpotHistory("XRP-USD", [90, 70, 52, 34, 16, 1].map((a) => ({ time: iso(a), price: "0.9493" })), t0);
+    // 30 s later, no prices since the fetch: the last 30 s aren't covered.
+    expect(spotHistoryDense("XRP-USD", t0 + 30_000)).toBe(false);
+  });
+
   it("keeps 20 minutes of own prices so the 15-minute direction has a fallback when the candles can't be read", () => {
     // Nov 29: 93 of 127 "moving nowhere" skips in 24 h were coins that had moved; the 15-minute-ago candle was missing.
     clearSpotHistory();

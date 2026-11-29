@@ -622,6 +622,7 @@ export function recordSpot(product: string, ms: number, spot: number): void {
 }
 export function clearSpotHistory(): void {
   SPOT_HIST.clear();
+  QUIET.clear();
 }
 
 /** Whether the bot's own prices for `product` reach back a full minute (a sample 60-120 s old, 5+ samples). */
@@ -644,10 +645,26 @@ export function spotHistoryDense(product: string, nowMs: number): boolean {
   const h = SPOT_HIST.get(product) ?? [];
   const base = [...h].reverse().find(([t]) => t <= nowMs - 60_000);
   const pts = [base![0], ...h.filter(([t]) => t > nowMs - 60_000 && t <= nowMs).map(([t]) => t), nowMs];
-  for (let i = 1; i < pts.length; i++) if (pts[i]! - Math.max(pts[i - 1]!, nowMs - 60_000) > CALM_MAX_GAP_MS) return false;
+  const q = QUIET.get(product);
+  for (let i = 1; i < pts.length; i++) {
+    const a = Math.max(pts[i - 1]!, nowMs - 60_000);
+    const b = pts[i]!;
+    if (b - a <= CALM_MAX_GAP_MS) continue;
+    // A longer gap is fine only inside a stretch Coinbase's own trade record covers completely: nobody traded then,
+    // so the price didn't move (the user, Nov 29 1:00 PM: "why don't we do this then see what happens").
+    if (q && a >= q.from && b <= q.to + CALM_MAX_GAP_MS) continue;
+    return false;
+  }
   return true;
 }
 const BACKFILL_AT = new Map<string, number>();
+/**
+ * Per coin, the stretch [from, to] that one fetch of Coinbase's recent trades covered with no hole: from its oldest trade
+ * to the moment it was fetched. Recorded only when that reaches back past the last minute, so a gap between trades in it
+ * is real quiet (no trades), not missing data. XRP/ETH often go 15-20 s without a trade, which made a fresh copy's calm
+ * reading "unknown" (15 times on Nov 29, none of them a lost trade).
+ */
+const QUIET = new Map<string, { from: number; to: number }>();
 
 /**
  * Fills the bot's own price history from Coinbase's recent trades when it doesn't cover the last minute (a fresh server
@@ -659,6 +676,8 @@ export function backfillSpotHistory(product: string, trades: { time: string; pri
     .map((t) => [Date.parse(t.time), Number(t.price)] as [number, number])
     .filter(([t, p]) => Number.isFinite(t) && p > 0 && t >= nowMs - 150_000 && t <= nowMs)
     .sort((a, b) => a[0] - b[0]);
+  const times = trades.map((t) => Date.parse(t.time)).filter((t) => Number.isFinite(t) && t <= nowMs);
+  if (times.length && Math.min(...times) <= nowMs - 60_000) QUIET.set(product, { from: Math.min(...times), to: nowMs });
   if (!add.length) return;
   const merged = [...add, ...(SPOT_HIST.get(product) ?? [])].sort((a, b) => a[0] - b[0]);
   const out: [number, number][] = [];
