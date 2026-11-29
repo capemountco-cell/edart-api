@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inBusyHours, clearHighBuys, isHighPosition, markHighBuy, spotHistoryDense, ownPriceAt, backfillSpotHistory, spotHistoryCovers, calmReading, clearSpotHistory, isHighConfidence, recordSpot, choose, decide, outcomeAverage, fillIsBuy, kellyCents, orderBody, sigmaFromCloses, type Candidate, type Day, type Limits, type Position } from "./apitrade";
+import { isTrialCoin, isTrialTicker, inBusyHours, clearHighBuys, isHighPosition, markHighBuy, spotHistoryDense, ownPriceAt, backfillSpotHistory, spotHistoryCovers, calmReading, clearSpotHistory, isHighConfidence, recordSpot, choose, decide, outcomeAverage, fillIsBuy, kellyCents, orderBody, sigmaFromCloses, type Candidate, type Day, type Limits, type Position } from "./apitrade";
 import { COINS } from "./kalshi";
 import type { ZecMarket } from "./kalshi";
 import type { Rules } from "./rules";
@@ -341,6 +341,25 @@ describe("API trading decisions", () => {
     const day = decide(m, 729, sigma, flat, 10000, fresh, big, "ZEC", r, rising, { ...ctx, nowMs: Date.parse("2026-11-29T20:00:00Z") }).order!;
     const nite = decide(m, 729, sigma, flat, 10000, fresh, big, "ZEC", r, rising, { ...ctx, nowMs: Date.parse("2026-11-29T11:00:00Z") }).order!;
     expect(nite.count).toBeLessThan(day.count * 0.6);
+  });
+
+  it("a trial coin buys only during its trial, at most maxBetCents, and only it (not BTC) may skip the coin list", async () => {
+    const { DEFAULT_RULES } = await import("./rules");
+    const conf = { minSecondsLeft: 300, maxSecondsLeft: 600, maxMove1: 0.00026, highScale: 1.5, lowScale: 0.5 };
+    const r = { ...DEFAULT_RULES, takeProfit: 0.25, trendMinutes: 15, bounce: { fromCents: 65, toCents: 72, betCents: 400, minSecondsLeft: 600, withMove: true, maxRiseCents: 0, minMove5: 0.0004, coins: ["BTC"], confidence: conf, trialCoins: { coins: ["NEAR"], until: "2026-11-29T22:55:00Z", maxBetCents: 50 } } };
+    const rising = 1 / 100 / (15 * 60);
+    const mk = market({ ticker: "KXNEAR15M-T", secondsLeft: 450, upAsk: 68, upBid: 66, downAsk: 34, downBid: 32 });
+    const big = { ...limits, maxSpentCentsPerDay: 1e9 };
+    const ctx = { move1: 0.0001, range1: 0.0001, openUpCents: 50, move5: null };
+    const during = decide(mk, 729, sigma, flat, 10000, fresh, big, "NEAR", r, rising, { ...ctx, nowMs: Date.parse("2026-11-29T22:00:00Z") });
+    expect(during.order).toMatchObject({ action: "buy", outcome: "yes" });
+    expect(during.order!.count * during.order!.priceCents).toBeLessThanOrEqual(50);
+    const after = decide(mk, 729, sigma, flat, 10000, fresh, big, "NEAR", r, rising, { ...ctx, nowMs: Date.parse("2026-11-29T22:56:00Z") });
+    expect(after.order).toBeNull();
+    expect(after.quant.verdict).toContain("trades BTC only");
+    // BTC itself is unaffected by the cap.
+    const btc = decide({ ...mk, ticker: "KXBTC15M-T" }, 729, sigma, flat, 10000, fresh, big, "BTC", r, rising, { ...ctx, nowMs: Date.parse("2026-11-29T22:00:00Z") });
+    expect(btc.order!.count * btc.order!.priceCents).toBeGreaterThan(50);
   });
 
   it("records a high-confidence buy so its position holds to the close", async () => {
@@ -833,5 +852,19 @@ describe("bounce.lossStreak", () => {
     expect(cost(1)).toBeGreaterThan(90);
     expect(cost(2)).toBeLessThan(cost(1) * 0.8);
     expect(cost(3)).toBeLessThan(cost(1) * 0.55);
+  });
+});
+
+describe("trial coins (bounce.trialCoins)", () => {
+  const b = { trialCoins: { coins: ["NEAR", "HYPE", "BNB"], until: "2026-11-29T22:55:00Z", maxBetCents: 50 } };
+  it("may buy only until the trial's end time", () => {
+    expect(isTrialCoin(b, "near", Date.parse("2026-11-29T22:00:00Z"))).toBe(true);
+    expect(isTrialCoin(b, "NEAR", Date.parse("2026-11-29T22:55:01Z"))).toBe(false);
+    expect(isTrialCoin(b, "BTC", Date.parse("2026-11-29T22:00:00Z"))).toBe(false);
+    expect(isTrialCoin({}, "NEAR", 0)).toBe(false);
+  });
+  it("knows a trial coin's tickers, so their trades stay out of the other coins' streaks and levels", () => {
+    expect(isTrialTicker(b, "KXBNB15M-26NOV291700-00")).toBe(true);
+    expect(isTrialTicker(b, "KXBTC15M-26NOV291700-00")).toBe(false);
   });
 });

@@ -14,6 +14,7 @@ import {
   moveSince,
   zecSpot,
   HARD_MAX_STAKE_CENTS,
+  isTrialTicker,
   type Candidate,
   type Position,
 } from "@/lib/apitrade";
@@ -172,8 +173,13 @@ export const Route = createFileRoute("/api/kalshi/tick")({
               funding = `couldn't move cash to the crypto shard: ${e instanceof Error ? e.message : String(e)}`;
             }
           }
+          // Trial coins (bounce.trialCoins) are looked at only during the trial and 20 minutes after it (to finish any
+          // trade still open), so they cost no market reads otherwise.
+          const tcr = RULES.bounce?.trialCoins;
+          const LOOKED = COINS.filter((c) => !tcr || !tcr.coins.includes(c.coin) || now < Date.parse(tcr.until) + 20 * 60_000);
+          const trialT = (ticker: string) => isTrialTicker(RULES.bounce, ticker);
           const [found, held, balance, ledger] = await Promise.all([
-            Promise.all(COINS.map((c) => currentMarket(c.series, now).catch((e: unknown) => (e instanceof Error ? e : new Error(String(e)))))),
+            Promise.all(LOOKED.map((c) => currentMarket(c.series, now).catch((e: unknown) => (e instanceof Error ? e : new Error(String(e)))))),
             positions(creds),
             balanceCents(creds),
             dayLedger(creds, body.daySinceSec),
@@ -210,7 +216,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           if (!blocked && fromRunner) blocked = breakerState(breaker, Date.now()).blocked;
           // Buys and spending for the daily limits, from Kalshi's own fills.
           const day = { buys: ledger.buys, spentCents: ledger.spentCents };
-          const open = COINS.flatMap((coin, i) => {
+          const open = LOOKED.flatMap((coin, i) => {
             const m = found[i];
             return m && !(m instanceof Error) ? [{ coin, market: m as ZecMarket }] : [];
           });
@@ -241,7 +247,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           if (RULES.bounce?.followLeader) {
             for (const { coin, market } of open) {
               const pos = held.get(market.ticker);
-              if (!pos || pos.side === "none") continue;
+              if (!pos || pos.side === "none" || trialT(market.ticker)) continue;
               const pk = await peakBid(creds, coin, market.ticker, pos).catch(() => null);
               const key = `${windowOf(market.ticker)}|${pos.side}`;
               const lead = { heldSeconds: pk?.heldSeconds ?? 0, bid: pos.side === "up" ? market.upBid : market.downBid, entry: pos.entryCents, lost: false, coin: coin.coin };
@@ -249,6 +255,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
               if (!was || lead.heldSeconds > was.heldSeconds) leaders.set(key, lead);
             }
             for (const t of ledger.trades) {
+              if (trialT(t.ticker)) continue;
               const key = `${windowOf(t.ticker)}|${t.side}`;
               if (t.profitCents < -0.5 && !leaders.has(key)) leaders.set(key, { heldSeconds: 0, bid: null, entry: 0, lost: true, coin: t.ticker.replace(/^KX|15M-.*$/g, "") });
             }
@@ -295,7 +302,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           let autoLevel: number | null = null;
           if (RULES.bounce?.autoLevel) {
             try {
-              const recent = await recentTrades(creds, RULES.drawdownStop?.days ?? 1);
+              const recent = (await recentTrades(creds, RULES.drawdownStop?.days ?? 1)).filter((t) => !trialT(t.ticker));
               const al = autoLevelRules(RULES, recent);
               R = al.rules;
               autoLevel = al.level;
@@ -308,7 +315,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           }
           // Losses in a row among today's closed trades (bounce.lossStreak shrinks bets right away).
           let lossStreak = 0;
-          for (const t of [...ledger.trades].sort((a, b) => b.closedAt.localeCompare(a.closedAt))) {
+          for (const t of [...ledger.trades].filter((t) => !trialT(t.ticker)).sort((a, b) => b.closedAt.localeCompare(a.closedAt))) {
             // Token bets (under 25c): a token loss doesn't count (data, not risk) but a token win ends the streak, so
             // full size comes back once the market is winning again.
             if (t.costCents < 25) { if (t.profitCents > 0.5) break; continue; }
@@ -319,7 +326,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           let openUnderwater = false;
           for (const { market: mk } of open) {
             const p = held.get(mk.ticker);
-            if (!p || p.side === "none" || !(p.entryCents > 0) || p.contracts * p.entryCents < 25) continue;
+            if (!p || p.side === "none" || !(p.entryCents > 0) || p.contracts * p.entryCents < 25 || trialT(mk.ticker)) continue;
             const bid = p.side === "up" ? mk.upBid : mk.downBid;
             if (bid != null && bid <= p.entryCents * 0.85) openUnderwater = true;
           }
@@ -344,7 +351,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           const mt = RULES.bounce?.minMove5OffInTrend;
           if (mt) {
             await Promise.all(open.map(async ({ coin }) => { try { pre.set(coin.coin, await spotSigma(coin)); } catch { /* read again below */ } }));
-            const moves = [...pre.values()].map((v) => v.move5).filter((v): v is number => v != null);
+            const moves = [...pre.entries()].filter(([c]) => !tcr?.coins.includes(c)).map(([, v]) => v.move5).filter((v): v is number => v != null);
             trendCoins = { up: moves.filter((v) => v >= mt.move).length, down: moves.filter((v) => -v >= mt.move).length };
           }
           const look = async (list: typeof open): Promise<Candidate[]> =>
