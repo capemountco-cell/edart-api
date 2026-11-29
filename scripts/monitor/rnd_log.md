@@ -269,3 +269,19 @@ Slice-scan flags unchanged, all handled.
 - Cheap-contract paper test (5-15c, 10-14 min left, hold to settle): out-of-sample now 139 buys, 11.5% won, -3.5c per $1 fee-free (was +10.1c at 109); the earlier gain came from DOGE/ZEC (both paused). STOPPED: no live test. Removed from the "continues" list.
 - Live since 11:27: 12 trades, 6 won, -$0.35 (last 5 won); counting only trades the current rules would take (calm + swing check): 8 trades, 5 won, +$0.26.
 Slice-scan flags unchanged, all handled.
+
+## 2026-11-29 17:05 UTC: recheck of "no setups" skips (MISSED-HIGH) and the inflated last-minute move
+Asked: "are you rechecking if this was correct too?" Recomputed the high-confidence test from raw log prices, independent
+of the bot's own skip text (5-10 min left, no position, BTC/ETH/XRP, coin moved >4 bp one way over 15 min, ask on that
+side 65-72%, last minute calm by the log: move <=2.6 bp, swing <=5 bp).
+- "no 65-72 price on the side the coin moves toward": 0 wrong skips in 24 h. Spot-checked BTC 16:50-16:51 (Up 66-70%,
+  BTC +5 bp vs window open): the bot's direction is the 15-min move vs the 1-minute candle (16:35 close 59977, 16:36
+  close 60014), and BTC at 59967-59970 was below both, so "moving down": correct by the rule. Added MISSED-HIGH to
+  bug_check.sql so this recompute runs every 15 min.
+- "moved X bp in the last minute": 33 ticks in 8 windows where the bot said 3-9 bp but the log shows <=2.6 bp. Cause:
+  calmReading takes the larger of the bot's own 60 s move and the candle move (apitrade.ts:619); the candles lag a few
+  minutes, so that number is really a 2-4 minute move. Mostly right after deploys (12:50, 12:52, 13:06, 16:05).
+  Replaying the 8 skipped windows with the real exits (+25% target, -30% cut, first touch on the log):
+  4 targets (BTC 12:52, XRP 13:06, ETH 15:09, ETH 16:08), 4 cuts (ETH 12:50, ETH 14:21, XRP 15:51, BTC 16:05).
+  About -5% of a stake per trade before fees: the candle term screened out losers as often as winners. No rule change
+  (working rule 3). Open item: the skip text should say the move came from the candles (a few minutes), not "last minute".
