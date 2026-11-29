@@ -108,7 +108,7 @@ export function decide(
   /** Now, and today's closed-trade profit (Kalshi's numbers), for the rules' guards. */
   /** peakBid: the held side's best bid since it was bought (cents), for judging the trade live. */
   /** heldSeconds: how long the held trade has been held (since its latest buy). */
-  context: { nowMs?: number; dayProfitCents?: number | null; tradedHere?: boolean; peakBid?: number | null; heldSeconds?: number | null; blocked?: string | null; openUpCents?: number | null; positionKey?: string; lostHere?: boolean; follow?: { up?: string | null; down?: string | null }; move5?: number | null; move1?: number | null; prevEfficiency?: number | null; coinCold?: string | null; lossStreak?: number; trendCoins?: { up: number; down: number } | undefined } = {},
+  context: { nowMs?: number; dayProfitCents?: number | null; tradedHere?: boolean; peakBid?: number | null; heldSeconds?: number | null; blocked?: string | null; openUpCents?: number | null; positionKey?: string; lostHere?: boolean; follow?: { up?: string | null; down?: string | null }; move5?: number | null; move1?: number | null; prevEfficiency?: number | null; prevSide?: "up" | "down" | null; coinCold?: string | null; lossStreak?: number; trendCoins?: { up: number; down: number } | undefined } = {},
 ): Decision {
   // Busy hours (the rules' busyHours): smaller bets and, when set, a tighter loss cut.
   const busy = rules.busyHours !== null && inBusyHours(rules.busyHours, context.nowMs ?? Date.now());
@@ -167,6 +167,7 @@ export function decide(
   const modeName = rules.manualMode ? "manual mode" : "bounce test";
   let bounceSide: "up" | "down" | null = null;
   let highConf = false;
+  let medConf = false;
   if (rules.manualMode || bounce) {
     if (position.side !== "none" && position.entryCents > 0) {
       const bid = position.side === "up" ? market.upBid : market.downBid;
@@ -249,13 +250,17 @@ export function decide(
       // Confidence (bounce.confidence): 5-10 min left and a calm last minute (no spike) was the one group that made money
       // on the 2-second log (rnd_log 2026-11-29 11:30 UTC); those buys skip the timing, don't-chase and signal A filters.
       highConf = isHighConfidence(bounce, bounceSide, market.secondsLeft, context.move1);
+      // Medium confidence (bounce.confidence.medium): an early buy (10-13 min left) only when the previous window ended on
+      // this side (the trend is carrying on) and the coin hasn't already run in the last 5 minutes (not chasing).
+      medConf = !highConf && isMediumConfidence(bounce, bounceSide, market.secondsLeft, context.move5, context.prevSide);
+      const tiered = highConf || medConf;
       if (bounce.coins && !bounce.coins.includes(coin.toUpperCase())) {
         bounceSide = null;
         quant.verdict = `NO BUY: bounce test trades ${bounce.coins.join(", ")} only`;
-      } else if (market.secondsLeft < bounce.minSecondsLeft && !highConf) {
+      } else if (market.secondsLeft < bounce.minSecondsLeft && !tiered) {
         bounceSide = null;
         quant.verdict = `NO BUY: bounce test, under ${minutesText(bounce.minSecondsLeft)} left`;
-      } else if (bounce.maxSecondsLeft !== undefined && market.secondsLeft > bounce.maxSecondsLeft) {
+      } else if (bounce.maxSecondsLeft !== undefined && market.secondsLeft > bounce.maxSecondsLeft && !medConf) {
         // Prices jump around right after a window opens; wait for them to settle.
         bounceSide = null;
         quant.verdict = `NO BUY: window just opened; buys start ${Math.round((900 - bounce.maxSecondsLeft) / 60)} min in`;
@@ -278,12 +283,12 @@ export function decide(
         const moved = recentDrift * rules.trendMinutes * 60 * 100;
         quant.verdict = `NO BUY: bounce test waits for a ${(bounce.againstMove * 100).toFixed(1)}%+ ${rules.trendMinutes}-minute move against ${bounceSide === "up" ? "Up" : "Down"}; ${coin} moved ${moved >= 0 ? "+" : ""}${moved.toFixed(2)}%`;
         bounceSide = null;
-      } else if (!highConf && bounce.maxRiseCents !== undefined && (context.openUpCents === undefined || context.openUpCents === null)) {
+      } else if (!tiered && bounce.maxRiseCents !== undefined && (context.openUpCents === undefined || context.openUpCents === null)) {
         // Don't chase: without the window's opening price, don't buy.
         quant.verdict = `NO BUY: couldn't read where ${coin}'s window opened (don't-chase rule)`;
         bounceSide = null;
       } else if (
-        !highConf &&
+        !tiered &&
         bounce.maxRiseCents !== undefined &&
         (bounceSide === "up" ? market.upAsk! : market.downAsk!) > (bounceSide === "up" ? context.openUpCents! : 100 - context.openUpCents!) + bounce.maxRiseCents
       ) {
@@ -297,15 +302,15 @@ export function decide(
         // A coin that has been losing for the last few hours tends to keep losing for a while.
         quant.verdict = `NO BUY: ${context.coinCold} (coin cooldown)`;
         bounceSide = null;
-      } else if (!highConf && bounce.minMove5 !== undefined && !signalAOff(bounce, bounceSide, context.trendCoins, context.nowMs ?? Date.now()) && (context.move5 === undefined || context.move5 === null)) {
+      } else if (!tiered && bounce.minMove5 !== undefined && !signalAOff(bounce, bounceSide, context.trendCoins, context.nowMs ?? Date.now()) && (context.move5 === undefined || context.move5 === null)) {
         quant.verdict = `NO BUY: couldn't read ${coin}'s last 5 minutes on the exchange (signal A)`;
         bounceSide = null;
-      } else if (!highConf && bounce.minMove5 !== undefined && !signalAOff(bounce, bounceSide, context.trendCoins, context.nowMs ?? Date.now()) && (bounceSide === "up" ? context.move5! : -context.move5!) < bounce.minMove5) {
+      } else if (!tiered && bounce.minMove5 !== undefined && !signalAOff(bounce, bounceSide, context.trendCoins, context.nowMs ?? Date.now()) && (bounceSide === "up" ? context.move5! : -context.move5!) < bounce.minMove5) {
         // Signal A: Kalshi's price ticks toward a side on noise; the coin itself must be moving that way.
         const toward = (bounceSide === "up" ? context.move5! : -context.move5!) * 100;
         quant.verdict = `NO BUY: ${coin} moved ${toward >= 0 ? "+" : ""}${toward.toFixed(3)}% toward ${bounceSide === "up" ? "Up" : "Down"} in 5 min; needs +${(bounce.minMove5 * 100).toFixed(2)}% (signal A)`;
         bounceSide = null;
-      } else if (bounce.skipAfterTrend && !trendShadow(bounce.skipAfterTrend, context.nowMs ?? Date.now()) && context.prevEfficiency != null && context.prevEfficiency >= bounce.skipAfterTrend.efficiency) {
+      } else if (!medConf && bounce.skipAfterTrend && !trendShadow(bounce.skipAfterTrend, context.nowMs ?? Date.now()) && context.prevEfficiency != null && context.prevEfficiency >= bounce.skipAfterTrend.efficiency) {
         quant.verdict = `NO BUY: ${coin}'s previous window moved hard one way (efficiency ${context.prevEfficiency.toFixed(2)}); big runs tend to snap back (signal B)`;
         bounceSide = null;
       } else if (bounce.followLeader && context.follow?.[bounceSide]) {
@@ -315,7 +320,7 @@ export function decide(
       } else {
         const ask = (bounceSide === "up" ? market.upAsk : market.downAsk)!;
         quant.verdict = `BUY ${bounceSide === "up" ? "UP" : "DOWN"}: bounce test, ask ${ask}¢ in ${band}; sells at ${Math.min(99, Math.ceil(Math.ceil(ask) * (1 + rules.takeProfit)))}¢`;
-        if (bounce.confidence) quant.verdict += highConf ? " · high confidence, bigger bet" : " · low confidence, smaller bet";
+        if (bounce.confidence) quant.verdict += highConf ? " · high confidence, bigger bet" : medConf ? " · medium confidence (trend carrying on), half bet" : " · low confidence, smaller bet";
         // Signal A in shadow (bounce.minMove5Shadow): buy anyway, but say it would have skipped, for the tally.
         if (bounce.minMove5 !== undefined && signalAOff(bounce, bounceSide, context.trendCoins, context.nowMs ?? Date.now()) && context.move5 != null && (bounceSide === "up" ? context.move5 : -context.move5) < bounce.minMove5)
           quant.verdict += ` · signal A would skip (moved ${((bounceSide === "up" ? context.move5 : -context.move5) * 100).toFixed(3)}%${bounce.minMove5Shadow ? "" : `; off: ${context.trendCoins?.[bounceSide] ?? 0} coins trending ${bounceSide}`})`;
@@ -394,7 +399,7 @@ export function decide(
     // Strong signal (bounce.strongMove): a bigger bet when the coin itself moved clearly our way.
     const toward = context.move5 == null ? null : bounceSide === "up" ? context.move5 : -context.move5;
     // With bounce.confidence set, the confidence tier replaces the strong-move boost.
-    const strongScale = bounce.confidence ? (highConf ? bounce.confidence.highScale : bounce.confidence.lowScale) : bounce.strongMove && toward !== null && toward >= bounce.strongMove.min ? bounce.strongMove.scale : 1;
+    const strongScale = bounce.confidence ? (highConf ? bounce.confidence.highScale : medConf && bounce.confidence.medium ? bounce.confidence.medium.scale : bounce.confidence.lowScale) : bounce.strongMove && toward !== null && toward >= bounce.strongMove.min ? bounce.strongMove.scale : 1;
     // Losing streak (bounce.lossStreak): smaller bets right away after 2 or 3 losses in a row, back to full after a win.
     const streak = context.lossStreak ?? 0;
     const streakScale = bounce.lossStreak && streak >= 3 ? bounce.lossStreak.after3 : bounce.lossStreak && streak >= 2 ? bounce.lossStreak.after2 : 1;
@@ -659,6 +664,14 @@ export function signalAOff(
 export function isHighConfidence(bounce: Bounce, side: "up" | "down" | null, secondsLeft: number, move1: number | null | undefined): boolean {
   const c = bounce.confidence;
   return !!c && side !== null && secondsLeft >= c.minSecondsLeft && secondsLeft <= c.maxSecondsLeft && move1 != null && Math.abs(move1) <= c.maxMove1;
+}
+
+/** Medium confidence (bounce.confidence.medium): minSecondsLeft-maxSecondsLeft left, the previous window ended on this side, and the coin moved less than maxMove5 toward it in 5 minutes. */
+export function isMediumConfidence(bounce: Bounce, side: "up" | "down" | null, secondsLeft: number, move5: number | null | undefined, prevSide: "up" | "down" | null | undefined): boolean {
+  const m = bounce.confidence?.medium;
+  if (!m || side === null || move5 == null || !prevSide) return false;
+  const toward = side === "up" ? move5 : -move5;
+  return secondsLeft >= m.minSecondsLeft && secondsLeft <= m.maxSecondsLeft && prevSide === side && toward < m.maxMove5;
 }
 
 export function moveOver(spot: number, closes: Closes, minutes: number, nowMs = Date.now()): number | null {

@@ -490,6 +490,8 @@ export function previousTicker(series: string, closeTime: string): string {
 }
 
 const EFF_CACHE = new Map<string, number | null>();
+/** The previous window's last 1-minute Kalshi mid (Up), cached with its efficiency; >50 means Up was ahead at the close. */
+const PREV_MID = new Map<string, number>();
 const EFF_MISS = new Map<string, number>();
 /**
  * How hard the previous window moved one way: |net change| / total movement of
@@ -515,6 +517,7 @@ export async function previousEfficiency(series: string, closeTime: string): Pro
         let total = 0;
         for (let i = 1; i < mids.length; i++) total += Math.abs(mids[i]! - mids[i - 1]!);
         eff = total > 0 ? Math.abs(mids[mids.length - 1]! - mids[0]!) / total : 0;
+        PREV_MID.set(ticker, mids[mids.length - 1]!);
       }
     }
   } catch {
@@ -524,6 +527,13 @@ export async function previousEfficiency(series: string, closeTime: string): Pro
   else EFF_MISS.set(ticker, Date.now());
   if (EFF_CACHE.size > 200) EFF_CACHE.delete(EFF_CACHE.keys().next().value!);
   return eff;
+}
+
+/** Which side the previous window ended on (from its last 1-minute mid, read by previousEfficiency); null when unknown or too close to call. */
+export function previousWinner(series: string, closeTime: string): "up" | "down" | null {
+  const mid = PREV_MID.get(previousTicker(series, closeTime));
+  if (mid === undefined || Math.abs(mid - 50) < 20) return null;
+  return mid > 50 ? "up" : "down";
 }
 
 /** A market's live best prices and depth from its order book; null when it can't be read. */

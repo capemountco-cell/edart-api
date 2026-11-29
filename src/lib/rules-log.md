@@ -286,3 +286,18 @@ Keep or bring back at the next hourly check on live numbers; ZEC returns once re
   - SOL, live 7 days: n 96, -3.9c, halves -1.0 / -6.8; high-confidence replay n 4, -20.3c (too few to judge alone).
   - Shrink, not skip, so live data keeps coming (the user: "we should be gathering real data now").
   - Review with the confidence test, ~12:50 UTC: go to a full skip if Down/SOL keep losing on 15+ live high-confidence trades, back to 1.0 if they win.
+- 2026-11-29 12:05 UTC: ONE-HOUR LIVE TEST, medium-confidence early buys (the user: "Shouldn't we back early buys at half size ... tied to our confidence"; "Early buys do well in a trend and badly in choppy hours. Can't we do something about this").
+  - New bounce.confidence.medium {minSecondsLeft 600, maxSecondsLeft 780, maxMove5 0.0005, scale 0.5}.
+  - An early buy (10-13 min left, the side the coin moves toward, 65-72%) is allowed only when:
+    - the previous 15-min window of that coin ended on the same side (the trend is carrying on);
+    - the coin moved less than 0.05% toward the side in the last 5 minutes (not chasing a run).
+  - These buys bet 0.5x and skip don't-chase, signal A and signal B.
+  - Evidence, 2-second log, early entries with exits:
+    - previous same side and calm: n 16, 69% won, +11.4c per $1, halves +7.9 / +12.6;
+    - previous same side, already ran: n 38, -1.7c;
+    - previous opposite side, calm: n 25, -5.1c;
+    - previous opposite side, already ran: n 25, -20.9c (the worst group);
+    - all four coins agreeing did NOT separate winners (-4.8c), so it isn't used.
+  - The previous-window split did not help high-confidence buys, so they are unchanged.
+  - Bug fixed with it: the candle reads (window open, previous window) were gated to minSecondsLeft-maxSecondsLeft, which became empty when early buys went off (600 > 599). They now also run in the medium window.
+  - n 16 is small and was found in-sample; half size limits the risk. Review with the 12:50 UTC review: each medium buy against the skipped early buys.
