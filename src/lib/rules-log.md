@@ -339,3 +339,7 @@ Keep or bring back at the next hourly check on live numbers; ZEC returns once re
   - Medium buys are capped at 1.5% of the balance (about $0.39 now; a quarter of that on SOL or the Down side) whatever the general level does.
   - Only the high-confidence ladder (3/4.5/6/8/10%) can grow bets.
   - Low stays at the ~10-12c token.
+- 2026-11-29 13:15 UTC: the user's clarification ("at high confidence the next trade could be at level 5"): the token-after-a-loss rule no longer shrinks HIGH-confidence buys.
+  - After a loss, or while an open trade is 15%+ down, only medium buys drop to the ~10-12c token (low is always the token).
+  - High confidence keeps the size its own ladder gives: 3-10%, stepped by high-confidence results only, so high-confidence losses still pull it down to 3%.
+  - lossStreak after2/after3 1 (no halving): the token rule already covers the other tiers.

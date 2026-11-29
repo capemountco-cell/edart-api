@@ -354,13 +354,18 @@ describe("API trading decisions", () => {
     const cost = (streak: number) => { const o = decide(m, 729, sigma, flat, 10000, fresh, big, "ZEC", r, rising, { move1: 0.0001, lossStreak: streak }).order!; return o.count * o.priceCents; };
     expect(cost(0)).toBeGreaterThan(100); // high confidence, full size
     expect(cost(2)).toBeGreaterThan(50); // after 2: half size
-    expect(cost(3)).toBeLessThanOrEqual(12); // after 3: the token bet
+    expect(cost(3)).toBeGreaterThan(50); // high confidence keeps its own size even after 3 losses (only halved by after3)
     // flatAfter 1 (the user: "a single loss should do this"): the token bet right after one loss, and while an open trade is 15%+ down.
     const r1: Rules = { ...r, bounce: { ...r.bounce!, lossStreak: { after2: 0.5, after3: 0.5, flatAfter: 1, flatWhileUnderwater: true } } };
     const cost1 = (ctx: { lossStreak?: number; openUnderwater?: boolean }) => { const o = decide(m, 729, sigma, flat, 10000, fresh, big, "ZEC", r1, rising, { move1: 0.0001, ...ctx }).order!; return o.count * o.priceCents; };
     expect(cost1({ lossStreak: 0 })).toBeGreaterThan(100);
-    expect(cost1({ lossStreak: 1 })).toBeLessThanOrEqual(12);
-    expect(cost1({ lossStreak: 0, openUnderwater: true })).toBeLessThanOrEqual(12);
+    // High confidence (450 s left, calm) is not tokenized after a loss; a medium buy (700 s, trend carrying on) is.
+    expect(cost1({ lossStreak: 1 })).toBeGreaterThan(40);
+    const medR: Rules = { ...r1, bounce: { ...r1.bounce!, maxSecondsLeft: 780, confidence: { ...conf, medium: { minSecondsLeft: 600, maxSecondsLeft: 780, maxMove5: 0.0005, scale: 0.5 } } } };
+    const medCost = (ctx: { lossStreak?: number; openUnderwater?: boolean }) => { const o = decide(market({ secondsLeft: 700, upAsk: 68, upBid: 66, downAsk: 34, downBid: 32 }), 729, sigma, flat, 10000, fresh, big, "ZEC", medR, rising, { move1: 0.0001, prevSide: "up", move5: 0.0002, openUpCents: 50, ...ctx }).order!; return o.count * o.priceCents; };
+    expect(medCost({ lossStreak: 0 })).toBeGreaterThan(40);
+    expect(medCost({ lossStreak: 1 })).toBeLessThanOrEqual(12);
+    expect(medCost({ lossStreak: 0, openUnderwater: true })).toBeLessThanOrEqual(12);
   });
 
   it("refuses a buy past a daily limit or the balance, and says why", () => {

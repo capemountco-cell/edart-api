@@ -320,7 +320,7 @@ export function decide(
       } else {
         const ask = (bounceSide === "up" ? market.upAsk : market.downAsk)!;
         quant.verdict = `BUY ${bounceSide === "up" ? "UP" : "DOWN"}: bounce test, ask ${ask}¢ in ${band}; sells at ${Math.min(99, Math.ceil(Math.ceil(ask) * (1 + rules.takeProfit)))}¢`;
-        if (bounce.lossStreak?.flatAfter !== undefined && ((context.lossStreak ?? 0) >= bounce.lossStreak.flatAfter || (bounce.lossStreak.flatWhileUnderwater && context.openUnderwater)))
+        if (!highConf && bounce.lossStreak?.flatAfter !== undefined && ((context.lossStreak ?? 0) >= bounce.lossStreak.flatAfter || (bounce.lossStreak.flatWhileUnderwater && context.openUnderwater)))
           quant.verdict += (context.lossStreak ?? 0) >= bounce.lossStreak.flatAfter ? " · after a loss: token bet until a win" : " · an open trade is 15%+ down: token bet";
         if (bounce.confidence) quant.verdict += highConf ? " · high confidence, bigger bet" : medConf ? " · medium confidence (trend carrying on), half bet" : " · low confidence, smaller bet";
         // Signal A in shadow (bounce.minMove5Shadow): buy anyway, but say it would have skipped, for the tally.
@@ -416,9 +416,12 @@ export function decide(
     // data at almost no cost (the user, Nov 29: "if it's truly really low confidence we only bet cents like $0.10").
     // Losing streak (bounce.lossStreak.flatAfter): after that many real-size losses in a row, every tier drops to the
     // token bet until a win, so stacked losses cost cents and earlier profits don't evaporate (the user, Nov 29).
+    // High confidence keeps its own size (the user, Nov 29: "at high confidence the next trade could be at level 5"):
+    // its ladder already drops on high-confidence losses. The token-after-a-loss rule shrinks only the other tiers.
     const streakFlat =
-      (bounce.lossStreak?.flatAfter !== undefined && (context.lossStreak ?? 0) >= bounce.lossStreak.flatAfter) ||
-      (bounce.lossStreak?.flatWhileUnderwater === true && context.openUnderwater === true);
+      !highConf &&
+      ((bounce.lossStreak?.flatAfter !== undefined && (context.lossStreak ?? 0) >= bounce.lossStreak.flatAfter) ||
+        (bounce.lossStreak?.flatWhileUnderwater === true && context.openUnderwater === true));
     const lowFlat = bounce.confidence?.lowBetCents !== undefined && ((!highConf && !medConf) || streakFlat) ? Math.max(MIN_STAKE_CENTS, bounce.confidence.lowBetCents) + 2 : null; // +2: contracts round down to 0.01, so a bare 10c can land under the minimum stake
     // Medium confidence never climbs (the user, Nov 29: "only high confidence is tied to higher bets"): capped at
     // bounce.confidence.medium.maxFraction of the balance whatever the general level says.
