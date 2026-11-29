@@ -306,3 +306,14 @@ the 66 high entries ENDED ON THE WINNING SIDE 50 times (76%, paid ~68%). Per $1 
 - hold to settlement, no exits at all: +10.7 (halves +4.8 / +19.4), 16 full losses of 66
 Passes rule 3 (both halves after fees) only as a pure hold. That turns off hold-to-settle-with-floor and the
 last-2-minute sale for high trades, which need the user's yes. Asked, not shipped.
+
+## 2026-11-29 17:20 UTC: hold vs exits by high subgroup, and a $23 / $30 day (hold_sim.py)
+Same 67 high + 46 medium entries; c per $1, hold (half 1 / half 2) vs live exits (half 1 / half 2):
+price 65-68 hold +18.9 (+20.2/+17.9) vs exits -2.2; 69-72 hold +4.0 (-16.8/+24.8) vs -1.5; 5-8 min left hold +17.5
+(+16.7/+18.2) vs +3.2; 8-10 min hold +8.6 (-6.8/+22.6) vs -4.1; BTC hold +10.7 (+11.2/+10.2) vs +0.1; ETH hold +2.8
+(-15.7/+21.3) vs +5.1; XRP hold +23.0 vs -13.0. Holding beats the exits in every subgroup but ETH (mixed), so no
+two-tier split yet (65-68 / 5-8 min are the strongest holds; 69-72 is the weakest; revisit with more data).
+Medium held to the close: +10.5 (-5.4/+33.0) vs exits +1.9 (+1.7/+2.3): not stable, medium keeps its exits.
+Balance over the 20 h (sizes as live: high 4.5%, 9% with hourBoost; medium 1.5%, token after a loss; no low tokens):
+$23 -> old exits $22.07 (-4%, worst drop 15%); high holds $41.04 (+78%, worst drop 23%); high holds without
+hourBoost $31.64 (+38%, worst drop 15%). $30 -> $28.72 / $53.47 / $41.22. One day, fills at the ask, no slippage.
