@@ -21,7 +21,7 @@ import {
 } from "@/lib/apitrade";
 import { balanceCents, bestBidSince, COINS, credentialsFromEnv, fundCryptoShard, windowOpenMid, previousEfficiency, previousWinner, currentMarket, currentHourlyMarket, kalshi, liveQuote, ZEC_15M_SERIES, type Coin, type ZecMarket } from "@/lib/kalshi";
 import { RULES } from "@/lib/rules";
-import { hourlyTest } from "@/lib/hourly";
+import { hourlyTest, hourlyFavStep, isHourlyFavPosition } from "@/lib/hourly";
 import { fadeTest, isFadePosition } from "@/lib/fade";
 import { loadCutTimers, saveCutTimers } from "@/lib/cuttimer";
 import { bounceBetCents, breaker, breakerState, noteOrder, sellWithinHeld, withinSizeCap } from "@/lib/guards";
@@ -164,6 +164,9 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           const now = Date.now();
           // One-off hourly Bitcoin test (the user's request, Nov 28 evening): runs only inside its fixed window, never blocks the bot.
           const hourlyP = fromRunner ? hourlyTest(creds, now).catch((e: unknown) => ({ verdict: `hourly test error: ${message(e)}` })) : Promise.resolve(null);
+          // Hourly favourite trial (rules.json hourlyFav): NO at 90-95% about 15 min before a Bitcoin hourly close, capped, held to the close.
+          const FAV = RULES.hourlyFav ?? null;
+          const favP = fromRunner ? hourlyFavStep(creds, now, FAV).catch((e: unknown) => ({ verdict: `hourly favourite error: ${message(e)}` })) : Promise.resolve(null);
           // Cash on another Kalshi shard can't pay for crypto orders: move it over first (the server timer only).
           let funding: string | null = null;
           if (fromRunner) {
@@ -182,7 +185,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           // Hourly coins look at the strike already held (so it's always managed), else the one nearest 68c.
           const heldP = positions(creds);
           const marketFor = (c: Coin) =>
-            c.hourly ? heldP.then((h) => currentHourlyMarket(c.series, [...h.keys()].find((t) => t.startsWith(`${c.series}-`)) ?? null, now)) : currentMarket(c.series, now);
+            c.hourly ? heldP.then((h) => currentHourlyMarket(c.series, [...h].find(([t, p]) => t.startsWith(`${c.series}-`) && !isHourlyFavPosition(FAV, t, p))?.[0] ?? null, now)) : currentMarket(c.series, now);
           const [found, held, balance, ledger] = await Promise.all([
             Promise.all(LOOKED.map((c) => marketFor(c).catch((e: unknown) => (e instanceof Error ? e : new Error(String(e)))))),
             heldP,
@@ -214,6 +217,8 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           // The one-hour fade test's positions (cheap sides, under 50c) are held to the close: the main bot leaves them alone.
           const fadeHeld = new Set<string>();
           for (const [t, p] of held) if (isFadePosition(p.entryCents, now)) { fadeHeld.add(t); held.delete(t); }
+          // The hourly favourite trial's positions are held to the close too (and don't count as the hourly trial's strike).
+          for (const [t, p] of held) if (isHourlyFavPosition(FAV, t, p)) held.delete(t);
           // Loss-cut grace timers survive between steps (each step may run on a fresh server instance).
           const timerKeys = [...held].flatMap(([t, p]) => { const k = `${t}|${p.side}|${p.contracts}|${Math.round(p.entryCents * 100)}`; return [k, `${k}|held`]; });
           await loadCutTimers(timerKeys).catch(() => undefined);
@@ -680,6 +685,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
             // acts on several coins but orderError only covers the chosen one).
             autoLevel,
             hourly: await hourlyP,
+            hourlyFav: await favP,
             fade: await fadeP,
             buyProblems: [...actions.entries()]
               .filter(([c, a]) => c.decision.order?.action === "buy" && !a.placed && a.orderError)

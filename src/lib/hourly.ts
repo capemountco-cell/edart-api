@@ -87,3 +87,66 @@ export async function hourlyTest(creds: KalshiCredentials, nowMs: number): Promi
   }
   return { verdict: `hourly test: no buy (${cands.length} sides in 58-80c)${why.length ? `: ${why.join("; ")}` : ""}` };
 }
+
+/**
+ * HOURLY FAVOURITE TRIAL (research chat, Nov 30 01:20 UTC; the user's standing rule: "never say no to live data you
+ * implement this always for an hour ... and we limit the bet amount"). Rule found Nov 26 (1 pass of 747 tests,
+ * 259 trades, 96.5% won, +3.9c per $1) and held out of sample Nov 26-29 (36 trades, 36 won, +7.6c per $1, halves
+ * +7.3 / +7.8): about 15 minutes before an hourly KXBTCD close, buy NO on a strike whose NO costs 90-95c, strike
+ * within ~2% of Bitcoin's price, hold to settlement. Break-even is about 93-94% wins; one loss costs ~12 wins.
+ * Capped bet (maxBetCents), at most one trade per hour, held to the close: the main bot leaves these alone.
+ */
+export { hourlyFavConfig, type HourlyFav } from "@/lib/rules";
+import type { HourlyFav } from "@/lib/rules";
+
+/** A position this trial holds (NO on the series at the favourite's price): the main bot must leave it alone. */
+export function isHourlyFavPosition(cfg: HourlyFav | null, ticker: string, p: { side: string; entryCents: number }): boolean {
+  return !!cfg && ticker.startsWith(`${cfg.series}-`) && p.side === "down" && p.entryCents >= cfg.loCents - 5;
+}
+
+/** Bitcoin's latest price (Coinbase 1-minute close). */
+async function btcSpot(): Promise<number | null> {
+  const r = await fetch("https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=60", { headers: { "User-Agent": "edart-api" } });
+  if (!r.ok) return null;
+  const rows = (await r.json()) as number[][];
+  const c = Array.isArray(rows) && rows[0] ? rows[0][4] : null;
+  return typeof c === "number" && c > 0 ? c : null;
+}
+
+/** Picks the strike: NO priced loCents-hiCents (NO = 100 - YES bid), strike within strikeBand of spot, nearest the band's middle. */
+export function pickFavourite(cfg: HourlyFav, ms: RawMarket[], spot: number): { m: RawMarket; noCents: number } | null {
+  const mid = (cfg.loCents + cfg.hiCents) / 2;
+  const c = ms
+    .map((m) => ({ m, yb: cents(m.yes_bid_dollars) }))
+    .filter((x) => x.yb !== null && x.yb > 0 && typeof x.m.floor_strike === "number" && Math.abs(x.m.floor_strike / spot - 1) <= cfg.strikeBand)
+    .map((x) => ({ m: x.m, noCents: Math.round((100 - x.yb!) * 10) / 10 }))
+    .filter((x) => x.noCents >= cfg.loCents && x.noCents <= cfg.hiCents)
+    .sort((a, b) => Math.abs(a.noCents - mid) - Math.abs(b.noCents - mid));
+  return c[0] ?? null;
+}
+
+/** The trial's step. Null outside its window (quiet); otherwise what it did or why it didn't buy. */
+export async function hourlyFavStep(creds: KalshiCredentials, nowMs: number, cfg: HourlyFav | null): Promise<{ verdict: string; order?: Order; filled?: number } | null> {
+  if (!cfg || nowMs >= Date.parse(cfg.until) + 15 * 60_000) return null;
+  const closeSec = Math.ceil(nowMs / 3_600_000) * 3600;
+  if (closeSec * 1000 > Date.parse(cfg.until) + 60_000) return null; // only markets closing by `until`
+  const left = closeSec - nowMs / 1000;
+  if (left < cfg.minLeft || left > cfg.maxLeft) return null;
+  // At most one trade an hour: a NO buy at the favourite's price on this series since the hour opened.
+  const fills = await kalshi<{ fills?: { ticker: string; action?: string; outcome_side?: string; side?: string; no_price_dollars?: string }[] }>(
+    creds, "GET", `/portfolio/fills?min_ts=${closeSec - 3600}&limit=200`);
+  if ((fills.fills ?? []).some((f) => f.ticker.startsWith(`${cfg.series}-`) && f.action === "buy" && (f.outcome_side ?? f.side) === "no" && Number(f.no_price_dollars ?? 0) * 100 >= cfg.loCents - 5))
+    return { verdict: "hourly favourite: already bought this hour; holding to the close" };
+  const spot = await btcSpot();
+  if (spot === null) return { verdict: "hourly favourite: no Bitcoin price" };
+  const list = await kalshi<{ markets?: RawMarket[] }>(creds, "GET", `/markets?series_ticker=${cfg.series}&status=open&limit=1000`);
+  const ms = (list.markets ?? []).filter((m) => Date.parse(m.close_time) / 1000 === closeSec && m.strike_type === "greater");
+  const pick = pickFavourite(cfg, ms, spot);
+  if (!pick) return { verdict: `hourly favourite: no strike within ${(cfg.strikeBand * 100).toFixed(0)}% with NO at ${cfg.loCents}-${cfg.hiCents}% (${ms.length} strikes)` };
+  const price = Math.ceil(pick.noCents);
+  const count = Math.floor((cfg.maxBetCents / price) * 100) / 100;
+  if (count < 0.01) return { verdict: "hourly favourite: bet cap too small" };
+  const order: Order = { ticker: pick.m.ticker, outcome: "no", action: "buy", count, priceCents: price };
+  const placed = await place(creds, order, "hfav");
+  return { verdict: `hourly favourite: BUY NO (below ${pick.m.floor_strike}) ${pick.m.ticker} at ${price}%, ${count} contracts, holding to the close`, order, filled: placed.filled };
+}

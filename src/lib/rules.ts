@@ -60,6 +60,8 @@ export type Rules = {
   dailyLossFraction: number | null;
   /** The daily loss limit is off until this time (ISO), then back on by itself. */
   dailyLossOffUntil?: string;
+  /** The hourly favourite trial (hourly.ts hourlyFavStep): NO at 90-95% ~15 min before a Bitcoin hourly close. */
+  hourlyFav?: HourlyFav;
   /**
    * Manual mode: Monemetrics buys nothing on its own; the user trades by hand
    * and it only sells a held position once its bid is up takeProfit over the
@@ -201,7 +203,7 @@ export const RULE_RANGES = {
   trendWeight: [0, 3],
   trendMinutes: [3, 60],
   takeProfit: [0.05, 5],
-} as const satisfies Record<Exclude<keyof Rules, "stopLoss" | "onlyWithTrend" | "noBuyHoursET" | "dailyLossLimitCents" | "dailyLossFraction" | "dailyLossOffUntil" | "manualMode" | "bounce" | "lockGain" | "maxHoldSeconds" | "cutLossPct" | "timerOnly" | "busyHours" | "nightHours" | "cutGrace" | "drawdownStop" | "holdToSettle" | "balanceFloor" | "takeProfitLastSeconds">, readonly [number, number]>;
+} as const satisfies Record<Exclude<keyof Rules, "stopLoss" | "onlyWithTrend" | "noBuyHoursET" | "dailyLossLimitCents" | "dailyLossFraction" | "dailyLossOffUntil" | "hourlyFav" | "manualMode" | "bounce" | "lockGain" | "maxHoldSeconds" | "cutLossPct" | "timerOnly" | "busyHours" | "nightHours" | "cutGrace" | "drawdownStop" | "holdToSettle" | "balanceFloor" | "takeProfitLastSeconds">, readonly [number, number]>;
 
 const inRange = (v: unknown, [lo, hi]: readonly [number, number]): v is number =>
   typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi;
@@ -238,6 +240,8 @@ export function parseRules(value: unknown): Rules {
   if (v["timerOnly"] === true) out.timerOnly = true;
   const bf = v["balanceFloor"] as Record<string, unknown> | null | undefined;
   if (bf && typeof bf === "object" && inRange(bf["cents"], [100, 10_000_000])) out.balanceFloor = { cents: bf["cents"] as number };
+  const hf = hourlyFavConfig(v["hourlyFav"]);
+  if (hf) out.hourlyFav = hf;
   const ds = v["drawdownStop"] as Record<string, unknown> | null | undefined;
   if (ds && typeof ds === "object" && inRange(ds["fraction"], [0.05, 0.95]) && inRange(ds["days"], [1, 30])) {
     out.drawdownStop = { fraction: ds["fraction"] as number, days: ds["days"] as number };
@@ -408,4 +412,18 @@ export function buyGuard(rules: Rules, side: "up" | "down", recentDrift: number,
     return `the coin has been moving ${recentDrift > 0 ? "up" : "down"}; only buying with the move`;
   }
   return null;
+}
+
+export type HourlyFav = { series: string; until: string; loCents: number; hiCents: number; minLeft: number; maxLeft: number; maxBetCents: number; strikeBand: number };
+
+export function hourlyFavConfig(raw: unknown): HourlyFav | null {
+  const v = raw as Partial<HourlyFav> | null | undefined;
+  if (!v || typeof v !== "object") return null;
+  const num = (x: unknown, lo: number, hi: number) => typeof x === "number" && Number.isFinite(x) && x >= lo && x <= hi;
+  if (typeof v.series !== "string" || !/^KX[A-Z]+D$/.test(v.series)) return null;
+  if (typeof v.until !== "string" || !Number.isFinite(Date.parse(v.until))) return null;
+  if (!num(v.loCents, 50, 99) || !num(v.hiCents, 50, 99) || v.loCents! > v.hiCents!) return null;
+  if (!num(v.minLeft, 60, 3000) || !num(v.maxLeft, 60, 3000) || v.minLeft! > v.maxLeft!) return null;
+  if (!num(v.maxBetCents, 1, 200) || !num(v.strikeBand, 0.001, 0.1)) return null;
+  return v as HourlyFav;
 }
