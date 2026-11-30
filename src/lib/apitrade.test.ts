@@ -398,6 +398,21 @@ describe("API trading decisions", () => {
     expect(boostClimbFraction(r, [], Date.parse("2026-11-30T20:00:00Z"))).toBeNull(); // noon PT: outside the window
   });
 
+  it("the morning climb and boost never bet over the hard per-bet cap", async () => {
+    const { DEFAULT_RULES, HARD_MAX_BOUNCE_BET_CENTS } = await import("./rules");
+    const conf = { minSecondsLeft: 300, maxSecondsLeft: 600, maxMove1: 0.00026, highScale: 1.5, lowScale: 0.5 };
+    const base = { ...DEFAULT_RULES, takeProfit: 0.25, trendMinutes: 15, bounce: { fromCents: 65, toCents: 72, betCents: 100, minSecondsLeft: 600, withMove: true, maxRiseCents: 0, minMove5: 0.0004, betFraction: 0.03, confidence: conf } };
+    const rising = 1 / 100 / (15 * 60);
+    const big = { ...limits, maxSpentCentsPerDay: 1e9, maxBetCents: 1e9 };
+    const m = market({ secondsLeft: 450, upAsk: 68, upBid: 66, downAsk: 34, downBid: 32 });
+    const ctx = { move1: 0.0001, range1: 0.0002, openUpCents: 50, move5: null, nowMs: Date.parse("2026-11-30T14:00:00Z") }; // 6 AM PT
+    for (const bo of [{ fromMinutePT: 180, toMinutePT: 540, highScale: 1.3, climb: { base: 0.26, step: 0.02, max: 0.4 }, climbFraction: 0.4 }, { fromMinutePT: 180, toMinutePT: 540, highScale: 1.3 }]) {
+      const o = decide(m, 729, sigma, flat, 1_000_000, fresh, big, "BTC", { ...base, boostHours: bo }, rising, ctx).order;
+      expect(o).toBeTruthy();
+      expect(o!.count * o!.priceCents).toBeLessThanOrEqual(HARD_MAX_BOUNCE_BET_CENTS + 1);
+    }
+  });
+
   it("a time window can run past midnight (8 PM-8 AM)", () => {
     const w = { fromMinutePT: 1200, toMinutePT: 480, weekdaysOnly: false };
     expect(inBusyHours(w, Date.parse("2026-11-30T05:00:00Z"))).toBe(true); // 9 PM PT

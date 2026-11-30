@@ -493,8 +493,8 @@ export function decide(
     const climbF = boost !== 1 ? rules.boostHours?.climbFraction ?? null : null;
     const climbCap = rules.boostHours?.climb?.max ?? 0.3;
     const betBoosted = boost === 1 ? betCents
-      : climbF !== null ? Math.min(Math.round(balanceCents * climbF * sideScale * coinScale), Math.floor(balanceCents * climbCap))
-      : Math.min(Math.round(betCents * boost), Math.floor(balanceCents * 0.3));
+      : climbF !== null ? Math.min(Math.round(balanceCents * climbF * sideScale * coinScale), Math.floor(balanceCents * climbCap), HARD_MAX_BOUNCE_BET_CENTS)
+      : Math.min(Math.round(betCents * boost), Math.floor(balanceCents * 0.3), HARD_MAX_BOUNCE_BET_CENTS);
     // A coin on a live trial bets at most bounce.trialCoins.maxBetCents, whatever its tier says.
     const trialCap = isTrialCoin(bounce, coin, context.nowMs ?? Date.now()) ? bounce.trialCoins!.maxBetCents : againstConf && bounce.confidence?.against ? bounce.confidence.against.maxBetCents : Infinity;
     // The against-the-move trial bets its flat cap (not the low tier's token), so each trial trade is the same size.
