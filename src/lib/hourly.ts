@@ -269,7 +269,7 @@ export async function closeFavStep(
   const slot = Math.min(slots - 1, Math.max(0, Math.floor((win.maxLeft - left) / slotLen)));
   const mine = active.filter((_, i) => i % slots === slot);
   const lists = await Promise.all(mine.map((series) =>
-    kalshi<{ markets?: RawMarket[] }>(creds, "GET", "/markets?series_ticker=" + series + "&status=open&min_close_ts=" + closeSec + "&max_close_ts=" + closeSec + "&limit=200").then((l) => ({ series, list: l }), () => ({ series, list: { markets: [] as RawMarket[] } }))));
+    kalshi<{ markets?: RawMarket[] }>(creds, "GET", "/markets?series_ticker=" + series + "&status=open&min_close_ts=" + closeSec + "&max_close_ts=" + closeSec + "&limit=1000").then((l) => ({ series, list: l }), () => ({ series, list: { markets: [] as RawMarket[] } }))));
   const boughtGroups = new Set<string>();
   for (const { series, list } of lists) {
     const ms = (list.markets ?? []).filter((x) => Date.parse(x.close_time) / 1000 === closeSec);
