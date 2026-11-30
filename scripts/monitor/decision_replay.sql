@@ -6,7 +6,8 @@
 -- candle close); the break-even lock and the last-2-minute sale aren't played; one entry per window and group.
 -- Run with mcp__Supabase__execute_sql (project owmjaetntlnugtaelvkr). Last 36 hours only (the full log passed the 60 s
 -- query limit on Nov 30 at ~170 MB); halves = older / newer 18 hours.
-with base as (
+with tl as (select ticker, ts, up_bid, down_bid from tick_log where ts > now() - interval '36 hours' and coin in ('BTC','ETH','SOL','XRP')),
+base as (
   select ts, coin, ticker, seconds_left, up_bid, up_ask, down_bid, down_ask, spot,
     first_value(spot) over w60 spot60, max(spot) over w60 hi60, min(spot) over w60 lo60,
     first_value(spot) over w300 spot300
@@ -40,20 +41,23 @@ c2 as (
   from c join win2 w using (ticker, coin)
   where w.last_sl <= 20
 ),
+flags as (
+  select ticker, bool_or(seconds_left <= 600 and ask_tow between 65 and 72 and mv1 <= 2.6 and sw1 <= 5) calm_hi,
+    bool_or(seconds_left <= 600 and ask_tow between 65 and 72) any_hi, bool_or(seconds_left > 600 and ask_tow between 65 and 72) any_med
+  from c2 group by ticker
+),
 cand as (
   select 'A high taken (5-10, calm, not SOL)' g, ticker, coin, ts, tow side, ask_tow ask, settled from c2
     where seconds_left <= 600 and ask_tow between 65 and 72 and mv1 <= 2.6 and sw1 <= 5 and coin <> 'SOL'
   union all
-  select 'B high skipped: not calm (5-10)', ticker, coin, ts, tow, ask_tow, settled from c2 x
-    where seconds_left <= 600 and ask_tow between 65 and 72 and coin <> 'SOL' and (mv1 > 2.6 or sw1 > 5)
-      and not exists (select 1 from c2 y where y.ticker=x.ticker and y.seconds_left <= 600 and y.ask_tow between 65 and 72 and y.mv1 <= 2.6 and y.sw1 <= 5)
+  select 'B high skipped: not calm (5-10)', ticker, coin, ts, tow, ask_tow, settled from c2 x join flags f using (ticker)
+    where seconds_left <= 600 and ask_tow between 65 and 72 and coin <> 'SOL' and (mv1 > 2.6 or sw1 > 5) and not f.calm_hi
   union all
   select 'C SOL high (excluded)', ticker, coin, ts, tow, ask_tow, settled from c2
     where seconds_left <= 600 and ask_tow between 65 and 72 and mv1 <= 2.6 and sw1 <= 5 and coin = 'SOL'
   union all
-  select 'D skipped: 65-72 only AGAINST the move (5-10)', ticker, coin, ts, case when tow='up' then 'down' else 'up' end, ask_against, settled from c2 x
-    where seconds_left <= 600 and ask_against between 65 and 72
-      and not exists (select 1 from c2 y where y.ticker=x.ticker and y.seconds_left <= 600 and y.ask_tow between 65 and 72)
+  select 'D skipped: 65-72 only AGAINST the move (5-10)', ticker, coin, ts, case when tow='up' then 'down' else 'up' end, ask_against, settled from c2 x join flags f using (ticker)
+    where seconds_left <= 600 and ask_against between 65 and 72 and not f.any_hi
   union all
   select 'E medium taken (10-13, prev same side, calm 5m)', ticker, coin, ts, tow, ask_tow, settled from c2
     where seconds_left > 600 and ask_tow between 65 and 72 and tow = prev_side and mv5_toward < 5
@@ -64,23 +68,24 @@ cand as (
   select 'G 10-13 skipped: moved 5bp+ in 5m', ticker, coin, ts, tow, ask_tow, settled from c2
     where seconds_left > 600 and ask_tow between 65 and 72 and tow = prev_side and mv5_toward >= 5
   union all
-  select 'H 10-13 skipped: 65-72 only AGAINST the move', ticker, coin, ts, case when tow='up' then 'down' else 'up' end, ask_against, settled from c2 x
-    where seconds_left > 600 and ask_against between 65 and 72
-      and not exists (select 1 from c2 y where y.ticker=x.ticker and y.seconds_left > 600 and y.ask_tow between 65 and 72)
+  select 'H 10-13 skipped: 65-72 only AGAINST the move', ticker, coin, ts, case when tow='up' then 'down' else 'up' end, ask_against, settled from c2 x join flags f using (ticker)
+    where seconds_left > 600 and ask_against between 65 and 72 and not f.any_med
 ),
 e as (select distinct on (g, ticker) * from cand order by g, ticker, ts),
 sim as (
-  select e.*,
-    (select min(ts) from tick_log x where x.ticker=e.ticker and x.ts>e.ts and (case when e.side='up' then up_bid else down_bid end) >= e.ask*1.25) t_tg,
-    (select min(ts) from tick_log x where x.ticker=e.ticker and x.ts>e.ts and (case when e.side='up' then up_bid else down_bid end) <= e.ask*0.70) t_cut
-  from e
+  -- One hash join instead of per-entry subqueries (the correlated version passed the 60 s limit on Nov 30).
+  select e.g, e.ticker, e.coin, e.ts, e.side, e.ask, e.settled,
+    (array_agg(case when e.side='up' then x.up_bid else x.down_bid end order by x.ts) filter (where (case when e.side='up' then x.up_bid else x.down_bid end) >= e.ask*1.25))[1] tg_px,
+    min(x.ts) filter (where (case when e.side='up' then x.up_bid else x.down_bid end) >= e.ask*1.25) t_tg,
+    (array_agg(case when e.side='up' then x.up_bid else x.down_bid end order by x.ts) filter (where (case when e.side='up' then x.up_bid else x.down_bid end) <= e.ask*0.70))[1] cut_px,
+    min(x.ts) filter (where (case when e.side='up' then x.up_bid else x.down_bid end) <= e.ask*0.70) t_cut
+  from e left join tl x on x.ticker = e.ticker and x.ts > e.ts
+  group by e.g, e.ticker, e.coin, e.ts, e.side, e.ask, e.settled
 ),
 px as (
   select s.*,
-    case when t_tg is not null and (t_cut is null or t_tg < t_cut) then
-           (select case when s.side='up' then up_bid else down_bid end from tick_log x where x.ticker=s.ticker and x.ts=s.t_tg limit 1)
-         when t_cut is not null then
-           (select case when s.side='up' then up_bid else down_bid end from tick_log x where x.ticker=s.ticker and x.ts=s.t_cut limit 1)
+    case when t_tg is not null and (t_cut is null or t_tg < t_cut) then tg_px
+         when t_cut is not null then cut_px
          else case when settled = s.side then 100 else 0 end end exit_px,
     case when settled = s.side then 100 else 0 end settle_px
   from sim s
