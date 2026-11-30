@@ -56,8 +56,8 @@ describe("hourly favourite trial", () => {
     expect(isHourlyFavFill(cfg, { ticker: "KXBTCD-26NOV2918-T59299.99", outcome_side: "no", no_price_dollars: "0.6900" })).toBe(false); // the 68% trial's
     expect(isHourlyFavFill(cfg, { ticker: "KXBTC15M-26NOV292130-30", outcome_side: "no", no_price_dollars: "0.9500" })).toBe(false);
   });
-  test("the live rules cap each trade at $0.50", () => {
+  test("the live rules cap each trade at $1.00", () => {
     const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
-    expect(hourlyFavConfig(raw.hourlyFav)?.maxBetCents).toBe(50);
+    expect(hourlyFavConfig(raw.hourlyFav)?.maxBetCents).toBe(100);
   });
 });
