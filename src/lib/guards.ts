@@ -138,7 +138,10 @@ export function highLevelFraction(rules: Rules, recent: { ticker: string; opened
   // then see if we should reduce it"); it ends on its own at `until`.
   // Several can be set (e.g. Level 9 for an hour, then Level 4 for days): the active one ending soonest applies, so a
   // short raise falls back to the longer one on its own (the user, Nov 29: "raise the bid level to 9 just for the next hour").
-  const isHigh = (t: { ticker: string; openedAt: string }) => { const s = secondsLeftAtEntry(t.ticker, t.openedAt); return s !== null && s >= c.minSecondsLeft - 5 && s <= c.maxSecondsLeft + 5; };
+  // The against-the-move trial (confidence.against) also buys with 5-10 min left, at a flat capped bet: its trades
+  // (cost at most its cap) are not high-confidence trades and must not move the high ladder or its brakes.
+  const agCap = c.against ? c.against.maxBetCents + 2 : -1;
+  const isHigh = (t: { ticker: string; openedAt: string; costCents: number }) => { const s = secondsLeftAtEntry(t.ticker, t.openedAt); return s !== null && s >= c.minSecondsLeft - 5 && s <= c.maxSecondsLeft + 5 && !(t.costCents <= agCap); };
   type Ov = { fraction: number; until: string; from?: string; onLossFraction?: number };
   const active = ([hl.override, ...(hl.overrides ?? [])] as (Ov | undefined)[]).filter((o): o is Ov => !!o && nowMs < Date.parse(o.until)).sort((a, b) => Date.parse(a.until) - Date.parse(b.until));
   // Automatic brakes (the user, Nov 29: "Can't you always do this ... wouldn't you catch a lot more"), checked on every

@@ -173,6 +173,7 @@ export function decide(
   let highConf = false;
   let medConf = false;
   let addOnConf = false;
+  let againstConf = false;
   if (rules.manualMode || bounce) {
     if (position.side !== "none" && position.entryCents > 0) {
       const bid = position.side === "up" ? market.upBid : market.downBid;
@@ -275,7 +276,18 @@ export function decide(
         && inBusyHours({ fromMinutePT: ao.fromMinutePT, toMinutePT: ao.toMinutePT, weekdaysOnly: false }, context.nowMs ?? Date.now())
         && isHighConfidence({ ...bounce, confidence: { ...bounce.confidence!, minSecondsLeft: ao.minSecondsLeft, maxSecondsLeft: ao.maxSecondsLeft } }, bounceSide, market.secondsLeft, context.move1, context.range1);
       if (addOnConf) medConf = true; // sized like medium
-      const tiered = highConf || medConf;
+      // Against-the-move live trial (bounce.confidence.against; decision replay Nov 30 6:15 PM PT: with 5-10 min left, the
+      // side AGAINST the 15-minute move at 65-72% while the move's own side isn't: 48 setups on the 36 h log, 43 won,
+      // +29.9c per $1 held, both halves positive; 13 of 14 on paper). Capped bet (against.maxBetCents), held to the close
+      // (entries with 5-10 min left count as high positions for the exits), main 15-minute coins only.
+      const ag = bounce.confidence?.against;
+      if (ag && !bounceSide && !highConf && !medConf && bounce.withMove && recentDrift !== 0 && /15M-/.test(market.ticker)
+          && (context.nowMs ?? Date.now()) < Date.parse(ag.until) && !isTrialCoin(bounce, coin, context.nowMs ?? Date.now())
+          && market.secondsLeft >= ag.minSecondsLeft && market.secondsLeft <= ag.maxSecondsLeft) {
+        const against = recentDrift > 0 ? "down" : "up";
+        if (inBand(against === "up" ? market.upAsk : market.downAsk)) { bounceSide = against; againstConf = true; }
+      }
+      const tiered = highConf || medConf || againstConf;
       const trial = isTrialCoin(bounce, coin, context.nowMs ?? Date.now());
       if (bounce.coins && !bounce.coins.includes(coin.toUpperCase()) && !trial) {
         bounceSide = null;
@@ -360,7 +372,7 @@ export function decide(
         quant.verdict = `BUY ${bounceSide === "up" ? "UP" : "DOWN"}: bounce test, ask ${ask}¢ in ${band}; sells at ${Math.min(99, Math.ceil(Math.ceil(ask) * (1 + rules.takeProfit)))}¢`;
         if (!highConf && bounce.lossStreak?.flatAfter !== undefined && ((context.lossStreak ?? 0) >= bounce.lossStreak.flatAfter || (bounce.lossStreak.flatWhileUnderwater && context.openUnderwater)))
           quant.verdict += (context.lossStreak ?? 0) >= bounce.lossStreak.flatAfter ? " · after a loss: token bet until a win" : " · an open trade is 15%+ down: token bet";
-        if (bounce.confidence) quant.verdict += highConf ? " · high confidence, bigger bet" : addOnConf ? " · add-on test (calm, 3-5 min left), medium size, held to the close" : medConf ? " · medium confidence (trend carrying on), half bet" : " · low confidence, smaller bet";
+        if (bounce.confidence) quant.verdict += highConf ? " · high confidence, bigger bet" : againstConf ? " · against-the-move test, capped, held to the close" : addOnConf ? " · add-on test (calm, 3-5 min left), medium size, held to the close" : medConf ? " · medium confidence (trend carrying on), half bet" : " · low confidence, smaller bet";
         if (highConf && context.lostHere) quant.verdict += " · re-buy after a loss in this market";
         // Signal A in shadow (bounce.minMove5Shadow): buy anyway, but say it would have skipped, for the tally.
         if (bounce.minMove5 !== undefined && signalAOff(bounce, bounceSide, context.trendCoins, context.nowMs ?? Date.now()) && context.move5 != null && (bounceSide === "up" ? context.move5 : -context.move5) < bounce.minMove5)
@@ -467,8 +479,10 @@ export function decide(
     const medCap = medConf && bounce.confidence?.medium?.maxFraction !== undefined ? Math.round(balanceCents * bounce.confidence.medium.maxFraction) : Infinity;
     const betCents = lowFlat !== null ? Math.min(lowFlat, Math.floor(balanceCents)) : medCap !== Infinity ? Math.max(MIN_STAKE_CENTS + 2, Math.min(medCap, Math.round(Math.min(size * strongScale * sideScale * coinScale, ceiling, HARD_MAX_BOUNCE_BET_CENTS, Math.floor(balanceCents)) * busyScale * streakScale))) : Math.round(Math.min(size * strongScale * sideScale * coinScale, ceiling, HARD_MAX_BOUNCE_BET_CENTS, Math.floor(balanceCents)) * busyScale * streakScale);
     // A coin on a live trial bets at most bounce.trialCoins.maxBetCents, whatever its tier says.
-    const trialCap = isTrialCoin(bounce, coin, context.nowMs ?? Date.now()) ? bounce.trialCoins!.maxBetCents : Infinity;
-    let count = roundDown2(Math.min(betCents, trialCap) / limit);
+    const trialCap = isTrialCoin(bounce, coin, context.nowMs ?? Date.now()) ? bounce.trialCoins!.maxBetCents : againstConf && bounce.confidence?.against ? bounce.confidence.against.maxBetCents : Infinity;
+    // The against-the-move trial bets its flat cap (not the low tier's token), so each trial trade is the same size.
+    const agFlat = againstConf && bounce.confidence?.against ? Math.min(bounce.confidence.against.maxBetCents, Math.floor(balanceCents)) : null;
+    let count = roundDown2((agFlat ?? Math.min(betCents, trialCap)) / limit);
     const levels = market.depth ? (bounceSide === "up" ? market.depth.up : market.depth.down) : null;
     if (levels) count = Math.min(count, roundDown2(onOfferUpTo(levels, limit)));
     const cost = Math.round(count * limit * 100) / 100;
