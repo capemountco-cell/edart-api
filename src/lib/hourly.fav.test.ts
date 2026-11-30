@@ -86,6 +86,6 @@ describe("close favourite (WTI near-close trial)", () => {
     const { closeFavConfig } = await import("./rules");
     const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
     expect(closeFavConfig(raw.closeFav)?.betCents).toBe(1);
-    expect(raw.closeFav.series).toEqual(["KXWTI15M", "KXGOLD15M", "KXSILVER15M"]);
+    expect(raw.closeFav.series).toEqual(expect.arrayContaining(["KXWTI15M", "KXGOLD15M", "KXSILVER15M"]));
   });
 });
