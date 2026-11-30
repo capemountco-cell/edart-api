@@ -19,7 +19,11 @@ def underlying(series):
     if re.match(r"(INX|SPX)", k): return "SPX"
     if re.match(r"(NDQ|NASDAQ100)", k): return "NDX"
     if re.match(r"(DJIA|DJI)", k): return "DOW"
-    return re.sub(r"(15M|AH|HA|H)$", "", k)
+    fx = re.match(r"(USD|EUR|GBP|AUD|NZD)[A-Z]{3}", k)
+    if fx: return fx.group(0)
+    k = re.sub(r"(15M|AH|HA|H)$", "", k); k = re.sub(r"(DUD|UD|AD|Z|AB)$", "", k)
+    m = re.match(r"^(BTC|ETH|SOL|XRP|DOGE|BNB|HYPE|ZEC|NEAR|GOLD|SILVER)D$", k)
+    return m.group(1) if m else k
 
 def trend(group):
     h = 0
