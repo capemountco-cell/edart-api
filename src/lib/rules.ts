@@ -462,7 +462,7 @@ export function closeFavConfig(raw: unknown): CloseFav | null {
   const v = raw as Partial<CloseFav> | null | undefined;
   if (!v || typeof v !== "object") return null;
   const num = (x: unknown, lo: number, hi: number) => typeof x === "number" && Number.isFinite(x) && x >= lo && x <= hi;
-  if (!Array.isArray(v.series) || v.series.length < 1 || !v.series.every((x) => typeof x === "string" && /^KX[A-Z0-9]+15M$/.test(x))) return null;
+  if (!Array.isArray(v.series) || v.series.length < 1 || !v.series.every((x) => typeof x === "string" && /^[A-Z][A-Z0-9]{2,30}$/.test(x))) return null;
   if (typeof v.until !== "string" || !Number.isFinite(Date.parse(v.until))) return null;
   if (!num(v.loCents, 50, 99) || !num(v.hiCents, 50, 99) || v.loCents! > v.hiCents!) return null;
   if (!num(v.minLeft, 20, 900) || !num(v.maxLeft, 20, 900) || v.minLeft! > v.maxLeft!) return null;

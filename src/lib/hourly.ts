@@ -228,23 +228,33 @@ export async function closeFavStep(
   const fills = { fills: [...(fillsRaw.fills ?? []), ...(ordersRaw.orders ?? []).filter((o) => o.status === "executed" || o.status === "resting" || Number(o.fill_count_fp ?? 0) > 0)] };
   // Many series (Nov 30: every 15-minute market the main bot doesn't trade): spread them over the window, about 6 per
   // slot, so each tick makes only a few market reads (Kalshi's rate limit) and every series is still checked.
-  const slots = closeFavSlots(cfg.series.length);
+  // Hourly series (Nov 30: gold/oil/FX/index ladders) close on the hour: read them only in the windows before :00.
+  const active = cfg.series.filter((x) => /15M$/.test(x) || closeSec % 3600 === 0);
+  const slots = closeFavSlots(active.length);
   const slotLen = (win.maxLeft - win.minLeft) / slots;
   const slot = Math.min(slots - 1, Math.max(0, Math.floor((win.maxLeft - left) / slotLen)));
-  const mine = cfg.series.filter((_, i) => i % slots === slot);
+  const mine = active.filter((_, i) => i % slots === slot);
   const lists = await Promise.all(mine.map((series) =>
-    kalshi<{ markets?: RawMarket[] }>(creds, "GET", "/markets?series_ticker=" + series + "&status=open&limit=20").then((l) => ({ series, list: l }), () => ({ series, list: { markets: [] as RawMarket[] } }))));
+    kalshi<{ markets?: RawMarket[] }>(creds, "GET", "/markets?series_ticker=" + series + "&status=open&min_close_ts=" + closeSec + "&max_close_ts=" + closeSec + "&limit=200").then((l) => ({ series, list: l }), () => ({ series, list: { markets: [] as RawMarket[] } }))));
   for (const { series, list } of lists) {
-    const m = (list.markets ?? []).find((x) => Date.parse(x.close_time) / 1000 === closeSec);
-    if (!m) continue;
-    if ((fills.fills ?? []).some((f) => f.ticker === m.ticker) || ctx.held.some(([t, p]) => t === m.ticker && !isCloseFavPosition(cfg, t, p))) { out.push("close favourite " + series + ": already bought this market; holding to the close"); continue; }
+    const ms = (list.markets ?? []).filter((x) => Date.parse(x.close_time) / 1000 === closeSec);
+    if (!ms.length) continue;
+    // One trade per series per timing: a ladder (many strikes) counts as one market.
+    const mine2 = (t: string) => t.startsWith(series + "-");
+    if ((fills.fills ?? []).some((f) => mine2(f.ticker)) || ctx.held.some(([t, p]) => ms.some((m) => m.ticker === t) && !isCloseFavPosition(cfg, t, p))) { out.push("close favourite " + series + ": already bought this market; holding to the close"); continue; }
     if (ctx.blocked) { out.push("close favourite " + series + ": no buy (" + ctx.blocked + ")"); continue; }
-    const yb = cents(m.yes_bid_dollars), ya = cents(m.yes_ask_dollars);
-    const c: { side: "yes" | "no"; price: number }[] = [];
-    if (ya !== null && ya < 100) c.push({ side: "yes", price: ya });
-    if (yb !== null && yb > 0) c.push({ side: "no", price: Math.round((100 - yb) * 10) / 10 });
-    const pick = c.find((x) => x.price >= cfg.loCents && x.price <= cfg.hiCents);
-    if (!pick) { out.push("close favourite " + series + ": no side at " + cfg.loCents + "-" + cfg.hiCents + "% (YES " + (ya ?? "?") + "%, NO " + (yb === null ? "?" : 100 - yb) + "%)"); continue; }
+    const pickOf = (m: RawMarket) => {
+      const yb = cents(m.yes_bid_dollars), ya = cents(m.yes_ask_dollars);
+      const c: { side: "yes" | "no"; price: number }[] = [];
+      if (ya !== null && ya < 100) c.push({ side: "yes", price: ya });
+      if (yb !== null && yb > 0) c.push({ side: "no", price: Math.round((100 - yb) * 10) / 10 });
+      return c.find((x) => x.price >= cfg.loCents && x.price <= cfg.hiCents) ?? null;
+    };
+    // On a ladder, the strike whose favourite is nearest the middle of the band.
+    const mid = (cfg.loCents + cfg.hiCents) / 2;
+    const best = ms.map((m) => ({ m, pick: pickOf(m) })).filter((x) => x.pick).sort((a, b) => Math.abs(a.pick!.price - mid) - Math.abs(b.pick!.price - mid))[0];
+    if (!best) { out.push("close favourite " + series + ": no side at " + cfg.loCents + "-" + cfg.hiCents + "%"); continue; }
+    const m = best.m, pick = best.pick!;
     const price = Math.ceil(pick.price);
     const count = Math.floor((cfg.betCents / price) * 100) / 100;
     if (count < 0.01) continue;

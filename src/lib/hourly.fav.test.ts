@@ -67,7 +67,7 @@ describe("close favourite (WTI near-close trial)", () => {
     const { closeFavConfig } = await import("./rules");
     const ok = { series: ["KXWTI15M"], until: "2026-11-30T18:30:00Z", loCents: 90, hiCents: 95, minLeft: 150, maxLeft: 195, betCents: 25 };
     expect(closeFavConfig(ok)).toEqual(ok);
-    expect(closeFavConfig({ ...ok, series: ["KXBTCD"] })).toBeNull();
+    expect(closeFavConfig({ ...ok, series: ["kx-btc"] })).toBeNull();
     expect(closeFavConfig({ ...ok, betCents: 500 })).toBeNull();
     expect(closeFavConfig({ ...ok, loCents: 96 })).toBeNull();
   });
