@@ -1,8 +1,8 @@
 import { describe, expect, test } from "vitest";
 import { readFileSync } from "node:fs";
-import { hourlyFavConfig, isHourlyFavPosition, pickFavourite, type HourlyFav } from "./hourly";
+import { hourlyFavConfig, hourlyFavLevel, isHourlyFavPosition, pickFavourite, type HourlyFav } from "./hourly";
 
-const cfg: HourlyFav = { series: "KXBTCD", until: "2026-11-30T02:00:00Z", loCents: 90, hiCents: 95, minLeft: 880, maxLeft: 900, maxBetCents: 50, strikeBand: 0.02 };
+const cfg: HourlyFav = { series: "KXBTCD", until: "2026-11-30T02:00:00Z", loCents: 90, hiCents: 95, minLeft: 880, maxLeft: 900, strikeBand: 0.02, ladder: [0.045, 0.0675, 0.09, 0.10, 0.12, 0.14, 0.16, 0.18, 0.20, 0.22, 0.24, 0.26], startLevel: 3, stepUp: 2, since: "2026-11-30T01:40:00Z" };
 const mk = (strike: number, yesBid: string, yesAsk = "0.99") => ({ ticker: `KXBTCD-26NOV2918-T${strike}`, close_time: "2026-11-30T02:00:00Z", open_time: "2026-11-30T01:00:00Z", strike_type: "greater", floor_strike: strike, yes_bid_dollars: yesBid, yes_ask_dollars: yesAsk });
 
 describe("hourly favourite trial", () => {
@@ -13,7 +13,8 @@ describe("hourly favourite trial", () => {
   test("bad configs are refused", () => {
     expect(hourlyFavConfig({ ...cfg, loCents: 96 })).toBeNull();
     expect(hourlyFavConfig({ ...cfg, series: "BTC" })).toBeNull();
-    expect(hourlyFavConfig({ ...cfg, maxBetCents: 5000 })).toBeNull();
+    expect(hourlyFavConfig({ ...cfg, ladder: [0.5] })).toBeNull();
+    expect(hourlyFavConfig({ ...cfg, startLevel: 13 })).toBeNull();
     expect(hourlyFavConfig(undefined)).toBeNull();
   });
   test("picks NO at 90-95% within 2% of spot, nearest the middle", () => {
@@ -37,5 +38,16 @@ describe("hourly favourite trial", () => {
     expect(isHourlyFavPosition(cfg, "KXBTCD-26NOV2918-T89000", { side: "up", entryCents: 92 })).toBe(true);
     expect(isHourlyFavPosition(cfg, "KXBTCD-26NOV2918-T89000", { side: "up", entryCents: 70 })).toBe(false);
     expect(isHourlyFavPosition(null, "KXBTCD-26NOV2918-T90800", { side: "down", entryCents: 93 })).toBe(false);
+  });
+  test("level: starts at 3, +2 per win in a row, back to 3 after a loss, at most 12", () => {
+    const tr = (min: number, profit: number, cents = 93, ticker = "KXBTCD-26NOV2918-T90800") => ({ ticker, boughtAtCents: cents, profitCents: profit, openedAt: `2026-11-30T0${min}:45:00Z` });
+    expect(hourlyFavLevel(cfg, [])).toBe(3);
+    expect(hourlyFavLevel(cfg, [tr(2, 4)])).toBe(5);
+    expect(hourlyFavLevel(cfg, [tr(2, 4), tr(3, 4)])).toBe(7);
+    expect(hourlyFavLevel(cfg, [tr(2, 4), tr(3, -46), tr(4, 4)])).toBe(5); // latest win after a loss
+    expect(hourlyFavLevel(cfg, [tr(2, 4), tr(3, 4), tr(4, -46)])).toBe(3);
+    expect(hourlyFavLevel(cfg, [2, 3, 4, 5, 6, 7, 8].map((h) => tr(h, 4)))).toBe(12);
+    expect(hourlyFavLevel(cfg, [tr(2, 4, 69)])).toBe(3); // the 68% hourly trial's trades don't count
+    expect(hourlyFavLevel(cfg, [tr(1, 4)].map((t) => ({ ...t, openedAt: "2026-11-30T01:00:00Z" })))).toBe(3); // before since
   });
 });

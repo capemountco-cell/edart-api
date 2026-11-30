@@ -414,7 +414,10 @@ export function buyGuard(rules: Rules, side: "up" | "down", recentDrift: number,
   return null;
 }
 
-export type HourlyFav = { series: string; until: string; loCents: number; hiCents: number; minLeft: number; maxLeft: number; maxBetCents: number; strikeBand: number };
+/** ladder: bet as a share of the balance per level (Level 1 first); startLevel after a loss; each winning trade moves
+ * stepUp levels (the user, Nov 30 5:37 PM: "move to level 3 now and move two levels per hour that the data shows positive
+ * gains"; "add another level beyond 9 ... up to 12"). since: trades counted for the level from this time. */
+export type HourlyFav = { series: string; until: string; loCents: number; hiCents: number; minLeft: number; maxLeft: number; strikeBand: number; ladder: number[]; startLevel: number; stepUp: number; since: string };
 
 export function hourlyFavConfig(raw: unknown): HourlyFav | null {
   const v = raw as Partial<HourlyFav> | null | undefined;
@@ -424,6 +427,9 @@ export function hourlyFavConfig(raw: unknown): HourlyFav | null {
   if (typeof v.until !== "string" || !Number.isFinite(Date.parse(v.until))) return null;
   if (!num(v.loCents, 50, 99) || !num(v.hiCents, 50, 99) || v.loCents! > v.hiCents!) return null;
   if (!num(v.minLeft, 60, 3000) || !num(v.maxLeft, 60, 3000) || v.minLeft! > v.maxLeft!) return null;
-  if (!num(v.maxBetCents, 1, 200) || !num(v.strikeBand, 0.001, 0.1)) return null;
+  if (!num(v.strikeBand, 0.001, 0.1)) return null;
+  if (!Array.isArray(v.ladder) || v.ladder.length < 1 || v.ladder.length > 12 || !v.ladder.every((f) => num(f, 0.001, 0.3))) return null;
+  if (!num(v.startLevel, 1, v.ladder.length) || !num(v.stepUp, 0, 12) || !Number.isInteger(v.startLevel) || !Number.isInteger(v.stepUp)) return null;
+  if (typeof v.since !== "string" || !Number.isFinite(Date.parse(v.since))) return null;
   return v as HourlyFav;
 }
