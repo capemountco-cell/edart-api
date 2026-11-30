@@ -124,7 +124,7 @@
         "maxFraction": 0.2,
         "since": "2026-11-29T11:27:00Z",
         "override": { "fraction": 0.0667, "until": "2026-12-02T08:00:00Z" },
-        "overrides": [{ "fraction": 0.1333, "until": "2026-12-02T07:59:00Z", "from": "2026-11-30T00:50:00Z", "onLossFraction": 0.06 }],
+        "overrides": [{ "fraction": 0.1333, "until": "2026-12-01T08:00:00Z", "from": "2026-11-30T04:40:00Z", "onLossFraction": 0.06 }, { "fraction": 0.1333, "until": "2026-12-02T07:59:00Z", "from": "2026-11-30T00:50:00Z", "onLossFraction": 0.06 }],
           "hourBoost": { "fraction": 0.06, "lookbackMinutes": 60 }
       }
     },
