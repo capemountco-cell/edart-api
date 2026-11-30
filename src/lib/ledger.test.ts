@@ -191,6 +191,13 @@ describe("slivers", () => {
     const trades = tradesFrom(fills, [{ ticker: "KXDOGE15M-X", market_result: "no", settled_time: "2026-11-26T10:45:05Z" }]);
     expect(trades).toEqual([]);
   });
+  it("keeps the 1-cent test's real buys on other markets (gold No at 97%, Nov 30)", () => {
+    const fills: RawFill[] = [{ ticker: "KXGOLD15M-26NOV301315-15", order_id: "g", book_side: "ask", count_fp: "0.01", yes_price_dollars: "0.0320", fee_cost: "0.000120", created_time: "2026-11-30T18:05:00Z" }];
+    const trades = tradesFrom(fills, [{ ticker: "KXGOLD15M-26NOV301315-15", market_result: "no", revenue: 1, settled_time: "2026-11-30T18:15:25Z" }]);
+    expect(trades).toHaveLength(1);
+    expect(trades[0]!.how).toBe("settled-won");
+    expect(trades[0]!.boughtAtCents).toBeCloseTo(96.8, 1);
+  });
 });
 
 describe("safety stop", () => {
