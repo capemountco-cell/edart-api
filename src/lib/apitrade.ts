@@ -176,6 +176,7 @@ export function decide(
   let medConf = false;
   let addOnConf = false;
   let againstConf = false;
+  let lateConf = false;
   if (rules.manualMode || bounce) {
     if (position.side !== "none" && position.entryCents > 0) {
       const bid = position.side === "up" ? market.upBid : market.downBid;
@@ -201,7 +202,14 @@ export function decide(
       // relied on this server copy's in-memory record: Nov 30 2:05 AM PT a BTC Up bought with 599 s left ran its next step
       // on another copy and was sold at +25% (82%) 33 s later; it settled at 100%.
       const highEntryMax = bounce?.confidence?.skipMedium ? bounce.confidence.maxSecondsLeft + 10 : HIGH_ENTRY_MAX_LEFT;
-      if (bounce?.confidence?.highHoldToSettle && isHighPosition(market.ticker, position.side, market.secondsLeft, context.heldSeconds, context.nowMs ?? Date.now(), highEntryMax)) {
+      const lateHold = bounce?.confidence?.late;
+      if (!bounce?.confidence?.highHoldToSettle && lateHold && (context.nowMs ?? Date.now()) < Date.parse(lateHold.until) + 1_800_000
+          && isHighPosition(market.ticker, position.side, market.secondsLeft, context.heldSeconds, context.nowMs ?? Date.now(), lateHold.maxSecondsLeft + 10)) {
+        // A late-test position (1-5 min left at 73-82%) holds to the close: the +25% target is out of reach and the paper
+        // results are held-to-close results.
+        quant.sellAt = null;
+        quant.verdict = `HOLD: late test, held to the close (paid ${paid}¢, bid ${bid === null ? "?" : Math.floor(bid)}¢, ${Math.round(market.secondsLeft)}s left)`;
+      } else if (bounce?.confidence?.highHoldToSettle && isHighPosition(market.ticker, position.side, market.secondsLeft, context.heldSeconds, context.nowMs ?? Date.now(), highEntryMax)) {
         // High-confidence trades hold to the close: no target, floor, cut, time limit or last-minute sale (the user's yes,
         // Nov 29 ~17:30 UTC, after the 2-second log replay: those entries ended on the winning side 76% of the time, held
         // to the close +10.7c per $1 in both halves, while the exits turned them into a loss; rnd_log 17:20 UTC).
@@ -284,6 +292,13 @@ export function decide(
         else if (ask !== null && ask > hf.maxAskCents) { highConf = false; highFiltered = `; not high confidence: ask ${Math.ceil(ask)}¢ is over ${hf.maxAskCents}¢ (outside the morning)`; }
         if (highConf) highAskCap = hf.maxAskCents;
       }
+      // High paused (bounce.confidence.highPausedUntil; the user, Nov 30 5:50 AM PT: "do all of this now"): live high
+      // trades won 49%, -26c per $1 over 7 days (1 of 5 this morning). High setups are logged, not bought, until then.
+      const hp = bounce.confidence?.highPausedUntil;
+      if (highConf && hp && (context.nowMs ?? Date.now()) < Date.parse(hp)) {
+        highConf = false;
+        highFiltered = `; high confidence paused (paper only) until ${hp}`;
+      }
       // Medium confidence (bounce.confidence.medium): an early buy (10-13 min left) only when the previous window ended on
       // this side (the trend is carrying on) and the coin hasn't already run in the last 5 minutes (not chasing).
       medConf = !highConf && isMediumConfidence(bounce, bounceSide, market.secondsLeft, context.move5, context.prevSide);
@@ -306,7 +321,19 @@ export function decide(
         const against = recentDrift > 0 ? "down" : "up";
         if (inBand(against === "up" ? market.upAsk : market.downAsk)) { bounceSide = against; againstConf = true; }
       }
-      const tiered = highConf || medConf || againstConf;
+      // Late live trial (bounce.confidence.late; paper rule B, 20 trades, 17 won): with 1-5 min left, the side the coin is
+      // moving toward at 73-82% after a calm last minute; flat capped bet, held to the close. Main 15-minute coins only.
+      const lt = bounce.confidence?.late;
+      if (lt && !bounceSide && !highConf && !medConf && !againstConf && bounce.withMove && recentDrift !== 0 && /15M-/.test(market.ticker)
+          && !highExcluded && (context.nowMs ?? Date.now()) < Date.parse(lt.until)
+          && market.secondsLeft >= lt.minSecondsLeft && market.secondsLeft <= lt.maxSecondsLeft) {
+        const toward = recentDrift > 0 ? "up" : "down";
+        const a = toward === "up" ? market.upAsk : market.downAsk;
+        const cf = bounce.confidence!;
+        if (a !== null && a >= lt.fromCents && a <= lt.toCents && context.move1 != null && Math.abs(context.move1) <= cf.maxMove1
+            && (cf.maxRange1 === undefined || (context.range1 != null && context.range1 <= cf.maxRange1))) { bounceSide = toward; lateConf = true; }
+      }
+      const tiered = highConf || medConf || againstConf || lateConf;
       const trial = isTrialCoin(bounce, coin, context.nowMs ?? Date.now());
       if (bounce.coins && !bounce.coins.includes(coin.toUpperCase()) && !trial) {
         bounceSide = null;
@@ -398,7 +425,7 @@ export function decide(
         quant.verdict = `BUY ${bounceSide === "up" ? "UP" : "DOWN"}: bounce test, ask ${ask}¢ in ${band}; sells at ${Math.min(99, Math.ceil(Math.ceil(ask) * (1 + rules.takeProfit)))}¢`;
         if (!highConf && bounce.lossStreak?.flatAfter !== undefined && ((context.lossStreak ?? 0) >= bounce.lossStreak.flatAfter || (bounce.lossStreak.flatWhileUnderwater && context.openUnderwater)))
           quant.verdict += (context.lossStreak ?? 0) >= bounce.lossStreak.flatAfter ? " · after a loss: token bet until a win" : " · an open trade is 15%+ down: token bet";
-        if (bounce.confidence) quant.verdict += highConf ? " · high confidence, bigger bet" : againstConf ? " · against-the-move test, capped, held to the close" : addOnConf ? " · add-on test (calm, 3-5 min left), medium size, held to the close" : medConf ? " · medium confidence (trend carrying on), half bet" : " · low confidence, smaller bet";
+        if (bounce.confidence) quant.verdict += highConf ? " · high confidence, bigger bet" : lateConf ? " · late test (73-82%, 1-5 min left), capped, held to the close" : againstConf ? " · against-the-move test, capped, held to the close" : addOnConf ? " · add-on test (calm, 3-5 min left), medium size, held to the close" : medConf ? " · medium confidence (trend carrying on), half bet" : " · low confidence, smaller bet";
         if (highConf && context.lostHere) quant.verdict += " · re-buy after a loss in this market";
         // Signal A in shadow (bounce.minMove5Shadow): buy anyway, but say it would have skipped, for the tally.
         if (bounce.minMove5 !== undefined && signalAOff(bounce, bounceSide, context.trendCoins, context.nowMs ?? Date.now()) && context.move5 != null && (bounceSide === "up" ? context.move5 : -context.move5) < bounce.minMove5)
@@ -461,7 +488,7 @@ export function decide(
     const price = Math.ceil(ask);
     // Outside the morning the high filter's cap (68%) is a hard ceiling for the order too: Nov 30 11:09 PM an XRP Down
     // passed the filter at 67% and its order filled at 69% (+2 slippage).
-    const limit = Math.max(price, Math.min(price + 2, bounce.toCents + 2, highAskCap ?? Infinity));
+    const limit = Math.max(price, Math.min(price + 2, (lateConf && bounce.confidence?.late ? bounce.confidence.late.toCents : bounce.toCents) + 2, highAskCap ?? Infinity));
     // How much: with minBetCents set, by the model's confidence (how far its
     // fair value for this side is over the ask): small when about fair, the
     // full bet only when clearly cheap.
@@ -517,9 +544,10 @@ export function decide(
       : climbF !== null ? Math.min(Math.round(balanceCents * climbF * sideScale * coinScale), Math.floor(balanceCents * climbCap), HARD_MAX_BOUNCE_BET_CENTS)
       : Math.min(Math.round(betCents * boost), Math.floor(balanceCents * 0.3), HARD_MAX_BOUNCE_BET_CENTS);
     // A coin on a live trial bets at most bounce.trialCoins.maxBetCents, whatever its tier says.
-    const trialCap = isTrialCoin(bounce, coin, context.nowMs ?? Date.now()) ? bounce.trialCoins!.maxBetCents : againstConf && bounce.confidence?.against ? bounce.confidence.against.maxBetCents : Infinity;
+    const trialCap = isTrialCoin(bounce, coin, context.nowMs ?? Date.now()) ? bounce.trialCoins!.maxBetCents : lateConf && bounce.confidence?.late ? bounce.confidence.late.maxBetCents : againstConf && bounce.confidence?.against ? bounce.confidence.against.maxBetCents : Infinity;
     // The against-the-move trial bets its flat cap (not the low tier's token), so each trial trade is the same size.
-    const agFlat = againstConf && bounce.confidence?.against ? Math.min(bounce.confidence.against.maxBetCents, Math.floor(balanceCents)) : null;
+    const agFlat = lateConf && bounce.confidence?.late ? Math.min(bounce.confidence.late.maxBetCents, Math.floor(balanceCents))
+      : againstConf && bounce.confidence?.against ? Math.min(bounce.confidence.against.maxBetCents, Math.floor(balanceCents)) : null;
     let count = roundDown2((agFlat ?? Math.min(betBoosted, trialCap)) / limit);
     const levels = market.depth ? (bounceSide === "up" ? market.depth.up : market.depth.down) : null;
     if (levels) count = Math.min(count, roundDown2(onOfferUpTo(levels, limit)));
@@ -536,7 +564,7 @@ export function decide(
       order = { ticker: market.ticker, outcome: bounceSide === "up" ? "yes" : "no", action: "buy", count, priceCents: limit };
       // The against-the-move trial holds to the close too (Nov 30 7:05 PM: its BTC Up bought with 598 s left wasn't
       // marked, read as a medium position on the next step and was cut at -30%).
-      if (highConf || againstConf) markHighBuy(market.ticker, bounceSide!, context.nowMs ?? Date.now());
+      if (highConf || againstConf || lateConf) markHighBuy(market.ticker, bounceSide!, context.nowMs ?? Date.now());
       // Ranks coins when several qualify: the cheaper, the more room to bounce.
       edge = (bounce.toCents - price + 1) / 100;
     }

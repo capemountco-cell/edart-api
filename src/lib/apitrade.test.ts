@@ -347,6 +347,50 @@ describe("API trading decisions", () => {
     expect(decide(m(450), 729, sigma, flat, 10000, fresh, big, "ETH", off, rising, { nowMs: now, move1: 0.0001, range1: 0.0002, openUpCents: 50, move5: null }).order).toBeNull();
   });
 
+  it("late trial: 1-5 min left, toward the move at 73-82%, calm: flat capped buy, held to the close, until its end", async () => {
+    const { DEFAULT_RULES } = await import("./rules");
+    const conf = { minSecondsLeft: 300, maxSecondsLeft: 600, maxMove1: 0.00026, maxRange1: 0.0005, highScale: 1.5, lowScale: 0.5, lowBetCents: 10, skipLow: true, skipMedium: true, highExcludeCoins: ["SOL"], late: { fromCents: 73, toCents: 82, minSecondsLeft: 60, maxSecondsLeft: 300, maxBetCents: 100, until: "2026-11-30T15:00:00Z" } };
+    const r = { ...DEFAULT_RULES, takeProfit: 0.25, cutLossPct: 0.2, trendMinutes: 15, bounce: { fromCents: 65, toCents: 72, betCents: 100, minSecondsLeft: 600, withMove: true, maxRiseCents: 0, minMove5: 0.0004, betFraction: 0.03, confidence: conf } };
+    const rising = 1 / 100 / (15 * 60);
+    const big = { ...limits, maxSpentCentsPerDay: 1e9 };
+    const now = Date.parse("2026-11-30T14:00:00Z");
+    const ctx = { nowMs: now, move1: 0.0001, range1: 0.0002, openUpCents: 50, move5: null };
+    const m = (secondsLeft: number, upAsk = 78, ticker = "KXBTC15M-LATE") => market({ ticker, secondsLeft, upAsk, upBid: upAsk - 1, downAsk: 101 - upAsk, downBid: 99 - upAsk });
+    const at = decide(m(200), 729, sigma, flat, 10000, fresh, big, "BTC", r, rising, ctx);
+    expect(at.order).toMatchObject({ action: "buy", outcome: "yes" });
+    expect(at.quant.verdict).toContain("late test");
+    expect(at.order!.priceCents).toBeGreaterThanOrEqual(78); // the limit isn't capped at the 65-72 band's 74
+    expect(at.order!.count * at.order!.priceCents).toBeLessThanOrEqual(100);
+    expect(at.order!.count * at.order!.priceCents).toBeGreaterThan(80);
+    // Held to the close: a 40% drop doesn't cut it.
+    const held = { side: "up" as const, contracts: 1.28, entryCents: 78 };
+    const h = decide(market({ ticker: "KXBTC15M-LATE", secondsLeft: 150, upAsk: 48, upBid: 46, downAsk: 54, downBid: 52 }), 729, sigma, held, 10000, fresh, big, "BTC", r, rising, { ...ctx, nowMs: now + 50_000, heldSeconds: 50 });
+    expect(h.order).toBeNull();
+    expect(h.quant.verdict).toContain("late test, held to the close");
+    // No buy: too early, outside 73-82%, not calm, SOL, against the move, after the end.
+    expect(decide(m(400), 729, sigma, flat, 10000, fresh, big, "BTC", r, rising, ctx).order).toBeNull();
+    expect(decide(m(200, 85), 729, sigma, flat, 10000, fresh, big, "BTC", r, rising, ctx).order).toBeNull();
+    expect(decide(m(200), 729, sigma, flat, 10000, fresh, big, "BTC", r, rising, { ...ctx, move1: 0.0005 }).order).toBeNull();
+    expect(decide(m(200, 78, "KXSOL15M-LATE"), 729, sigma, flat, 10000, fresh, big, "SOL", r, rising, ctx).order).toBeNull();
+    expect(decide(m(200), 729, sigma, flat, 10000, fresh, big, "BTC", r, -rising, ctx).order).toBeNull();
+    expect(decide(m(200), 729, sigma, flat, 10000, fresh, big, "BTC", r, rising, { ...ctx, nowMs: Date.parse("2026-11-30T15:00:01Z") }).order).toBeNull();
+  });
+
+  it("highPausedUntil: a high setup doesn't buy while paused and says so; buys again after", async () => {
+    const { DEFAULT_RULES } = await import("./rules");
+    const conf = { minSecondsLeft: 300, maxSecondsLeft: 600, maxMove1: 0.00026, maxRange1: 0.0005, highScale: 1.5, lowScale: 0.5, skipLow: true, skipMedium: true, highPausedUntil: "2026-11-30T15:00:00Z" };
+    const r = { ...DEFAULT_RULES, takeProfit: 0.25, trendMinutes: 15, bounce: { fromCents: 65, toCents: 72, betCents: 100, minSecondsLeft: 600, withMove: true, maxRiseCents: 0, minMove5: 0.0004, betFraction: 0.03, confidence: conf } };
+    const rising = 1 / 100 / (15 * 60);
+    const big = { ...limits, maxSpentCentsPerDay: 1e9 };
+    const m = market({ ticker: "KXETH15M-PAUSE", secondsLeft: 450, upAsk: 68, upBid: 66, downAsk: 33, downBid: 31 });
+    const ctx = { move1: 0.0001, range1: 0.0002, openUpCents: 50, move5: null };
+    const p = decide(m, 729, sigma, flat, 10000, fresh, big, "ETH", r, rising, { ...ctx, nowMs: Date.parse("2026-11-30T14:00:00Z") });
+    expect(p.order).toBeNull();
+    expect(p.quant.verdict).toContain("high confidence paused");
+    const after = decide(m, 729, sigma, flat, 10000, fresh, big, "ETH", r, rising, { ...ctx, nowMs: Date.parse("2026-11-30T15:00:01Z") });
+    expect(after.order).toMatchObject({ action: "buy", outcome: "yes" });
+  });
+
   it("skipMedium: a medium setup doesn't buy and says what it would have bought; high still buys", async () => {
     const { DEFAULT_RULES } = await import("./rules");
     const conf = { minSecondsLeft: 300, maxSecondsLeft: 600, maxMove1: 0.00026, maxRange1: 0.0005, highScale: 1.5, lowScale: 0.5, skipLow: true, skipMedium: true, medium: { minSecondsLeft: 600, maxSecondsLeft: 780, maxMove5: 0.0005, scale: 0.5, maxFraction: 0.015 } };
