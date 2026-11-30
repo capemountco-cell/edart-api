@@ -171,6 +171,7 @@ export function decide(
   const modeName = rules.manualMode ? "manual mode" : "bounce test";
   let bounceSide: "up" | "down" | null = null;
   let highConf = false;
+  let highFiltered: string | null = null;
   let medConf = false;
   let addOnConf = false;
   let againstConf = false;
@@ -265,6 +266,17 @@ export function decide(
       // halves of the 2-second log (n 13, 54% won, -23c per $1 after fees; Nov 29 16:25 UTC study).
       const highExcluded = (bounce.confidence?.highExcludeCoins ?? []).includes(coin.toUpperCase());
       highConf = !highExcluded && isHighConfidence(bounce, bounceSide, market.secondsLeft, context.move1, context.range1);
+      // High filter (bounce.confidence.highFilter; win-rate study Nov 30 10:30 PM PT): outside its morning hours a high
+      // setup also needs the coin's 15-minute move under maxMove15 and the ask at most maxAskCents. Outside 3-9 AM the
+      // kept setups won 79-81% (+17 to +20c per $1, both halves of the 1-minute week AND the 2-second log); the removed
+      // ones won 59-60% (about -16c). In 3-9 AM the filter didn't help in either data set, so mornings are left alone.
+      const hf = bounce.confidence?.highFilter;
+      if (highConf && hf && !inBusyHours({ fromMinutePT: hf.exceptFromMinutePT, toMinutePT: hf.exceptToMinutePT, weekdaysOnly: false }, context.nowMs ?? Date.now())) {
+        const mv15 = Math.abs(recentDrift * rules.trendMinutes * 60);
+        const ask = bounceSide === "up" ? market.upAsk : market.downAsk;
+        if (mv15 >= hf.maxMove15) { highConf = false; highFiltered = `; not high confidence: the coin already moved ${(mv15 * 1e4).toFixed(1)} bp in ${rules.trendMinutes} min (high needs under ${(hf.maxMove15 * 1e4).toFixed(0)} outside the morning)`; }
+        else if (ask !== null && ask > hf.maxAskCents) { highConf = false; highFiltered = `; not high confidence: ask ${Math.ceil(ask)}¢ is over ${hf.maxAskCents}¢ (outside the morning)`; }
+      }
       // Medium confidence (bounce.confidence.medium): an early buy (10-13 min left) only when the previous window ended on
       // this side (the trend is carrying on) and the coin hasn't already run in the last 5 minutes (not chasing).
       medConf = !highConf && isMediumConfidence(bounce, bounceSide, market.secondsLeft, context.move5, context.prevSide);
@@ -298,7 +310,7 @@ export function decide(
         quant.verdict = `NO BUY: hourly market, high confidence only${highSkipReason(bounce, bounceSide, market.secondsLeft, context.move1, context.range1)}`;
         bounceSide = null;
       } else if (market.secondsLeft < bounce.minSecondsLeft && !tiered) {
-        quant.verdict = `NO BUY: bounce test, under ${minutesText(bounce.minSecondsLeft)} left${highExcluded && isHighConfidence(bounce, bounceSide, market.secondsLeft, context.move1, context.range1) ? `; not high confidence: ${coin.toUpperCase()} is left out of high confidence` : highSkipReason(bounce, bounceSide, market.secondsLeft, context.move1, context.range1)}`;
+        quant.verdict = `NO BUY: bounce test, under ${minutesText(bounce.minSecondsLeft)} left${highFiltered ?? (highExcluded && isHighConfidence(bounce, bounceSide, market.secondsLeft, context.move1, context.range1) ? `; not high confidence: ${coin.toUpperCase()} is left out of high confidence` : highSkipReason(bounce, bounceSide, market.secondsLeft, context.move1, context.range1))}`;
         bounceSide = null;
       } else if (bounce.maxSecondsLeft !== undefined && market.secondsLeft > bounce.maxSecondsLeft && !medConf) {
         // Prices jump around right after a window opens; wait for them to settle.
