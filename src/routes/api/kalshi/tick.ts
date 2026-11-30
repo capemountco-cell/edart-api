@@ -166,7 +166,6 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           const hourlyP = fromRunner ? hourlyTest(creds, now).catch((e: unknown) => ({ verdict: `hourly test error: ${message(e)}` })) : Promise.resolve(null);
           // Hourly favourite trial (rules.json hourlyFav): NO at 90-95% about 15 min before a Bitcoin hourly close, capped, held to the close.
           const FAV = RULES.hourlyFav ?? null;
-          const favP = fromRunner ? hourlyFavStep(creds, now, FAV).catch((e: unknown) => ({ verdict: `hourly favourite error: ${message(e)}` })) : Promise.resolve(null);
           // Cash on another Kalshi shard can't pay for crypto orders: move it over first (the server timer only).
           let funding: string | null = null;
           if (fromRunner) {
@@ -181,7 +180,8 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           // trade still open), so they cost no market reads otherwise.
           const tcr = RULES.bounce?.trialCoins;
           const LOOKED = COINS.filter((c) => !tcr || !tcr.coins.includes(c.coin) || now < Date.parse(tcr.until) + 20 * 60_000);
-          const trialT = (ticker: string) => isTrialTicker(RULES.bounce, ticker);
+          // Trial trades (and the hourly favourite trial's, any KXBTCD) stay out of the main bot's streaks and levels.
+          const trialT = (ticker: string) => isTrialTicker(RULES.bounce, ticker) || (!!FAV && ticker.startsWith(`${FAV.series}-`));
           // Hourly coins look at the strike already held (so it's always managed), else the one nearest 68c.
           const heldP = positions(creds);
           const marketFor = (c: Coin) =>
@@ -219,6 +219,9 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           for (const [t, p] of held) if (isFadePosition(p.entryCents, now)) { fadeHeld.add(t); held.delete(t); }
           // The hourly favourite trial's positions are held to the close too (and don't count as the hourly trial's strike).
           for (const [t, p] of held) if (isHourlyFavPosition(FAV, t, p)) held.delete(t);
+          const favP = fromRunner
+            ? hourlyFavStep(creds, now, FAV, { balanceCents: balance, trades: ledger.trades, blocked }).catch((e: unknown) => ({ verdict: `hourly favourite error: ${message(e)}` }))
+            : Promise.resolve(null);
           // Loss-cut grace timers survive between steps (each step may run on a fresh server instance).
           const timerKeys = [...held].flatMap(([t, p]) => { const k = `${t}|${p.side}|${p.contracts}|${Math.round(p.entryCents * 100)}`; return [k, `${k}|held`]; });
           await loadCutTimers(timerKeys).catch(() => undefined);

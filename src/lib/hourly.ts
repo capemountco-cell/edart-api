@@ -132,7 +132,20 @@ export function pickFavourite(cfg: HourlyFav, ms: RawMarket[], spot: number): { 
 }
 
 /** The trial's step. Null outside its window (quiet); otherwise what it did or why it didn't buy. */
-export async function hourlyFavStep(creds: KalshiCredentials, nowMs: number, cfg: HourlyFav | null): Promise<{ verdict: string; order?: Order; filled?: number } | null> {
+/** The trial's level: startLevel, plus stepUp for each win in a row since the last loss (its own trades since `since`). */
+export function hourlyFavLevel(cfg: HourlyFav, trades: { ticker: string; boughtAtCents: number; profitCents: number; openedAt: string }[]): number {
+  const mine = trades
+    .filter((t) => t.ticker.startsWith(`${cfg.series}-`) && t.boughtAtCents >= cfg.loCents - 5 && t.openedAt >= cfg.since)
+    .sort((a, b) => b.openedAt.localeCompare(a.openedAt));
+  let wins = 0;
+  for (const t of mine) { if (t.profitCents > 0) wins++; else break; }
+  return Math.min(cfg.ladder.length, cfg.startLevel + cfg.stepUp * wins);
+}
+
+export async function hourlyFavStep(
+  creds: KalshiCredentials, nowMs: number, cfg: HourlyFav | null,
+  ctx: { balanceCents: number; trades: { ticker: string; boughtAtCents: number; profitCents: number; openedAt: string }[]; blocked: string | null },
+): Promise<{ verdict: string; order?: Order; filled?: number } | null> {
   if (!cfg || nowMs >= Date.parse(cfg.until) + 15 * 60_000) return null;
   const closeSec = Math.ceil(nowMs / 3_600_000) * 3600;
   if (closeSec * 1000 > Date.parse(cfg.until) + 60_000) return null; // only markets closing by `until`
@@ -145,6 +158,7 @@ export async function hourlyFavStep(creds: KalshiCredentials, nowMs: number, cfg
     Number(((f.outcome_side ?? f.side) === "no" ? f.no_price_dollars : f.yes_price_dollars) ?? 0) * 100;
   if ((fills.fills ?? []).some((f) => f.ticker.startsWith(`${cfg.series}-`) && f.action === "buy" && paid(f) >= cfg.loCents - 5))
     return { verdict: "hourly favourite: already bought this hour; holding to the close" };
+  if (ctx.blocked) return { verdict: `hourly favourite: no buy (${ctx.blocked})` };
   const spot = await btcSpot();
   if (spot === null) return { verdict: "hourly favourite: no Bitcoin price" };
   const list = await kalshi<{ markets?: RawMarket[] }>(creds, "GET", `/markets?series_ticker=${cfg.series}&status=open&limit=1000`);
@@ -152,9 +166,11 @@ export async function hourlyFavStep(creds: KalshiCredentials, nowMs: number, cfg
   const pick = pickFavourite(cfg, ms, spot);
   if (!pick) return { verdict: `hourly favourite: no strike within ${(cfg.strikeBand * 100).toFixed(0)}% with a side at ${cfg.loCents}-${cfg.hiCents}% (${ms.length} strikes)` };
   const price = Math.ceil(pick.priceCents);
-  const count = Math.floor((cfg.maxBetCents / price) * 100) / 100;
-  if (count < 0.01) return { verdict: "hourly favourite: bet cap too small" };
+  const level = hourlyFavLevel(cfg, ctx.trades);
+  const betCents = Math.floor(ctx.balanceCents * cfg.ladder[level - 1]!);
+  const count = Math.floor((betCents / price) * 100) / 100;
+  if (count < 0.01) return { verdict: "hourly favourite: bet too small" };
   const order: Order = { ticker: pick.m.ticker, outcome: pick.side, action: "buy", count, priceCents: price };
   const placed = await place(creds, order, "hfav");
-  return { verdict: `hourly favourite: BUY ${pick.side.toUpperCase()} (${pick.side === "yes" ? "above" : "below"} ${pick.m.floor_strike}) ${pick.m.ticker} at ${price}%, ${count} contracts, holding to the close`, order, filled: placed.filled };
+  return { verdict: `hourly favourite: BUY ${pick.side.toUpperCase()} (${pick.side === "yes" ? "above" : "below"} ${pick.m.floor_strike}) ${pick.m.ticker} at ${price}%, ${count} contracts (Level ${level}), holding to the close`, order, filled: placed.filled };
 }
