@@ -435,3 +435,8 @@ BTC/ETH/XRP, first high setup per market, held, per $1 after fees:
 - borderline (the jitter cases): first half n 32, 24 won, +7.6c; second half n 41, 29 won, +1.3c.
 Verdict: REJECTED. The stricter reading does worse in both halves; borderline-calm setups are not the losers. Calm itself
 isn't separating winners here (consistent with the 90 s test). Bug check CALM-MISS widened to the 54-68 s band.
+
+## 2026-11-30 14:50 UTC: late rule (paper B) on the full log, hold vs cuts
+n 143 first setups per market (4 days, BTC/ETH/XRP, 1-5 min left, toward the 15-min move, 73-82%, calm 60 s), per $1 after fees:
+held -1.1 / -2.6; cut -15% -0.2 / +2.3; cut -20% -1.2 / +0.3; cut -30% -1.0 / +0.6. Paper B's +9c came from the 22 markets
+the live high rule didn't enter (a biased subset). Verdict: no real edge; live trial moved to the exits (late.hold false).
