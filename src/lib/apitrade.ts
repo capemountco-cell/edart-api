@@ -202,8 +202,16 @@ export function decide(
       // relied on this server copy's in-memory record: Nov 30 2:05 AM PT a BTC Up bought with 599 s left ran its next step
       // on another copy and was sold at +25% (82%) 33 s later; it settled at 100%.
       const highEntryMax = bounce?.confidence?.skipMedium ? bounce.confidence.maxSecondsLeft + 10 : HIGH_ENTRY_MAX_LEFT;
+      // Medium held to the close (bounce.confidence.medium.hold; Nov 30 7:15 AM PT replay, 4 days, n 61: held +10.7 / +4.2c per
+      // $1 after fees, the exits -9.5 to +5.8): a position filled with 10-13 min left (Kalshi fill time) holds to the close.
+      const mdHold = bounce?.confidence?.medium;
+      const entryLeft = context.heldSeconds != null && context.heldSeconds >= 0 ? market.secondsLeft + context.heldSeconds : null;
+      const mediumHeld = !!mdHold?.hold && !bounce?.confidence?.skipMedium && entryLeft !== null && entryLeft >= mdHold.minSecondsLeft - 10 && entryLeft <= mdHold.maxSecondsLeft + 10;
       const lateHold = bounce?.confidence?.late;
-      if (!bounce?.confidence?.highHoldToSettle && lateHold && lateHold.hold !== false && (context.nowMs ?? Date.now()) < Date.parse(lateHold.until) + 1_800_000
+      if (mediumHeld) {
+        quant.sellAt = null;
+        quant.verdict = `HOLD: medium, held to the close (paid ${paid}¢, bid ${bid === null ? "?" : Math.floor(bid)}¢, ${Math.round(market.secondsLeft)}s left)`;
+      } else if (!bounce?.confidence?.highHoldToSettle && lateHold && lateHold.hold !== false && (context.nowMs ?? Date.now()) < Date.parse(lateHold.until) + 1_800_000
           && isHighPosition(market.ticker, position.side, market.secondsLeft, context.heldSeconds, context.nowMs ?? Date.now(), lateHold.maxSecondsLeft + 10)) {
         // A late-test position (1-5 min left at 73-82%) holds to the close: the +25% target is out of reach and the paper
         // results are held-to-close results.
@@ -546,7 +554,8 @@ export function decide(
     // A coin on a live trial bets at most bounce.trialCoins.maxBetCents, whatever its tier says.
     const trialCap = isTrialCoin(bounce, coin, context.nowMs ?? Date.now()) ? bounce.trialCoins!.maxBetCents : lateConf && bounce.confidence?.late ? bounce.confidence.late.maxBetCents : againstConf && bounce.confidence?.against ? bounce.confidence.against.maxBetCents : Infinity;
     // The against-the-move trial bets its flat cap (not the low tier's token), so each trial trade is the same size.
-    const agFlat = lateConf && bounce.confidence?.late ? Math.min(bounce.confidence.late.maxBetCents, Math.floor(balanceCents))
+    const agFlat = medConf && !addOnConf && bounce.confidence?.medium?.flatCents ? Math.min(bounce.confidence.medium.flatCents, Math.floor(balanceCents))
+      : lateConf && bounce.confidence?.late ? Math.min(bounce.confidence.late.maxBetCents, Math.floor(balanceCents))
       : againstConf && bounce.confidence?.against ? Math.min(bounce.confidence.against.maxBetCents, Math.floor(balanceCents)) : null;
     let count = roundDown2((agFlat ?? Math.min(betBoosted, trialCap)) / limit);
     const levels = market.depth ? (bounceSide === "up" ? market.depth.up : market.depth.down) : null;

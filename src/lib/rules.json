@@ -98,7 +98,6 @@
       "maxMove1": 0.00026,
       "maxRange1": 0.0005,
       "skipLow": true,
-      "skipMedium": true,
       "highFilter": { "maxMove15": 0.001, "maxAskCents": 68, "exceptFromMinutePT": 180, "exceptToMinutePT": 540 },
       "highPausedUntil": "2026-12-01T08:00:00Z",
       "late": { "fromCents": 73, "toCents": 82, "minSecondsLeft": 60, "maxSecondsLeft": 300, "maxBetCents": 100, "until": "2026-12-01T08:00:00Z", "hold": false },
@@ -107,13 +106,7 @@
       "highScale": 1.5,
       "lowScale": 0.5,
       "lowBetCents": 10,
-      "medium": {
-        "minSecondsLeft": 600,
-        "maxSecondsLeft": 780,
-        "maxMove5": 0.0005,
-        "scale": 0.5,
-        "maxFraction": 0.015
-      },
+      "medium": { "minSecondsLeft": 600, "maxSecondsLeft": 780, "maxMove5": 0.0005, "scale": 0.5, "maxFraction": 0.015, "hold": true, "flatCents": 100 },
       "highLevel": {
         "ladder": [0.03, 0.045, 0.06, 0.0667, 0.08, 0.0933, 0.1067, 0.12, 0.1333],
         "streakBrake": { "losses": 2 },
