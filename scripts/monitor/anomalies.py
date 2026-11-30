@@ -155,7 +155,9 @@ for t in sorted((t for t in trades if t.get("closedAt") and ts(t["closedAt"]) >=
     if left is not None and _b.get("maxSecondsLeft") and left > _b["maxSecondsLeft"] + 5:
         why.append(f"bought with {left / 60:.1f} min left, outside the rule (max {_b['maxSecondsLeft'] / 60:.1f}): BUG?")
     # Fee-free waiting orders buy a cent or so under the ask (by design), so allow 1.5 below the band.
-    if _b.get("fromCents") is not None and not (_b["fromCents"] - 1.5 <= t["boughtAtCents"] <= _b["toCents"] + 2.5):
+    _lt = (_b.get("confidence") or {}).get("late")
+    _in_late = bool(_lt) and left is not None and left <= _lt["maxSecondsLeft"] + 10 and _lt["fromCents"] - 1.5 <= t["boughtAtCents"] <= _lt["toCents"] + 2.5
+    if _b.get("fromCents") is not None and not _in_late and not (_b["fromCents"] - 1.5 <= t["boughtAtCents"] <= _b["toCents"] + 2.5):
         why.append(f"bought at {t['boughtAtCents']:.0f}c, outside the {_b['fromCents']}-{_b['toCents']}c band: BUG?")
     found.append(("LOSS-FLAG " if why else "LOSS ") + head + (" | " + "; ".join(why) if why else "") + " | check: trade_check.sql with this ticker")
 
