@@ -78,8 +78,8 @@ describe("close favourite (WTI near-close trial)", () => {
     expect(isCloseFavPosition(cfg, "KXBTC15M-26NOV301245-45", { entryCents: 92 })).toBe(false);
     expect(isCloseFavPosition(null, "KXWTI15M-26NOV301245-45", { entryCents: 92 })).toBe(false);
   });
-  test("the live rules run it at $0.25", () => {
+  test("the live rules run it at $0.25 or not at all (stopped Nov 30 9:30 AM PT after its first loss)", () => {
     const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
-    expect(raw.closeFav.betCents).toBe(25);
+    if (raw.closeFav) expect(raw.closeFav.betCents).toBeLessThanOrEqual(25);
   });
 });
