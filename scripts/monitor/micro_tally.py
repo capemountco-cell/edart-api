@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""1-cent test tally (Nov 30): every near-close favourite / last-minute / against-the-move 1-cent trade, by group,
+price band, timing and trend variant, judged by WIN RATE MINUS AVERAGE PRICE (the user's rule #1), not win rate.
+A group earns a $0.25 trial only when the lower 95% bound of (win rate - avg price) is above 0, with 50+ trades at
+90-95% or 100+ at 95-99% (one bet per underlying per timing). Usage: python3 micro_tally.py [hours=24]"""
+import json, math, re, sys, urllib.request, datetime as dt
+
+HOURS = float(sys.argv[1]) if len(sys.argv) > 1 else 24
+req = urllib.request.Request("https://edart-api.lovable.app/api/kalshi/activity?historyDays=2", headers={"User-Agent": "monemetrics-review/1.0"})
+act = json.load(urllib.request.urlopen(req, timeout=60))
+since = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=HOURS)
+ET = dt.timezone(dt.timedelta(hours=-5))
+MON = {m: i + 1 for i, m in enumerate("JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split())}
+
+def underlying(series):
+    k = series[2:] if series.startswith("KX") else series
+    if "YRRATE" in k: return "RATES"
+    if re.match(r"(WTI|BRENT)", k): return "OIL"
+    if re.match(r"(INX|SPX)", k): return "SPX"
+    if re.match(r"(NDQ|NASDAQ100)", k): return "NDX"
+    if re.match(r"(DJIA|DJI)", k): return "DOW"
+    return re.sub(r"(15M|AH|HA|H)$", "", k)
+
+def trend(group):
+    h = 0
+    for ch in group: h = (h * 31 + ord(ch)) & 0xFFFFFFFF
+    return h % 2 == 0
+
+def close_of(ticker):
+    m = re.search(r"-(\d\d)([A-Z]{3})(\d\d)(\d\d)(\d\d)?-", ticker)
+    if not m: return None
+    return dt.datetime(2000 + int(m[1]), MON[m[2]], int(m[3]), int(m[4]), int(m[5] or 0), tzinfo=ET)
+
+rows = []
+for t in act["history"]["trades"]:
+    op = dt.datetime.fromisoformat(t["openedAt"].replace("Z", "+00:00"))
+    if op < since or t["boughtAtCents"] < 65 or t["costCents"] > 6: continue  # 1-cent tests only
+    c = close_of(t["ticker"]); left = (c - op).total_seconds() if c else None
+    series = t["ticker"].split("-")[0]
+    test = "against" if t["boughtAtCents"] < 85 else "last-minute" if left is not None and left < 90 else "close-fav"
+    g = underlying(series)
+    rows.append(dict(t=t, g=g, test=test, band="90-95" if t["boughtAtCents"] < 95 else "95-99",
+                     timing=("10m" if left and left > 450 else "5m" if left and left > 210 else "3m" if left and left > 90 else "<90s"),
+                     variant="trend" if trend(g) else "plain", won=t["how"] == "settled-won", price=t["boughtAtCents"] / 100))
+
+def line(name, rs):
+    n = len(rs)
+    if not n: return
+    w = sum(r["won"] for r in rs) / n; p = sum(r["price"] for r in rs) / n
+    edge = w - p
+    z = 1.96  # Wilson lower bound on the win rate (honest at 100% won on a few trades), minus the average price
+    lo = (w + z * z / (2 * n) - z * math.sqrt(w * (1 - w) / n + z * z / (4 * n * n))) / (1 + z * z / n) - p
+    cents = sum(r["t"]["profitCents"] for r in rs)
+    print(f"{name:28} n={n:4} won {w*100:5.1f}% avg price {p*100:5.1f}%  edge {edge*100:+5.1f} pts (low {lo*100:+5.1f})  {cents:+.2f}c")
+
+line("ALL", rows)
+for key in ("test", "band", "timing", "variant", "g"):
+    print(f"-- by {key}")
+    for v in sorted({r[key] for r in rows}):
+        line(f"  {v}", [r for r in rows if r[key] == v])
