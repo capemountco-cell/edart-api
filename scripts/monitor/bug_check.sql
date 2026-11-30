@@ -28,7 +28,7 @@ no_cut as (
   select 'NO-CUT', ticker, min(ts), count(*), 'bid ' || min(case when pos_side = 'up' then up_bid else down_bid end)::text || '% vs entry ' || max(pos_entry_cents)::text || '%'
   from recent where pos_side is not null and pos_entry_cents > 0
     and (case when pos_side = 'up' then up_bid else down_bid end) < pos_entry_cents * 0.70 and "order" is null
-    and verdict not ilike 'HOLD: high confidence, held to the close%' and verdict not ilike 'HOLD: late test, held to the close%'
+    and verdict not ilike 'HOLD: high confidence, held to the close%' and verdict not ilike 'HOLD: late test, held to the close%' and verdict not ilike 'HOLD: medium, held to the close%'
   group by ticker having count(*) >= 6
 ),
 -- NO-TARGET: a held position whose bid sat at its +25% target for over 10 s without a sale (and not held for the $1).

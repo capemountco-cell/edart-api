@@ -380,6 +380,25 @@ describe("API trading decisions", () => {
     expect(decide(m(200), 729, sigma, flat, 10000, fresh, big, "BTC", r, rising, { ...ctx, nowMs: Date.parse("2026-11-30T15:00:01Z") }).order).toBeNull();
   });
 
+  it("medium hold + flatCents: a medium buy bets the flat cap and holds to the close (no cut)", async () => {
+    const { DEFAULT_RULES } = await import("./rules");
+    const conf = { minSecondsLeft: 300, maxSecondsLeft: 600, maxMove1: 0.00026, maxRange1: 0.0005, highScale: 1.5, lowScale: 0.5, skipLow: true, medium: { minSecondsLeft: 600, maxSecondsLeft: 780, maxMove5: 0.0005, scale: 0.5, maxFraction: 0.015, hold: true, flatCents: 100 } };
+    const r = { ...DEFAULT_RULES, takeProfit: 0.25, cutLossPct: 0.2, trendMinutes: 15, bounce: { fromCents: 65, toCents: 72, betCents: 100, minSecondsLeft: 600, withMove: true, maxRiseCents: 0, minMove5: 0.0004, betFraction: 0.03, confidence: conf } };
+    const rising = 1 / 100 / (15 * 60);
+    const big = { ...limits, maxSpentCentsPerDay: 1e9 };
+    const now = Date.parse("2026-11-30T15:20:00Z");
+    const m = market({ ticker: "KXETH15M-MED", secondsLeft: 700, upAsk: 68, upBid: 66, downAsk: 33, downBid: 31 });
+    const b = decide(m, 729, sigma, flat, 10000, fresh, big, "ETH", r, rising, { nowMs: now, move1: 0.0001, range1: 0.0002, openUpCents: 60, move5: 0.0001, prevSide: "up" });
+    expect(b.order).toMatchObject({ action: "buy", outcome: "yes" });
+    expect(b.quant.verdict).toContain("medium confidence");
+    expect(b.order!.count * b.order!.priceCents).toBeGreaterThan(80);
+    expect(b.order!.count * b.order!.priceCents).toBeLessThanOrEqual(100);
+    const held = { side: "up" as const, contracts: 1.4, entryCents: 68 };
+    const h = decide(market({ ticker: "KXETH15M-MED", secondsLeft: 400, upAsk: 42, upBid: 40, downAsk: 60, downBid: 58 }), 729, sigma, held, 10000, fresh, big, "ETH", r, rising, { nowMs: now + 300_000, heldSeconds: 300 });
+    expect(h.order).toBeNull();
+    expect(h.quant.verdict).toContain("medium, held to the close");
+  });
+
   it("highPausedUntil: a high setup doesn't buy while paused and says so; buys again after", async () => {
     const { DEFAULT_RULES } = await import("./rules");
     const conf = { minSecondsLeft: 300, maxSecondsLeft: 600, maxMove1: 0.00026, maxRange1: 0.0005, highScale: 1.5, lowScale: 0.5, skipLow: true, skipMedium: true, highPausedUntil: "2026-11-30T15:00:00Z" };
