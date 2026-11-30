@@ -33,7 +33,7 @@ def _h(key):
 # Until the cutover, half the MARKETS had the price check for good (hash of the group). From the cutover (the user
 # approved Nov 30, 2:25 PM PT) the flip is per market AND close time (hourly.ts trendVariant), so both halves see the
 # same markets. "-w" labels mark trades from the new, fair split.
-CUTOVER = dt.datetime(2026, 11, 30, 22, 44, tzinfo=dt.timezone.utc)
+CUTOVER = dt.datetime(2026, 11, 30, 22, 40, tzinfo=dt.timezone.utc)
 def trend(group, opened=None, close=None):
     if opened is not None and close is not None and opened >= CUTOVER: return _h(f"{group}:{int(close.timestamp())}")
     return _h(group)
