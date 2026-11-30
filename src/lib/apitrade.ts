@@ -217,6 +217,13 @@ export function decide(
         // results are held-to-close results.
         quant.sellAt = null;
         quant.verdict = `HOLD: late test, held to the close (paid ${paid}¢, bid ${bid === null ? "?" : Math.floor(bid)}¢, ${Math.round(market.secondsLeft)}s left)`;
+      } else if (!bounce?.confidence?.highHoldToSettle && bounce?.confidence?.against && (context.nowMs ?? Date.now()) < Date.parse(bounce.confidence.against.until) + 1_800_000
+          && position.entryCents >= (bounce.fromCents ?? 65) - 3 && position.entryCents <= (bounce.toCents ?? 72) + 3
+          && isHighPosition(market.ticker, position.side, market.secondsLeft, context.heldSeconds, context.nowMs ?? Date.now(), bounce.confidence.against.maxSecondsLeft + 10)) {
+        // An against-the-move test position holds to the close like its paper record (Nov 30 11:08 AM PT: the first two
+        // live 1-cent trades, BTC Up 68% and ETH Up 66%, were cut by the -20% exit within minutes).
+        quant.sellAt = null;
+        quant.verdict = `HOLD: against-the-move test, held to the close (paid ${paid}¢, bid ${bid === null ? "?" : Math.floor(bid)}¢, ${Math.round(market.secondsLeft)}s left)`;
       } else if (bounce?.confidence?.highHoldToSettle && isHighPosition(market.ticker, position.side, market.secondsLeft, context.heldSeconds, context.nowMs ?? Date.now(), highEntryMax)) {
         // High-confidence trades hold to the close: no target, floor, cut, time limit or last-minute sale (the user's yes,
         // Nov 29 ~17:30 UTC, after the 2-second log replay: those entries ended on the winning side 76% of the time, held

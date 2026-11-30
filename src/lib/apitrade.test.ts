@@ -337,6 +337,11 @@ describe("API trading decisions", () => {
     // It holds to the close like a high trade (the 7:05 PM cut): the buy is recorded as a held-to-close position.
     const { isHighPosition } = await import("./apitrade");
     expect(isHighPosition("KXETH15M-AGAINST", "down", 585, 10, now + 10_000)).toBe(true); // 595 s at entry: only the record makes it held
+    // Held to the close (Nov 30 11:08 AM PT: the first live 1-cent trades were cut at -20%): a 40% drop doesn't cut it.
+    const heldAg = { side: "down" as const, contracts: 0.73, entryCents: 68 };
+    const hag = decide(market({ ticker: "KXETH15M-AGAINST", secondsLeft: 300, upAsk: 60, upBid: 58, downAsk: 42, downBid: 40 }), 729, sigma, heldAg, 10000, fresh, big, "ETH", r, rising, { nowMs: now + 150_000, move1: 0.0001, range1: 0.0002, openUpCents: 50, move5: null, heldSeconds: 150 });
+    expect(hag.order).toBeNull();
+    expect(hag.quant.verdict).toContain("against-the-move test, held to the close");
     // At 1 cent (the micro test, Nov 30): still buys, about 0.01 contracts, despite the 10-cent minimum.
     const r1 = { ...r, bounce: { ...r.bounce, confidence: { ...conf, against: { ...conf.against, maxBetCents: 1 } } } };
     const micro = decide(m(450, "KXETH15M-AGAINST1"), 729, sigma, flat, 10000, fresh, big, "ETH", r1, rising, { nowMs: now, move1: 0.0001, range1: 0.0002, openUpCents: 50, move5: null });
