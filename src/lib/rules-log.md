@@ -457,3 +457,5 @@ Bugs (code doing something other than intended) still ship the same hour. The st
 - 2026-11-30 9:31 AM PT: oil near-close trial (closeFav, KXWTI15M 90-95%) STOPPED at its first loss (risk rule 2): bought Up at 90% with 3.2 min left, settled lost, -$0.24. Full replay also weakened it (49 trades, +2.6c per $1, halves -1.7 / +6.6, fails the both-halves bar). Code stays; rule removed from rules.json.
 
 - 2026-11-30 9:35 AM PT: the user: "test all of them just really low ... so that a loss would be cents ... as low as we can go." closeFav back on as a MICRO test: oil, gold and silver 15-minute, the side at 90-99% with ~3 min left (150-195 s), held to settle, 1 cent per trade (about 0.01 contracts; Kalshi fills fractions and charges fees pro rata), until midnight PT. At 1 cent a loss costs at most 1 cent, so this test is NOT stopped at its first loss; it grows only on the user's say-so after enough trades (split results by 90-95 vs 95-99 and by metal).
+
+- 2026-11-30 9:37 AM PT: the user: "Tests shouldn't be $0.24 trades." Late trial cut from $0.25 to 1 cent for its last minutes (ends 9:50 AM PT). From now on every test starts at 1 cent.
