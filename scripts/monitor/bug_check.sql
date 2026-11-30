@@ -46,7 +46,11 @@ calm_miss as (
          'spot moved ' || round((abs(ln(r.spot / p.spot)) * 1e4)::numeric, 1)::text || ' bp in the 60 s before a high-confidence buy'
   from recent r
   join lateral (select spot from tick_log q where q.ticker = r.ticker and q.spot is not null and q.ts <= r.ts - interval '60 seconds' order by q.ts desc limit 1) p on true
-  where r.verdict ilike 'BUY%high confidence%' and r.spot is not null and abs(ln(r.spot / p.spot)) * 1e4 > 2.6
+  -- Window-edge tolerance (Nov 30 3:50 AM PT, ETH Up 71%): a jump exactly ~60 s before the buy slides out of the bot's
+  -- 60 s look-back a second or two earlier on one copy than on the log (copies at :00-:03 read 5.7 bp, the :06 copy's
+  -- base was the post-jump sample, 2.5 bp). Flag only when every log spot 58-64 s back is more than 2.6 bp away.
+  join lateral (select min(abs(ln(r.spot / q.spot))) * 1e4 mn from tick_log q where q.ticker = r.ticker and q.spot > 0 and q.ts between r.ts - interval '64 seconds' and r.ts - interval '58 seconds') e on true
+  where r.verdict ilike 'BUY%high confidence%' and r.spot is not null and abs(ln(r.spot / p.spot)) * 1e4 > 2.6 and coalesce(e.mn, 99) > 2.6
 ),
 -- CALM-SWING: a high-confidence buy whose own logged spot swung more than 5 bp (high/low) in the 60 s before
 -- (found Nov 29 on SOL Up KXSOL15M-26NOV290800-00: 11 bp swing, bought 67%, cut at 38%).
@@ -94,6 +98,8 @@ high_sold as (
   select 'HIGH-SOLD', s.ticker, min(s.ts), count(*), left(min(s.verdict), 100)
   from recent s
   where s.verdict ilike 'SELL NOW%' and s."order" is not null and s.ts > '2026-11-29T17:45:00Z'
+    -- Retired Nov 30 11:50 UTC (PR #316): high trades take the +25% target / -30% cut again, so a sale is expected.
+    and s.ts < '2026-11-30T11:48:00Z'
     and exists (select 1 from recent b where b.ticker = s.ticker and b.ts < s.ts and (b.verdict ilike 'BUY%high confidence%' or b.verdict ilike 'BUY%against-the-move test%') and b."order" is not null)
   group by s.ticker
 ),
