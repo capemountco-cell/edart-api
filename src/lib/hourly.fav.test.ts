@@ -90,6 +90,16 @@ describe("close favourite (WTI near-close trial)", () => {
     // never the main bot's own 15-minute coins
     for (const c of ["KXBTC15M", "KXETH15M", "KXSOL15M", "KXXRP15M", "KXDOGE15M", "KXZEC15M", "KXNEAR15M", "KXHYPE15M", "KXBNB15M"]) expect(raw.closeFav.series).not.toContain(c);
   });
+  test("timings: 3, 5 and 10 minutes side by side; overlapping windows are refused", async () => {
+    const { closeFavConfig } = await import("./rules");
+    const { closeFavWindows } = await import("./hourly");
+    const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
+    const cfg = closeFavConfig(raw.closeFav)!;
+    expect(closeFavWindows(cfg).map((w) => w.minLeft)).toEqual([150, 270, 570]);
+    expect(closeFavConfig({ ...raw.closeFav, windows: [{ minLeft: 150, maxLeft: 300 }, { minLeft: 270, maxLeft: 315 }] })).toBeNull();
+    const { windows: _w, ...single } = raw.closeFav;
+    expect(closeFavWindows(closeFavConfig(single)!)).toEqual([{ minLeft: 150, maxLeft: 195 }]);
+  });
   test("many series are spread over the window, about 6 reads per slot", async () => {
     const { closeFavSlots } = await import("./hourly");
     expect(closeFavSlots(3)).toBe(1);

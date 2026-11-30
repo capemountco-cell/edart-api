@@ -452,7 +452,7 @@ export function hourlyFavConfig(raw: unknown): HourlyFav | null {
 /** Near-close favourite trial (the user, Nov 30 9:20 AM PT: "Gold, oil and silver should also be tied to a live test right
  * now"; research replay: WTI 15-minute, side at 90-95% with 3 min left, held to settle, 33 of 33, +6.8c per $1, halves
  * +7.2 / +6.5; gold had nothing positive). Kalshi prices only (no spot feed), flat betCents, one per market, until `until`. */
-export type CloseFav = { series: string[]; until: string; loCents: number; hiCents: number; minLeft: number; maxLeft: number; betCents: number };
+export type CloseFav = { series: string[]; until: string; loCents: number; hiCents: number; minLeft: number; maxLeft: number; betCents: number; /** Extra timings side by side, each its own trade per market (disjoint, 20-900 s). */ windows?: { minLeft: number; maxLeft: number }[] };
 
 export function closeFavConfig(raw: unknown): CloseFav | null {
   const v = raw as Partial<CloseFav> | null | undefined;
@@ -463,5 +463,10 @@ export function closeFavConfig(raw: unknown): CloseFav | null {
   if (!num(v.loCents, 50, 99) || !num(v.hiCents, 50, 99) || v.loCents! > v.hiCents!) return null;
   if (!num(v.minLeft, 20, 900) || !num(v.maxLeft, 20, 900) || v.minLeft! > v.maxLeft!) return null;
   if (!num(v.betCents, 1, 100)) return null;
+  if (v.windows !== undefined) {
+    if (!Array.isArray(v.windows) || v.windows.length > 6 || !v.windows.every((w) => w && num(w.minLeft, 20, 900) && num(w.maxLeft, 20, 900) && w.minLeft < w.maxLeft)) return null;
+    const ws = [...v.windows].sort((a, b) => a.minLeft - b.minLeft);
+    if (ws.some((w, i) => i > 0 && w.minLeft <= ws[i - 1]!.maxLeft)) return null; // must not overlap
+  }
   return v as CloseFav;
 }

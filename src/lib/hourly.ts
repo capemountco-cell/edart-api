@@ -188,6 +188,11 @@ export async function hourlyFavStep(
   return { verdict: `hourly favourite: BUY ${pick.side.toUpperCase()} (${pick.side === "yes" ? "above" : "below"} ${pick.m.floor_strike}) ${pick.m.ticker} at ${price}%, ${count} contracts (Level ${level}), holding to the close`, order, filled: placed.filled };
 }
 
+/** The timings the near-close favourite buys at: cfg.windows when set, else its single minLeft-maxLeft window. */
+export function closeFavWindows(cfg: CloseFav): { minLeft: number; maxLeft: number }[] {
+  return cfg.windows && cfg.windows.length ? cfg.windows : [{ minLeft: cfg.minLeft, maxLeft: cfg.maxLeft }];
+}
+
 /** How many time slots the near-close favourite spreads its series over (about 6 market reads per tick). */
 export function closeFavSlots(n: number): number {
   return Math.max(1, Math.ceil(n / 6));
@@ -208,21 +213,24 @@ export async function closeFavStep(
   if (!cfg || nowMs >= Date.parse(cfg.until)) return null;
   const closeSec = Math.ceil(nowMs / 900_000) * 900;
   const left = closeSec - nowMs / 1000;
-  if (left < cfg.minLeft || left > cfg.maxLeft) return null;
+  // Several timings side by side (Nov 30: 3, 5 and 10 minutes before the close), each its own 1-cent trade per market.
+  const win = closeFavWindows(cfg).find((w) => left >= w.minLeft && left <= w.maxLeft);
+  if (!win) return null;
   const out: string[] = [];
-  const fills = await kalshi<{ fills?: { ticker: string }[] }>(creds, "GET", "/portfolio/fills?min_ts=" + (closeSec - 900) + "&limit=200");
+  // "Already bought" counts only this timing's buys (fills since this window opened), so each timing gets its trade.
+  const fills = await kalshi<{ fills?: { ticker: string }[] }>(creds, "GET", "/portfolio/fills?min_ts=" + Math.floor(closeSec - win.maxLeft - 5) + "&limit=200");
   // Many series (Nov 30: every 15-minute market the main bot doesn't trade): spread them over the window, about 6 per
   // slot, so each tick makes only a few market reads (Kalshi's rate limit) and every series is still checked.
   const slots = closeFavSlots(cfg.series.length);
-  const slotLen = (cfg.maxLeft - cfg.minLeft) / slots;
-  const slot = Math.min(slots - 1, Math.max(0, Math.floor((cfg.maxLeft - left) / slotLen)));
+  const slotLen = (win.maxLeft - win.minLeft) / slots;
+  const slot = Math.min(slots - 1, Math.max(0, Math.floor((win.maxLeft - left) / slotLen)));
   const mine = cfg.series.filter((_, i) => i % slots === slot);
   const lists = await Promise.all(mine.map((series) =>
     kalshi<{ markets?: RawMarket[] }>(creds, "GET", "/markets?series_ticker=" + series + "&status=open&limit=20").then((l) => ({ series, list: l }), () => ({ series, list: { markets: [] as RawMarket[] } }))));
   for (const { series, list } of lists) {
     const m = (list.markets ?? []).find((x) => Date.parse(x.close_time) / 1000 === closeSec);
     if (!m) continue;
-    if ((fills.fills ?? []).some((f) => f.ticker === m.ticker) || ctx.held.some(([t]) => t === m.ticker)) { out.push("close favourite " + series + ": already bought this market; holding to the close"); continue; }
+    if ((fills.fills ?? []).some((f) => f.ticker === m.ticker) || ctx.held.some(([t, p]) => t === m.ticker && !isCloseFavPosition(cfg, t, p))) { out.push("close favourite " + series + ": already bought this market; holding to the close"); continue; }
     if (ctx.blocked) { out.push("close favourite " + series + ": no buy (" + ctx.blocked + ")"); continue; }
     const yb = cents(m.yes_bid_dollars), ya = cents(m.yes_ask_dollars);
     const c: { side: "yes" | "no"; price: number }[] = [];
@@ -235,7 +243,7 @@ export async function closeFavStep(
     if (count < 0.01) continue;
     const order: Order = { ticker: m.ticker, outcome: pick.side, action: "buy", count, priceCents: price };
     const placed = await place(creds, order, "cfav");
-    out.push("close favourite " + series + ": BUY " + pick.side.toUpperCase() + " " + m.ticker + " at " + price + "%, " + count + " contracts, holding to the close" + (placed.filled ? "" : " (not filled yet)"));
+    out.push("close favourite " + Math.round(win.minLeft / 60) + "-min " + series + ": BUY " + pick.side.toUpperCase() + " " + m.ticker + " at " + price + "%, " + count + " contracts, holding to the close" + (placed.filled ? "" : " (not filled yet)"));
   }
   return out.length ? out : null;
 }
