@@ -426,3 +426,12 @@ Verdict: no change. Missed fills are not costing wins on balance (the unfilled o
 the taker sample is tiny. The real problem is the tier: live high (5-10 min) n 43, 49% won, -26.0c per $1, halves +4.3 /
 -31.6 (slice_scan 7 days); the log replay's recent half also loses (-8.5 to -14.8c). Next: find what changed in the recent
 half (coin, hour, 15-min move size, market spread) before touching entries.
+
+## 2026-11-30 13:30 UTC: calm-check jitter between server copies (BTC Up 69% 5:24 AM PT, ETH Up 71% 3:50 AM PT)
+Both buys went through on one copy's "calm" while copies 2 s either side read 3.0-6.0 bp (sample timing at the 60 s edge).
+Would a steadier reading (largest move against every log spot 54-68 s back <= 2.6 bp) pick better high trades? 4 days,
+BTC/ETH/XRP, first high setup per market, held, per $1 after fees:
+- steady calm: first half n 23, 17 won, +5.6c; second half n 24, 12 won, -30.0c.
+- borderline (the jitter cases): first half n 32, 24 won, +7.6c; second half n 41, 29 won, +1.3c.
+Verdict: REJECTED. The stricter reading does worse in both halves; borderline-calm setups are not the losers. Calm itself
+isn't separating winners here (consistent with the 90 s test). Bug check CALM-MISS widened to the 54-68 s band.

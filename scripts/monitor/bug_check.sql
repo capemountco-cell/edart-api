@@ -48,8 +48,8 @@ calm_miss as (
   join lateral (select spot from tick_log q where q.ticker = r.ticker and q.spot is not null and q.ts <= r.ts - interval '60 seconds' order by q.ts desc limit 1) p on true
   -- Window-edge tolerance (Nov 30 3:50 AM PT, ETH Up 71%): a jump exactly ~60 s before the buy slides out of the bot's
   -- 60 s look-back a second or two earlier on one copy than on the log (copies at :00-:03 read 5.7 bp, the :06 copy's
-  -- base was the post-jump sample, 2.5 bp). Flag only when every log spot 58-64 s back is more than 2.6 bp away.
-  join lateral (select min(abs(ln(r.spot / q.spot))) * 1e4 mn from tick_log q where q.ticker = r.ticker and q.spot > 0 and q.ts between r.ts - interval '64 seconds' and r.ts - interval '58 seconds') e on true
+  -- base was the post-jump sample, 2.5 bp). Flag only when every log spot 54-68 s back is more than 2.6 bp away (widened Nov 30 5:28 AM PT: BTC Up 5:24 AM, readings 3.0-3.5 bp next to one copy's calm).
+  join lateral (select min(abs(ln(r.spot / q.spot))) * 1e4 mn from tick_log q where q.ticker = r.ticker and q.spot > 0 and q.ts between r.ts - interval '68 seconds' and r.ts - interval '54 seconds') e on true
   where r.verdict ilike 'BUY%high confidence%' and r.spot is not null and abs(ln(r.spot / p.spot)) * 1e4 > 2.6 and coalesce(e.mn, 99) > 2.6
 ),
 -- CALM-SWING: a high-confidence buy whose own logged spot swung more than 5 bp (high/low) in the 60 s before
