@@ -147,7 +147,7 @@
   "takeProfitLastSeconds": 120,
   "dailyLossFraction": 0.35,
   "dailyLossOffUntil": "2026-11-30T00:00:00Z",
-  "cutLossPct": 0.3,
+  "cutLossPct": 0.2,
   "holdToSettle": {
     "bidCents": 85,
     "secondsLeft": 540
