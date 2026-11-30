@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isTrialCoin, isTrialTicker, inBusyHours, clearHighBuys, isHighPosition, markHighBuy, spotHistoryDense, ownPriceAt, backfillSpotHistory, spotHistoryCovers, calmReading, clearSpotHistory, isHighConfidence, recordSpot, choose, decide, outcomeAverage, fillIsBuy, kellyCents, orderBody, sigmaFromCloses, type Candidate, type Day, type Limits, type Position } from "./apitrade";
+import { trialCoinsStillOn, isTrialCoin, isTrialTicker, inBusyHours, clearHighBuys, isHighPosition, markHighBuy, spotHistoryDense, ownPriceAt, backfillSpotHistory, spotHistoryCovers, calmReading, clearSpotHistory, isHighConfidence, recordSpot, choose, decide, outcomeAverage, fillIsBuy, kellyCents, orderBody, sigmaFromCloses, type Candidate, type Day, type Limits, type Position } from "./apitrade";
 import { COINS } from "./kalshi";
 import type { ZecMarket } from "./kalshi";
 import type { Rules } from "./rules";
@@ -953,5 +953,46 @@ describe("a raised level that steps down on its first loss", () => {
     expect(highLevelFraction(r, [{ ...win, openedAt: "2026-11-29T23:33:00Z", profitCents: -30 }], now)).toBe(0.1333);
     // After the hour: Level 4.
     expect(highLevelFraction(r, [{ ...win, profitCents: -110 }], Date.parse("2026-11-30T00:31:00Z"))).toBe(0.0667);
+  });
+});
+
+describe("automatic brakes", () => {
+  const hlBase = { ladder: [0.03, 0.045, 0.06, 0.0667, 0.08, 0.0933, 0.1067, 0.12, 0.1333], minTrades: 10, fullTrades: 20, up: 0.03, maxFraction: 0.2, override: { fraction: 0.0667, until: "2026-12-02T08:00:00Z" } };
+  type HL = NonNullable<NonNullable<NonNullable<import("./rules").Rules["bounce"]>["confidence"]>["highLevel"]>;
+  const rulesWith = async (hl: HL) => {
+    const { DEFAULT_RULES } = await import("./rules");
+    return { ...DEFAULT_RULES, bounce: { fromCents: 65, toCents: 72, betCents: 100, minSecondsLeft: 600, confidence: { minSecondsLeft: 300, maxSecondsLeft: 600, maxMove1: 0.00026, highScale: 1.5, lowScale: 0.5, highLevel: hl } } };
+  };
+  // High trades (bought 8 min before their 15-minute close).
+  const hi = (closeHHMM: string, profitCents: number) => {
+    const close = Date.parse(`2026-11-30T${closeHHMM}:00Z`);
+    const et = new Date(close - 5 * 3600_000);
+    const tk = `KXBTC15M-26NOV${String(et.getUTCDate()).padStart(2, "0")}${String(et.getUTCHours()).padStart(2, "0")}${String(et.getUTCMinutes()).padStart(2, "0")}-${String(et.getUTCMinutes()).padStart(2, "0")}`;
+    return { ticker: tk, openedAt: new Date(close - 480_000).toISOString(), closedAt: new Date(close + 5000).toISOString(), profitCents, costCents: 100 };
+  };
+  const now = Date.parse("2026-11-30T03:00:00Z");
+  it("streak brake: two high losses in a row -> Level 1 even at a hand-set level; a high win lifts it", async () => {
+    const { highLevelFraction } = await import("./guards");
+    const r = await rulesWith({ ...hlBase, streakBrake: { losses: 2 } });
+    expect(highLevelFraction(r, [hi("01:15", -100), hi("01:30", -100)], now)).toBe(0.03);
+    expect(highLevelFraction(r, [hi("01:15", -100), hi("01:30", -100), hi("01:45", 50)], now)).toBe(0.0667);
+    expect(highLevelFraction(r, [hi("01:15", 50), hi("01:30", -100)], now)).toBe(0.0667); // one loss: no brake
+  });
+  it("step-down on a raise: the latest high trade lost -> one level below the hand-set one; a win puts it back", async () => {
+    const { highLevelFraction } = await import("./guards");
+    const r = await rulesWith({ ...hlBase, raiseStepDown: true });
+    expect(highLevelFraction(r, [hi("01:15", 50), hi("01:30", -100)], now)).toBe(0.06); // Level 4 -> Level 3
+    expect(highLevelFraction(r, [hi("01:15", -100), hi("01:30", 50)], now)).toBe(0.0667);
+  });
+  it("trial auto-drop: a group losing money over minTrades trades since `since` stops; low token bets and older trades don't count", () => {
+    const tc = { coins: ["NEAR", "BNB", "BTCH"], autoDrop: { minTrades: 3, since: "2026-11-29T22:20:00Z" } };
+    const t = (ticker: string, openedAt: string, profitCents: number, tier = "medium") => ({ ticker, openedAt, profitCents, tier });
+    // New coins: -18 +21 = +3 over 2 (and an older -12 that doesn't count): kept. Hourly: one -49: kept.
+    const today = [t("KXBNB15M-26NOV291715-15", "2026-11-29T22:02:00Z", -12), t("KXBNB15M-26NOV291745-45", "2026-11-29T22:33:00Z", -18), t("KXBNB15M-26NOV291745-45", "2026-11-29T22:38:00Z", 21, "high"), t("KXBTCD-26NOV2918-T59299.99", "2026-11-29T22:50:00Z", -49, "high")];
+    expect(trialCoinsStillOn(tc, today)).toEqual(["NEAR", "BNB", "BTCH"]);
+    // A third new-coin trade losing 10: -7 over 3 -> NEAR and BNB stop; the hourly group is separate.
+    expect(trialCoinsStillOn(tc, [...today, t("KXNEAR15M-26NOV291815-15", "2026-11-29T23:05:00Z", -10)])).toEqual(["BTCH"]);
+    // A low token loss doesn't count toward it.
+    expect(trialCoinsStillOn(tc, [...today, t("KXNEAR15M-26NOV291815-15", "2026-11-29T23:05:00Z", -10, "low")])).toEqual(["NEAR", "BNB", "BTCH"]);
   });
 });

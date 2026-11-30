@@ -113,6 +113,8 @@
       },
       "highLevel": {
         "ladder": [0.03, 0.045, 0.06, 0.0667, 0.08, 0.0933, 0.1067, 0.12, 0.1333],
+        "streakBrake": { "losses": 2 },
+        "raiseStepDown": true,
         "minTrades": 10,
         "fullTrades": 20,
         "topTrades": 40,
@@ -131,7 +133,7 @@
     "coinScale": {
       "SOL": 0.5
     },
-    "trialCoins": { "coins": ["NEAR", "HYPE", "BNB", "BTCH", "ETHH", "SOLH", "XRPH"], "until": "2026-11-30T01:00:00Z", "maxBetCents": 50 }
+    "trialCoins": { "coins": ["NEAR", "HYPE", "BNB", "BTCH", "ETHH", "SOLH", "XRPH"], "until": "2026-11-30T01:00:00Z", "maxBetCents": 50, "autoDrop": { "minTrades": 3, "since": "2026-11-29T22:20:00Z" } }
   },
   "lockGain": {
     "armPct": 0.15,
