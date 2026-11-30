@@ -418,3 +418,11 @@ requiring calm over 90 s (move <=2.6 bp, swing <=5 bp) help? 2-second log, 4 day
 Verdict: REJECTED. The 90 s filter helps in the first half and hurts in the second (rule 3 needs both). Side note: both
 groups lose in the recent half (-14.8 / -8.5), i.e. the high band itself has weakened lately, which matches the live
 69-72% result (0/6); the morning 68% cap remains the next candidate change.
+
+## 2026-11-30 13:15 UTC: high buys, fee-free waiting order vs taking the ask (live, 3 days, first high BUY per market)
+- Waiting order, filled: n 17, 9 won, -21.3c per $1 gross. Waiting, never filled: n 4, 2 won (-26.5c had it filled).
+- Taker order, filled: n 5, 1 won, -71.4c. Taker, not sent (price moved): n 2, 1 won.
+Verdict: no change. Missed fills are not costing wins on balance (the unfilled ones would have lost about as much), and
+the taker sample is tiny. The real problem is the tier: live high (5-10 min) n 43, 49% won, -26.0c per $1, halves +4.3 /
+-31.6 (slice_scan 7 days); the log replay's recent half also loses (-8.5 to -14.8c). Next: find what changed in the recent
+half (coin, hour, 15-min move size, market spread) before touching entries.
