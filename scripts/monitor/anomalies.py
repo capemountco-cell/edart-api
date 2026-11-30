@@ -220,6 +220,17 @@ try:
     for label, cut in (("TODAY (since midnight PT)", midnight), (f"SINCE-CHANGE (rules from {rules_since} UTC)", rules_since)):
         n, w, p, pc = stat([t for t in trades if t["openedAt"] >= cut])
         print(f"{label}: {n} trades, {w} won / {n - w} lost, {p / 100:+.2f}, {pc:+.1f}c per $1")
+    # The user (Nov 30 2:50 PM PT): today's total mixed setups since switched off with the ones still running, "blocking me
+    # from really understanding how well today is performing". Every report shows the two separately. RUNNING = the hourly
+    # favourite (BTCH) and the 1-cent tests (cost <= 6c); everything else today came from setups now paused/off. Update
+    # this split if a setup above 1 cent goes live again.
+    tod = [t for t in trades if t["openedAt"] >= midnight]
+    run = [t for t in tod if t["coin"] == "BTCH" or t["costCents"] <= 6]
+    off = [t for t in tod if not (t["coin"] == "BTCH" or t["costCents"] <= 6)]
+    for label, L in (("  still running (hourly favourite + 1c tests)", run), ("  switched off since (high, late trial, add-on, $0.24 oil)", off)):
+        n, p = len(L), sum(t["profitCents"] for t in L)
+        w = sum(t["profitCents"] > 0 for t in L)  # > 0, not > 0.5c: a 1-cent win makes well under half a cent
+        print(f"{label}: {n} trades, {w} won, {p / 100:+.2f}")
     last2 = [t for t in trades if ts(t["closedAt"]) >= now_s - 7200]
     n2, w2, p2, pc2 = stat(last2)
     closed = sorted(trades, key=lambda t: t["closedAt"])
