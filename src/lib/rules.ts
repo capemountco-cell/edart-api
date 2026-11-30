@@ -62,6 +62,8 @@ export type Rules = {
   dailyLossOffUntil?: string;
   /** The hourly favourite trial (hourly.ts hourlyFavStep): NO at 90-95% ~15 min before a Bitcoin hourly close. */
   hourlyFav?: HourlyFav;
+  /** Near-close favourite trial on 15-minute series (hourly.ts closeFavStep; WTI oil, Nov 30). */
+  closeFav?: CloseFav;
   /**
    * Manual mode: Monemetrics buys nothing on its own; the user trades by hand
    * and it only sells a held position once its bid is up takeProfit over the
@@ -205,7 +207,7 @@ export const RULE_RANGES = {
   trendWeight: [0, 3],
   trendMinutes: [3, 60],
   takeProfit: [0.05, 5],
-} as const satisfies Record<Exclude<keyof Rules, "stopLoss" | "onlyWithTrend" | "noBuyHoursET" | "dailyLossLimitCents" | "dailyLossFraction" | "dailyLossOffUntil" | "hourlyFav" | "manualMode" | "bounce" | "lockGain" | "maxHoldSeconds" | "cutLossPct" | "timerOnly" | "busyHours" | "nightHours" | "boostHours" | "cutGrace" | "drawdownStop" | "holdToSettle" | "balanceFloor" | "takeProfitLastSeconds">, readonly [number, number]>;
+} as const satisfies Record<Exclude<keyof Rules, "stopLoss" | "onlyWithTrend" | "noBuyHoursET" | "dailyLossLimitCents" | "dailyLossFraction" | "dailyLossOffUntil" | "hourlyFav" | "closeFav" | "manualMode" | "bounce" | "lockGain" | "maxHoldSeconds" | "cutLossPct" | "timerOnly" | "busyHours" | "nightHours" | "boostHours" | "cutGrace" | "drawdownStop" | "holdToSettle" | "balanceFloor" | "takeProfitLastSeconds">, readonly [number, number]>;
 
 const inRange = (v: unknown, [lo, hi]: readonly [number, number]): v is number =>
   typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi;
@@ -244,6 +246,8 @@ export function parseRules(value: unknown): Rules {
   if (bf && typeof bf === "object" && inRange(bf["cents"], [100, 10_000_000])) out.balanceFloor = { cents: bf["cents"] as number };
   const hf = hourlyFavConfig(v["hourlyFav"]);
   if (hf) out.hourlyFav = hf;
+  const cf2 = closeFavConfig(v["closeFav"]);
+  if (cf2) out.closeFav = cf2;
   const ds = v["drawdownStop"] as Record<string, unknown> | null | undefined;
   if (ds && typeof ds === "object" && inRange(ds["fraction"], [0.05, 0.95]) && inRange(ds["days"], [1, 30])) {
     out.drawdownStop = { fraction: ds["fraction"] as number, days: ds["days"] as number };
@@ -443,4 +447,21 @@ export function hourlyFavConfig(raw: unknown): HourlyFav | null {
   if (typeof v.since !== "string" || !Number.isFinite(Date.parse(v.since))) return null;
   if (v.maxBetCents !== undefined && !num(v.maxBetCents, 1, 10_000)) return null;
   return v as HourlyFav;
+}
+
+/** Near-close favourite trial (the user, Nov 30 9:20 AM PT: "Gold, oil and silver should also be tied to a live test right
+ * now"; research replay: WTI 15-minute, side at 90-95% with 3 min left, held to settle, 33 of 33, +6.8c per $1, halves
+ * +7.2 / +6.5; gold had nothing positive). Kalshi prices only (no spot feed), flat betCents, one per market, until `until`. */
+export type CloseFav = { series: string[]; until: string; loCents: number; hiCents: number; minLeft: number; maxLeft: number; betCents: number };
+
+export function closeFavConfig(raw: unknown): CloseFav | null {
+  const v = raw as Partial<CloseFav> | null | undefined;
+  if (!v || typeof v !== "object") return null;
+  const num = (x: unknown, lo: number, hi: number) => typeof x === "number" && Number.isFinite(x) && x >= lo && x <= hi;
+  if (!Array.isArray(v.series) || v.series.length < 1 || !v.series.every((x) => typeof x === "string" && /^KX[A-Z]+15M$/.test(x))) return null;
+  if (typeof v.until !== "string" || !Number.isFinite(Date.parse(v.until))) return null;
+  if (!num(v.loCents, 50, 99) || !num(v.hiCents, 50, 99) || v.loCents! > v.hiCents!) return null;
+  if (!num(v.minLeft, 20, 900) || !num(v.maxLeft, 20, 900) || v.minLeft! > v.maxLeft!) return null;
+  if (!num(v.betCents, 1, 100)) return null;
+  return v as CloseFav;
 }
