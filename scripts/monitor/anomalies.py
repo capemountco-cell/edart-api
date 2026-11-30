@@ -40,7 +40,7 @@ def get(url):
 
 
 ts = lambda s: dt.datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp()
-d = get("https://edart-api.lovable.app/api/kalshi/activity?historyDays=1")
+d = get("https://edart-api.lovable.app/api/kalshi/activity?historyDays=7")
 now = time.time()
 since = now - MIN * 60
 trades = sorted(d["history"]["trades"], key=lambda t: t["openedAt"])
@@ -79,6 +79,24 @@ try:
     _held = sum(float(p.get("market_exposure_dollars") or 0) * 100 for p in d.get("positions", []))
     if _floor and d.get("balanceCents") is not None and d["balanceCents"] + _held < _floor:
         found.append(f"BLOCKED balance floor: cash plus open positions is under the ${_floor / 100:.2f} floor; no buys until it's back above")
+    # The 40% safety stop (drawdownStop), mirrored from ledger.drawdownFrom: drop from the best running point of trades
+    # closed since drawdownStop.since, over balance + drop. Nov 30 9:52-11 PM PT it halted every buy for an hour and
+    # this check never said so (only the floor and the daily limit were checked).
+    _ds = _r.get("drawdownStop") or {}
+    if _ds.get("fraction"):
+        _since = (_ds.get("since") or "2000-01-01T00:00")[:16]
+        _cut = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=_ds.get("days", 7))).strftime("%Y-%m-%dT%H:%M")
+        _hist = (d.get("history") or {}).get("trades") or (d.get("today") or {}).get("trades") or []
+        _run = 0.0; _peak = 0.0
+        for _t in sorted((t for t in _hist if t["closedAt"][:16] >= max(_since, _cut)), key=lambda t: t["closedAt"]):
+            _run += _t["profitCents"]; _peak = max(_peak, _run)
+        _drop = _peak - _run
+        _base = (d.get("balanceCents") or 0) + _drop
+        _share = _drop / _base if _base > 0 else 0
+        if _share >= _ds["fraction"]:
+            found.append(f"BLOCKED safety stop: down ${_drop / 100:.2f} ({_share * 100:.0f}%) from the best point since {_since}; no buys until the user says resume")
+        elif _share >= 0.30:
+            found.append(f"SAFETY-STOP WARNING: down ${_drop / 100:.2f} ({_share * 100:.0f}%) from the best point since {_since}; stop at {_ds['fraction'] * 100:.0f}%")
     _dl = _r.get("dailyLossFraction")
     # The bot counts the day from midnight Pacific (the runner's daySinceSec); the activity feed's "today" is the last
     # 24 hours, so summing it gave a false BLOCKED (Nov 30 5:08 PM PT: feed -8.17 vs the bot's -2.64). Recount here.
