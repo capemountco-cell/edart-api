@@ -337,6 +337,10 @@ describe("API trading decisions", () => {
     // It holds to the close like a high trade (the 7:05 PM cut): the buy is recorded as a held-to-close position.
     const { isHighPosition } = await import("./apitrade");
     expect(isHighPosition("KXETH15M-AGAINST", "down", 585, 10, now + 10_000)).toBe(true); // 595 s at entry: only the record makes it held
+    // At 1 cent (the micro test, Nov 30): still buys, about 0.01 contracts, despite the 10-cent minimum.
+    const r1 = { ...r, bounce: { ...r.bounce, confidence: { ...conf, against: { ...conf.against, maxBetCents: 1 } } } };
+    const micro = decide(m(450, "KXETH15M-AGAINST1"), 729, sigma, flat, 10000, fresh, big, "ETH", r1, rising, { nowMs: now, move1: 0.0001, range1: 0.0002, openUpCents: 50, move5: null });
+    expect(micro.order).toMatchObject({ action: "buy", outcome: "no", count: 0.01 });
     // Outside 5-10 min, after its end, or on an hourly market: no buy.
     expect(decide(m(700), 729, sigma, flat, 10000, fresh, big, "ETH", r, rising, { nowMs: now, move1: 0.0001, range1: 0.0002, openUpCents: 50, move5: null }).order).toBeNull();
     expect(decide(m(450), 729, sigma, flat, 10000, fresh, big, "ETH", r, rising, { nowMs: Date.parse("2026-11-30T04:00:01Z"), move1: 0.0001, range1: 0.0002, openUpCents: 50, move5: null }).order).toBeNull();
