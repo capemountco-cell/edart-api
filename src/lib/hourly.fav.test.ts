@@ -82,4 +82,10 @@ describe("close favourite (WTI near-close trial)", () => {
     const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
     if (raw.closeFav) expect(raw.closeFav.betCents).toBeLessThanOrEqual(25);
   });
+  test("the micro test (Nov 30 9:35 AM PT) runs gold, oil and silver at 1 cent, and the config parses", async () => {
+    const { closeFavConfig } = await import("./rules");
+    const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
+    expect(closeFavConfig(raw.closeFav)?.betCents).toBe(1);
+    expect(raw.closeFav.series).toEqual(["KXWTI15M", "KXGOLD15M", "KXSILVER15M"]);
+  });
 });
