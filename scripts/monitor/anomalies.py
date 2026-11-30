@@ -163,6 +163,23 @@ p = sum(t["profitCents"] for t in recent)
 c = sum(t["costCents"] for t in recent) or 1
 w = sum(t["profitCents"] > 0.5 for t in recent)
 big = [t for t in recent if t["profitCents"] <= -0.2 * t["costCents"]]
+# RULES NOW, from rules.json (the scheduled prompts' rule summaries go stale; Nov 30 they still said "daily loss limit
+# off" and "climb held" hours after both changed, and I misread a stall twice). Trust this line over any prompt text.
+try:
+    _r2 = json.load(open(os.path.join(S, "..", "..", "src", "lib", "rules.json")))
+    _b = _r2.get("bounce") or {}; _c = _b.get("confidence") or {}; _hl = _c.get("highLevel") or {}
+    _now = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M")
+    _ov = [o for o in (_hl.get("overrides") or []) if o.get("from", "")[:16] <= _now < o.get("until", "")[:16]]
+    _bo = _r2.get("boostHours") or {}; _hf = _c.get("highFilter"); _ds = _r2.get("drawdownStop") or {}
+    _off = _r2.get("dailyLossOffUntil")
+    _dlon = bool(_r2.get("dailyLossFraction")) and not (_off and _now < _off[:16])
+    print("RULES NOW: high size " + (f"{_ov[0]['fraction'] * 1.5 * 100:.1f}% (after a loss {_ov[0].get('onLossFraction', _ov[0]['fraction']) * 1.5 * 100:.1f}%)" if _ov else "ladder")
+          + (f"; morning {_bo['fromMinutePT'] // 60}-{_bo['toMinutePT'] // 60} PT x{_bo.get('highScale')}" + (f", climb {_bo['climb']['base'] * 100:.0f}% +{_bo['climb']['step'] * 100:.0f}%/win to {_bo['climb']['max'] * 100:.0f}%" if _bo.get("climb") else ", no climb") if _bo else "")
+          + (f"; high filter outside morning: 15-min move <{_hf['maxMove15'] * 1e4:.0f} bp, ask <={_hf['maxAskCents']}%" if _hf else "")
+          + f"; medium {'off' if _c.get('skipMedium') else 'on'}; safety stop {(_ds.get('fraction') or 0) * 100:.0f}% since {(_ds.get('since') or '')[:16]}"
+          + f"; daily loss limit {'ON ' + str(round(_r2['dailyLossFraction'] * 100)) + '%' if _dlon else 'off'}")
+except Exception as e:
+    print(f"RULES NOW: couldn't read rules.json ({e})")
 print(f"SUMMARY last {MIN} min: {len(recent)} trades, {w} won, {p / 100:+.2f}, {100 * p / c:+.1f}c per $1, {len(big)} losses of 20%+")
 for t in big:
     print(f"  BIG LOSS {t['openedAt'][11:19]} {t['coin']} {t['side']} {t['boughtAtCents']}c -> {t['soldAtCents']}c {t['profitCents']:+.1f}c")
