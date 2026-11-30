@@ -168,6 +168,12 @@ export async function hourlyFavStep(
     creds, "GET", `/portfolio/fills?min_ts=${closeSec - 3600}&limit=200`);
   if ((fills.fills ?? []).some((f) => isHourlyFavFill(cfg, f)))
     return { verdict: "hourly favourite: already bought this hour; holding to the close" };
+  // With a 60 s buy window (Nov 30 11:05 AM PT: two 10:45 orders at 95% both went unfilled in the old 20 s), a fill
+  // can lag the next try: an executed or resting order this hour counts as bought too.
+  const orders = await kalshi<{ orders?: { ticker: string; status?: string; fill_count_fp?: string; outcome_side?: string; side?: string; yes_price_dollars?: string; no_price_dollars?: string }[] }>(
+    creds, "GET", `/portfolio/orders?min_ts=${closeSec - 3600}&limit=200`).catch(() => ({ orders: [] }));
+  if ((orders.orders ?? []).some((o) => (o.status === "executed" || o.status === "resting" || Number(o.fill_count_fp ?? 0) > 0) && isHourlyFavFill(cfg, o)))
+    return { verdict: "hourly favourite: already bought this hour (order); holding to the close" };
   if (ctx.held.some(([t, p]) => isHourlyFavPosition(cfg, t, p)))
     return { verdict: "hourly favourite: already holding one; holding to the close" };
   if (ctx.blocked) return { verdict: `hourly favourite: no buy (${ctx.blocked})` };
