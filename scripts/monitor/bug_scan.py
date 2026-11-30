@@ -126,6 +126,20 @@ if act:
             if t.get("how") == "sold":
                 bugs.append(f"FAV-SOLD {tag}: an hourly favourite trade was sold before the close (it holds to settlement)")
             continue
+        # The 1-cent near-close favourite test (rules.json closeFav, Nov 30): its own series, band and timings, held to
+        # the close; its first trades read as OFF-RULE against the 15-minute band.
+        cf = repo.get("closeFav") or {}
+        if cf and any(t["ticker"].startswith(s_ + "-") for s_ in cf.get("series", [])):
+            wins = cf.get("windows") or [{"minLeft": cf.get("minLeft", 0), "maxLeft": cf.get("maxLeft", 900)}]
+            if not (cf["loCents"] - 1.5 <= t["boughtAtCents"] <= cf["hiCents"] + 1):
+                bugs.append(f"OFF-RULE {tag}: 1-cent test outside its {cf['loCents']}-{cf['hiCents']}% band")
+            if left is not None and not any(w["minLeft"] - 10 <= left <= w["maxLeft"] + 10 for w in wins):
+                bugs.append(f"OFF-RULE {tag}: 1-cent test bought with {left / 60:.1f} min left, outside its timings")
+            if t.get("costCents", 0) > cf.get("betCents", 1) * 2.5 + 1:
+                bugs.append(f"OVERSIZE {tag}: 1-cent test cost {t.get('costCents')}c (bet {cf.get('betCents')}c)")
+            if t.get("how") == "sold":
+                bugs.append(f"MICRO-SOLD {tag}: a 1-cent test trade was sold before the close (it holds to settlement)")
+            continue
         if t["openedAt"] >= changed and left is not None and not any(lo - 5 <= left <= hi + 5 for _, lo, hi in windows):
             bugs.append(f"OFF-RULE {tag} with {left / 60:.1f} min left, outside every buy window {[(n, lo, hi) for n, lo, hi in windows]}")
         _lt = (conf or {}).get("late")
