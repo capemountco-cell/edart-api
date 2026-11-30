@@ -413,6 +413,29 @@ describe("API trading decisions", () => {
     }
   });
 
+  it("high filter: outside 3-9 AM a high setup needs a 15-min move under 10 bp and an ask of 68% or less", async () => {
+    const { DEFAULT_RULES } = await import("./rules");
+    const conf = { minSecondsLeft: 300, maxSecondsLeft: 600, maxMove1: 0.00026, highScale: 1.5, lowScale: 0.5, highFilter: { maxMove15: 0.001, maxAskCents: 68, exceptFromMinutePT: 180, exceptToMinutePT: 540 } };
+    const r = { ...DEFAULT_RULES, takeProfit: 0.25, trendMinutes: 15, bounce: { fromCents: 65, toCents: 72, betCents: 100, minSecondsLeft: 600, withMove: true, maxRiseCents: 0, minMove5: 0.0004, betFraction: 0.03, confidence: conf } };
+    const big = { ...limits, maxSpentCentsPerDay: 1e9 };
+    const ctx = { move1: 0.0001, range1: 0.0002, openUpCents: 50, move5: null };
+    const small = 0.0005 / (15 * 60); // 5 bp in 15 min
+    const large = 0.002 / (15 * 60); // 20 bp in 15 min
+    const at = (askUp: number, drift: number, iso: string) => decide(market({ secondsLeft: 450, upAsk: askUp, upBid: askUp - 2, downAsk: 102 - askUp, downBid: 100 - askUp }), 729, sigma, flat, 10000, fresh, big, "BTC", r, drift, { ...ctx, nowMs: Date.parse(iso) });
+    const afternoon = "2026-11-30T21:00:00Z"; // 1 PM PT
+    const morning = "2026-11-30T13:00:00Z"; // 5 AM PT
+    expect(at(67, small, afternoon).quant.verdict).toContain("high confidence, bigger bet");
+    const moved = at(67, large, afternoon);
+    expect(moved.order).toBeNull();
+    expect(moved.quant.verdict).toContain("already moved 20.0 bp");
+    const dear = at(70, small, afternoon);
+    expect(dear.order).toBeNull();
+    expect(dear.quant.verdict).toContain("ask 70¢ is over 68¢");
+    // Mornings are left alone.
+    expect(at(67, large, morning).quant.verdict).toContain("high confidence, bigger bet");
+    expect(at(70, small, morning).quant.verdict).toContain("high confidence, bigger bet");
+  });
+
   it("a time window can run past midnight (8 PM-8 AM)", () => {
     const w = { fromMinutePT: 1200, toMinutePT: 480, weekdaysOnly: false };
     expect(inBusyHours(w, Date.parse("2026-11-30T05:00:00Z"))).toBe(true); // 9 PM PT
