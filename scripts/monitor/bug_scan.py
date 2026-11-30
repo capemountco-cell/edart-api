@@ -73,6 +73,9 @@ if conf:
     windows.append(("high", conf["minSecondsLeft"], conf["maxSecondsLeft"]))
     if conf.get("medium"):
         windows.append(("medium", conf["medium"]["minSecondsLeft"], conf["medium"]["maxSecondsLeft"]))
+    # The add-on test (confidence.addOn, Nov 29): calm, 3-5 min left, held to the close (its first trade read as OFF-RULE).
+    if conf.get("addOn"):
+        windows.append(("addon", conf["addOn"]["minSecondsLeft"], conf["addOn"]["maxSecondsLeft"]))
 for name, lo, hi in windows:
     if lo > hi:
         bugs.append(f"GATE-WINDOW {name} window is empty ({lo}-{hi} s)")

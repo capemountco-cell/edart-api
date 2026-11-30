@@ -80,7 +80,11 @@ try:
     if _floor and d.get("balanceCents") is not None and d["balanceCents"] + _held < _floor:
         found.append(f"BLOCKED balance floor: cash plus open positions is under the ${_floor / 100:.2f} floor; no buys until it's back above")
     _dl = _r.get("dailyLossFraction")
-    _today = (d.get("today") or {}).get("profitCents")
+    # The bot counts the day from midnight Pacific (the runner's daySinceSec); the activity feed's "today" is the last
+    # 24 hours, so summing it gave a false BLOCKED (Nov 30 5:08 PM PT: feed -8.17 vs the bot's -2.64). Recount here.
+    _pt = dt.timezone(dt.timedelta(hours=-8))
+    _mid = dt.datetime.now(_pt).replace(hour=0, minute=0, second=0, microsecond=0).astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M")
+    _today = sum(t["profitCents"] for t in (d.get("today") or {}).get("trades", []) if t["closedAt"] >= _mid)
     # The user can switch the limit off for a while (dailyLossOffUntil); then it isn't a blocker (Nov 29 16:08: this
     # line kept reporting BLOCKED after the user's "Resume normally").
     _off = _r.get("dailyLossOffUntil")
