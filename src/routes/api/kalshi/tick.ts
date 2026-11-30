@@ -27,7 +27,7 @@ import { loadCutTimers, saveCutTimers } from "@/lib/cuttimer";
 import { bounceBetCents, breaker, breakerState, noteOrder, sellWithinHeld, withinSizeCap } from "@/lib/guards";
 import { record } from "@/lib/activity";
 import { dayLedger, drawdownFrom, recentTrades } from "@/lib/ledger";
-import { autoLevelRules, highLevelFraction } from "@/lib/guards";
+import { autoLevelRules, boostClimbFraction, highLevelFraction } from "@/lib/guards";
 import { coinLine, coinName, headline, remember } from "@/lib/thinking";
 import { cancelAllResting, cancelResting, makerBuyState, placeMakerBuy, placeResting, planResting, restingOrders, stillHeld } from "@/lib/resting";
 
@@ -323,6 +323,8 @@ export const Route = createFileRoute("/api/kalshi/tick")({
               // High-confidence buys step up only on high-confidence results (bounce.confidence.highLevel).
               const hf = highLevelFraction(R, recent);
               if (hf !== null && R.bounce) R = { ...R, bounce: { ...R.bounce, highBetFraction: hf } };
+              // Morning climb: this window's high results set the size (null = no climb / a loss ended it).
+              if (R.boostHours?.climb) R = { ...R, boostHours: { ...R.boostHours, climbFraction: boostClimbFraction(R, recent) } };
             } catch {
               // Kalshi didn't answer: the rules file's level this step.
             }

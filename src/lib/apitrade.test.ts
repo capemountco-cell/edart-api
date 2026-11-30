@@ -379,6 +379,25 @@ describe("API trading decisions", () => {
     expect(cost(morning) / cost(afternoon)).toBeLessThan(1.35);
   });
 
+  it("morning climb: 26% + 2% per high win in the window up to 40%; a high loss in the window ends it", async () => {
+    const { boostClimbFraction } = await import("./guards");
+    const { DEFAULT_RULES } = await import("./rules");
+    const r = { ...DEFAULT_RULES, boostHours: { fromMinutePT: 180, toMinutePT: 540, highScale: 1.3, climb: { base: 0.26, step: 0.02, max: 0.4 } }, bounce: { fromCents: 65, toCents: 72, betCents: 100, minSecondsLeft: 600, confidence: { minSecondsLeft: 300, maxSecondsLeft: 600, maxMove1: 0.00026, highScale: 1.5, lowScale: 0.5 } } };
+    // High trades bought 8 min before their 15-minute close (ticker in ET).
+    const hi = (closeIso: string, profitCents: number) => {
+      const close = Date.parse(closeIso); const et = new Date(close - 5 * 3600_000);
+      const tk = `KXBTC15M-26NOV${String(et.getUTCDate()).padStart(2, "0")}${String(et.getUTCHours()).padStart(2, "0")}${String(et.getUTCMinutes()).padStart(2, "0")}-${String(et.getUTCMinutes()).padStart(2, "0")}`;
+      return { ticker: tk, openedAt: new Date(close - 480_000).toISOString(), closedAt: new Date(close + 5000).toISOString(), profitCents, costCents: 500 };
+    };
+    const now = Date.parse("2026-11-30T14:00:00Z"); // 6 AM PT
+    expect(boostClimbFraction(r, [], now)).toBeCloseTo(0.26);
+    expect(boostClimbFraction(r, [hi("2026-11-30T11:30:00Z", 200), hi("2026-11-30T12:00:00Z", 200)], now)).toBeCloseTo(0.30);
+    expect(boostClimbFraction(r, Array.from({ length: 12 }, (_, i) => hi(new Date(Date.parse("2026-11-30T11:15:00Z") + i * 900_000).toISOString(), 200)), now)).toBeCloseTo(0.40);
+    expect(boostClimbFraction(r, [hi("2026-11-30T11:30:00Z", 200), hi("2026-11-30T12:00:00Z", -500)], now)).toBeNull(); // a loss ends it
+    expect(boostClimbFraction(r, [hi("2026-11-30T05:30:00Z", -500)], now)).toBeCloseTo(0.26); // last night's loss doesn't count
+    expect(boostClimbFraction(r, [], Date.parse("2026-11-30T20:00:00Z"))).toBeNull(); // noon PT: outside the window
+  });
+
   it("a time window can run past midnight (8 PM-8 AM)", () => {
     const w = { fromMinutePT: 1200, toMinutePT: 480, weekdaysOnly: false };
     expect(inBusyHours(w, Date.parse("2026-11-30T05:00:00Z"))).toBe(true); // 9 PM PT

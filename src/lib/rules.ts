@@ -112,7 +112,7 @@ export type Rules = {
   /** Night hours (Pacific, every day): a different loss cut between fromMinutePT and toMinutePT. */
   nightHours?: { fromMinutePT: number; toMinutePT: number; cutLossPct?: number; betScale?: number } | null;
   /** Bigger high-confidence bets in these hours (the user, Nov 30 9:40 PM: 3-9 AM "is where we should bet above level 9 say level 12"). */
-  boostHours?: { fromMinutePT: number; toMinutePT: number; highScale: number } | null;
+  boostHours?: { fromMinutePT: number; toMinutePT: number; highScale: number; climb?: { base: number; step: number; max: number }; climbFraction?: number | null } | null;
   /**
    * Loss cut with a grace period: at -cutLossPct wait graceSeconds for a bounce back; sell at once at -hardPct.
    * resetPct: the bounce must get the bid back above -resetPct to start the wait over (default: back above the cut),
@@ -260,7 +260,12 @@ export function parseRules(value: unknown): Rules {
     out.nightHours = { fromMinutePT: nh["fromMinutePT"] as number, toMinutePT: nh["toMinutePT"] as number, ...(inRange(nh["cutLossPct"], [0.05, 0.95]) ? { cutLossPct: nh["cutLossPct"] as number } : {}), ...(inRange(nh["betScale"], [0.1, 1]) ? { betScale: nh["betScale"] as number } : {}) };
   const bo = v["boostHours"] as Record<string, unknown> | null | undefined;
   if (bo && typeof bo === "object" && inRange(bo["fromMinutePT"], [0, 1440]) && inRange(bo["toMinutePT"], [0, 1440]) && inRange(bo["highScale"], [1, 1.5]) && (bo["fromMinutePT"] as number) !== (bo["toMinutePT"] as number))
-    out.boostHours = { fromMinutePT: bo["fromMinutePT"] as number, toMinutePT: bo["toMinutePT"] as number, highScale: bo["highScale"] as number };
+  {
+    const cl = bo["climb"] as Record<string, unknown> | undefined;
+    out.boostHours = { fromMinutePT: bo["fromMinutePT"] as number, toMinutePT: bo["toMinutePT"] as number, highScale: bo["highScale"] as number,
+      ...(cl && typeof cl === "object" && inRange(cl["base"], [0.05, 0.4]) && inRange(cl["step"], [0, 0.1]) && inRange(cl["max"], [0.05, 0.4]) && (cl["base"] as number) <= (cl["max"] as number)
+        ? { climb: { base: cl["base"] as number, step: cl["step"] as number, max: cl["max"] as number } } : {}) };
+  }
   const cg = v["cutGrace"] as Record<string, unknown> | null | undefined;
   if (cg && typeof cg === "object" && inRange(cg["graceSeconds"], [0, 600]) && inRange(cg["hardPct"], [0.05, 0.95])) {
     out.cutGrace = { graceSeconds: cg["graceSeconds"] as number, hardPct: cg["hardPct"] as number };

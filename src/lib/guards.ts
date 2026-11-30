@@ -199,3 +199,28 @@ export function highLevelFraction(rules: Rules, recent: { ticker: string; opened
   }
   return earned;
 }
+
+
+/**
+ * Morning climb (rules.boostHours.climb; the user, Nov 30 9:50 PM: "continues to increase the levels past 12 ... go to
+ * 40% and stop", and "once it starts to lose we rush to offset any further losses"). Inside the boost window, the high
+ * bet is base + step x (high-confidence wins in this window), at most max, as a share of the balance. Any high-confidence
+ * loss in the window ends the climb for the window (null: the normal level applies, i.e. Level 3 after a loss, x highScale).
+ * Null outside the window or without a climb.
+ */
+export function boostClimbFraction(rules: Rules, recent: { ticker: string; openedAt: string; profitCents: number; costCents: number }[], nowMs = Date.now()): number | null {
+  const bo = rules.boostHours;
+  const c = rules.bounce?.confidence;
+  if (!bo?.climb || !c || !inBusyHours({ fromMinutePT: bo.fromMinutePT, toMinutePT: bo.toMinutePT, weekdaysOnly: false }, nowMs)) return null;
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", hourCycle: "h23", hour: "2-digit", minute: "2-digit" }).formatToParts(new Date(nowMs)).map((p) => [p.type, p.value]));
+  const m = Number(parts["hour"]) * 60 + Number(parts["minute"]);
+  const startMs = nowMs - (((m - bo.fromMinutePT + 1440) % 1440) * 60_000 + 60_000);
+  const agCap = c.against ? c.against.maxBetCents + 2 : -1;
+  const mine = recent.filter((t) => {
+    const s = secondsLeftAtEntry(t.ticker, t.openedAt);
+    return Date.parse(t.openedAt) >= startMs && s !== null && s >= c.minSecondsLeft - 5 && s <= c.maxSecondsLeft + 5 && !(t.costCents <= agCap);
+  });
+  if (mine.some((t) => t.profitCents < -0.5)) return null;
+  const wins = mine.filter((t) => t.profitCents > 0.5).length;
+  return Math.min(bo.climb.max, bo.climb.base + bo.climb.step * wins);
+}

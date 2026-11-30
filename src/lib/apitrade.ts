@@ -488,7 +488,13 @@ export function decide(
     // Morning boost (rules.boostHours): high-confidence bets x highScale in those hours (3-9 AM: 17 of 18 high setups won
     // on the 60 h log, Nov 30). Level 9's 20% x 1.3 = 26% ("Level 12"); after a loss, Level 3's 9% x 1.3 = 11.7%.
     const boost = highConf && rules.boostHours && inBusyHours({ fromMinutePT: rules.boostHours.fromMinutePT, toMinutePT: rules.boostHours.toMinutePT, weekdaysOnly: false }, context.nowMs ?? Date.now()) ? rules.boostHours.highScale : 1;
-    const betBoosted = boost === 1 ? betCents : Math.min(Math.round(betCents * boost), Math.floor(balanceCents * 0.3));
+    // The morning climb (boostHours.climbFraction, set each step from this window's high results): base + step per win,
+    // capped; replaces the x highScale size while no high trade in the window has lost.
+    const climbF = boost !== 1 ? rules.boostHours?.climbFraction ?? null : null;
+    const climbCap = rules.boostHours?.climb?.max ?? 0.3;
+    const betBoosted = boost === 1 ? betCents
+      : climbF !== null ? Math.min(Math.round(balanceCents * climbF * sideScale * coinScale), Math.floor(balanceCents * climbCap))
+      : Math.min(Math.round(betCents * boost), Math.floor(balanceCents * 0.3));
     // A coin on a live trial bets at most bounce.trialCoins.maxBetCents, whatever its tier says.
     const trialCap = isTrialCoin(bounce, coin, context.nowMs ?? Date.now()) ? bounce.trialCoins!.maxBetCents : againstConf && bounce.confidence?.against ? bounce.confidence.against.maxBetCents : Infinity;
     // The against-the-move trial bets its flat cap (not the low tier's token), so each trial trade is the same size.
