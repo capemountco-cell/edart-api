@@ -321,6 +321,29 @@ describe("API trading decisions", () => {
     expect(decide(m, 729, sigma, flat, 10000, fresh, big, "ETH", r, rising, { nowMs: noonPT, move1: 0.0001, range1: 0.0009, openUpCents: 50, move5: null }).order).toBeNull();
   });
 
+  it("against-the-move trial: with 5-10 min left, buys the side against the move at 65-72% for a flat capped bet, until its end", async () => {
+    const { DEFAULT_RULES } = await import("./rules");
+    const conf = { minSecondsLeft: 300, maxSecondsLeft: 600, maxMove1: 0.00026, maxRange1: 0.0005, highScale: 1.5, lowScale: 0.5, lowBetCents: 10, against: { minSecondsLeft: 300, maxSecondsLeft: 600, maxBetCents: 50, until: "2026-11-30T04:00:00Z" } };
+    const r = { ...DEFAULT_RULES, takeProfit: 0.25, trendMinutes: 15, bounce: { fromCents: 65, toCents: 72, betCents: 100, minSecondsLeft: 600, withMove: true, maxRiseCents: 0, minMove5: 0.0004, betFraction: 0.03, confidence: conf } };
+    const rising = 1 / 100 / (15 * 60); // the coin moves up; Down is the against side
+    const big = { ...limits, maxSpentCentsPerDay: 1e9 };
+    const now = Date.parse("2026-11-30T03:00:00Z");
+    const m = (secondsLeft: number, ticker = "KXETH15M-AGAINST") => market({ ticker, secondsLeft, upAsk: 33, upBid: 31, downAsk: 68, downBid: 66 });
+    const at = decide(m(450), 729, sigma, flat, 10000, fresh, big, "ETH", r, rising, { nowMs: now, move1: 0.0001, range1: 0.0002, openUpCents: 50, move5: null });
+    expect(at.order).toMatchObject({ action: "buy", outcome: "no" });
+    expect(at.quant.verdict).toContain("against-the-move test");
+    expect(at.order!.count * at.order!.priceCents).toBeLessThanOrEqual(50);
+    expect(at.order!.count * at.order!.priceCents).toBeGreaterThan(40); // the flat cap, not the 10c low token
+    // Outside 5-10 min, after its end, or on an hourly market: no buy.
+    expect(decide(m(700), 729, sigma, flat, 10000, fresh, big, "ETH", r, rising, { nowMs: now, move1: 0.0001, range1: 0.0002, openUpCents: 50, move5: null }).order).toBeNull();
+    expect(decide(m(450), 729, sigma, flat, 10000, fresh, big, "ETH", r, rising, { nowMs: Date.parse("2026-11-30T04:00:01Z"), move1: 0.0001, range1: 0.0002, openUpCents: 50, move5: null }).order).toBeNull();
+    expect(decide(m(450, "KXETHD-26NOV2922-T1700"), 729, sigma, flat, 10000, fresh, big, "ETH", r, rising, { nowMs: now, move1: 0.0001, range1: 0.0002, openUpCents: 50, move5: null }).order).toBeNull();
+    // Without the setting: no buy (the old skip).
+    const { against: _a, ...confOff } = conf;
+    const off = { ...r, bounce: { ...r.bounce, confidence: confOff } };
+    expect(decide(m(450), 729, sigma, flat, 10000, fresh, big, "ETH", off, rising, { nowMs: now, move1: 0.0001, range1: 0.0002, openUpCents: 50, move5: null }).order).toBeNull();
+  });
+
   it("a time window can run past midnight (8 PM-8 AM)", () => {
     const w = { fromMinutePT: 1200, toMinutePT: 480, weekdaysOnly: false };
     expect(inBusyHours(w, Date.parse("2026-11-30T05:00:00Z"))).toBe(true); // 9 PM PT
@@ -977,6 +1000,14 @@ describe("automatic brakes", () => {
     expect(highLevelFraction(r, [hi("01:15", -100), hi("01:30", -100)], now)).toBe(0.03);
     expect(highLevelFraction(r, [hi("01:15", -100), hi("01:30", -100), hi("01:45", 50)], now)).toBe(0.0667);
     expect(highLevelFraction(r, [hi("01:15", 50), hi("01:30", -100)], now)).toBe(0.0667); // one loss: no brake
+  });
+  it("against-the-move trial trades (flat cap, also 5-10 min) don't count as high trades for the brakes", async () => {
+    const { highLevelFraction } = await import("./guards");
+    const base = await rulesWith({ ...hlBase, streakBrake: { losses: 2 } });
+    const r = { ...base, bounce: { ...base.bounce, confidence: { ...base.bounce.confidence, against: { minSecondsLeft: 300, maxSecondsLeft: 600, maxBetCents: 50, until: "2026-11-30T04:00:00Z" } } } };
+    const ag = (closeHHMM: string, profitCents: number) => ({ ...hi(closeHHMM, profitCents), costCents: 50 });
+    expect(highLevelFraction(r, [ag("01:15", -50), ag("01:30", -50)], now)).toBe(0.0667); // no brake
+    expect(highLevelFraction(r, [hi("01:15", -100), hi("01:30", -100)], now)).toBe(0.03); // real high losses still brake
   });
   it("step-down on a raise: the latest high trade lost -> one level below the hand-set one; a win puts it back", async () => {
     const { highLevelFraction } = await import("./guards");
