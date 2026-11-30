@@ -402,3 +402,9 @@ Next: trial-coin spreads and gap-past-cut rate after 24 h of trial data.
 - Losing in BOTH halves: coin already moved 10+ bp in 15 min (59-62% won, -12 to -16c); 9 PM-3 AM PT (55%, -22c); ask 69-72% (63%, -13c); 5-min move reversing (59%, -17c); Down side (60%, -14c, 2nd half much worse).
 - Best candidates (both halves positive): 15m move <10bp + ask 65-68%: n 68, 76% won, +13.0c (+16.2/+10.7), ~10/day. Adding "not 9 PM-3 AM": n 53, 81% won, +20.0c (+32.8/+12.9), ~7.6/day.
 - Caution: 3-9 AM with 15m <10bp only n 22, 64% won; several filters tried (overfit risk). Next: confirm on the 2-second tick_log (rule 3) before shipping; one change at a time (climb went live 06:15 UTC).
+
+## 2026-11-30 12:20 UTC: why live HIGH wins 48% (25 trades since Nov 29 17:30 UTC)
+- Live by entry price: 64-66% n 14, 9 won, +$0.61; 67-68% n 5, 3 won, -$2.39; 69-72% n 6, **0 won, -$4.35**. XRP n 8, 3 won, -$3.35.
+- 69-72% all day: 1-min week n 140, 63% won, -13.1c (halves -20.6/-5.5); 2-sec log n 52, 69%, -3.9c (-5.8/-2.2): negative in both halves of both sets and 0/6 live. The high filter already caps 68% outside 3-9 AM.
+- Mornings only, 69-72%: 1-min n 27, 70%, -2.6c (halves -23.0/+27.3, mixed); 2-sec n 9, 100%, +39.9c. Mixed, so a morning cap doesn't clear rule 3 yet.
+- Next single change (after the exits switch of 11:50 UTC has been watched live): cap high at 68% all day if the next morning's 69-72% setups keep losing live. Today's morning: ETH Up 70% (3:50 AM) lost -$0.48.
