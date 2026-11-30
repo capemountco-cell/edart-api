@@ -471,3 +471,5 @@ Bugs (code doing something other than intended) still ship the same hour. The st
 - 2026-11-30 10:20 AM PT: bug fix (reporting only): the trade record dropped every trade costing under 1 cent as a 'leftover sliver', which hid the 1-cent test's gold, oil and copper buys (91-98%). Slivers are now dropped only on the main bot's own coins. No trading change.
 
 - 2026-11-30 10:32 AM PT: bug fix (1-cent test): palladium was bought twice in one timing (two ticks before the first fill showed). The 'already bought' check now also counts executed/resting orders since the window opened. bug_scan.py now checks 1-cent test trades against their own band, timings and size (OFF-RULE/OVERSIZE/MICRO-SOLD) instead of the 15-minute band.
+
+- 2026-11-30 10:35 AM PT: paper C goes live as a 1-cent test (the user: test as many ideas as possible at 1 cent): with 25-60 s left in the main bot's 15-minute coins (BTC, ETH, SOL, XRP, DOGE, ZEC, NEAR, HYPE, BNB), buy the favourite at 95-98%, held to settle, 1 cent, until midnight PT (rules.json closeFavExtra). Paper so far: 28 trades, 27 won, -0.1c per $1. Main bot never buys at 90%+ and a main-bot position in the market blocks it.

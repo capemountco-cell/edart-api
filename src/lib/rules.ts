@@ -64,6 +64,8 @@ export type Rules = {
   hourlyFav?: HourlyFav;
   /** Near-close favourite trial on 15-minute series (hourly.ts closeFavStep; WTI oil, Nov 30). */
   closeFav?: CloseFav;
+  /** More 1-cent near-close tests side by side, each with its own series/band/timing (Nov 30: last minute, 95-98%, the main bot's coins). */
+  closeFavExtra?: CloseFav[];
   /**
    * Manual mode: Monemetrics buys nothing on its own; the user trades by hand
    * and it only sells a held position once its bid is up takeProfit over the
@@ -207,7 +209,7 @@ export const RULE_RANGES = {
   trendWeight: [0, 3],
   trendMinutes: [3, 60],
   takeProfit: [0.05, 5],
-} as const satisfies Record<Exclude<keyof Rules, "stopLoss" | "onlyWithTrend" | "noBuyHoursET" | "dailyLossLimitCents" | "dailyLossFraction" | "dailyLossOffUntil" | "hourlyFav" | "closeFav" | "manualMode" | "bounce" | "lockGain" | "maxHoldSeconds" | "cutLossPct" | "timerOnly" | "busyHours" | "nightHours" | "boostHours" | "cutGrace" | "drawdownStop" | "holdToSettle" | "balanceFloor" | "takeProfitLastSeconds">, readonly [number, number]>;
+} as const satisfies Record<Exclude<keyof Rules, "stopLoss" | "onlyWithTrend" | "noBuyHoursET" | "dailyLossLimitCents" | "dailyLossFraction" | "dailyLossOffUntil" | "hourlyFav" | "closeFav" | "closeFavExtra" | "manualMode" | "bounce" | "lockGain" | "maxHoldSeconds" | "cutLossPct" | "timerOnly" | "busyHours" | "nightHours" | "boostHours" | "cutGrace" | "drawdownStop" | "holdToSettle" | "balanceFloor" | "takeProfitLastSeconds">, readonly [number, number]>;
 
 const inRange = (v: unknown, [lo, hi]: readonly [number, number]): v is number =>
   typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi;
@@ -248,6 +250,8 @@ export function parseRules(value: unknown): Rules {
   if (hf) out.hourlyFav = hf;
   const cf2 = closeFavConfig(v["closeFav"]);
   if (cf2) out.closeFav = cf2;
+  const cfx = Array.isArray(v["closeFavExtra"]) ? (v["closeFavExtra"] as unknown[]).map(closeFavConfig).filter((x): x is CloseFav => !!x) : [];
+  if (cfx.length) out.closeFavExtra = cfx;
   const ds = v["drawdownStop"] as Record<string, unknown> | null | undefined;
   if (ds && typeof ds === "object" && inRange(ds["fraction"], [0.05, 0.95]) && inRange(ds["days"], [1, 30])) {
     out.drawdownStop = { fraction: ds["fraction"] as number, days: ds["days"] as number };

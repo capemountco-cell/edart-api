@@ -100,6 +100,14 @@ describe("close favourite (WTI near-close trial)", () => {
     const { windows: _w, ...single } = raw.closeFav;
     expect(closeFavWindows(closeFavConfig(single)!)).toEqual([{ minLeft: 150, maxLeft: 195 }]);
   });
+  test("paper C goes live as a 1-cent test: last minute (25-60 s), favourite 95-98%, the main bot's coins", async () => {
+    const { closeFavConfig } = await import("./rules");
+    const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
+    const c = closeFavConfig(raw.closeFavExtra[0])!;
+    expect(c.betCents).toBe(1);
+    expect([c.loCents, c.hiCents, c.minLeft, c.maxLeft]).toEqual([95, 98, 25, 60]);
+    expect(c.series).toContain("KXBTC15M");
+  });
   test("many series are spread over the window, about 6 reads per slot", async () => {
     const { closeFavSlots } = await import("./hourly");
     expect(closeFavSlots(3)).toBe(1);

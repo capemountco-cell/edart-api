@@ -220,9 +220,10 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           // The hourly favourite trial's positions are held to the close too (and don't count as the hourly trial's strike).
           const held0 = [...held]; // before the favourite trial's positions are set aside (its one-a-hour check reads them)
           for (const [t, p] of held) if (isHourlyFavPosition(FAV, t, p)) held.delete(t);
-          for (const [t, p] of held) if (isCloseFavPosition(RULES.closeFav, t, p)) held.delete(t);
+          const cfAll = [RULES.closeFav, ...(RULES.closeFavExtra ?? [])];
+          for (const [t, p] of held) if (cfAll.some((c) => isCloseFavPosition(c, t, p))) held.delete(t);
           const cfavP = fromRunner
-            ? closeFavStep(creds, now, RULES.closeFav, { blocked, held: [...held0] }).catch((e: unknown) => ["close favourite error: " + message(e)])
+            ? Promise.all(cfAll.map((c) => closeFavStep(creds, now, c, { blocked, held: [...held0] }).catch((e: unknown) => ["close favourite error: " + message(e)]))).then((r) => { const f = r.flatMap((x) => x ?? []); return f.length ? f : null; })
             : Promise.resolve(null);
           const favP = fromRunner
             ? hourlyFavStep(creds, now, FAV, { balanceCents: balance, trades: ledger.trades, blocked, held: [...held0] }).catch((e: unknown) => ({ verdict: `hourly favourite error: ${message(e)}` }))
