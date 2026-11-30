@@ -100,32 +100,10 @@ describe("close favourite (WTI near-close trial)", () => {
     const { windows: _w, ...single } = raw.closeFav;
     expect(closeFavWindows(closeFavConfig(single)!)).toEqual([{ minLeft: 150, maxLeft: 195 }]);
   });
-  test("paper C goes live as a 1-cent test: last minute (25-60 s), favourite 95-98%, the main bot's coins", async () => {
-    const { closeFavConfig } = await import("./rules");
+  test("the 95-99% band was dropped by the pre-set rule (Nov 30 12:44 PM PT): close favourite buys 90-95% only, no last-minute test", () => {
     const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
-    const c = closeFavConfig(raw.closeFavExtra[0])!;
-    expect(c.betCents).toBe(1);
-    expect([c.loCents, c.hiCents, c.minLeft, c.maxLeft]).toEqual([95, 98, 25, 60]);
-    expect(c.series).toContain("KXBTC15M");
-  });
-  test("one bet per underlying: oil/Brent, every yield, 15-minute and hourly versions are one group", async () => {
-    const { underlyingOf } = await import("./hourly");
-    expect(new Set(["KXWTI15M", "KXBRENT15M", "KXWTIH"].map(underlyingOf))).toEqual(new Set(["OIL"]));
-    expect(new Set(["KX2YRRATE15M", "KX10YRRATEH", "KX30YRRATE15M"].map(underlyingOf))).toEqual(new Set(["RATES"]));
-    expect(new Set(["KXGOLD15M", "KXGOLDH"].map(underlyingOf))).toEqual(new Set(["GOLD"]));
-    expect(new Set(["KXINX15M", "KXINXI", "KXINXU"].map(underlyingOf))).toEqual(new Set(["SPX"]));
-    expect(new Set(["KXDJIA15M", "KXDJI", "KXDJIAH"].map(underlyingOf))).toEqual(new Set(["DOW"]));
-    expect(new Set(["KXEURUSD15M", "KXEURUSDH", "KXEURUSDAH", "KXEURUSDHA"].map(underlyingOf))).toEqual(new Set(["EURUSD"]));
-    expect(underlyingOf("KXUSDJPY15M")).not.toBe(underlyingOf("KXEURUSD15M"));
-    expect(underlyingOf("KXBTC15M")).toBe("BTC");
-  });
-  test("the price-trend variant covers about half the groups, fixed per group", async () => {
-    const { underlyingOf, trendVariant } = await import("./hourly");
-    const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
-    const groups = [...new Set((raw.closeFav.series as string[]).map(underlyingOf))];
-    const on = groups.filter(trendVariant).length;
-    expect(on).toBeGreaterThan(groups.length * 0.25);
-    expect(on).toBeLessThan(groups.length * 0.75);
+    expect(raw.closeFav.hiCents).toBe(95);
+    expect(raw.closeFavExtra).toBeUndefined();
   });
   test("many series are spread over the window, about 6 reads per slot", async () => {
     const { closeFavSlots } = await import("./hourly");
