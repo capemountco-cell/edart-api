@@ -188,6 +188,11 @@ export async function hourlyFavStep(
   return { verdict: `hourly favourite: BUY ${pick.side.toUpperCase()} (${pick.side === "yes" ? "above" : "below"} ${pick.m.floor_strike}) ${pick.m.ticker} at ${price}%, ${count} contracts (Level ${level}), holding to the close`, order, filled: placed.filled };
 }
 
+/** How many time slots the near-close favourite spreads its series over (about 6 market reads per tick). */
+export function closeFavSlots(n: number): number {
+  return Math.max(1, Math.ceil(n / 6));
+}
+
 /** Whether a position belongs to the near-close favourite trial (its series, bought at its price band or better). */
 export function isCloseFavPosition(cfg: CloseFav | null | undefined, ticker: string, p: { entryCents: number }): boolean {
   return !!cfg && cfg.series.some((s) => ticker.startsWith(s + "-")) && p.entryCents >= cfg.loCents - 5;
@@ -206,8 +211,15 @@ export async function closeFavStep(
   if (left < cfg.minLeft || left > cfg.maxLeft) return null;
   const out: string[] = [];
   const fills = await kalshi<{ fills?: { ticker: string }[] }>(creds, "GET", "/portfolio/fills?min_ts=" + (closeSec - 900) + "&limit=200");
-  for (const series of cfg.series) {
-    const list = await kalshi<{ markets?: RawMarket[] }>(creds, "GET", "/markets?series_ticker=" + series + "&status=open&limit=20");
+  // Many series (Nov 30: every 15-minute market the main bot doesn't trade): spread them over the window, about 6 per
+  // slot, so each tick makes only a few market reads (Kalshi's rate limit) and every series is still checked.
+  const slots = closeFavSlots(cfg.series.length);
+  const slotLen = (cfg.maxLeft - cfg.minLeft) / slots;
+  const slot = Math.min(slots - 1, Math.max(0, Math.floor((cfg.maxLeft - left) / slotLen)));
+  const mine = cfg.series.filter((_, i) => i % slots === slot);
+  const lists = await Promise.all(mine.map((series) =>
+    kalshi<{ markets?: RawMarket[] }>(creds, "GET", "/markets?series_ticker=" + series + "&status=open&limit=20").then((l) => ({ series, list: l }), () => ({ series, list: { markets: [] as RawMarket[] } }))));
+  for (const { series, list } of lists) {
     const m = (list.markets ?? []).find((x) => Date.parse(x.close_time) / 1000 === closeSec);
     if (!m) continue;
     if ((fills.fills ?? []).some((f) => f.ticker === m.ticker) || ctx.held.some(([t]) => t === m.ticker)) { out.push("close favourite " + series + ": already bought this market; holding to the close"); continue; }

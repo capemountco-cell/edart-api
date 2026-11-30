@@ -86,6 +86,13 @@ describe("close favourite (WTI near-close trial)", () => {
     const { closeFavConfig } = await import("./rules");
     const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
     expect(closeFavConfig(raw.closeFav)?.betCents).toBe(1);
-    expect(raw.closeFav.series).toEqual(expect.arrayContaining(["KXWTI15M", "KXGOLD15M", "KXSILVER15M"]));
+    expect(raw.closeFav.series).toEqual(expect.arrayContaining(["KXWTI15M", "KXGOLD15M", "KXSILVER15M", "KX10YRRATE15M"]));
+    // never the main bot's own 15-minute coins
+    for (const c of ["KXBTC15M", "KXETH15M", "KXSOL15M", "KXXRP15M", "KXDOGE15M", "KXZEC15M", "KXNEAR15M", "KXHYPE15M", "KXBNB15M"]) expect(raw.closeFav.series).not.toContain(c);
+  });
+  test("many series are spread over the window, about 6 reads per slot", async () => {
+    const { closeFavSlots } = await import("./hourly");
+    expect(closeFavSlots(3)).toBe(1);
+    expect(closeFavSlots(41)).toBe(7);
   });
 });
