@@ -103,7 +103,37 @@ describe("close favourite (WTI near-close trial)", () => {
   test("the 95-99% band was dropped by the pre-set rule (Nov 30 12:44 PM PT): close favourite buys 90-95% only, no last-minute test", () => {
     const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
     expect(raw.closeFav.hiCents).toBe(95);
-    expect(raw.closeFavExtra).toBeUndefined();
+    // (12:55 PM PT: closeFavExtra is reused for the hourly-favourite pattern on other markets, 90-95%, not the dropped band.)
+    for (const c of raw.closeFavExtra ?? []) expect(c.hiCents).toBeLessThanOrEqual(95);
+  });
+  test("the hourly-favourite pattern as a 1-cent test on other crypto hourly ladders and daily markets (15 min before the close, 90-95%)", async () => {
+    const { closeFavConfig } = await import("./rules");
+    const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
+    const c = closeFavConfig(raw.closeFavExtra[0])!;
+    expect([c.loCents, c.hiCents, c.minLeft, c.maxLeft, c.betCents]).toEqual([90, 95, 840, 900, 1]);
+    expect(c.series).toContain("KXETHD");
+    expect(c.series).not.toContain("KXBTCD"); // the real hourly favourite's own series
+  });
+  test("one bet per underlying: oil/Brent, every yield, 15-minute, hourly and daily versions are one group", async () => {
+    const { underlyingOf } = await import("./hourly");
+    expect(new Set(["KXWTI15M", "KXBRENT15M", "KXWTIH", "KXWTI"].map(underlyingOf))).toEqual(new Set(["OIL"]));
+    expect(new Set(["KX2YRRATE15M", "KX10YRRATEH", "KX30YRRATE15M"].map(underlyingOf))).toEqual(new Set(["RATES"]));
+    expect(new Set(["KXGOLD15M", "KXGOLDH", "KXGOLDD", "KXGOLD"].map(underlyingOf))).toEqual(new Set(["GOLD"]));
+    expect(new Set(["KXINX15M", "KXINXI", "KXINXU", "KXINXAB", "KXINXZ", "KXINXDUD"].map(underlyingOf))).toEqual(new Set(["SPX"]));
+    expect(new Set(["KXDJIA15M", "KXDJI", "KXDJIAH"].map(underlyingOf))).toEqual(new Set(["DOW"]));
+    expect(new Set(["KXEURUSD15M", "KXEURUSDH", "KXEURUSDAH", "KXEURUSDHA", "KXEURUSDAD", "KXEURUSDUD", "KXEURUSD"].map(underlyingOf))).toEqual(new Set(["EURUSD"]));
+    expect(new Set(["KXUSDCADAD", "KXUSDCADUD", "KXUSDCAD15M"].map(underlyingOf))).toEqual(new Set(["USDCAD"]));
+    expect(underlyingOf("KXUSDJPY15M")).not.toBe(underlyingOf("KXEURUSD15M"));
+    expect(underlyingOf("KXBTC15M")).toBe("BTC");
+    expect(underlyingOf("KXETHD")).toBe("ETH");
+  });
+  test("the price-trend variant covers about half the groups, fixed per group", async () => {
+    const { underlyingOf, trendVariant } = await import("./hourly");
+    const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
+    const groups = [...new Set((raw.closeFav.series as string[]).map(underlyingOf))];
+    const on = groups.filter(trendVariant).length;
+    expect(on).toBeGreaterThan(groups.length * 0.25);
+    expect(on).toBeLessThan(groups.length * 0.75);
   });
   test("many series are spread over the window, about 6 reads per slot", async () => {
     const { closeFavSlots } = await import("./hourly");

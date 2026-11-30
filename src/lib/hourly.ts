@@ -211,7 +211,13 @@ export function underlyingOf(series: string): string {
   if (/^(INX|SPX)/.test(k0)) return "SPX";
   if (/^(NDQ|NASDAQ100)/.test(k0)) return "NDX";
   if (/^(DJIA|DJI)/.test(k0)) return "DOW";
-  return k0.replace(/(15M|AH|HA|H)$/, "");
+  // Currency pairs: the first six letters are the pair (USDCADAD, EURUSDHA, USDJPY15M -> one group each).
+  const fx = /^(USD|EUR|GBP|AUD|NZD)[A-Z]{3}/.exec(k0);
+  if (fx) return fx[0];
+  // Daily / hourly / 15-minute versions of one thing: GOLDD, GOLDH, GOLD15M -> GOLD; ETHD -> ETH.
+  const k = k0.replace(/(15M|AH|HA|H)$/, "").replace(/(DUD|UD|AD|Z|AB)$/, "");
+  const daily = /^(BTC|ETH|SOL|XRP|DOGE|BNB|HYPE|ZEC|NEAR|GOLD|SILVER)D$/.exec(k);
+  return daily ? daily[1]! : k;
 }
 
 /** The price-trend variant (Nov 30): half the underlyings (by a fixed hash) also skip a favourite that slipped in the last minute. */
