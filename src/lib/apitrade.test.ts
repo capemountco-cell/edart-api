@@ -347,6 +347,21 @@ describe("API trading decisions", () => {
     expect(decide(m(450), 729, sigma, flat, 10000, fresh, big, "ETH", off, rising, { nowMs: now, move1: 0.0001, range1: 0.0002, openUpCents: 50, move5: null }).order).toBeNull();
   });
 
+  it("skipMedium: a medium setup doesn't buy and says what it would have bought; high still buys", async () => {
+    const { DEFAULT_RULES } = await import("./rules");
+    const conf = { minSecondsLeft: 300, maxSecondsLeft: 600, maxMove1: 0.00026, maxRange1: 0.0005, highScale: 1.5, lowScale: 0.5, skipLow: true, skipMedium: true, medium: { minSecondsLeft: 600, maxSecondsLeft: 780, maxMove5: 0.0005, scale: 0.5, maxFraction: 0.015 } };
+    const r = { ...DEFAULT_RULES, takeProfit: 0.25, trendMinutes: 15, bounce: { fromCents: 65, toCents: 72, betCents: 100, minSecondsLeft: 600, withMove: true, maxRiseCents: 0, minMove5: 0.0004, betFraction: 0.03, confidence: conf } };
+    const rising = 1 / 100 / (15 * 60);
+    const big = { ...limits, maxSpentCentsPerDay: 1e9 };
+    const m = (secondsLeft: number) => market({ ticker: "KXETH15M-SKIPMED", secondsLeft, upAsk: 68, upBid: 66, downAsk: 34, downBid: 32 });
+    const med = decide(m(700), 729, sigma, flat, 10000, fresh, big, "ETH", r, rising, { move1: 0.0001, range1: 0.0002, openUpCents: 50, move5: 0.0001, prevSide: "up" });
+    expect(med.order).toBeNull();
+    expect(med.quant.verdict).toContain("medium confidence, skipped (would buy Up at 68");
+    const hi = decide(m(480), 729, sigma, flat, 10000, fresh, big, "ETH", r, rising, { move1: 0.0001, range1: 0.0002, openUpCents: 50, move5: null });
+    expect(hi.order).toMatchObject({ action: "buy", outcome: "yes" });
+    clearHighBuys();
+  });
+
   it("a time window can run past midnight (8 PM-8 AM)", () => {
     const w = { fromMinutePT: 1200, toMinutePT: 480, weekdaysOnly: false };
     expect(inBusyHours(w, Date.parse("2026-11-30T05:00:00Z"))).toBe(true); // 9 PM PT

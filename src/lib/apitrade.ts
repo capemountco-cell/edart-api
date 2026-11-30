@@ -359,6 +359,13 @@ export function decide(
         // Coins reverse together: a later coin on this side only follows a first one that's holding.
         quant.verdict = `NO BUY: ${context.follow[bounceSide]}`;
         bounceSide = null;
+      } else if (bounce.confidence?.skipMedium && medConf && !addOnConf && !highConf && !againstConf) {
+        // Medium confidence is skipped (the user, Nov 30 9:25 PM: "turn it off but keep tracking if it would have won ...
+        // let's put our focus on high tier"): live medium/low trades sold early made -$0.66 over 16 (held: -$1.61, 6 of 16
+        // would have won). The verdict names the side and price so scripts/monitor can track whether it would have won.
+        const ask = (bounceSide === "up" ? market.upAsk : market.downAsk)!;
+        quant.verdict = `NO BUY: medium confidence, skipped (would buy ${bounceSide === "up" ? "Up" : "Down"} at ${ask}¢)`;
+        bounceSide = null;
       } else if (bounce.confidence?.skipLow && !tiered) {
         // Low confidence is skipped (the user, Nov 29: "we did say trade low confidence to get data ... now have a
         // condition tied to passing on this"): the 2-second log replay had the setups at -6.6c per $1 (n 120, halves
