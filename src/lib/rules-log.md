@@ -467,3 +467,5 @@ Bugs (code doing something other than intended) still ship the same hour. The st
 - 2026-11-30 9:57 AM PT: the user: "Yes" (more variations side by side at 1 cent). The 41-market micro test now buys at three timings, each its own 1-cent trade per market: ~10 min left (570-615 s), ~5 min (270-315 s) and ~3 min (150-195 s). 'Already bought' counts only fills since that timing's window opened; the main bot's own positions still block. Price bands 90-95 and 95-99 are tracked apart in the reports (same buys). Worst case if every trade lost: about $1.23 per 15 minutes.
 
 - 2026-11-30 9:58 AM PT: the user: "Reset this please for today" (the 40% safety stop was at 31%). drawdownStop.since 07:00Z -> 17:58Z: the stop now counts from 9:58 AM PT. Still 40%, still on; $5 floor unchanged.
+
+- 2026-11-30 10:20 AM PT: bug fix (reporting only): the trade record dropped every trade costing under 1 cent as a 'leftover sliver', which hid the 1-cent test's gold, oil and copper buys (91-98%). Slivers are now dropped only on the main bot's own coins. No trading change.
