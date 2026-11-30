@@ -131,7 +131,7 @@
     "coinScale": {
       "SOL": 0.5
     },
-    "trialCoins": { "coins": ["NEAR", "HYPE", "BNB", "BTCH", "ETHH", "SOLH", "XRPH"], "until": "2026-11-30T00:00:00Z", "maxBetCents": 50 }
+    "trialCoins": { "coins": ["NEAR", "HYPE", "BNB", "BTCH", "ETHH", "SOLH", "XRPH"], "until": "2026-11-30T01:00:00Z", "maxBetCents": 50 }
   },
   "lockGain": {
     "armPct": 0.15,
