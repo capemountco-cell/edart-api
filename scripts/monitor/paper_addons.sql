@@ -29,6 +29,16 @@ adds as (
   -- Replay (2-second log, ~3 days, held to the close, fees in): 75-94% loses (-5 to -11c per $1); 95-97% n 55 +0.05c,
   -- 98-99% n 81 +0.2c: break-even, each upset costs ~25-50 wins. Paper only until 100+ trades show an edge.
   union all select 'C last minute, favourite 95-98%', * from c where sl between 25 and 60 and ask between 95 and 98
+  -- D (decision replay, Nov 30 6:15 PM PT): 5-10 min left, the side AGAINST the 15-min move at 65-72% while the move's
+  -- own side never reached 65-72 (the bot skips these). 36 h log, held: 48 setups, 43 won, +29.9c per $1 (halves +18.2
+  -- n 10 / +32.9 n 38); every coin positive. Suspiciously strong for a 65-72% price (live high trades win 3/7 vs the
+  -- log's 75%, so the log may be optimistic): paper first.
+  union all select 'D against the move, 65-72%, 5-10 min', d.* from (
+    select c.ts, c.coin, c.ticker, c.sl, case when c.side='up' then 'down' else 'up' end side,
+      case when c.side='up' then x.down_ask else x.up_ask end ask, not c.won won, c.mv1, c.sw1
+    from c join tick_log x on x.ticker = c.ticker and x.ts = c.ts
+    where c.sl between 300 and 600 and c.ticker not in (select ticker from c where sl between 300 and 600 and ask between 65 and 72)
+      and (case when c.side='up' then x.down_ask else x.up_ask end) between 65 and 72) d
 ),
 e as (select distinct on (r, ticker) * from adds where ticker not in (select ticker from live) and ts > timestamptz '2026-11-29 18:20:00+00' order by r, ticker, ts)
 select r, count(*) n, sum(won::int) won,
