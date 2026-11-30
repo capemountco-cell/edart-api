@@ -127,13 +127,21 @@ describe("close favourite (WTI near-close trial)", () => {
     expect(underlyingOf("KXBTC15M")).toBe("BTC");
     expect(underlyingOf("KXETHD")).toBe("ETH");
   });
-  test("the price-trend variant covers about half the groups, fixed per group", async () => {
+  test("the price-trend variant flips per market and close time: about half each window, every market gets both", async () => {
     const { underlyingOf, trendVariant } = await import("./hourly");
     const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
     const groups = [...new Set((raw.closeFav.series as string[]).map(underlyingOf))];
-    const on = groups.filter(trendVariant).length;
+    const t0 = Date.UTC(2026, 11, 1) / 1000;
+    const on = groups.filter((g) => trendVariant(g, t0)).length;
     expect(on).toBeGreaterThan(groups.length * 0.25);
     expect(on).toBeLessThan(groups.length * 0.75);
+    const closes = Array.from({ length: 24 }, (_, i) => t0 + i * 3600);
+    for (const g of groups) {
+      const n = closes.filter((c) => trendVariant(g, c)).length;
+      expect(n).toBeGreaterThan(2);
+      expect(n).toBeLessThan(22);
+    }
+    expect(trendVariant("OIL", t0)).toBe(trendVariant("OIL", t0)); // deterministic
   });
   test("many series are spread over the window, about 6 reads per slot", async () => {
     const { closeFavSlots } = await import("./hourly");

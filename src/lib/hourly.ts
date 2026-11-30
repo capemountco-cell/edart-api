@@ -220,10 +220,14 @@ export function underlyingOf(series: string): string {
   return daily ? daily[1]! : k;
 }
 
-/** The price-trend variant (Nov 30): half the underlyings (by a fixed hash) also skip a favourite that slipped in the last minute. */
-export function trendVariant(group: string): boolean {
+/** The price-trend variant: a favourite that slipped in the last minute is skipped. Since Nov 30 2:30 PM PT (the user
+ * approved) the coin-flip is per market AND close time, so every market alternates between the check and plain buying
+ * and the two halves compare like with like (before, half the markets had the check for good, so a bad market such as
+ * copper skewed the comparison). scripts/monitor/micro_tally.py recomputes the same flip from the ticker. */
+export function trendVariant(group: string, closeSec: number): boolean {
+  const key = group + ":" + closeSec;
   let h = 0;
-  for (let i = 0; i < group.length; i++) h = (h * 31 + group.charCodeAt(i)) >>> 0;
+  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
   return h % 2 === 0;
 }
 
@@ -293,8 +297,8 @@ export async function closeFavStep(
     if (!best) { out.push("close favourite " + series + ": no side at " + cfg.loCents + "-" + cfg.hiCents + "%"); continue; }
     const m = best.m, pick = best.pick!;
     // Price-trend variant: skip a favourite whose price dropped over the last minute (1-minute candles; one extra read,
-    // only when there's something to buy). The other half of the groups buys regardless, so the two can be compared.
-    if (trendVariant(group)) {
+    // only when there's something to buy). The other half (by market and close time) buys regardless, to compare.
+    if (trendVariant(group, closeSec)) {
       const cs = await kalshi<{ candlesticks?: Candle[] }>(creds, "GET", `/series/${series}/markets/${encodeURIComponent(m.ticker)}/candlesticks?start_ts=${Math.floor(nowMs / 1000) - 180}&end_ts=${Math.ceil(nowMs / 1000)}&period_interval=1`).catch(() => ({ candlesticks: [] as Candle[] }));
       const ago = (cs.candlesticks ?? []).filter((b) => b.end_period_ts * 1000 <= nowMs - 55_000).pop();
       const yb = ago ? cents(ago.yes_bid?.close_dollars) : null, ya = ago ? cents(ago.yes_ask?.close_dollars) : null;
