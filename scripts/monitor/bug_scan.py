@@ -77,6 +77,9 @@ if conf:
     # The add-on test (confidence.addOn, Nov 29): calm, 3-5 min left, held to the close (its first trade read as OFF-RULE).
     if conf.get("addOn"):
         windows.append(("addon", conf["addOn"]["minSecondsLeft"], conf["addOn"]["maxSecondsLeft"]))
+    # The late trial (confidence.late, Nov 30 5:57 AM PT): 1-5 min left at 73-82%, held to the close.
+    if conf.get("late"):
+        windows.append(("late", conf["late"]["minSecondsLeft"], conf["late"]["maxSecondsLeft"]))
 for name, lo, hi in windows:
     if lo > hi:
         bugs.append(f"GATE-WINDOW {name} window is empty ({lo}-{hi} s)")
@@ -125,7 +128,9 @@ if act:
             continue
         if t["openedAt"] >= changed and left is not None and not any(lo - 5 <= left <= hi + 5 for _, lo, hi in windows):
             bugs.append(f"OFF-RULE {tag} with {left / 60:.1f} min left, outside every buy window {[(n, lo, hi) for n, lo, hi in windows]}")
-        if t["openedAt"] >= changed and not (b.get("fromCents", 0) - 1.5 <= t["boughtAtCents"] <= b.get("toCents", 100) + 2.5):
+        _lt = (conf or {}).get("late")
+        _in_late = bool(_lt) and left is not None and left <= _lt["maxSecondsLeft"] + 10 and _lt["fromCents"] - 1.5 <= t["boughtAtCents"] <= _lt["toCents"] + 2.5
+        if t["openedAt"] >= changed and not _in_late and not (b.get("fromCents", 0) - 1.5 <= t["boughtAtCents"] <= b.get("toCents", 100) + 2.5):
             bugs.append(f"OFF-RULE {tag}: price outside the {b.get('fromCents')}-{b.get('toCents')}% band")
         # HIGH-SOLD (Nov 30 2:05 AM PT: a high BTC Up bought with 599 s left was sold at +25% by a server copy without the
         # in-memory record; it settled at 100%): a high-confidence trade must hold to settlement under highHoldToSettle.
