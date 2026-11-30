@@ -33,6 +33,11 @@ export function withinSizeCap(fresh: Position, order: Order, betCents: number): 
   if (order.action !== "buy" || betCents <= 0) return true;
   const side = order.outcome === "yes" ? "up" : "down";
   const heldCost = fresh.side === side ? fresh.contracts * fresh.entryCents : 0;
+  // Nothing held on that side: a first buy, already sized and capped by decide() (ladder, morning climb up to its max,
+  // HARD_MAX_BOUNCE_BET_CENTS). The cap is for stacking onto a held position. Nov 30 3:07 AM PT the first morning-climb
+  // buy ($2.30, 12%) was refused "this market already holds a full bet" with nothing held, since the cap was sized
+  // from the normal bet.
+  if (heldCost <= 0) return true;
   return heldCost + order.count * order.priceCents <= SIZE_CAP * betCents + 1;
 }
 

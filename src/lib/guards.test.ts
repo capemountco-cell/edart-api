@@ -11,6 +11,12 @@ describe("size cap", () => {
     expect(withinSizeCap(flat, buy, 50)).toBe(true); // 49c of a 50c bet
     expect(withinSizeCap(held, buy, 50)).toBe(false); // 98c: a double buy
     expect(withinSizeCap({ side: "up", contracts: 0.2, entryCents: 70 }, { ...buy, count: 0.5 }, 50)).toBe(true); // a top-up to one bet
+    // A first buy bigger than the normal bet (morning climb 12%, $2.30 vs a ~$0.90 normal bet): allowed, nothing held.
+    expect(withinSizeCap(flat, { ...buy, count: 3.38, priceCents: 68 }, 90)).toBe(true);
+    // Held on the OTHER side counts as nothing held on this side.
+    expect(withinSizeCap({ side: "down", contracts: 1, entryCents: 30 }, { ...buy, count: 3.38, priceCents: 68 }, 90)).toBe(true);
+    // Stacking onto a held position is still capped.
+    expect(withinSizeCap({ side: "up", contracts: 3, entryCents: 68 }, { ...buy, count: 3.38, priceCents: 68 }, 90)).toBe(false);
   });
 });
 
