@@ -83,13 +83,13 @@ missed_high as (
     and r.verdict ilike '%no 65-72%price on the side%'
   group by r.ticker
 ),
--- HIGH-SOLD: a high-confidence position sold before the close (it should hold to settlement since 2026-11-29 ~17:30 UTC,
+-- HIGH-SOLD: a high-confidence (or against-the-move trial, Nov 30 7:06 PM) position sold before the close (it should hold to settlement since 2026-11-29 ~17:30 UTC,
 -- bounce.confidence.highHoldToSettle). A SELL order on a ticker where a high-confidence buy filled, after the change.
 high_sold as (
   select 'HIGH-SOLD', s.ticker, min(s.ts), count(*), left(min(s.verdict), 100)
   from recent s
   where s.verdict ilike 'SELL NOW%' and s."order" is not null and s.ts > '2026-11-29T17:45:00Z'
-    and exists (select 1 from recent b where b.ticker = s.ticker and b.ts < s.ts and b.verdict ilike 'BUY%high confidence%' and b."order" is not null)
+    and exists (select 1 from recent b where b.ticker = s.ticker and b.ts < s.ts and (b.verdict ilike 'BUY%high confidence%' or b.verdict ilike 'BUY%against-the-move test%') and b."order" is not null)
   group by s.ticker
 ),
 -- REBUY-BLOCK-HIGH: since 2026-11-29 17:25 UTC high-confidence setups are exempt from the no-re-buy rule

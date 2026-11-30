@@ -496,7 +496,9 @@ export function decide(
     else if (cost > balanceCents) refused = "the balance can't cover it";
     else {
       order = { ticker: market.ticker, outcome: bounceSide === "up" ? "yes" : "no", action: "buy", count, priceCents: limit };
-      if (highConf) markHighBuy(market.ticker, bounceSide!, context.nowMs ?? Date.now());
+      // The against-the-move trial holds to the close too (Nov 30 7:05 PM: its BTC Up bought with 598 s left wasn't
+      // marked, read as a medium position on the next step and was cut at -30%).
+      if (highConf || againstConf) markHighBuy(market.ticker, bounceSide!, context.nowMs ?? Date.now());
       // Ranks coins when several qualify: the cheaper, the more room to bounce.
       edge = (bounce.toCents - price + 1) / 100;
     }

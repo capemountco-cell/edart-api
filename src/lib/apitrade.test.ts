@@ -334,6 +334,9 @@ describe("API trading decisions", () => {
     expect(at.quant.verdict).toContain("against-the-move test");
     expect(at.order!.count * at.order!.priceCents).toBeLessThanOrEqual(50);
     expect(at.order!.count * at.order!.priceCents).toBeGreaterThan(40); // the flat cap, not the 10c low token
+    // It holds to the close like a high trade (the 7:05 PM cut): the buy is recorded as a held-to-close position.
+    const { isHighPosition } = await import("./apitrade");
+    expect(isHighPosition("KXETH15M-AGAINST", "down", 585, 10, now + 10_000)).toBe(true); // 595 s at entry: only the record makes it held
     // Outside 5-10 min, after its end, or on an hourly market: no buy.
     expect(decide(m(700), 729, sigma, flat, 10000, fresh, big, "ETH", r, rising, { nowMs: now, move1: 0.0001, range1: 0.0002, openUpCents: 50, move5: null }).order).toBeNull();
     expect(decide(m(450), 729, sigma, flat, 10000, fresh, big, "ETH", r, rising, { nowMs: Date.parse("2026-11-30T04:00:01Z"), move1: 0.0001, range1: 0.0002, openUpCents: 50, move5: null }).order).toBeNull();
