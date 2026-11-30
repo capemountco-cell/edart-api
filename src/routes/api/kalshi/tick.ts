@@ -218,9 +218,10 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           const fadeHeld = new Set<string>();
           for (const [t, p] of held) if (isFadePosition(p.entryCents, now)) { fadeHeld.add(t); held.delete(t); }
           // The hourly favourite trial's positions are held to the close too (and don't count as the hourly trial's strike).
+          const held0 = [...held]; // before the favourite trial's positions are set aside (its one-a-hour check reads them)
           for (const [t, p] of held) if (isHourlyFavPosition(FAV, t, p)) held.delete(t);
           const favP = fromRunner
-            ? hourlyFavStep(creds, now, FAV, { balanceCents: balance, trades: ledger.trades, blocked }).catch((e: unknown) => ({ verdict: `hourly favourite error: ${message(e)}` }))
+            ? hourlyFavStep(creds, now, FAV, { balanceCents: balance, trades: ledger.trades, blocked, held: [...held0] }).catch((e: unknown) => ({ verdict: `hourly favourite error: ${message(e)}` }))
             : Promise.resolve(null);
           // Loss-cut grace timers survive between steps (each step may run on a fresh server instance).
           const timerKeys = [...held].flatMap(([t, p]) => { const k = `${t}|${p.side}|${p.contracts}|${Math.round(p.entryCents * 100)}`; return [k, `${k}|held`]; });

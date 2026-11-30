@@ -105,6 +105,15 @@ export function isHourlyFavPosition(cfg: HourlyFav | null, ticker: string, p: { 
   return !!cfg && ticker.startsWith(`${cfg.series}-`) && p.side !== "none" && p.entryCents >= cfg.loCents - 5;
 }
 
+/** A fill of this trial: the series, at the favourite's price on the side bought (Kalshi's action field is not reliable
+ * for this: a NO buy comes back as "sell"). */
+export function isHourlyFavFill(cfg: HourlyFav, f: { ticker: string; outcome_side?: string; side?: string; yes_price_dollars?: string; no_price_dollars?: string }): boolean {
+  if (!f.ticker.startsWith(`${cfg.series}-`)) return false;
+  const side = f.outcome_side ?? f.side;
+  const px = Number((side === "no" ? f.no_price_dollars : f.yes_price_dollars) ?? 0) * 100;
+  return px >= cfg.loCents - 5;
+}
+
 /** Bitcoin's latest price (Coinbase 1-minute close). */
 async function btcSpot(): Promise<number | null> {
   const r = await fetch("https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=60", { headers: { "User-Agent": "edart-api" } });
@@ -144,20 +153,23 @@ export function hourlyFavLevel(cfg: HourlyFav, trades: { ticker: string; boughtA
 
 export async function hourlyFavStep(
   creds: KalshiCredentials, nowMs: number, cfg: HourlyFav | null,
-  ctx: { balanceCents: number; trades: { ticker: string; boughtAtCents: number; profitCents: number; openedAt: string }[]; blocked: string | null },
+  ctx: { balanceCents: number; trades: { ticker: string; boughtAtCents: number; profitCents: number; openedAt: string }[]; blocked: string | null; held: [string, { side: string; entryCents: number }][] },
 ): Promise<{ verdict: string; order?: Order; filled?: number } | null> {
   if (!cfg || nowMs >= Date.parse(cfg.until) + 15 * 60_000) return null;
   const closeSec = Math.ceil(nowMs / 3_600_000) * 3600;
   if (closeSec * 1000 > Date.parse(cfg.until) + 60_000) return null; // only markets closing by `until`
   const left = closeSec - nowMs / 1000;
   if (left < cfg.minLeft || left > cfg.maxLeft) return null;
-  // At most one trade an hour: a NO buy at the favourite's price on this series since the hour opened.
-  const fills = await kalshi<{ fills?: { ticker: string; action?: string; outcome_side?: string; side?: string; yes_price_dollars?: string; no_price_dollars?: string }[] }>(
+  // At most one trade an hour. Kalshi records a NO buy as action "sell" (outcome_side "no"), so the old check on
+  // action === "buy" never matched and a second copy bought again in the next 15-second id bucket (Nov 30 6:45 PM:
+  // 2.29 + 2.06 contracts). Now: any fill on the series this hour at the favourite's price, whatever its action, or
+  // any open position or resting order on the series at that price.
+  const fills = await kalshi<{ fills?: { ticker: string; outcome_side?: string; side?: string; yes_price_dollars?: string; no_price_dollars?: string }[] }>(
     creds, "GET", `/portfolio/fills?min_ts=${closeSec - 3600}&limit=200`);
-  const paid = (f: { outcome_side?: string; side?: string; yes_price_dollars?: string; no_price_dollars?: string }) =>
-    Number(((f.outcome_side ?? f.side) === "no" ? f.no_price_dollars : f.yes_price_dollars) ?? 0) * 100;
-  if ((fills.fills ?? []).some((f) => f.ticker.startsWith(`${cfg.series}-`) && f.action === "buy" && paid(f) >= cfg.loCents - 5))
+  if ((fills.fills ?? []).some((f) => isHourlyFavFill(cfg, f)))
     return { verdict: "hourly favourite: already bought this hour; holding to the close" };
+  if (ctx.held.some(([t, p]) => isHourlyFavPosition(cfg, t, p)))
+    return { verdict: "hourly favourite: already holding one; holding to the close" };
   if (ctx.blocked) return { verdict: `hourly favourite: no buy (${ctx.blocked})` };
   const spot = await btcSpot();
   if (spot === null) return { verdict: "hourly favourite: no Bitcoin price" };
@@ -167,7 +179,8 @@ export async function hourlyFavStep(
   if (!pick) return { verdict: `hourly favourite: no strike within ${(cfg.strikeBand * 100).toFixed(0)}% with a side at ${cfg.loCents}-${cfg.hiCents}% (${ms.length} strikes)` };
   const price = Math.ceil(pick.priceCents);
   const level = hourlyFavLevel(cfg, ctx.trades);
-  const betCents = Math.floor(ctx.balanceCents * cfg.ladder[level - 1]!);
+  // The user (Nov 30 6:50 PM: "I said bet low"): an optional hard cap per trade on top of the level.
+  const betCents = Math.min(Math.floor(ctx.balanceCents * cfg.ladder[level - 1]!), cfg.maxBetCents ?? Infinity);
   const count = Math.floor((betCents / price) * 100) / 100;
   if (count < 0.01) return { verdict: "hourly favourite: bet too small" };
   const order: Order = { ticker: pick.m.ticker, outcome: pick.side, action: "buy", count, priceCents: price };

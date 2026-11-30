@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { readFileSync } from "node:fs";
-import { hourlyFavConfig, hourlyFavLevel, isHourlyFavPosition, pickFavourite, type HourlyFav } from "./hourly";
+import { hourlyFavConfig, hourlyFavLevel, isHourlyFavFill, isHourlyFavPosition, pickFavourite, type HourlyFav } from "./hourly";
 
 const cfg: HourlyFav = { series: "KXBTCD", until: "2026-11-30T02:00:00Z", loCents: 90, hiCents: 95, minLeft: 880, maxLeft: 900, strikeBand: 0.02, ladder: [0.045, 0.0675, 0.09, 0.10, 0.12, 0.14, 0.16, 0.18, 0.20, 0.22, 0.24, 0.26], startLevel: 3, stepUp: 2, since: "2026-11-30T01:40:00Z" };
 const mk = (strike: number, yesBid: string, yesAsk = "0.99") => ({ ticker: `KXBTCD-26NOV2918-T${strike}`, close_time: "2026-11-30T02:00:00Z", open_time: "2026-11-30T01:00:00Z", strike_type: "greater", floor_strike: strike, yes_bid_dollars: yesBid, yes_ask_dollars: yesAsk });
@@ -49,5 +49,15 @@ describe("hourly favourite trial", () => {
     expect(hourlyFavLevel(cfg, [2, 3, 4, 5, 6, 7, 8].map((h) => tr(h, 4)))).toBe(12);
     expect(hourlyFavLevel(cfg, [tr(2, 4, 69)])).toBe(3); // the 68% hourly trial's trades don't count
     expect(hourlyFavLevel(cfg, [tr(1, 4)].map((t) => ({ ...t, openedAt: "2026-11-30T01:00:00Z" })))).toBe(3); // before since
+  });
+  test("a NO buy that Kalshi records as action 'sell' still counts as this hour's trade (the 6:45 PM double buy)", () => {
+    expect(isHourlyFavFill(cfg, { ticker: "KXBTCD-26NOV2922-T60599.99", outcome_side: "no", side: "no", no_price_dollars: "0.9500", yes_price_dollars: "0.0500" })).toBe(true);
+    expect(isHourlyFavFill(cfg, { ticker: "KXBTCD-26NOV2922-T59999.99", outcome_side: "yes", yes_price_dollars: "0.9200", no_price_dollars: "0.0800" })).toBe(true);
+    expect(isHourlyFavFill(cfg, { ticker: "KXBTCD-26NOV2918-T59299.99", outcome_side: "no", no_price_dollars: "0.6900" })).toBe(false); // the 68% trial's
+    expect(isHourlyFavFill(cfg, { ticker: "KXBTC15M-26NOV292130-30", outcome_side: "no", no_price_dollars: "0.9500" })).toBe(false);
+  });
+  test("the live rules cap each trade at $0.50", () => {
+    const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
+    expect(hourlyFavConfig(raw.hourlyFav)?.maxBetCents).toBe(50);
   });
 });
