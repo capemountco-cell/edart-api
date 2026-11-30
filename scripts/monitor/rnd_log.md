@@ -440,3 +440,14 @@ isn't separating winners here (consistent with the 90 s test). Bug check CALM-MI
 n 143 first setups per market (4 days, BTC/ETH/XRP, 1-5 min left, toward the 15-min move, 73-82%, calm 60 s), per $1 after fees:
 held -1.1 / -2.6; cut -15% -0.2 / +2.3; cut -20% -1.2 / +0.3; cut -30% -1.0 / +0.6. Paper B's +9c came from the 22 markets
 the live high rule didn't enter (a biased subset). Verdict: no real edge; live trial moved to the exits (late.hold false).
+
+## 2026-11-30 17:40 UTC: shrinking gap losses (user's item 2)
+Gap frequency (2-second log, 4 days, BTC/ETH/XRP/SOL 15-min, bid 15-85%, a 15c+ jump between consecutive ticks), per
+1,000 ticks by Pacific hour: baseline ~1.5-3; spikes at 4 AM 6.4, 9 AM 5.7, 10 AM 5.1, 2 PM 4.8, 3 PM 4.3, 8 PM 4.4.
+Test A, skip a buy when the market jumped 8c+ in one tick in the prior 3 min (first high setup per market, +25% target /
+-20% cut, per $1 after fees): jumpy -0.6 / -3.4 (n 33/39) vs quiet -5.0 / -3.2 (n 40/37). REJECTED (no difference).
+Test B, skip the gap hours (4, 9, 10, 14, 15, 20 PT): gap hours -8.9 / -10.9 (n 17/17, 21 of 34 won) vs other hours
+-0.4 / -3.2 (n 60/66). Gap hours are worse in BOTH halves. PROPOSED for whenever high confidence resumes: skip those hours
+(as part of its $0.25 one-hour restart trial). No live effect today (high is paused). Note: on the log the -20% cut
+averages about -23% at the sale; live sales averaged -53.5% historically because of fills during fast moves and the old
+-30% cut, so live losses should shrink with the -20% cut, but fills in a gap are the real limit.
