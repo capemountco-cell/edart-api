@@ -6,11 +6,16 @@ with recent as (
 -- BUY-NO-ORDER: the bot decided to buy, no order went out and no position followed within 10 s (a hidden blocker:
 -- balance floor, safety stop, daily limit, refusals). One row per market.
 buy_no_order as (
-  select 'BUY-NO-ORDER' as bug, r.ticker, min(r.ts) as first_seen, count(*) as ticks, left(min(r.verdict), 100) as detail
-  from recent r
-  where r.verdict ilike 'BUY%' and r."order" is null
-    and not exists (select 1 from recent q where q.ticker = r.ticker and q.ts between r.ts and r.ts + interval '10 seconds' and (q.pos_side is not null or q."order" is not null))
-  group by r.ticker having count(*) >= 3
+  -- Only a RUN of 3+ consecutive BUY rows in one market (no NO BUY between them) counts: a signal that flickers on single
+  -- ticks (a flat 15-min direction flipping sides, Nov 30 10:37 PM) is rightly dropped by the re-check right before buying.
+  select 'BUY-NO-ORDER' as bug, ticker, min(ts) as first_seen, count(*) as ticks, left(min(verdict), 100) as detail
+  from (
+    select r.*, sum(case when r.verdict ilike 'BUY%' and r."order" is null then 0 else 1 end) over (partition by r.ticker order by r.ts) run
+    from recent r
+  ) x
+  where x.verdict ilike 'BUY%' and x."order" is null
+    and not exists (select 1 from recent q where q.ticker = x.ticker and q.ts between x.ts and x.ts + interval '10 seconds' and (q.pos_side is not null or q."order" is not null))
+  group by ticker, run having count(*) >= 3
 ),
 -- CANDLE-MISS: the bot couldn't read the window open / previous window (rate limits or a gate that skips the read).
 candle_miss as (
