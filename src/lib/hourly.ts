@@ -199,6 +199,28 @@ export function closeFavWindows(cfg: CloseFav): { minLeft: number; maxLeft: numb
   return cfg.windows && cfg.windows.length ? cfg.windows : [{ minLeft: cfg.minLeft, maxLeft: cfg.maxLeft }];
 }
 
+/**
+ * The underlying a near-close series bets on, so one move counts as one bet (Nov 30 11:00 AM PT: oil 15-minute, Brent
+ * and oil hourly were all bought on the same oil move and lost together). Every Treasury yield is one group; WTI and
+ * Brent are oil; the S&P, Nasdaq and Dow each one; an FX pair or metal is its own.
+ */
+export function underlyingOf(series: string): string {
+  const k0 = series.replace(/^KX/, "");
+  if (/YRRATE/.test(k0)) return "RATES";
+  if (/^(WTI|BRENT)/.test(k0)) return "OIL";
+  if (/^(INX|SPX)/.test(k0)) return "SPX";
+  if (/^(NDQ|NASDAQ100)/.test(k0)) return "NDX";
+  if (/^(DJIA|DJI)/.test(k0)) return "DOW";
+  return k0.replace(/(15M|AH|HA|H)$/, "");
+}
+
+/** The price-trend variant (Nov 30): half the underlyings (by a fixed hash) also skip a favourite that slipped in the last minute. */
+export function trendVariant(group: string): boolean {
+  let h = 0;
+  for (let i = 0; i < group.length; i++) h = (h * 31 + group.charCodeAt(i)) >>> 0;
+  return h % 2 === 0;
+}
+
 /** How many time slots the near-close favourite spreads its series over (about 6 market reads per tick). */
 export function closeFavSlots(n: number): number {
   return Math.max(1, Math.ceil(n / 6));
@@ -242,12 +264,15 @@ export async function closeFavStep(
   const mine = active.filter((_, i) => i % slots === slot);
   const lists = await Promise.all(mine.map((series) =>
     kalshi<{ markets?: RawMarket[] }>(creds, "GET", "/markets?series_ticker=" + series + "&status=open&min_close_ts=" + closeSec + "&max_close_ts=" + closeSec + "&limit=200").then((l) => ({ series, list: l }), () => ({ series, list: { markets: [] as RawMarket[] } }))));
+  const boughtGroups = new Set<string>();
   for (const { series, list } of lists) {
     const ms = (list.markets ?? []).filter((x) => Date.parse(x.close_time) / 1000 === closeSec);
     if (!ms.length) continue;
-    // One trade per series per timing: a ladder (many strikes) counts as one market.
-    const mine2 = (t: string) => t.startsWith(series + "-");
-    if ((fills.fills ?? []).some((f) => mine2(f.ticker)) || ctx.held.some(([t, p]) => ms.some((m) => m.ticker === t) && !isCloseFavPosition(cfg, t, p))) { out.push("close favourite " + series + ": already bought this market; holding to the close"); continue; }
+    // One trade per underlying per timing: a ladder counts as one market, and oil/Brent, every yield, the 15-minute and
+    // hourly versions of one thing count as one bet.
+    const group = underlyingOf(series);
+    const sameGroup = (t: string) => underlyingOf(t.split("-")[0]!) === group;
+    if (boughtGroups.has(group) || (fills.fills ?? []).some((f) => sameGroup(f.ticker)) || ctx.held.some(([t, p]) => ms.some((m) => m.ticker === t) && !isCloseFavPosition(cfg, t, p))) { out.push("close favourite " + series + ": already bought " + group + " this timing; holding to the close"); continue; }
     if (ctx.blocked) { out.push("close favourite " + series + ": no buy (" + ctx.blocked + ")"); continue; }
     const pickOf = (m: RawMarket) => {
       const yb = cents(m.yes_bid_dollars), ya = cents(m.yes_ask_dollars);
@@ -261,11 +286,21 @@ export async function closeFavStep(
     const best = ms.map((m) => ({ m, pick: pickOf(m) })).filter((x) => x.pick).sort((a, b) => Math.abs(a.pick!.price - mid) - Math.abs(b.pick!.price - mid))[0];
     if (!best) { out.push("close favourite " + series + ": no side at " + cfg.loCents + "-" + cfg.hiCents + "%"); continue; }
     const m = best.m, pick = best.pick!;
+    // Price-trend variant: skip a favourite whose price dropped over the last minute (1-minute candles; one extra read,
+    // only when there's something to buy). The other half of the groups buys regardless, so the two can be compared.
+    if (trendVariant(group)) {
+      const cs = await kalshi<{ candlesticks?: Candle[] }>(creds, "GET", `/series/${series}/markets/${encodeURIComponent(m.ticker)}/candlesticks?start_ts=${Math.floor(nowMs / 1000) - 180}&end_ts=${Math.ceil(nowMs / 1000)}&period_interval=1`).catch(() => ({ candlesticks: [] as Candle[] }));
+      const ago = (cs.candlesticks ?? []).filter((b) => b.end_period_ts * 1000 <= nowMs - 55_000).pop();
+      const yb = ago ? cents(ago.yes_bid?.close_dollars) : null, ya = ago ? cents(ago.yes_ask?.close_dollars) : null;
+      const before = pick.side === "yes" ? ya : yb === null ? null : 100 - yb;
+      if (before !== null && pick.price < before - 0.5) { out.push("close favourite " + series + ": trend variant skip, " + pick.side.toUpperCase() + " slipped " + before + "% -> " + pick.price + "% in the last minute"); continue; }
+    }
     const price = Math.ceil(pick.price);
     const count = Math.floor((cfg.betCents / price) * 100) / 100;
     if (count < 0.01) continue;
     const order: Order = { ticker: m.ticker, outcome: pick.side, action: "buy", count, priceCents: price };
     const placed = await place(creds, order, "cfav");
+    boughtGroups.add(group);
     out.push("close favourite " + Math.round(win.minLeft / 60) + "-min " + series + ": BUY " + pick.side.toUpperCase() + " " + m.ticker + " at " + price + "%, " + count + " contracts, holding to the close" + (placed.filled ? "" : " (not filled yet)"));
   }
   return out.length ? out : null;
