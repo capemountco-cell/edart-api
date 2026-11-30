@@ -212,13 +212,12 @@ export function tradesFrom(fills: RawFill[], settlements: RawSettlement[]): Trad
       }
     }
   }
-  // A sliver left over from an earlier sale (worth under a cent either way)
-  // isn't a trade anyone made: leave it out of the record. Only on the main bot's own coins: elsewhere a
-  // sub-cent trade is the 1-cent test's real buy (Nov 30: gold, oil and copper at 91-98% were being dropped), and so is
-  // one bought at 90%+ on the main coins (the last-minute 95-98% test; the main bot never buys that high).
-  const mainCoin = (ticker: string) => COINS.some((c) => ticker.startsWith(`${c.series}-`));
+  // A sliver left over from an earlier sale (worth under a cent either way) isn't a trade anyone made: leave it out of the
+  // record. A sliver is only a leftover when the same market has a bigger trade too; a lone sub-cent trade is a 1-cent
+  // test's real buy (Nov 30: gold, oil and copper at 91-98% were being dropped; the 1-cent tests at 65-72% would be too).
+  const bigIn = new Set(out.filter((t) => t.costCents >= 1).map((t) => t.ticker));
   return out
-    .filter((t) => !(t.costCents < 1 && Math.abs(t.profitCents) < 1 && mainCoin(t.ticker) && t.boughtAtCents < 90))
+    .filter((t) => !(t.costCents < 1 && Math.abs(t.profitCents) < 1 && bigIn.has(t.ticker)))
     .sort((a, b) => Date.parse(b.closedAt) - Date.parse(a.closedAt));
 }
 

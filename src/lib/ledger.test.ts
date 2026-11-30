@@ -186,10 +186,15 @@ describe("only Monemetrics' own trading", () => {
 });
 
 describe("slivers", () => {
-  it("leaves out a leftover worth under a cent", () => {
-    const fills: RawFill[] = [{ ticker: "KXDOGE15M-X", order_id: "a", book_side: "bid", count_fp: "0.01", yes_price_dollars: "0.10", created_time: "2026-11-26T10:44:00Z" }];
+  it("leaves out a leftover worth under a cent next to a real trade in the same market", () => {
+    const fills: RawFill[] = [
+      { ticker: "KXDOGE15M-X", order_id: "a", book_side: "bid", count_fp: "1.50", yes_price_dollars: "0.70", created_time: "2026-11-26T10:40:00Z" },
+      { ticker: "KXDOGE15M-X", order_id: "b", book_side: "ask", count_fp: "1.50", yes_price_dollars: "0.80", created_time: "2026-11-26T10:42:00Z" },
+      { ticker: "KXDOGE15M-X", order_id: "c", book_side: "bid", count_fp: "0.01", yes_price_dollars: "0.10", created_time: "2026-11-26T10:44:00Z" },
+    ];
     const trades = tradesFrom(fills, [{ ticker: "KXDOGE15M-X", market_result: "no", settled_time: "2026-11-26T10:45:05Z" }]);
-    expect(trades).toEqual([]);
+    expect(trades).toHaveLength(1);
+    expect(trades[0]!.how).toBe("sold");
   });
   it("keeps the 1-cent test's real buys on other markets (gold No at 97%, Nov 30)", () => {
     const fills: RawFill[] = [{ ticker: "KXGOLD15M-26NOV301315-15", order_id: "g", book_side: "ask", count_fp: "0.01", yes_price_dollars: "0.0320", fee_cost: "0.000120", created_time: "2026-11-30T18:05:00Z" }];

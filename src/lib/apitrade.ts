@@ -564,7 +564,8 @@ export function decide(
     // Only the daily loss limit of the guards: the test is about price alone.
     const guard = context.blocked ?? buyGuard({ ...rules, onlyWithTrend: false, noBuyHoursET: null }, bounceSide, recentDrift, context.nowMs ?? Date.now(), context.dayProfitCents ?? null);
     if (guard) refused = guard;
-    else if (count < 0.01 || cost < MIN_STAKE_CENTS) refused = "nothing worth buying is on offer at that price";
+    // A 1-cent test (trial cap of 5 cents or less, Nov 30 "as low as we can go") is exempt from the 10-cent minimum.
+    else if (count < 0.01 || cost < (trialCap <= 5 ? 0.3 : MIN_STAKE_CENTS)) refused = "nothing worth buying is on offer at that price";
     else if (day.buys >= limits.maxTradesPerDay) refused = `today's ${limits.maxTradesPerDay} buys are used`;
     else if (day.spentCents + cost > limits.maxSpentCentsPerDay)
       refused = `it would pass today's $${(limits.maxSpentCentsPerDay / 100).toFixed(2)} spending limit`;
