@@ -401,7 +401,7 @@ export function decide(
       }
     }
   }
-  const line = quantLine(readings, quant, null, coin);
+  let line = quantLine(readings, quant, null, coin);
   // A buy that filled only in part (the price moved as the order went out)
   // leaves a small position, and a held position used to stop all buying in
   // that market. While the same side is still a buy as if nothing were
@@ -585,6 +585,14 @@ export function decide(
     }
   }
   if (refused) signal = null;
+  // A buy refused after the verdict was written (daily loss limit, spending limit, balance...) must not still read "BUY":
+  // Nov 30 9:45-10:45 PM PT the daily loss limit blocked every buy for an hour while the log said "BUY DOWN ..." and the
+  // checks took it for a missed order. Say what blocked it, and what it would have bought.
+  if (!order && refused && quant.verdict.startsWith("BUY")) {
+    const was = quant.verdict;
+    quant.verdict = `NO BUY: ${refused} (setup: ${was.replace(/^BUY /, "would buy ")})`;
+    line = line.replace(was, quant.verdict);
+  }
   return { readings, quant, line, signal, order, refused, position, dust, edge, depthNote };
 }
 

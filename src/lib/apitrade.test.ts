@@ -436,6 +436,18 @@ describe("API trading decisions", () => {
     expect(at(70, small, morning).quant.verdict).toContain("high confidence, bigger bet");
   });
 
+  it("a buy refused after the verdict (daily loss limit) says NO BUY with the reason, not BUY", async () => {
+    const { DEFAULT_RULES } = await import("./rules");
+    const conf = { minSecondsLeft: 300, maxSecondsLeft: 600, maxMove1: 0.00026, highScale: 1.5, lowScale: 0.5 };
+    const r = { ...DEFAULT_RULES, dailyLossLimitCents: 525, takeProfit: 0.25, trendMinutes: 15, bounce: { fromCents: 65, toCents: 72, betCents: 100, minSecondsLeft: 600, withMove: true, maxRiseCents: 0, minMove5: 0.0004, betFraction: 0.03, confidence: conf } };
+    const m = market({ secondsLeft: 450, upAsk: 68, upBid: 66, downAsk: 34, downBid: 32 });
+    const d = decide(m, 729, sigma, flat, 10000, fresh, { ...limits, maxSpentCentsPerDay: 1e9 }, "BTC", r, 1 / 100 / (15 * 60), { move1: 0.0001, range1: 0.0002, openUpCents: 50, move5: null, dayProfitCents: -654 });
+    expect(d.order).toBeNull();
+    expect(d.quant.verdict).toMatch(/^NO BUY: today is down \$6\.54, past the \$5\.25 daily limit/);
+    expect(d.quant.verdict).toContain("would buy UP");
+    expect(d.line).toContain("NO BUY: today is down");
+  });
+
   it("a time window can run past midnight (8 PM-8 AM)", () => {
     const w = { fromMinutePT: 1200, toMinutePT: 480, weekdaysOnly: false };
     expect(inBusyHours(w, Date.parse("2026-11-30T05:00:00Z"))).toBe(true); // 9 PM PT
