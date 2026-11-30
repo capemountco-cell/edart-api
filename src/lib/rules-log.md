@@ -469,3 +469,5 @@ Bugs (code doing something other than intended) still ship the same hour. The st
 - 2026-11-30 9:58 AM PT: the user: "Reset this please for today" (the 40% safety stop was at 31%). drawdownStop.since 07:00Z -> 17:58Z: the stop now counts from 9:58 AM PT. Still 40%, still on; $5 floor unchanged.
 
 - 2026-11-30 10:20 AM PT: bug fix (reporting only): the trade record dropped every trade costing under 1 cent as a 'leftover sliver', which hid the 1-cent test's gold, oil and copper buys (91-98%). Slivers are now dropped only on the main bot's own coins. No trading change.
+
+- 2026-11-30 10:32 AM PT: bug fix (1-cent test): palladium was bought twice in one timing (two ticks before the first fill showed). The 'already bought' check now also counts executed/resting orders since the window opened. bug_scan.py now checks 1-cent test trades against their own band, timings and size (OFF-RULE/OVERSIZE/MICRO-SOLD) instead of the 15-minute band.

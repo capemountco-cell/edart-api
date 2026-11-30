@@ -218,7 +218,14 @@ export async function closeFavStep(
   if (!win) return null;
   const out: string[] = [];
   // "Already bought" counts only this timing's buys (fills since this window opened), so each timing gets its trade.
-  const fills = await kalshi<{ fills?: { ticker: string }[] }>(creds, "GET", "/portfolio/fills?min_ts=" + Math.floor(closeSec - win.maxLeft - 5) + "&limit=200");
+  // Orders show up at once, fills can lag a tick: count both (executed or resting orders), so two ticks in the same slot
+  // can't each buy the market (Nov 30 10:10 AM PT: palladium was bought twice in one timing).
+  const winStart = Math.floor(closeSec - win.maxLeft - 5);
+  const [fillsRaw, ordersRaw] = await Promise.all([
+    kalshi<{ fills?: { ticker: string }[] }>(creds, "GET", "/portfolio/fills?min_ts=" + winStart + "&limit=200"),
+    kalshi<{ orders?: { ticker: string; status?: string; fill_count_fp?: string }[] }>(creds, "GET", "/portfolio/orders?min_ts=" + winStart + "&limit=200").catch(() => ({ orders: [] })),
+  ]);
+  const fills = { fills: [...(fillsRaw.fills ?? []), ...(ordersRaw.orders ?? []).filter((o) => o.status === "executed" || o.status === "resting" || Number(o.fill_count_fp ?? 0) > 0)] };
   // Many series (Nov 30: every 15-minute market the main bot doesn't trade): spread them over the window, about 6 per
   // slot, so each tick makes only a few market reads (Kalshi's rate limit) and every series is still checked.
   const slots = closeFavSlots(cfg.series.length);
