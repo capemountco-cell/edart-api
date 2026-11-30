@@ -50,8 +50,13 @@ def line(name, rs):
     edge = w - p
     z = 1.96  # Wilson lower bound on the win rate (honest at 100% won on a few trades), minus the average price
     lo = (w + z * z / (2 * n) - z * math.sqrt(w * (1 - w) / n + z * z / (4 * n * n))) / (1 + z * z / n) - p
+    hi = (w + z * z / (2 * n) + z * math.sqrt(w * (1 - w) / n + z * z / (4 * n * n))) / (1 + z * z / n) - p
     cents = sum(r["t"]["profitCents"] for r in rs)
-    print(f"{name:28} n={n:4} won {w*100:5.1f}% avg price {p*100:5.1f}%  edge {edge*100:+5.1f} pts (low {lo*100:+5.1f})  {cents:+.2f}c")
+    # Pre-set decisions (Nov 30, the user: "we can make decisions and react quickly"): decided by the numbers, not by
+    # the last trade. PROMOTE = the scale-up rule is met; DROP = even the best case is under the price after 30+ trades.
+    need = 50 if p < 0.95 else 100
+    verdict = "PROMOTE?" if n >= need and lo > 0 else "DROP" if n >= 30 and hi < 0 else f"collecting ({n}/{need})"
+    print(f"{name:28} n={n:4} won {w*100:5.1f}% avg price {p*100:5.1f}%  edge {edge*100:+5.1f} pts (low {lo*100:+5.1f}, high {hi*100:+5.1f})  {cents:+.2f}c  {verdict}")
 
 line("ALL", rows)
 for key in ("test", "band", "timing", "variant", "g"):
