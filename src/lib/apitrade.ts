@@ -485,11 +485,15 @@ export function decide(
     // bounce.confidence.medium.maxFraction of the balance whatever the general level says.
     const medCap = medConf && bounce.confidence?.medium?.maxFraction !== undefined ? Math.round(balanceCents * bounce.confidence.medium.maxFraction) : Infinity;
     const betCents = lowFlat !== null ? Math.min(lowFlat, Math.floor(balanceCents)) : medCap !== Infinity ? Math.max(MIN_STAKE_CENTS + 2, Math.min(medCap, Math.round(Math.min(size * strongScale * sideScale * coinScale, ceiling, HARD_MAX_BOUNCE_BET_CENTS, Math.floor(balanceCents)) * busyScale * streakScale))) : Math.round(Math.min(size * strongScale * sideScale * coinScale, ceiling, HARD_MAX_BOUNCE_BET_CENTS, Math.floor(balanceCents)) * busyScale * streakScale);
+    // Morning boost (rules.boostHours): high-confidence bets x highScale in those hours (3-9 AM: 17 of 18 high setups won
+    // on the 60 h log, Nov 30). Level 9's 20% x 1.3 = 26% ("Level 12"); after a loss, Level 3's 9% x 1.3 = 11.7%.
+    const boost = highConf && rules.boostHours && inBusyHours({ fromMinutePT: rules.boostHours.fromMinutePT, toMinutePT: rules.boostHours.toMinutePT, weekdaysOnly: false }, context.nowMs ?? Date.now()) ? rules.boostHours.highScale : 1;
+    const betBoosted = boost === 1 ? betCents : Math.min(Math.round(betCents * boost), Math.floor(balanceCents * 0.3));
     // A coin on a live trial bets at most bounce.trialCoins.maxBetCents, whatever its tier says.
     const trialCap = isTrialCoin(bounce, coin, context.nowMs ?? Date.now()) ? bounce.trialCoins!.maxBetCents : againstConf && bounce.confidence?.against ? bounce.confidence.against.maxBetCents : Infinity;
     // The against-the-move trial bets its flat cap (not the low tier's token), so each trial trade is the same size.
     const agFlat = againstConf && bounce.confidence?.against ? Math.min(bounce.confidence.against.maxBetCents, Math.floor(balanceCents)) : null;
-    let count = roundDown2((agFlat ?? Math.min(betCents, trialCap)) / limit);
+    let count = roundDown2((agFlat ?? Math.min(betBoosted, trialCap)) / limit);
     const levels = market.depth ? (bounceSide === "up" ? market.depth.up : market.depth.down) : null;
     if (levels) count = Math.min(count, roundDown2(onOfferUpTo(levels, limit)));
     const cost = Math.round(count * limit * 100) / 100;

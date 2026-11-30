@@ -111,6 +111,8 @@ export type Rules = {
   busyHours: { fromMinutePT: number; toMinutePT: number; weekdaysOnly: boolean; betScale: number; cutLossPct?: number } | null;
   /** Night hours (Pacific, every day): a different loss cut between fromMinutePT and toMinutePT. */
   nightHours?: { fromMinutePT: number; toMinutePT: number; cutLossPct?: number; betScale?: number } | null;
+  /** Bigger high-confidence bets in these hours (the user, Nov 30 9:40 PM: 3-9 AM "is where we should bet above level 9 say level 12"). */
+  boostHours?: { fromMinutePT: number; toMinutePT: number; highScale: number } | null;
   /**
    * Loss cut with a grace period: at -cutLossPct wait graceSeconds for a bounce back; sell at once at -hardPct.
    * resetPct: the bounce must get the bid back above -resetPct to start the wait over (default: back above the cut),
@@ -203,7 +205,7 @@ export const RULE_RANGES = {
   trendWeight: [0, 3],
   trendMinutes: [3, 60],
   takeProfit: [0.05, 5],
-} as const satisfies Record<Exclude<keyof Rules, "stopLoss" | "onlyWithTrend" | "noBuyHoursET" | "dailyLossLimitCents" | "dailyLossFraction" | "dailyLossOffUntil" | "hourlyFav" | "manualMode" | "bounce" | "lockGain" | "maxHoldSeconds" | "cutLossPct" | "timerOnly" | "busyHours" | "nightHours" | "cutGrace" | "drawdownStop" | "holdToSettle" | "balanceFloor" | "takeProfitLastSeconds">, readonly [number, number]>;
+} as const satisfies Record<Exclude<keyof Rules, "stopLoss" | "onlyWithTrend" | "noBuyHoursET" | "dailyLossLimitCents" | "dailyLossFraction" | "dailyLossOffUntil" | "hourlyFav" | "manualMode" | "bounce" | "lockGain" | "maxHoldSeconds" | "cutLossPct" | "timerOnly" | "busyHours" | "nightHours" | "boostHours" | "cutGrace" | "drawdownStop" | "holdToSettle" | "balanceFloor" | "takeProfitLastSeconds">, readonly [number, number]>;
 
 const inRange = (v: unknown, [lo, hi]: readonly [number, number]): v is number =>
   typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi;
@@ -256,6 +258,9 @@ export function parseRules(value: unknown): Rules {
   const nh = v["nightHours"] as Record<string, unknown> | null | undefined;
   if (nh && typeof nh === "object" && inRange(nh["fromMinutePT"], [0, 1440]) && inRange(nh["toMinutePT"], [0, 1440]) && (inRange(nh["cutLossPct"], [0.05, 0.95]) || inRange(nh["betScale"], [0.1, 1])) && (nh["fromMinutePT"] as number) !== (nh["toMinutePT"] as number))
     out.nightHours = { fromMinutePT: nh["fromMinutePT"] as number, toMinutePT: nh["toMinutePT"] as number, ...(inRange(nh["cutLossPct"], [0.05, 0.95]) ? { cutLossPct: nh["cutLossPct"] as number } : {}), ...(inRange(nh["betScale"], [0.1, 1]) ? { betScale: nh["betScale"] as number } : {}) };
+  const bo = v["boostHours"] as Record<string, unknown> | null | undefined;
+  if (bo && typeof bo === "object" && inRange(bo["fromMinutePT"], [0, 1440]) && inRange(bo["toMinutePT"], [0, 1440]) && inRange(bo["highScale"], [1, 1.5]) && (bo["fromMinutePT"] as number) !== (bo["toMinutePT"] as number))
+    out.boostHours = { fromMinutePT: bo["fromMinutePT"] as number, toMinutePT: bo["toMinutePT"] as number, highScale: bo["highScale"] as number };
   const cg = v["cutGrace"] as Record<string, unknown> | null | undefined;
   if (cg && typeof cg === "object" && inRange(cg["graceSeconds"], [0, 600]) && inRange(cg["hardPct"], [0.05, 0.95])) {
     out.cutGrace = { graceSeconds: cg["graceSeconds"] as number, hardPct: cg["hardPct"] as number };
