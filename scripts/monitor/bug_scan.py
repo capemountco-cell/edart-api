@@ -127,6 +127,10 @@ if act:
             bugs.append(f"OFF-RULE {tag} with {left / 60:.1f} min left, outside every buy window {[(n, lo, hi) for n, lo, hi in windows]}")
         if t["openedAt"] >= changed and not (b.get("fromCents", 0) - 1.5 <= t["boughtAtCents"] <= b.get("toCents", 100) + 2.5):
             bugs.append(f"OFF-RULE {tag}: price outside the {b.get('fromCents')}-{b.get('toCents')}% band")
+        # HIGH-SOLD (Nov 30 2:05 AM PT: a high BTC Up bought with 599 s left was sold at +25% by a server copy without the
+        # in-memory record; it settled at 100%): a high-confidence trade must hold to settlement under highHoldToSettle.
+        if conf.get("highHoldToSettle") and t.get("tier") == "high" and t.get("how") == "sold":
+            bugs.append(f"HIGH-SOLD {tag}: sold at {t.get('soldAtCents')}% before the close (high trades hold to settlement)")
         # On the sale price, not profit (fees add a few points to every loss): sold more than 8 points past the cut.
         if t.get("how") == "sold" and t.get("soldAtCents") is not None and t["soldAtCents"] / t["boughtAtCents"] - 1 <= -(cut + 0.08):
             bugs.append(f"LATE-CUT {tag}: sold at {t['soldAtCents']}% ({100 * (t['soldAtCents'] / t['boughtAtCents'] - 1):+.0f}% on price), more than 8 points past the -{round(cut * 100)}% cut")
