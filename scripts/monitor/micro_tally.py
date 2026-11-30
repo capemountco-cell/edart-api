@@ -39,7 +39,7 @@ for t in act["history"]["trades"]:
     series = t["ticker"].split("-")[0]
     test = "against" if t["boughtAtCents"] < 85 else "last-minute" if left is not None and left < 90 else "close-fav"
     g = underlying(series)
-    rows.append(dict(t=t, g=g, test=test, band="90-95" if t["boughtAtCents"] < 95 else "95-99",
+    rows.append(dict(t=t, g=g, test=test, band="65-72" if t["boughtAtCents"] < 85 else "90-95" if t["boughtAtCents"] < 95 else "95-99",
                      timing=("10m" if left and left > 450 else "5m" if left and left > 210 else "3m" if left and left > 90 else "<90s"),
                      variant="trend" if trend(g) else "plain", won=t["how"] == "settled-won", price=t["boughtAtCents"] / 100))
 
@@ -59,6 +59,7 @@ def line(name, rs):
     print(f"{name:28} n={n:4} won {w*100:5.1f}% avg price {p*100:5.1f}%  edge {edge*100:+5.1f} pts (low {lo*100:+5.1f}, high {hi*100:+5.1f})  {cents:+.2f}c  {verdict}")
 
 line("ALL", rows)
+line("close-fav at 90-95 (live band)", [r for r in rows if r["test"] == "close-fav" and r["band"] == "90-95"])
 for key in ("test", "band", "timing", "variant", "g"):
     print(f"-- by {key}")
     for v in sorted({r[key] for r in rows}):
