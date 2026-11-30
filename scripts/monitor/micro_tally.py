@@ -49,11 +49,12 @@ for t in act["history"]["trades"]:
     if op < since or t["boughtAtCents"] < 65 or t["costCents"] > 6: continue  # 1-cent tests only
     c = close_of(t["ticker"]); left = (c - op).total_seconds() if c else None
     series = t["ticker"].split("-")[0]
-    test = "against" if t["boughtAtCents"] < 85 else "last-minute" if left is not None and left < 90 else "close-fav"
+    # The hourly favourite (BTC hourly ladder, 1 cent since 2:00 PM PT) is its own rule, not a 1-cent favourite test.
+    test = "hourly-fav" if series == "KXBTCD" else "against" if t["boughtAtCents"] < 85 else "last-minute" if left is not None and left < 90 else "close-fav"
     g = underlying(series)
     rows.append(dict(t=t, g=g, test=test, band="65-72" if t["boughtAtCents"] < 85 else "90-95" if t["boughtAtCents"] < 95 else "95-99",
                      timing=("10m" if left and left > 450 else "5m" if left and left > 210 else "3m" if left and left > 90 else "<90s"),
-                     variant=("trend" if trend(g, op, c) else "plain") + ("-w" if op >= CUTOVER else ""), won=t["how"] == "settled-won", price=t["boughtAtCents"] / 100))
+                     variant="n/a" if series == "KXBTCD" else ("trend" if trend(g, op, c) else "plain") + ("-w" if op >= CUTOVER else ""), won=t["how"] == "settled-won", price=t["boughtAtCents"] / 100))
 
 def line(name, rs):
     n = len(rs)
