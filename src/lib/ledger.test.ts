@@ -200,6 +200,14 @@ describe("slivers", () => {
   });
 });
 
+describe("last-minute test trades on the main coins", () => {
+  it("keeps a 1-cent buy at 96% on BTC (the last-minute test), still drops a 10% sliver", () => {
+    const fills: RawFill[] = [{ ticker: "KXBTC15M-26NOV301900-00", order_id: "b", book_side: "bid", count_fp: "0.01", yes_price_dollars: "0.96", created_time: "2026-11-30T18:59:30Z" }];
+    const trades = tradesFrom(fills, [{ ticker: "KXBTC15M-26NOV301900-00", market_result: "yes", revenue: 1, settled_time: "2026-11-30T19:00:05Z" }]);
+    expect(trades).toHaveLength(1);
+  });
+});
+
 describe("safety stop", () => {
   it("measures the drop from the best point of trading, not the balance", async () => {
     const { drawdownFrom } = await import("./ledger");

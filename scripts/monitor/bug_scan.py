@@ -128,8 +128,9 @@ if act:
             continue
         # The 1-cent near-close favourite test (rules.json closeFav, Nov 30): its own series, band and timings, held to
         # the close; its first trades read as OFF-RULE against the 15-minute band.
-        cf = repo.get("closeFav") or {}
-        if cf and any(t["ticker"].startswith(s_ + "-") for s_ in cf.get("series", [])):
+        cf = next((c for c in [repo.get("closeFav") or {}] + (repo.get("closeFavExtra") or [])
+                   if c and any(t["ticker"].startswith(s_ + "-") for s_ in c.get("series", [])) and t["boughtAtCents"] >= c.get("loCents", 90) - 5), {})
+        if cf:
             wins = cf.get("windows") or [{"minLeft": cf.get("minLeft", 0), "maxLeft": cf.get("maxLeft", 900)}]
             if not (cf["loCents"] - 1.5 <= t["boughtAtCents"] <= cf["hiCents"] + 1):
                 bugs.append(f"OFF-RULE {tag}: 1-cent test outside its {cf['loCents']}-{cf['hiCents']}% band")
