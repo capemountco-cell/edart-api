@@ -346,6 +346,9 @@ describe("API trading decisions", () => {
     const r1 = { ...r, bounce: { ...r.bounce, confidence: { ...conf, against: { ...conf.against, maxBetCents: 1 } } } };
     const micro = decide(m(450, "KXETH15M-AGAINST1"), 729, sigma, flat, 10000, fresh, big, "ETH", r1, rising, { nowMs: now, move1: 0.0001, range1: 0.0002, openUpCents: 50, move5: null });
     expect(micro.order).toMatchObject({ action: "buy", outcome: "no", count: 0.01 });
+    // A second step a few seconds later, before the fill shows in the positions, doesn't buy again.
+    const again = decide(m(447, "KXETH15M-AGAINST1"), 729, sigma, flat, 10000, fresh, big, "ETH", r1, rising, { nowMs: now + 3000, move1: 0.0001, range1: 0.0002, openUpCents: 50, move5: null });
+    expect(again.order).toBeNull();
     // Outside 5-10 min, after its end, or on an hourly market: no buy.
     expect(decide(m(700), 729, sigma, flat, 10000, fresh, big, "ETH", r, rising, { nowMs: now, move1: 0.0001, range1: 0.0002, openUpCents: 50, move5: null }).order).toBeNull();
     expect(decide(m(450), 729, sigma, flat, 10000, fresh, big, "ETH", r, rising, { nowMs: Date.parse("2026-11-30T04:00:01Z"), move1: 0.0001, range1: 0.0002, openUpCents: 50, move5: null }).order).toBeNull();

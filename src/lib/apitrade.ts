@@ -334,7 +334,11 @@ export function decide(
           && (context.nowMs ?? Date.now()) < Date.parse(ag.until) && !isTrialCoin(bounce, coin, context.nowMs ?? Date.now())
           && market.secondsLeft >= ag.minSecondsLeft && market.secondsLeft <= ag.maxSecondsLeft) {
         const against = recentDrift > 0 ? "down" : "up";
-        if (inBand(against === "up" ? market.upAsk : market.downAsk)) { bounceSide = against; againstConf = true; }
+        // Once per market: a buy recorded on this copy in the last 15 min blocks another (Nov 30 11:20 AM PT: XRP was bought
+        // twice 3 s apart before the first fill showed in the positions).
+        const boughtHere = HIGH_BUYS.get(`${market.ticker}|${against}`);
+        const recent = boughtHere !== undefined && (context.nowMs ?? Date.now()) - boughtHere < 900_000;
+        if (!recent && inBand(against === "up" ? market.upAsk : market.downAsk)) { bounceSide = against; againstConf = true; }
       }
       // Late live trial (bounce.confidence.late; paper rule B, 20 trades, 17 won): with 1-5 min left, the side the coin is
       // moving toward at 73-82% after a calm last minute; flat capped bet, held to the close. Main 15-minute coins only.
