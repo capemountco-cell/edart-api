@@ -121,6 +121,12 @@ unknown_cost as (
     and not exists (select 1 from recent b where b.ticker = r.ticker and b.ts > r.ts and b.verdict ilike 'BUY%' and b."order" is not null)
   group by r.ticker
 ),
+-- SIZECAP-NOHOLD: a buy refused by the stacking cap while nothing was held in that market (Nov 30 3:07 AM PT: the first
+-- morning-climb buy, $2.30, was refused "this market already holds a full bet" 4 times; fixed in guards.withinSizeCap).
+sizecap_nohold as (
+  select 'SIZECAP-NOHOLD', ticker, min(ts), count(*), left(min("order"::text), 100)
+  from recent where "order"::text ilike '%size cap%' and pos_side is null group by ticker
+),
 -- STALE-LOG: the log stopped arriving (ingestion or the bot itself).
 stale as (
   select 'STALE-LOG', null::text, max(ts), null::bigint, 'last tick ' || extract(epoch from now() - max(ts))::int || ' s ago'
@@ -138,5 +144,6 @@ union all select * from missed_high
 union all select * from high_sold
 union all select * from rebuy_block_high
 union all select * from unknown_cost
+union all select * from sizecap_nohold
 union all select * from stale
 order by 3;
