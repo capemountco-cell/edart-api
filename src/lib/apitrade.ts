@@ -172,6 +172,7 @@ export function decide(
   let bounceSide: "up" | "down" | null = null;
   let highConf = false;
   let highFiltered: string | null = null;
+  let highAskCap: number | null = null; // the high filter's price cap also caps the order's limit price
   let medConf = false;
   let addOnConf = false;
   let againstConf = false;
@@ -276,6 +277,7 @@ export function decide(
         const ask = bounceSide === "up" ? market.upAsk : market.downAsk;
         if (mv15 >= hf.maxMove15) { highConf = false; highFiltered = `; not high confidence: the coin already moved ${(mv15 * 1e4).toFixed(1)} bp in ${rules.trendMinutes} min (high needs under ${(hf.maxMove15 * 1e4).toFixed(0)} outside the morning)`; }
         else if (ask !== null && ask > hf.maxAskCents) { highConf = false; highFiltered = `; not high confidence: ask ${Math.ceil(ask)}¢ is over ${hf.maxAskCents}¢ (outside the morning)`; }
+        if (highConf) highAskCap = hf.maxAskCents;
       }
       // Medium confidence (bounce.confidence.medium): an early buy (10-13 min left) only when the previous window ended on
       // this side (the trend is carrying on) and the coin hasn't already run in the last 5 minutes (not chasing).
@@ -452,7 +454,9 @@ export function decide(
     // never past the band's top + 2), within what is on offer.
     const ask = (bounceSide === "up" ? market.upAsk : market.downAsk)!;
     const price = Math.ceil(ask);
-    const limit = Math.max(price, Math.min(price + 2, bounce.toCents + 2));
+    // Outside the morning the high filter's cap (68%) is a hard ceiling for the order too: Nov 30 11:09 PM an XRP Down
+    // passed the filter at 67% and its order filled at 69% (+2 slippage).
+    const limit = Math.max(price, Math.min(price + 2, bounce.toCents + 2, highAskCap ?? Infinity));
     // How much: with minBetCents set, by the model's confidence (how far its
     // fair value for this side is over the ask): small when about fair, the
     // full bet only when clearly cheap.

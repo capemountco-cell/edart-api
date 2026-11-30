@@ -425,6 +425,8 @@ describe("API trading decisions", () => {
     const afternoon = "2026-11-30T21:00:00Z"; // 1 PM PT
     const morning = "2026-11-30T13:00:00Z"; // 5 AM PT
     expect(at(67, small, afternoon).quant.verdict).toContain("high confidence, bigger bet");
+    expect(at(67, small, afternoon).order!.priceCents).toBeLessThanOrEqual(68); // the order may not pay over the cap
+    expect(at(68, small, afternoon).order!.priceCents).toBe(68);
     const moved = at(67, large, afternoon);
     expect(moved.order).toBeNull();
     expect(moved.quant.verdict).toContain("already moved 20.0 bp");
