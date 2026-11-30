@@ -25,10 +25,18 @@ def underlying(series):
     m = re.match(r"^(BTC|ETH|SOL|XRP|DOGE|BNB|HYPE|ZEC|NEAR|GOLD|SILVER)D$", k)
     return m.group(1) if m else k
 
-def trend(group):
+def _h(key):
     h = 0
-    for ch in group: h = (h * 31 + ord(ch)) & 0xFFFFFFFF
+    for ch in key: h = (h * 31 + ord(ch)) & 0xFFFFFFFF
     return h % 2 == 0
+
+# Until the cutover, half the MARKETS had the price check for good (hash of the group). From the cutover (the user
+# approved Nov 30, 2:25 PM PT) the flip is per market AND close time (hourly.ts trendVariant), so both halves see the
+# same markets. "-w" labels mark trades from the new, fair split.
+CUTOVER = dt.datetime(2026, 11, 30, 22, 44, tzinfo=dt.timezone.utc)
+def trend(group, opened=None, close=None):
+    if opened is not None and close is not None and opened >= CUTOVER: return _h(f"{group}:{int(close.timestamp())}")
+    return _h(group)
 
 def close_of(ticker):
     m = re.search(r"-(\d\d)([A-Z]{3})(\d\d)(\d\d)(\d\d)?-", ticker)
@@ -45,7 +53,7 @@ for t in act["history"]["trades"]:
     g = underlying(series)
     rows.append(dict(t=t, g=g, test=test, band="65-72" if t["boughtAtCents"] < 85 else "90-95" if t["boughtAtCents"] < 95 else "95-99",
                      timing=("10m" if left and left > 450 else "5m" if left and left > 210 else "3m" if left and left > 90 else "<90s"),
-                     variant="trend" if trend(g) else "plain", won=t["how"] == "settled-won", price=t["boughtAtCents"] / 100))
+                     variant=("trend" if trend(g, op, c) else "plain") + ("-w" if op >= CUTOVER else ""), won=t["how"] == "settled-won", price=t["boughtAtCents"] / 100))
 
 def line(name, rs):
     n = len(rs)
