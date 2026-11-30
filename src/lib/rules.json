@@ -101,7 +101,7 @@
       "skipMedium": true,
       "highFilter": { "maxMove15": 0.001, "maxAskCents": 68, "exceptFromMinutePT": 180, "exceptToMinutePT": 540 },
       "highPausedUntil": "2026-12-01T08:00:00Z",
-      "late": { "fromCents": 73, "toCents": 82, "minSecondsLeft": 60, "maxSecondsLeft": 300, "maxBetCents": 100, "until": "2026-12-01T08:00:00Z" },
+      "late": { "fromCents": 73, "toCents": 82, "minSecondsLeft": 60, "maxSecondsLeft": 300, "maxBetCents": 100, "until": "2026-12-01T08:00:00Z", "hold": false },
       "against": { "minSecondsLeft": 300, "maxSecondsLeft": 585, "maxBetCents": 50, "until": "2026-11-30T08:50:00Z" },
       "highExcludeCoins": ["SOL"],
       "highScale": 1.5,

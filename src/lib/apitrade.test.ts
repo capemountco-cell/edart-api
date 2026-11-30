@@ -367,6 +367,10 @@ describe("API trading decisions", () => {
     const h = decide(market({ ticker: "KXBTC15M-LATE", secondsLeft: 150, upAsk: 48, upBid: 46, downAsk: 54, downBid: 52 }), 729, sigma, held, 10000, fresh, big, "BTC", r, rising, { ...ctx, nowMs: now + 50_000, heldSeconds: 50 });
     expect(h.order).toBeNull();
     expect(h.quant.verdict).toContain("late test, held to the close");
+    // With late.hold false the same drop is cut at -20% like any other trade.
+    const rc = { ...r, bounce: { ...r.bounce, confidence: { ...conf, late: { ...conf.late, hold: false } } } };
+    const hc = decide(market({ ticker: "KXBTC15M-LATE", secondsLeft: 150, upAsk: 48, upBid: 46, downAsk: 54, downBid: 52 }), 729, sigma, held, 10000, fresh, big, "BTC", rc, rising, { ...ctx, nowMs: now + 50_000, heldSeconds: 50 });
+    expect(hc.quant.verdict).toContain("cut the loss");
     // No buy: too early, outside 73-82%, not calm, SOL, against the move, after the end.
     expect(decide(m(400), 729, sigma, flat, 10000, fresh, big, "BTC", r, rising, ctx).order).toBeNull();
     expect(decide(m(200, 85), 729, sigma, flat, 10000, fresh, big, "BTC", r, rising, ctx).order).toBeNull();

@@ -203,7 +203,7 @@ export function decide(
       // on another copy and was sold at +25% (82%) 33 s later; it settled at 100%.
       const highEntryMax = bounce?.confidence?.skipMedium ? bounce.confidence.maxSecondsLeft + 10 : HIGH_ENTRY_MAX_LEFT;
       const lateHold = bounce?.confidence?.late;
-      if (!bounce?.confidence?.highHoldToSettle && lateHold && (context.nowMs ?? Date.now()) < Date.parse(lateHold.until) + 1_800_000
+      if (!bounce?.confidence?.highHoldToSettle && lateHold && lateHold.hold !== false && (context.nowMs ?? Date.now()) < Date.parse(lateHold.until) + 1_800_000
           && isHighPosition(market.ticker, position.side, market.secondsLeft, context.heldSeconds, context.nowMs ?? Date.now(), lateHold.maxSecondsLeft + 10)) {
         // A late-test position (1-5 min left at 73-82%) holds to the close: the +25% target is out of reach and the paper
         // results are held-to-close results.
