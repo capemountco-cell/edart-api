@@ -98,6 +98,7 @@
       "maxMove1": 0.00026,
       "maxRange1": 0.0005,
       "skipLow": true,
+      "skipMedium": true,
       "highFilter": { "maxMove15": 0.001, "maxAskCents": 68, "exceptFromMinutePT": 180, "exceptToMinutePT": 540 },
       "highPausedUntil": "2026-12-01T08:00:00Z",
       "late": { "fromCents": 73, "toCents": 82, "minSecondsLeft": 60, "maxSecondsLeft": 300, "maxBetCents": 100, "until": "2026-12-01T08:00:00Z", "hold": false },
