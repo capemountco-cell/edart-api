@@ -4,21 +4,22 @@
 -- taker fees, split into halves. A skip is right if its group loses; a taken group must make money in both halves.
 -- Approximations: direction = spot vs the coin's average spot in the minute 15 min earlier (the bot uses the 1-minute
 -- candle close); the break-even lock and the last-2-minute sale aren't played; one entry per window and group.
--- Run with mcp__Supabase__execute_sql (project owmjaetntlnugtaelvkr). Set the half split to the log's middle.
+-- Run with mcp__Supabase__execute_sql (project owmjaetntlnugtaelvkr). Last 36 hours only (the full log passed the 60 s
+-- query limit on Nov 30 at ~170 MB); halves = older / newer 18 hours.
 with base as (
   select ts, coin, ticker, seconds_left, up_bid, up_ask, down_bid, down_ask, spot,
     first_value(spot) over w60 spot60, max(spot) over w60 hi60, min(spot) over w60 lo60,
     first_value(spot) over w300 spot300
-  from tick_log where coin in ('BTC','ETH','SOL','XRP') and spot is not null
+  from tick_log where coin in ('BTC','ETH','SOL','XRP') and spot is not null and ts > now() - interval '36 hours'
   window w60 as (partition by ticker order by ts range between interval '60 seconds' preceding and current row),
          w300 as (partition by coin order by ts range between interval '300 seconds' preceding and current row)
 ),
-mins as (select coin, date_trunc('minute', ts) m, avg(spot) s from tick_log where spot is not null group by 1,2),
+mins as (select coin, date_trunc('minute', ts) m, avg(spot) s from tick_log where spot is not null and ts > now() - interval '37 hours' group by 1,2),
 win as (
   select ticker, coin, min(ts) t0,
     (array_agg(up_bid order by ts desc))[1] last_up, (array_agg(down_bid order by ts desc))[1] last_down,
     (array_agg(seconds_left order by ts desc))[1] last_sl
-  from tick_log where coin in ('BTC','ETH','SOL','XRP') group by 1,2
+  from tick_log where coin in ('BTC','ETH','SOL','XRP') and ts > now() - interval '36 hours' group by 1,2
 ),
 win2 as (
   select w.*, case when coalesce(last_up,0) >= 50 then 'up' when coalesce(last_down,0) >= 50 then 'down' end settled,
@@ -90,7 +91,7 @@ pl as (
       - case when exit_px in (0,100) then 0 else 0.07*(exit_px/100.0)*(1-exit_px/100.0)/(ask/100.0) end per1,
     settle_px/ask - 1 - 0.07*(1-ask/100.0) hold1,
     exit_px > ask won,
-    ts < (select min(ts) + (max(ts) - min(ts)) / 2 from tick_log) first_half
+    ts < now() - interval '18 hours' first_half
   from px
 )
 select g, count(*) n, sum(won::int) won, sum((settle_px = 100)::int) settled_won,
