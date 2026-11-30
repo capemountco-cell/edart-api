@@ -13,6 +13,7 @@ Checks here (no database access; bug_check.sql covers the 2-second log):
   DRIFT        the deployed rules (/api/health) differ from src/lib/rules.json in the repo (deploy didn't land)
   GATE-WINDOW  a rule window that is empty or that a gate in the code can't reach (e.g. min > max)
   OFF-RULE     a buy outside every allowed timing window or the price band (any trade, win or loss)
+  FAV-SOLD     an hourly favourite trade (rules.json hourlyFav) sold before the close
   LATE-CUT     a sale more than 8 points below the loss cut
   OVERSIZE     a buy bigger than the largest tier allows (top level x highest scale x 1.1)
   STALE        the activity feed or health endpoint didn't answer, or rules couldn't be read
@@ -113,6 +114,15 @@ if act:
             close = dt.datetime(2000 + int(m.group(1)), MONTHS[m.group(2)], int(m.group(3)), int(m.group(4)), int(m.group(5)), tzinfo=ET)
             left = close.timestamp() - ts(t["openedAt"])
         tag = f"{t['coin']} {t['ticker']} {t['side']} bought {t['boughtAtCents']:.0f}% at {t['openedAt'][11:19]} UTC"
+        # The hourly favourite trial (rules.json hourlyFav, Nov 30): its own 90-95% band, held to the close; its first
+        # trade (5:45 PM) read as OFF-RULE against the 15-minute band.
+        hf = repo.get("hourlyFav") or {}
+        if hf and t["ticker"].startswith(hf.get("series", "~") + "-") and t["boughtAtCents"] >= hf.get("loCents", 90) - 5:
+            if not (hf["loCents"] - 1.5 <= t["boughtAtCents"] <= hf["hiCents"] + 2.5):
+                bugs.append(f"OFF-RULE {tag}: hourly favourite outside its {hf['loCents']}-{hf['hiCents']}% band")
+            if t.get("how") == "sold":
+                bugs.append(f"FAV-SOLD {tag}: an hourly favourite trade was sold before the close (it holds to settlement)")
+            continue
         if t["openedAt"] >= changed and left is not None and not any(lo - 5 <= left <= hi + 5 for _, lo, hi in windows):
             bugs.append(f"OFF-RULE {tag} with {left / 60:.1f} min left, outside every buy window {[(n, lo, hi) for n, lo, hi in windows]}")
         if t["openedAt"] >= changed and not (b.get("fromCents", 0) - 1.5 <= t["boughtAtCents"] <= b.get("toCents", 100) + 2.5):
