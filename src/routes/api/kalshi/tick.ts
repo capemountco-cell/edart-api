@@ -15,6 +15,7 @@ import {
   zecSpot,
   HARD_MAX_STAKE_CENTS,
   isTrialTicker,
+  trialCoinsStillOn,
   type Candidate,
   type Position,
 } from "@/lib/apitrade";
@@ -316,6 +317,12 @@ export const Route = createFileRoute("/api/kalshi/tick")({
             } catch {
               // Kalshi didn't answer: the rules file's level this step.
             }
+          }
+          // Trial auto-drop: a trial group losing money over enough trades stops buying (it is still looked at, so an
+          // open trade is finished).
+          if (R.bounce?.trialCoins?.autoDrop) {
+            const still = trialCoinsStillOn(R.bounce.trialCoins, ledger.trades);
+            if (still.length !== R.bounce.trialCoins.coins.length) R = { ...R, bounce: { ...R.bounce, trialCoins: { ...R.bounce.trialCoins, coins: still } } };
           }
           // Losses in a row among today's closed trades (bounce.lossStreak shrinks bets right away).
           let lossStreak = 0;

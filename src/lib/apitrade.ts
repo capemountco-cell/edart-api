@@ -629,6 +629,22 @@ export function isTrialCoin(bounce: { trialCoins?: { coins: string[]; until: str
   const tc = bounce?.trialCoins;
   return !!tc && tc.coins.includes(coin.toUpperCase()) && nowMs < Date.parse(tc.until);
 }
+/**
+ * Trial auto-drop (bounce.trialCoins.autoDrop; the user, Nov 29: make the hourly keep/drop decisions automatic): the
+ * trial's coins in two groups, 15-minute coins and hourly markets; a group whose trades since `since` (low-confidence
+ * token bets left out) number minTrades or more and lose money in total stops buying. Returns the coins still trading. Pure.
+ */
+export function trialCoinsStillOn(tc: { coins: string[]; autoDrop?: { minTrades: number; since: string } }, trades: { ticker: string; openedAt: string; profitCents: number; tier?: string }[]): string[] {
+  if (!tc.autoDrop) return tc.coins;
+  const ad = tc.autoDrop;
+  const groups = [COINS.filter((c) => tc.coins.includes(c.coin) && !c.hourly), COINS.filter((c) => tc.coins.includes(c.coin) && c.hourly)];
+  const off = new Set<string>();
+  for (const g of groups) {
+    const mine = trades.filter((t) => t.openedAt >= ad.since && t.tier !== "low" && g.some((c) => t.ticker.startsWith(`${c.series}-`)));
+    if (mine.length >= ad.minTrades && mine.reduce((s, t) => s + t.profitCents, 0) < 0) for (const c of g) off.add(c.coin);
+  }
+  return tc.coins.filter((c) => !off.has(c));
+}
 /** Whether a ticker belongs to a trial coin (active or not): its trades are kept out of the other coins' streaks and levels. */
 export function isTrialTicker(bounce: { trialCoins?: { coins: string[] } } | null | undefined, ticker: string): boolean {
   const tc = bounce?.trialCoins;

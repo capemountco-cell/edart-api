@@ -141,11 +141,24 @@ export function highLevelFraction(rules: Rules, recent: { ticker: string; opened
   const isHigh = (t: { ticker: string; openedAt: string }) => { const s = secondsLeftAtEntry(t.ticker, t.openedAt); return s !== null && s >= c.minSecondsLeft - 5 && s <= c.maxSecondsLeft + 5; };
   type Ov = { fraction: number; until: string; from?: string; onLossFraction?: number };
   const active = ([hl.override, ...(hl.overrides ?? [])] as (Ov | undefined)[]).filter((o): o is Ov => !!o && nowMs < Date.parse(o.until)).sort((a, b) => Date.parse(a.until) - Date.parse(b.until));
+  // Automatic brakes (the user, Nov 29: "Can't you always do this ... wouldn't you catch a lot more"), checked on every
+  // step so they act within a minute instead of at the next 15-minute check:
+  const lastHigh = recent.filter(isHigh).sort((a, b) => b.closedAt.localeCompare(a.closedAt));
+  // Streak brake: after `losses` high-confidence losses in a row, the lowest level until a high-confidence win, whatever
+  // level was set by hand (a bad run at Level 4-9 can't compound while nobody is watching).
+  const sb = hl.streakBrake;
+  if (sb && lastHigh.length >= sb.losses && lastHigh.slice(0, sb.losses).every((t) => t.profitCents < -0.5)) return hl.ladder[0]!;
   if (active.length) {
     const o = active[0]!;
     // A raise that steps down on its first loss (the user, Nov 29: "the first loss bring it back to level 3"): once a
     // high-confidence trade opened since `from` closes at a loss, `onLossFraction` applies for the rest of the window.
     if (o.onLossFraction !== undefined && o.from && recent.some((t) => t.openedAt >= o.from! && t.profitCents < -0.5 && isHigh(t))) return o.onLossFraction;
+    // Step-down on any raise (highLevel.raiseStepDown): while the latest high-confidence trade is a loss, one ladder level
+    // below the level set by hand; a high-confidence win puts it back.
+    if (hl.raiseStepDown && lastHigh.length && lastHigh[0]!.profitCents < -0.5) {
+      const below = hl.ladder.filter((f) => f < o.fraction - 1e-9);
+      if (below.length) return below[below.length - 1]!;
+    }
     return o.fraction;
   }
   const high = recent
