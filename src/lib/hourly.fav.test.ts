@@ -61,3 +61,25 @@ describe("hourly favourite trial", () => {
     expect(hourlyFavConfig(raw.hourlyFav)?.maxBetCents).toBe(50);
   });
 });
+
+describe("close favourite (WTI near-close trial)", () => {
+  test("config parses; rejects bad series and prices", async () => {
+    const { closeFavConfig } = await import("./rules");
+    const ok = { series: ["KXWTI15M"], until: "2026-11-30T18:30:00Z", loCents: 90, hiCents: 95, minLeft: 150, maxLeft: 195, betCents: 25 };
+    expect(closeFavConfig(ok)).toEqual(ok);
+    expect(closeFavConfig({ ...ok, series: ["KXBTCD"] })).toBeNull();
+    expect(closeFavConfig({ ...ok, betCents: 500 })).toBeNull();
+    expect(closeFavConfig({ ...ok, loCents: 96 })).toBeNull();
+  });
+  test("its positions are recognised (and set aside from the main bot)", async () => {
+    const { isCloseFavPosition } = await import("./hourly");
+    const cfg = { series: ["KXWTI15M"], until: "2026-11-30T18:30:00Z", loCents: 90, hiCents: 95, minLeft: 150, maxLeft: 195, betCents: 25 };
+    expect(isCloseFavPosition(cfg, "KXWTI15M-26NOV301245-45", { entryCents: 92 })).toBe(true);
+    expect(isCloseFavPosition(cfg, "KXBTC15M-26NOV301245-45", { entryCents: 92 })).toBe(false);
+    expect(isCloseFavPosition(null, "KXWTI15M-26NOV301245-45", { entryCents: 92 })).toBe(false);
+  });
+  test("the live rules run it at $0.25", () => {
+    const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
+    expect(raw.closeFav.betCents).toBe(25);
+  });
+});

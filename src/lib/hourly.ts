@@ -97,7 +97,7 @@ export async function hourlyTest(creds: KalshiCredentials, nowMs: number): Promi
  * Capped bet (maxBetCents), at most one trade per hour, held to the close: the main bot leaves these alone.
  */
 export { hourlyFavConfig, type HourlyFav } from "@/lib/rules";
-import type { HourlyFav } from "@/lib/rules";
+import type { HourlyFav, CloseFav } from "@/lib/rules";
 
 /** A position this trial holds (either side of the series at the favourite's price): the main bot must leave it alone.
  * The hourly 68% trial buys at 65-72%, so the price tells them apart. */
@@ -186,4 +186,44 @@ export async function hourlyFavStep(
   const order: Order = { ticker: pick.m.ticker, outcome: pick.side, action: "buy", count, priceCents: price };
   const placed = await place(creds, order, "hfav");
   return { verdict: `hourly favourite: BUY ${pick.side.toUpperCase()} (${pick.side === "yes" ? "above" : "below"} ${pick.m.floor_strike}) ${pick.m.ticker} at ${price}%, ${count} contracts (Level ${level}), holding to the close`, order, filled: placed.filled };
+}
+
+/** Whether a position belongs to the near-close favourite trial (its series, bought at its price band or better). */
+export function isCloseFavPosition(cfg: CloseFav | null | undefined, ticker: string, p: { entryCents: number }): boolean {
+  return !!cfg && cfg.series.some((s) => ticker.startsWith(s + "-")) && p.entryCents >= cfg.loCents - 5;
+}
+
+/** The near-close favourite trial's step: with minLeft-maxLeft seconds left in a 15-minute market of one of its series,
+ * buy the side priced loCents-hiCents (YES at the ask, NO at 100 - YES bid), a flat betCents, once per market, held to
+ * the close. Null when there's nothing to do (quiet). */
+export async function closeFavStep(
+  creds: KalshiCredentials, nowMs: number, cfg: CloseFav | null | undefined,
+  ctx: { blocked: string | null; held: [string, { side: string; entryCents: number }][] },
+): Promise<string[] | null> {
+  if (!cfg || nowMs >= Date.parse(cfg.until)) return null;
+  const closeSec = Math.ceil(nowMs / 900_000) * 900;
+  const left = closeSec - nowMs / 1000;
+  if (left < cfg.minLeft || left > cfg.maxLeft) return null;
+  const out: string[] = [];
+  const fills = await kalshi<{ fills?: { ticker: string }[] }>(creds, "GET", "/portfolio/fills?min_ts=" + (closeSec - 900) + "&limit=200");
+  for (const series of cfg.series) {
+    const list = await kalshi<{ markets?: RawMarket[] }>(creds, "GET", "/markets?series_ticker=" + series + "&status=open&limit=20");
+    const m = (list.markets ?? []).find((x) => Date.parse(x.close_time) / 1000 === closeSec);
+    if (!m) continue;
+    if ((fills.fills ?? []).some((f) => f.ticker === m.ticker) || ctx.held.some(([t]) => t === m.ticker)) { out.push("close favourite " + series + ": already bought this market; holding to the close"); continue; }
+    if (ctx.blocked) { out.push("close favourite " + series + ": no buy (" + ctx.blocked + ")"); continue; }
+    const yb = cents(m.yes_bid_dollars), ya = cents(m.yes_ask_dollars);
+    const c: { side: "yes" | "no"; price: number }[] = [];
+    if (ya !== null && ya < 100) c.push({ side: "yes", price: ya });
+    if (yb !== null && yb > 0) c.push({ side: "no", price: Math.round((100 - yb) * 10) / 10 });
+    const pick = c.find((x) => x.price >= cfg.loCents && x.price <= cfg.hiCents);
+    if (!pick) { out.push("close favourite " + series + ": no side at " + cfg.loCents + "-" + cfg.hiCents + "% (YES " + (ya ?? "?") + "%, NO " + (yb === null ? "?" : 100 - yb) + "%)"); continue; }
+    const price = Math.ceil(pick.price);
+    const count = Math.floor((cfg.betCents / price) * 100) / 100;
+    if (count < 0.01) continue;
+    const order: Order = { ticker: m.ticker, outcome: pick.side, action: "buy", count, priceCents: price };
+    const placed = await place(creds, order, "cfav");
+    out.push("close favourite " + series + ": BUY " + pick.side.toUpperCase() + " " + m.ticker + " at " + price + "%, " + count + " contracts, holding to the close" + (placed.filled ? "" : " (not filled yet)"));
+  }
+  return out.length ? out : null;
 }
