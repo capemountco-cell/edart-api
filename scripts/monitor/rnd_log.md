@@ -408,3 +408,13 @@ Next: trial-coin spreads and gap-past-cut rate after 24 h of trial data.
 - 69-72% all day: 1-min week n 140, 63% won, -13.1c (halves -20.6/-5.5); 2-sec log n 52, 69%, -3.9c (-5.8/-2.2): negative in both halves of both sets and 0/6 live. The high filter already caps 68% outside 3-9 AM.
 - Mornings only, 69-72%: 1-min n 27, 70%, -2.6c (halves -23.0/+27.3, mixed); 2-sec n 9, 100%, +39.9c. Mixed, so a morning cap doesn't clear rule 3 yet.
 - Next single change (after the exits switch of 11:50 UTC has been watched live): cap high at 68% all day if the next morning's 69-72% setups keep losing live. Today's morning: ETH Up 70% (3:50 AM) lost -$0.48.
+
+## 2026-11-30 12:45 UTC: 90-second calm look-back (after the 3:50 AM PT ETH Up 71% loss)
+Question: the ETH buy was "calm" only because a 5.8 bp jump sat ~61 s back, just outside the 60 s look-back. Would also
+requiring calm over 90 s (move <=2.6 bp, swing <=5 bp) help? 2-second log, 4 days, BTC/ETH/XRP, first high setup per market
+(5-10 min left, toward the 15-min move, 65-72%, calm 60 s), held to the close, per $1 after the taker fee.
+- Calm over 90 s too: first half n 42, 34 won, +18.4c; second half n 40, 24 won, -14.8c.
+- Jump 60-90 s back:   first half n 29, 21 won, +3.6c;  second half n 39, 25 won, -8.5c.
+Verdict: REJECTED. The 90 s filter helps in the first half and hurts in the second (rule 3 needs both). Side note: both
+groups lose in the recent half (-14.8 / -8.5), i.e. the high band itself has weakened lately, which matches the live
+69-72% result (0/6); the morning 68% cap remains the next candidate change.
