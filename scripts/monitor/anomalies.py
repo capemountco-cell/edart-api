@@ -147,17 +147,20 @@ for t in sorted((t for t in trades if t.get("closedAt") and ts(t["closedAt"]) >=
         found.append(f"WIN {head}")
         continue
     why = []
+    # The hourly favourite (BTCH, 90-95% with ~15 min left) and the 1-cent tests have their own rules (bug_scan.py checks
+    # them); judging them by the main bot's 13-minute / 65-72% limits printed a false "BUG?" (Nov 30 3:08 PM PT).
+    _own = t["coin"] == "BTCH" or t["costCents"] <= 6
     if t["profitCents"] <= -50:
         why.append("loss $0.50+")
     # On the sale price (fees add a few points to every loss): more than 8 points past the cut.
     if sold is not None and t.get("how") == "sold" and sold / t["boughtAtCents"] - 1 <= -(_cut + 0.08):
         why.append(f"sold far below the -{round(_cut * 100)}% cut")
-    if left is not None and _b.get("maxSecondsLeft") and left > _b["maxSecondsLeft"] + 5:
+    if not _own and left is not None and _b.get("maxSecondsLeft") and left > _b["maxSecondsLeft"] + 5:
         why.append(f"bought with {left / 60:.1f} min left, outside the rule (max {_b['maxSecondsLeft'] / 60:.1f}): BUG?")
     # Fee-free waiting orders buy a cent or so under the ask (by design), so allow 1.5 below the band.
     _lt = (_b.get("confidence") or {}).get("late")
     _in_late = bool(_lt) and left is not None and left <= _lt["maxSecondsLeft"] + 10 and _lt["fromCents"] - 1.5 <= t["boughtAtCents"] <= _lt["toCents"] + 2.5
-    if _b.get("fromCents") is not None and not _in_late and not (_b["fromCents"] - 1.5 <= t["boughtAtCents"] <= _b["toCents"] + 2.5):
+    if not _own and _b.get("fromCents") is not None and not _in_late and not (_b["fromCents"] - 1.5 <= t["boughtAtCents"] <= _b["toCents"] + 2.5):
         why.append(f"bought at {t['boughtAtCents']:.0f}c, outside the {_b['fromCents']}-{_b['toCents']}c band: BUG?")
     found.append(("LOSS-FLAG " if why else "LOSS ") + head + (" | " + "; ".join(why) if why else "") + " | check: trade_check.sql with this ticker")
 
