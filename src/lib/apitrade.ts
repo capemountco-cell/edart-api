@@ -196,7 +196,12 @@ export function decide(
       // the profit and you don't take a profit is your issue"). The "held" mark is kept between steps like the cut timer.
       const holdFloor = rules.holdToSettle ? Math.max(target, rules.holdToSettle.bidCents) : null;
       const heldKey = `${context.positionKey ?? `${position.side}|${position.contracts}|${Math.round(position.entryCents * 100)}`}|held`;
-      if (bounce?.confidence?.highHoldToSettle && isHighPosition(market.ticker, position.side, market.secondsLeft, context.heldSeconds, context.nowMs ?? Date.now())) {
+      // With medium (and low) switched off nothing but high confidence buys under 10 minutes, so the fill time alone marks a
+      // high position up to maxSecondsLeft + 10 s (a fee-free buy fills a few seconds late). Before, 590-600 s entries
+      // relied on this server copy's in-memory record: Nov 30 2:05 AM PT a BTC Up bought with 599 s left ran its next step
+      // on another copy and was sold at +25% (82%) 33 s later; it settled at 100%.
+      const highEntryMax = bounce?.confidence?.skipMedium ? bounce.confidence.maxSecondsLeft + 10 : HIGH_ENTRY_MAX_LEFT;
+      if (bounce?.confidence?.highHoldToSettle && isHighPosition(market.ticker, position.side, market.secondsLeft, context.heldSeconds, context.nowMs ?? Date.now(), highEntryMax)) {
         // High-confidence trades hold to the close: no target, floor, cut, time limit or last-minute sale (the user's yes,
         // Nov 29 ~17:30 UTC, after the 2-second log replay: those entries ended on the winning side 76% of the time, held
         // to the close +10.7c per $1 in both halves, while the exits turned them into a loss; rnd_log 17:20 UTC).
@@ -708,11 +713,11 @@ export function isTrialTicker(bounce: { trialCoins?: { coins: string[] } } | nul
   return !!tc && COINS.some((c) => tc.coins.includes(c.coin) && ticker.startsWith(`${c.series}-`));
 }
 
-export function isHighPosition(ticker: string, side: "up" | "down" | "none", secondsLeft: number, heldSeconds: number | null | undefined, nowMs: number): boolean {
+export function isHighPosition(ticker: string, side: "up" | "down" | "none", secondsLeft: number, heldSeconds: number | null | undefined, nowMs: number, maxEntryLeft = HIGH_ENTRY_MAX_LEFT): boolean {
   if (side === "none") return false;
   const t = HIGH_BUYS.get(`${ticker}|${side}`);
   if (t !== undefined && nowMs - t <= 1_800_000) return true;
-  return heldSeconds !== null && heldSeconds !== undefined && heldSeconds >= 0 && secondsLeft + heldSeconds <= HIGH_ENTRY_MAX_LEFT;
+  return heldSeconds !== null && heldSeconds !== undefined && heldSeconds >= 0 && secondsLeft + heldSeconds <= maxEntryLeft;
 }
 export function recordSpot(product: string, ms: number, spot: number): void {
   const h = SPOT_HIST.get(product) ?? [];

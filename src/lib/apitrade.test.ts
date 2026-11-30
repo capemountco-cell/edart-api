@@ -450,6 +450,16 @@ describe("API trading decisions", () => {
     expect(d.line).toContain("NO BUY: today is down");
   });
 
+  it("with medium off, a high buy at 599 s left holds to the close on another server copy (no in-memory record)", async () => {
+    const { isHighPosition, clearHighBuys, HIGH_ENTRY_MAX_LEFT } = await import("./apitrade");
+    clearHighBuys();
+    // 2:05 AM PT: bought with 599 s left, judged 33 s later (566 s left) on a copy without the record.
+    expect(isHighPosition("KXBTC15M-OTHERCOPY", "up", 566, 33, Date.now())).toBe(false); // old cutoff: sold at +25%
+    expect(isHighPosition("KXBTC15M-OTHERCOPY", "up", 566, 33, Date.now(), 610)).toBe(true); // medium off: held
+    expect(isHighPosition("KXBTC15M-OTHERCOPY", "up", 566, 60, Date.now(), 610)).toBe(false); // 626 s at entry: not high
+    expect(HIGH_ENTRY_MAX_LEFT).toBe(590);
+  });
+
   it("a time window can run past midnight (8 PM-8 AM)", () => {
     const w = { fromMinutePT: 1200, toMinutePT: 480, weekdaysOnly: false };
     expect(inBusyHours(w, Date.parse("2026-11-30T05:00:00Z"))).toBe(true); // 9 PM PT
