@@ -128,8 +128,15 @@ if act:
             continue
         # The 1-cent near-close favourite test (rules.json closeFav, Nov 30): its own series, band and timings, held to
         # the close; its first trades read as OFF-RULE against the 15-minute band.
-        cf = next((c for c in [repo.get("closeFav") or {}] + (repo.get("closeFavExtra") or [])
-                   if c and any(t["ticker"].startswith(s_ + "-") for s_ in c.get("series", [])) and t["boughtAtCents"] >= c.get("loCents", 90) - 5), {})
+        # A market can be in several tests (Nov 30 7:28 PM PT: hourly gold is in both the 90-95% 15-min-before test and the
+        # 5-10% underdog test, and a 93% buy read as OFF-RULE against the underdog band): judge it by the test whose band
+        # and timing it fits, else the first test that lists the market.
+        def _fits(c):
+            ws = c.get("windows") or [{"minLeft": c.get("minLeft", 0), "maxLeft": c.get("maxLeft", 900)}]
+            return (c["loCents"] - 1.5 <= t["boughtAtCents"] <= c["hiCents"] + 1) and (left is None or any(w["minLeft"] - 10 <= left <= w["maxLeft"] + 10 for w in ws))
+        _cands = [c for c in [repo.get("closeFav") or {}] + (repo.get("closeFavExtra") or [])
+                  if c and any(t["ticker"].startswith(s_ + "-") for s_ in c.get("series", []))]
+        cf = next((c for c in _cands if _fits(c)), _cands[0] if _cands else {})
         if cf:
             wins = cf.get("windows") or [{"minLeft": cf.get("minLeft", 0), "maxLeft": cf.get("maxLeft", 900)}]
             if not (cf["loCents"] - 1.5 <= t["boughtAtCents"] <= cf["hiCents"] + 1):
