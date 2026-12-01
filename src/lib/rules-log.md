@@ -512,3 +512,8 @@ Bugs (code doing something other than intended) still ship the same hour. The st
   (closeFav.skip) is taken back out of rules.json so this deploy doesn't switch it on; the code stays, held for the user.
 - 2026-12-01 5:55 AM PT: **underdog 5-10% skip live** (closeFav.skip 5-10), the user: "Deploy" (the change held since
   12:35 AM PT). At that point 5-10%: 140 trades, 5.0% won vs 7.9% price, -55c; 3-5% and 10-15% about even. Still 1 cent.
+- 2026-12-01 6:40 AM PT: **underdog plan** (the user, "Yes do that"): the 3-4% and 11-15% ranges keep running at 1 cent
+  until each has ~100 trades (all-time 22 and 35 now; 3-15% overall 212 trades, 5.7% won vs 8.1%, -70c). Then keep a range
+  only if its Wilson lower bound beats its price; if neither does, the underdog test is switched off. closeFav.until moved
+  from tonight (Dec 2 08:00Z) to Dec 8 08:00Z so it doesn't lapse before the count is reached. micro_tally prints the
+  decision line.
