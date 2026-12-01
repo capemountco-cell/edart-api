@@ -53,7 +53,7 @@ for t in act["history"]["trades"]:
     test = "hourly-fav" if series == "KXBTCD" else "against" if t["boughtAtCents"] < 85 else "last-minute" if left is not None and left < 90 else "close-fav"
     g = underlying(series)
     rows.append(dict(t=t, g=g, test=test, band="65-72" if t["boughtAtCents"] < 85 else "90-95" if t["boughtAtCents"] < 95 else "95-99",
-                     timing=("10m" if left and left > 450 else "5m" if left and left > 210 else "3m" if left and left > 90 else "<90s"),
+                     timing=("15m" if left and left > 780 else "10m" if left and left > 450 else "5m" if left and left > 210 else "3m" if left and left > 90 else "<90s"),
                      variant="n/a" if series == "KXBTCD" else ("trend" if trend(g, op, c) else "plain") + ("-w" if op >= CUTOVER else ""), won=t["how"] == "settled-won", price=t["boughtAtCents"] / 100))
 
 def line(name, rs):
@@ -72,7 +72,9 @@ def line(name, rs):
     print(f"{name:28} n={n:4} won {w*100:5.1f}% avg price {p*100:5.1f}%  edge {edge*100:+5.1f} pts (low {lo*100:+5.1f}, high {hi*100:+5.1f})  {cents:+.2f}c  {verdict}")
 
 line("ALL", rows)
-line("close-fav at 90-95 (live band)", [r for r in rows if r["test"] == "close-fav" and r["band"] == "90-95"])
+# The live test (closeFavExtra) buys 14-15 min before the close; the dropped 3-10 min near-close test must not be mixed
+# in (Nov 30 5:13 PM PT: the mixed line showed DROP on 33 trades while the live test had 9).
+line("LIVE: 15-min-before favourite test", [r for r in rows if r["test"] == "close-fav" and r["timing"] == "15m"])
 for key in ("test", "band", "timing", "variant", "g"):
     print(f"-- by {key}")
     for v in sorted({r[key] for r in rows}):
