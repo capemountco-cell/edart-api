@@ -289,7 +289,9 @@ export async function closeFavStep(
       const c: { side: "yes" | "no"; price: number }[] = [];
       if (ya !== null && ya < 100) c.push({ side: "yes", price: ya });
       if (yb !== null && yb > 0) c.push({ side: "no", price: Math.round((100 - yb) * 10) / 10 });
-      return c.find((x) => x.price >= cfg.loCents && x.price <= cfg.hiCents) ?? null;
+      // skip: a sub-range not to buy (Dec 1 12:35 AM PT, the user: "stop buying in the 5-10% range and keep only 3-5% and 10-15%").
+      const skipped = (p: number) => !!cfg.skip && p >= cfg.skip.loCents && p <= cfg.skip.hiCents;
+      return c.find((x) => x.price >= cfg.loCents && x.price <= cfg.hiCents && !skipped(x.price)) ?? null;
     };
     // On a ladder, the strike whose favourite is nearest the middle of the band.
     const mid = (cfg.loCents + cfg.hiCents) / 2;
