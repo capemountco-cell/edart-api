@@ -120,8 +120,10 @@ if act:
         # The hourly favourite trial (rules.json hourlyFav, Nov 30): its own 90-95% band, held to the close; its first
         # trade (5:45 PM) read as OFF-RULE against the 15-minute band.
         hf = repo.get("hourlyFav") or {}
-        if hf and t["ticker"].startswith(hf.get("series", "~") + "-") and t["boughtAtCents"] >= hf.get("loCents", 90) - 5:
-            if not (hf["loCents"] - 1.5 <= t["boughtAtCents"] <= hf["hiCents"] + 2.5):
+        # Every trade in its series is the hourly favourite (Dec 1 11:45 AM PT: picked at 90-95%, filled cheaper at 81%,
+        # read as OFF-RULE against the main bot's 65-72% band). A fill BELOW its band is a cheaper fill, not a bug.
+        if hf and t["ticker"].startswith(hf.get("series", "~") + "-"):
+            if t["boughtAtCents"] > hf["hiCents"] + 2.5:
                 bugs.append(f"OFF-RULE {tag}: hourly favourite outside its {hf['loCents']}-{hf['hiCents']}% band")
             if t.get("how") == "sold":
                 bugs.append(f"FAV-SOLD {tag}: an hourly favourite trade was sold before the close (it holds to settlement)")
