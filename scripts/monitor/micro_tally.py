@@ -46,7 +46,7 @@ def close_of(ticker):
 rows = []
 for t in act["history"]["trades"]:
     op = dt.datetime.fromisoformat(t["openedAt"].replace("Z", "+00:00"))
-    if op < since or t["boughtAtCents"] < 65 or t["costCents"] > 6: continue  # 1-cent tests only
+    if op < since or (15 < t["boughtAtCents"] < 65) or t["costCents"] > 6: continue  # 1-cent tests only (5-10% = the underdog test)  # 1-cent tests only
     c = close_of(t["ticker"]); left = (c - op).total_seconds() if c else None
     series = t["ticker"].split("-")[0]
     # The hourly favourite (BTC hourly ladder, 1 cent since 2:00 PM PT) is its own rule, not a 1-cent favourite test.
@@ -68,7 +68,7 @@ def line(name, rs):
     cents = sum(r["t"]["profitCents"] for r in rs)
     # Pre-set decisions (Nov 30, the user: "we can make decisions and react quickly"): decided by the numbers, not by
     # the last trade. PROMOTE = the scale-up rule is met; DROP = even the best case is under the price after 30+ trades.
-    need = 50 if p < 0.95 else 100
+    need = 100 if p < 0.2 or p >= 0.95 else 50  # underdogs win rarely: judged at 100+ (the user agreed, Nov 30)
     verdict = "PROMOTE?" if n >= need and lo > 0 else "DROP" if n >= 30 and hi < 0 else f"collecting ({n}/{need})"
     print(f"{name:28} n={n:4} won {w*100:5.1f}% avg price {p*100:5.1f}%  edge {edge*100:+5.1f} pts (low {lo*100:+5.1f}, high {hi*100:+5.1f})  {cents:+.2f}c  {verdict}")
 
