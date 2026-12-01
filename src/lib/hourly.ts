@@ -293,7 +293,9 @@ export async function closeFavStep(
     };
     // On a ladder, the strike whose favourite is nearest the middle of the band.
     const mid = (cfg.loCents + cfg.hiCents) / 2;
-    const best = ms.map((m) => ({ m, pick: pickOf(m) })).filter((x) => x.pick).sort((a, b) => Math.abs(a.pick!.price - mid) - Math.abs(b.pick!.price - mid))[0];
+    // Never a market we already hold (Nov 30 7:50 PM PT: the underdog test bought gold YES 8% on the strike the favourite
+    // test held NO 95%; Kalshi nets opposite sides, so the favourite trade read as sold early and both records blurred).
+    const best = ms.filter((m) => !ctx.held.some(([t]) => t === m.ticker)).map((m) => ({ m, pick: pickOf(m) })).filter((x) => x.pick).sort((a, b) => Math.abs(a.pick!.price - mid) - Math.abs(b.pick!.price - mid))[0];
     if (!best) { out.push("close favourite " + series + ": no side at " + cfg.loCents + "-" + cfg.hiCents + "%"); continue; }
     const m = best.m, pick = best.pick!;
     // Price-trend variant: skip a favourite whose price dropped over the last minute (1-minute candles; one extra read,
