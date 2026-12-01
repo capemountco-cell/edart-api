@@ -72,6 +72,8 @@ describe("close favourite (WTI near-close trial)", () => {
     expect(closeFavConfig({ ...ok, loCents: 96 })).toBeNull();
     expect(closeFavConfig({ ...ok, loCents: 5, hiCents: 10 })).not.toBeNull(); // the underdog test (Nov 30)
     expect(closeFavConfig({ ...ok, loCents: 0, hiCents: 10 })).toBeNull();
+    expect(closeFavConfig({ ...ok, loCents: 3, hiCents: 15, skip: { loCents: 5, hiCents: 10 } })).not.toBeNull(); // Dec 1: skip the losing 5-10%
+    expect(closeFavConfig({ ...ok, skip: { loCents: 10, hiCents: 5 } })).toBeNull();
   });
   test("its positions are recognised (and set aside from the main bot)", async () => {
     const { isCloseFavPosition } = await import("./hourly");
@@ -88,6 +90,7 @@ describe("close favourite (WTI near-close trial)", () => {
     const { closeFavConfig } = await import("./rules");
     const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
     expect(closeFavConfig(raw.closeFav)?.betCents).toBe(1);
+    expect(closeFavConfig(raw.closeFav)?.skip).toEqual({ loCents: 5, hiCents: 10 });
     expect(raw.closeFav.series).toEqual(expect.arrayContaining(["KXWTI15M", "KXGOLD15M", "KXSILVER15M", "KX10YRRATE15M"]));
     // never the main bot's own 15-minute coins
     for (const c of ["KXBTC15M", "KXETH15M", "KXSOL15M", "KXXRP15M", "KXDOGE15M", "KXZEC15M", "KXNEAR15M", "KXHYPE15M", "KXBNB15M"]) expect(raw.closeFav.series).not.toContain(c);
