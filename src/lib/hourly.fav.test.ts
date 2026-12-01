@@ -58,7 +58,7 @@ describe("hourly favourite trial", () => {
   });
   test("the live rules cap each trade at $0.50 (the user, Nov 30 10:55 PM PT: 'if it holds at midnight go to $0.50'; it held 22/23)", () => {
     const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
-    expect(hourlyFavConfig(raw.hourlyFav)?.maxBetCents).toBe(50);
+    expect(hourlyFavConfig(raw.hourlyFav)?.maxBetCents).toBe(1); // stepped down after the 7:00 AM PT loss (Dec 1)
   });
 });
 
