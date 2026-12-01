@@ -75,7 +75,9 @@ def line(name, rs):
 line("ALL", rows)
 # The live test (closeFavExtra) buys 14-15 min before the close; the dropped 3-10 min near-close test must not be mixed
 # in (Nov 30 5:13 PM PT: the mixed line showed DROP on 33 trades while the live test had 9).
-line("LIVE: 15-min-before favourite test", [r for r in rows if r["test"] == "close-fav" and r["timing"] == "15m"])
+METALS_OIL = {"GOLD", "SILVER", "PLATINUM", "PALLADIUM", "COPPER", "OIL", "NATGAS"}  # their 15-min-before entry was dropped Dec 1 12:45 AM PT
+line("LIVE: 15-min-before favourite test (crypto/daily, still running)", [r for r in rows if r["test"] == "close-fav" and r["timing"] == "15m" and r["g"] not in METALS_OIL])
+line("  dropped: 15-min-before metals/oil", [r for r in rows if r["test"] == "close-fav" and r["timing"] == "15m" and r["g"] in METALS_OIL])
 for key in ("test", "band", "timing", "variant", "g"):
     print(f"-- by {key}")
     for v in sorted({r[key] for r in rows}):
