@@ -517,3 +517,7 @@ Bugs (code doing something other than intended) still ship the same hour. The st
   only if its Wilson lower bound beats its price; if neither does, the underdog test is switched off. closeFav.until moved
   from tonight (Dec 2 08:00Z) to Dec 8 08:00Z so it doesn't lapse before the count is reached. micro_tally prints the
   decision line.
+- 2026-12-01 7:09 AM PT: **hourly favourite $0.50 -> 1 cent (step-down rule)**: the 6:45 AM PT buy (BTC "No" at 93% on
+  >$60,900 at 7 AM) lost (~-$0.50). Record 26 of 28 (92.9%), under the 94% line over the last 30 trades -> one notch down at
+  once (the user's standing rule; also the first-clear-loss rule for anything above 1 cent). Net since it started still
+  about +$0.50. Back up to $0.50 only when the user is told and the last 30 are 94%+ again.
