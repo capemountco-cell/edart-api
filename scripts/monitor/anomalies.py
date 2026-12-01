@@ -232,7 +232,11 @@ try:
     off = [t for t in tod if not (t["coin"] == "BTCH" or t["costCents"] <= 6)]
     # The user (Nov 30 4:05 PM PT): "Don't mention this anymore as I don't need to know about our old losses" -> report
     # only the still-running line; the switched-off setups' result is no longer printed.
-    for label, L in (("TODAY TO REPORT - still running (hourly favourite + 1c tests)", run),):
+    # The user (Dec 1 6:05 AM PT): "Yes always split the data that way money maker vs research" -> every report gives the
+    # money-maker (hourly favourite, BTCH) and the research (1-cent tests) as separate lines, then the total.
+    mm = [t for t in run if t["coin"] == "BTCH"]
+    rs = [t for t in run if t["coin"] != "BTCH"]
+    for label, L in (("TODAY TO REPORT - MONEY-MAKER (hourly favourite)", mm), ("TODAY TO REPORT - RESEARCH (1c tests)", rs), ("TODAY TO REPORT - still running (hourly favourite + 1c tests)", run)):
         n, p = len(L), sum(t["profitCents"] for t in L)
         w = sum(t["profitCents"] > 0 for t in L)  # > 0, not > 0.5c: a 1-cent win makes well under half a cent
         print(f"{label}: {n} trades, {w} won, {p / 100:+.2f}")
