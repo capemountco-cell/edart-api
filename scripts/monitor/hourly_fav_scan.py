@@ -77,8 +77,9 @@ for S in SERIES:
                 if p is None or p >= 100: continue
                 if 90 <= p <= 95: cands.append((abs(p - 92.5), side, p, m))
                 if p > 95: beyond.add("up" if m["floor_strike"] > (sp or 0) else "down")
-            if len(beyond) == 2 and len(cands) >= 1: break
-            if len(cands) >= 3: break
+            # Stop once strikes on both sides are past 95% (further out only gets more lopsided): without this an hour with
+            # no 90-95% side walked the whole ladder, hundreds of reads, and the first run stalled for 2 hours (Nov 30).
+            if len(beyond) == 2 or len(cands) >= 3: break
         if not cands: continue
         _, side, p, m = min(cands, key=lambda x: x[0])
         won = m["result"] == side
