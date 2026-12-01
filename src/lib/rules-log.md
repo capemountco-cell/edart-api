@@ -521,3 +521,7 @@ Bugs (code doing something other than intended) still ship the same hour. The st
   >$60,900 at 7 AM) lost (~-$0.50). Record 26 of 28 (92.9%), under the 94% line over the last 30 trades -> one notch down at
   once (the user's standing rule; also the first-clear-loss rule for anything above 1 cent). Net since it started still
   about +$0.50. Back up to $0.50 only when the user is told and the last 30 are 94%+ again.
+- 2026-12-01 12:20 PM PT: **read-only viewer token for the iPhone app** (the user: "Yes"): GET /api/kalshi/history now
+  also accepts EDART_VIEW_TOKEN (Lovable secret, 32+ characters) in x-edart-token, so the app can ship with a key that
+  can only read history. Every trading/changing route still checks EDART_APP_TOKEN alone; a test fails if any route
+  other than history reads EDART_VIEW_TOKEN. No trading change.
