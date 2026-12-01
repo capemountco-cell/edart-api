@@ -106,7 +106,7 @@ describe("close favourite (WTI near-close trial)", () => {
     const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
     // (6:35 PM PT: closeFav is reused for the underdog test, the 5-10% side at 1 cent; never back to the 95-99% favourite band.)
     expect(raw.closeFav.hiCents).toBeLessThanOrEqual(95);
-    expect([raw.closeFav.loCents, raw.closeFav.hiCents, raw.closeFav.betCents]).toEqual([5, 10, 1]);
+    expect([raw.closeFav.loCents, raw.closeFav.hiCents, raw.closeFav.betCents]).toEqual([3, 15, 1]);
     // (12:55 PM PT: closeFavExtra is reused for the hourly-favourite pattern on other markets, 90-95%, not the dropped band.)
     for (const c of raw.closeFavExtra ?? []) expect(c.hiCents).toBeLessThanOrEqual(95);
   });

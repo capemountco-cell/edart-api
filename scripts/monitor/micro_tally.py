@@ -53,7 +53,7 @@ for t in act["history"]["trades"]:
     # The underdog test (Nov 30 6:35 PM PT) buys the 5-10% side in the near-close windows.
     test = "hourly-fav" if series == "KXBTCD" else "underdog" if t["boughtAtCents"] <= 15 else "against" if t["boughtAtCents"] < 85 else "last-minute" if left is not None and left < 90 else "close-fav"
     g = underlying(series)
-    rows.append(dict(t=t, g=g, test=test, band="5-10" if t["boughtAtCents"] <= 15 else "65-72" if t["boughtAtCents"] < 85 else "90-95" if t["boughtAtCents"] < 95 else "95-99",
+    rows.append(dict(t=t, g=g, test=test, band=("3-5" if t["boughtAtCents"] < 5 else "5-10" if t["boughtAtCents"] <= 10 else "10-15") if t["boughtAtCents"] <= 15 else "65-72" if t["boughtAtCents"] < 85 else "90-95" if t["boughtAtCents"] < 95 else "95-99",
                      timing=("15m" if left and left > 780 else "10m" if left and left > 450 else "5m" if left and left > 210 else "3m" if left and left > 90 else "<90s"),
                      variant="n/a" if series == "KXBTCD" else ("trend" if trend(g, op, c) else "plain") + ("-w" if op >= CUTOVER else ""), won=t["how"] == "settled-won", price=t["boughtAtCents"] / 100))
 
