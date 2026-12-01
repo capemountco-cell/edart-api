@@ -525,3 +525,7 @@ Bugs (code doing something other than intended) still ship the same hour. The st
   also accepts EDART_VIEW_TOKEN (Lovable secret, 32+ characters) in x-edart-token, so the app can ship with a key that
   can only read history. Every trading/changing route still checks EDART_APP_TOKEN alone; a test fails if any route
   other than history reads EDART_VIEW_TOKEN. No trading change.
+- 2026-12-01 3:50 PM PT: **underdog 11-15% switched off (the user's 100-trade rule)**: 102 trades, 6.9% won vs 12.3%
+  average price, -46c; not clearly above its price at 100 trades, so it is dropped. closeFav now buys only 3-4%
+  (hiCents 15 -> 4; the 5-10% skip is no longer needed). 3-4% keeps running at 1 cent to 100 trades (72 so far,
+  2.8% won vs 3.6%).

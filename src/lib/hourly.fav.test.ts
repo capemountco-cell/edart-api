@@ -90,7 +90,7 @@ describe("close favourite (WTI near-close trial)", () => {
     const { closeFavConfig } = await import("./rules");
     const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
     expect(closeFavConfig(raw.closeFav)?.betCents).toBe(1);
-    expect(closeFavConfig(raw.closeFav)?.skip).toEqual({ loCents: 5, hiCents: 10 }); // the user, Dec 1 5:54 AM PT: "Deploy"
+    expect(closeFavConfig(raw.closeFav)?.skip).toBeUndefined(); // Dec 1 3:50 PM PT: only 3-4% left, so no skip range is needed
     expect(Date.parse((raw as any).bounce.confidence.highPausedUntil)).toBeGreaterThan(Date.parse("2026-12-02T00:00:00Z")); // the pause must not lapse at a placeholder date (Dec 1 bug)
     expect(raw.closeFav.series).toEqual(expect.arrayContaining(["KXWTI15M", "KXGOLD15M", "KXSILVER15M", "KX10YRRATE15M"]));
     // never the main bot's own 15-minute coins
@@ -110,7 +110,7 @@ describe("close favourite (WTI near-close trial)", () => {
     const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
     // (6:35 PM PT: closeFav is reused for the underdog test, the 5-10% side at 1 cent; never back to the 95-99% favourite band.)
     expect(raw.closeFav.hiCents).toBeLessThanOrEqual(95);
-    expect([raw.closeFav.loCents, raw.closeFav.hiCents, raw.closeFav.betCents]).toEqual([3, 15, 1]);
+    expect([raw.closeFav.loCents, raw.closeFav.hiCents, raw.closeFav.betCents]).toEqual([3, 4, 1]);
     // (12:55 PM PT: closeFavExtra is reused for the hourly-favourite pattern on other markets, 90-95%, not the dropped band.)
     for (const c of raw.closeFavExtra ?? []) expect(c.hiCents).toBeLessThanOrEqual(95);
   });
