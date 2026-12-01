@@ -70,6 +70,8 @@ describe("close favourite (WTI near-close trial)", () => {
     expect(closeFavConfig({ ...ok, series: ["kx-btc"] })).toBeNull();
     expect(closeFavConfig({ ...ok, betCents: 500 })).toBeNull();
     expect(closeFavConfig({ ...ok, loCents: 96 })).toBeNull();
+    expect(closeFavConfig({ ...ok, loCents: 5, hiCents: 10 })).not.toBeNull(); // the underdog test (Nov 30)
+    expect(closeFavConfig({ ...ok, loCents: 0, hiCents: 10 })).toBeNull();
   });
   test("its positions are recognised (and set aside from the main bot)", async () => {
     const { isCloseFavPosition } = await import("./hourly");
@@ -102,7 +104,9 @@ describe("close favourite (WTI near-close trial)", () => {
   });
   test("the 95-99% band was dropped by the pre-set rule (Nov 30 12:44 PM PT): close favourite buys 90-95% only, no last-minute test", () => {
     const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
-    expect(raw.closeFav.hiCents).toBe(95);
+    // (6:35 PM PT: closeFav is reused for the underdog test, the 5-10% side at 1 cent; never back to the 95-99% favourite band.)
+    expect(raw.closeFav.hiCents).toBeLessThanOrEqual(95);
+    expect([raw.closeFav.loCents, raw.closeFav.hiCents, raw.closeFav.betCents]).toEqual([5, 10, 1]);
     // (12:55 PM PT: closeFavExtra is reused for the hourly-favourite pattern on other markets, 90-95%, not the dropped band.)
     for (const c of raw.closeFavExtra ?? []) expect(c.hiCents).toBeLessThanOrEqual(95);
   });
