@@ -443,7 +443,8 @@ export function hourlyFavConfig(raw: unknown): HourlyFav | null {
   const num = (x: unknown, lo: number, hi: number) => typeof x === "number" && Number.isFinite(x) && x >= lo && x <= hi;
   if (typeof v.series !== "string" || !/^KX[A-Z]+D$/.test(v.series)) return null;
   if (typeof v.until !== "string" || !Number.isFinite(Date.parse(v.until))) return null;
-  if (!num(v.loCents, 50, 99) || !num(v.hiCents, 50, 99) || v.loCents! > v.hiCents!) return null;
+  // 1-99 (Nov 30 6:35 PM PT: the underdog test buys the 5-10% side, the user: "Yes start it").
+  if (!num(v.loCents, 1, 99) || !num(v.hiCents, 1, 99) || v.loCents! > v.hiCents!) return null;
   if (!num(v.minLeft, 60, 3000) || !num(v.maxLeft, 60, 3000) || v.minLeft! > v.maxLeft!) return null;
   if (!num(v.strikeBand, 0.001, 0.1)) return null;
   if (!Array.isArray(v.ladder) || v.ladder.length < 1 || v.ladder.length > 12 || !v.ladder.every((f) => num(f, 0.001, 0.3))) return null;
@@ -464,7 +465,8 @@ export function closeFavConfig(raw: unknown): CloseFav | null {
   const num = (x: unknown, lo: number, hi: number) => typeof x === "number" && Number.isFinite(x) && x >= lo && x <= hi;
   if (!Array.isArray(v.series) || v.series.length < 1 || !v.series.every((x) => typeof x === "string" && /^[A-Z][A-Z0-9]{2,30}$/.test(x))) return null;
   if (typeof v.until !== "string" || !Number.isFinite(Date.parse(v.until))) return null;
-  if (!num(v.loCents, 50, 99) || !num(v.hiCents, 50, 99) || v.loCents! > v.hiCents!) return null;
+  // 1-99 (Nov 30 6:35 PM PT: the underdog test buys the 5-10% side, the user: "Yes start it").
+  if (!num(v.loCents, 1, 99) || !num(v.hiCents, 1, 99) || v.loCents! > v.hiCents!) return null;
   if (!num(v.minLeft, 20, 900) || !num(v.maxLeft, 20, 900) || v.minLeft! > v.maxLeft!) return null;
   if (!num(v.betCents, 1, 100)) return null;
   if (v.windows !== undefined) {
