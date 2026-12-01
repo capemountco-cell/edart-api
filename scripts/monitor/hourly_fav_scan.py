@@ -69,9 +69,13 @@ for S in SERIES:
         sp = spot_at(COIN[S], t) if S in COIN else None
         order = sorted(ms, key=lambda m: abs(m["floor_strike"] - sp)) if sp else ms
         cands, beyond = [], set()
-        for m in order:
+        for i, m in enumerate(order):
+            if i >= 12: break  # the 90-95% side is always within a few strikes of the price; never walk the whole ladder
             pr = price_at(S, m["ticker"], t)
-            if not pr: continue
+            if not pr:  # no candle = nobody traded it = far out of the money: counts as past 95% on its side
+                if sp: beyond.add("up" if m["floor_strike"] > sp else "down")
+                if len(beyond) == 2: break
+                continue
             ya, yb = pr
             for side, p in (("yes", ya), ("no", None if yb is None else round(100 - yb, 1))):
                 if p is None or p >= 100: continue
