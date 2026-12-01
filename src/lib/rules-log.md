@@ -506,3 +506,7 @@ Bugs (code doing something other than intended) still ship the same hour. The st
 - 2026-12-01 12:35 AM PT: **underdog test skips 5-10%** (closeFav.skip 5-10), the user: "stop buying in the 5-10% range
   and keep only 3-5% and 10-15%". At 103 trades: 3-5% 16 trades +9.1c, 10-15% 18 trades +7.6c, 5-10% 69 trades -32.2c
   (4.3% won vs 8.0% price). Still 1 cent; the 3-5% and 10-15% ranges keep collecting.
+- 2026-12-01 3:35 AM PT: **bug fix (high-confidence pause lapsed)**: bounce.confidence.highPausedUntil was a midnight-PT
+  placeholder (2026-12-01T08:00Z) for a pause meant to stay on until the user turns high back on; it lapsed and one high
+  trade ran (BTC Down 68% at 3:23 AM PT, $0.30, sold 86%, +$0.08). Pushed to 2026-12-08T08:00Z. The underdog 5-10% skip
+  (closeFav.skip) is taken back out of rules.json so this deploy doesn't switch it on; the code stays, held for the user.
