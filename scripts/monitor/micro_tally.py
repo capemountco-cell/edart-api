@@ -82,3 +82,21 @@ for key in ("test", "band", "timing", "variant", "g"):
     print(f"-- by {key}")
     for v in sorted({r[key] for r in rows}):
         line(f"  {v}", [r for r in rows if r[key] == v])
+
+# Underdog decision (the user, Dec 1 6:35 AM PT: "Yes do that"): the 5-10% range is off; the 3-4% and 11-15% ranges run
+# at 1 cent until each has ~100 trades (all-time, not the 24 h window). Then: keep one only if it clearly wins more often
+# than its price (Wilson lower bound above price); if neither does, switch the whole underdog test off and tell the user.
+try:
+    act7 = json.load(urllib.request.urlopen(urllib.request.Request("https://edart-api.lovable.app/api/kalshi/activity?historyDays=7", headers={"User-Agent": "monemetrics-review/1.0"}), timeout=60))
+    ud = [t for t in act7["history"]["trades"] if t["boughtAtCents"] <= 15 and t["costCents"] <= 6 and not t["ticker"].startswith("KXBTCD")]
+    print("-- UNDERDOG DECISION (all-time; judge each range at 100 trades)")
+    for name, f in (("3-4%", lambda c: c < 5), ("11-15%", lambda c: c > 10)):
+        rs = [t for t in ud if f(t["boughtAtCents"])]
+        n = len(rs)
+        if not n: print(f"  {name}: none"); continue
+        w = sum(t["how"] == "settled-won" for t in rs) / n; p = sum(t["boughtAtCents"] for t in rs) / n / 100
+        z = 1.96; lo = (w + z*z/(2*n) - z*math.sqrt(w*(1-w)/n + z*z/(4*n*n))) / (1 + z*z/n) - p
+        state = ("KEEP (clearly above price)" if lo > 0 else "DROP-DUE: not clearly above price at 100 trades") if n >= 100 else f"collecting ({n}/100)"
+        print(f"  {name}: n={n} won {w*100:.1f}% vs price {p*100:.1f}%  {sum(t['profitCents'] for t in rs):+.1f}c  {state}")
+except Exception as e:
+    print("underdog decision: could not read history:", e)
