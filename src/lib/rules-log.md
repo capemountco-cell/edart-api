@@ -510,3 +510,5 @@ Bugs (code doing something other than intended) still ship the same hour. The st
   placeholder (2026-12-01T08:00Z) for a pause meant to stay on until the user turns high back on; it lapsed and one high
   trade ran (BTC Down 68% at 3:23 AM PT, $0.30, sold 86%, +$0.08). Pushed to 2026-12-08T08:00Z. The underdog 5-10% skip
   (closeFav.skip) is taken back out of rules.json so this deploy doesn't switch it on; the code stays, held for the user.
+- 2026-12-01 5:55 AM PT: **underdog 5-10% skip live** (closeFav.skip 5-10), the user: "Deploy" (the change held since
+  12:35 AM PT). At that point 5-10%: 140 trades, 5.0% won vs 7.9% price, -55c; 3-5% and 10-15% about even. Still 1 cent.
