@@ -220,7 +220,7 @@ try:
     pt = dt.timezone(dt.timedelta(hours=-8))
     midnight = dt.datetime.now(pt).replace(hour=0, minute=0, second=0, microsecond=0).astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M")
     rules_since = os.environ.get("RULES_SINCE", "2026-11-29T11:27")
-    for label, cut in (("TODAY (since midnight PT)", midnight), (f"SINCE-CHANGE (rules from {rules_since} UTC)", rules_since)):
+    for label, cut in (("all trades since midnight PT (incl. switched-off setups; do NOT report)", midnight), (f"SINCE-CHANGE (rules from {rules_since} UTC)", rules_since)):
         n, w, p, pc = stat([t for t in trades if t["openedAt"] >= cut])
         print(f"{label}: {n} trades, {w} won / {n - w} lost, {p / 100:+.2f}, {pc:+.1f}c per $1")
     # The user (Nov 30 2:50 PM PT): today's total mixed setups since switched off with the ones still running, "blocking me
@@ -230,7 +230,9 @@ try:
     tod = [t for t in trades if t["openedAt"] >= midnight]
     run = [t for t in tod if t["coin"] == "BTCH" or t["costCents"] <= 6]
     off = [t for t in tod if not (t["coin"] == "BTCH" or t["costCents"] <= 6)]
-    for label, L in (("  still running (hourly favourite + 1c tests)", run), ("  switched off since (high, late trial, add-on, $0.24 oil)", off)):
+    # The user (Nov 30 4:05 PM PT): "Don't mention this anymore as I don't need to know about our old losses" -> report
+    # only the still-running line; the switched-off setups' result is no longer printed.
+    for label, L in (("TODAY TO REPORT - still running (hourly favourite + 1c tests)", run),):
         n, p = len(L), sum(t["profitCents"] for t in L)
         w = sum(t["profitCents"] > 0 for t in L)  # > 0, not > 0.5c: a 1-cent win makes well under half a cent
         print(f"{label}: {n} trades, {w} won, {p / 100:+.2f}")
