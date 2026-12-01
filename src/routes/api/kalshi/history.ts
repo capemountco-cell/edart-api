@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { balanceCents, credentialsFromEnv } from "@/lib/kalshi";
 import { historyLedger } from "@/lib/ledger";
 import { RULES } from "@/lib/rules";
+import { canViewHistory } from "@/lib/viewtoken";
 
 // Trade history for the app's History screen: every closed trade over the
 // last `days` days (1-365, default 30), rebuilt from Kalshi's own fills and
@@ -15,16 +16,6 @@ const CORS = {
   "Access-Control-Allow-Headers": "x-edart-token",
 };
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { ...CORS, "Cache-Control": "no-store" } });
-
-function safeEqual(a: string, b: string) {
-  const enc = new TextEncoder();
-  const x = enc.encode(a);
-  const y = enc.encode(b);
-  let diff = x.length ^ y.length;
-  const len = Math.max(x.length, y.length);
-  for (let i = 0; i < len; i++) diff |= (x[i % (x.length || 1)] ?? 0) ^ (y[i % (y.length || 1)] ?? 0);
-  return diff === 0 && x.length > 0;
-}
 
 /** A time zone name Intl accepts, else the default. */
 export function zoneOrDefault(tz: string | null): string {
@@ -49,9 +40,9 @@ export const Route = createFileRoute("/api/kalshi/history")({
     handlers: {
       OPTIONS: async () => new Response(null, { status: 204, headers: CORS }),
       GET: async ({ request }) => {
-        const expected = process.env["EDART_APP_TOKEN"];
+        // The full app token or the read-only viewer token (EDART_VIEW_TOKEN, history only; see lib/viewtoken.ts).
         const token = request.headers.get("x-edart-token") ?? "";
-        if (!expected || !safeEqual(token, expected)) return json({ error: "unauthorized" }, 401);
+        if (!canViewHistory(token, { appToken: process.env["EDART_APP_TOKEN"], viewToken: process.env["EDART_VIEW_TOKEN"] })) return json({ error: "unauthorized" }, 401);
         const creds = credentialsFromEnv();
         if (!creds) return json({ error: "The Kalshi API key isn't set up on the backend." }, 500);
         const url = new URL(request.url);
