@@ -90,7 +90,8 @@ describe("close favourite (WTI near-close trial)", () => {
     const { closeFavConfig } = await import("./rules");
     const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
     expect(closeFavConfig(raw.closeFav)?.betCents).toBe(1);
-    expect(closeFavConfig(raw.closeFav)?.skip).toEqual({ loCents: 5, hiCents: 10 });
+    expect(closeFavConfig(raw.closeFav)?.skip).toBeUndefined();
+    expect(Date.parse((raw as any).bounce.confidence.highPausedUntil)).toBeGreaterThan(Date.parse("2026-12-02T00:00:00Z")); // the pause must not lapse at a placeholder date (Dec 1 bug) // 5-10% skip held until the user says deploy
     expect(raw.closeFav.series).toEqual(expect.arrayContaining(["KXWTI15M", "KXGOLD15M", "KXSILVER15M", "KX10YRRATE15M"]));
     // never the main bot's own 15-minute coins
     for (const c of ["KXBTC15M", "KXETH15M", "KXSOL15M", "KXXRP15M", "KXDOGE15M", "KXZEC15M", "KXNEAR15M", "KXHYPE15M", "KXBNB15M"]) expect(raw.closeFav.series).not.toContain(c);
