@@ -451,3 +451,10 @@ Test B, skip the gap hours (4, 9, 10, 14, 15, 20 PT): gap hours -8.9 / -10.9 (n 
 (as part of its $0.25 one-hour restart trial). No live effect today (high is paused). Note: on the log the -20% cut
 averages about -23% at the sale; live sales averaged -53.5% historically because of fills during fast moves and the old
 -30% cut, so live losses should shrink with the -20% cut, but fills in a gap are the real limit.
+
+## Dec 1, 10:13 AM PT strategy check
+Live 15-min-before crypto/daily favourite: n=25, 96.0% won vs 93.1% price (low -12.6, high +6.2), +0.48c; collecting (25/50).
+The "15m" timing DROP line (n=70) mixes in the already-dropped metals/oil part (n=33, 78.8% vs 92.5%), so no new action.
+Underdog (all-time): 3-4% n=47, 4.3% vs 3.6%, +2.9c; 11-15% n=65, 9.2% vs 12.5%, -17.1c; both collecting toward 100.
+Hourly favourite (money-maker, 1c): 9:45 AM BTC up at 89% lost; 28 of the last 31 won; it stays at 1c.
+slice_scan LOSING flags are all main-bot setups that are off (high paused, medium/low off), so they are already handled. No new test.
