@@ -140,6 +140,15 @@ export function pickFavourite(cfg: HourlyFav, ms: RawMarket[], spot: number): { 
   return ok[0] ?? null;
 }
 
+/** Trades across midnight for the hourly favourite's level and cap ladder (Dec 2 12:45 AM PT: the day ledger restarts at
+ * midnight PT, so the ladder fell from $1.00 back to $0.25 after three wins). Recent trades plus today's, one per trade. */
+export function mergeTrades<T extends { ticker: string; openedAt: string }>(recent: T[], today: T[]): T[] {
+  const seen = new Set<string>();
+  const out: T[] = [];
+  for (const t of [...today, ...recent]) { const k = `${t.ticker}|${t.openedAt}`; if (!seen.has(k)) { seen.add(k); out.push(t); } }
+  return out;
+}
+
 /** The trial's step. Null outside its window (quiet); otherwise what it did or why it didn't buy. */
 /** The trial's level: startLevel, plus stepUp for each win in a row since the last loss (its own trades since `since`). */
 export function hourlyFavLevel(cfg: HourlyFav, trades: { ticker: string; boughtAtCents: number; profitCents: number; openedAt: string }[]): number {

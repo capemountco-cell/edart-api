@@ -549,3 +549,7 @@ Bugs (code doing something other than intended) still ship the same hour. The st
   100 trades: 1.9% won vs a 3.6% average price (-54.5c), not clearly above price; the 11-15% range was already off
   (7.5% vs 12.3% on 107). Per the user's Dec 1 6:35 AM PT decision ("if neither does, switch the whole underdog test off
   and tell the user"). The 1-cent 15-min-before favourite test (closeFavExtra) and the hourly favourite are unchanged.
+- 2026-12-02 12:50 AM PT: **bug fix, hourly favourite ladder reset at midnight**. The cap ladder and level read only
+  today's trades (the day ledger restarts at midnight PT), so after three ladder wins ($0.25, $0.50, $0.75) the 12:45 AM
+  bet went in at $0.25 instead of $1.00. It now reads the last 7 days of trades (the same cached list the safety stop
+  uses) merged with today's. Test added (hourly.fav.test.ts "across midnight").

@@ -21,12 +21,12 @@ import {
 } from "@/lib/apitrade";
 import { balanceCents, bestBidSince, COINS, credentialsFromEnv, fundCryptoShard, windowOpenMid, previousEfficiency, previousWinner, currentMarket, currentHourlyMarket, kalshi, liveQuote, ZEC_15M_SERIES, type Coin, type ZecMarket } from "@/lib/kalshi";
 import { RULES } from "@/lib/rules";
-import { hourlyTest, hourlyFavStep, isHourlyFavPosition, closeFavStep, isCloseFavPosition } from "@/lib/hourly";
+import { hourlyTest, hourlyFavStep, isHourlyFavPosition, closeFavStep, isCloseFavPosition, mergeTrades } from "@/lib/hourly";
 import { fadeTest, isFadePosition } from "@/lib/fade";
 import { loadCutTimers, saveCutTimers } from "@/lib/cuttimer";
 import { bounceBetCents, breaker, breakerState, noteOrder, sellWithinHeld, withinSizeCap } from "@/lib/guards";
 import { record } from "@/lib/activity";
-import { dayLedger, drawdownFrom, recentTrades } from "@/lib/ledger";
+import { dayLedger, drawdownFrom, recentTrades, type Trade } from "@/lib/ledger";
 import { autoLevelRules, boostClimbFraction, highLevelFraction } from "@/lib/guards";
 import { coinLine, coinName, headline, remember } from "@/lib/thinking";
 import { cancelAllResting, cancelResting, makerBuyState, placeMakerBuy, placeResting, planResting, restingOrders, stillHeld } from "@/lib/resting";
@@ -226,7 +226,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
             ? Promise.all(cfAll.map((c) => closeFavStep(creds, now, c, { blocked, held: [...held0] }).catch((e: unknown) => ["close favourite error: " + message(e)]))).then((r) => { const f = r.flatMap((x) => x ?? []); return f.length ? f : null; })
             : Promise.resolve(null);
           const favP = fromRunner
-            ? hourlyFavStep(creds, now, FAV, { balanceCents: balance, trades: ledger.trades, blocked, held: [...held0] }).catch((e: unknown) => ({ verdict: `hourly favourite error: ${message(e)}` }))
+            ? recentTrades(creds, RULES.drawdownStop?.days ?? 7).catch(() => [] as Trade[]).then((recent) => hourlyFavStep(creds, now, FAV, { balanceCents: balance, trades: mergeTrades(recent, ledger.trades), blocked, held: [...held0] })).catch((e: unknown) => ({ verdict: `hourly favourite error: ${message(e)}` }))
             : Promise.resolve(null);
           // Loss-cut grace timers survive between steps (each step may run on a fresh server instance).
           const timerKeys = [...held].flatMap(([t, p]) => { const k = `${t}|${p.side}|${p.contracts}|${Math.round(p.entryCents * 100)}`; return [k, `${k}|held`]; });
