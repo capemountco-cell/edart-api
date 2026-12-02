@@ -557,3 +557,8 @@ Bugs (code doing something other than intended) still ship the same hour. The st
   course drops at the first loss"). capLadder steps 25 / 50 / 75 / 100 / 200 cents. After 6 ladder wins in a row it is
   at $2.00 now (the level share of the balance, level 9 = 20%, still applies on top); one step down per loss, so the
   first loss drops it to $1.00; back to 1 cent after 2 losses in the last 10 ladder bets, as before.
+- 2026-12-02 4:40 AM PT: **hourly favourite Level 12** (the user: "level should be 12 remember"). Levels 10-12 restored
+  (22%, 24%, 26% of the balance; they were cut to 9 on Nov 30 after a safety-stop simulation); startLevel 3 -> 6, so the
+  current 6-win streak sits at Level 12, and a loss drops to Level 6 (14%). capLadder top step $3 (steps 25/50/75/100/
+  200/300; rules.ts now allows steps up to $4): bet = min(26% of balance, $3) now; the first loss drops one step to $2;
+  2 losses in the last 10 ladder bets still return it to 1 cent. At ~93% a win pays ~23c, one loss costs ~$3.

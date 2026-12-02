@@ -198,11 +198,11 @@ describe("hourly favourite cap ladder (Dec 1 6:55 PM PT)", () => {
     const { hourlyFavCap } = await import("./hourly");
     expect(hourlyFavCap(lad, now, [{ ...t(3, false), openedAt: "2026-12-02T02:45:00Z" }, { ...t(4, false), ticker: "KXETHD-X" }])).toBe(25);
   });
-  test("rules.json: ladder tops out at $2 (the user, Dec 2 4:35 AM PT) and the base cap stays 1 cent", () => {
+  test("rules.json: ladder tops out at $3 (the user, Dec 2 4:40 AM PT: level should be 12) and the base cap stays 1 cent", () => {
     const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
     const h = hourlyFavConfig(raw.hourlyFav)!;
     expect(h.maxBetCents).toBe(1);
-    expect(Math.max(...h.capLadder!.steps)).toBeLessThanOrEqual(200);
+    expect(Math.max(...h.capLadder!.steps)).toBeLessThanOrEqual(300);
     expect(hourlyFavConfig({ ...raw.hourlyFav, capLadder: { ...raw.hourlyFav.capLadder, steps: [500] } })).toBeNull();
   });
 });
@@ -230,7 +230,23 @@ describe("hourly favourite $2 top step (Dec 2 4:35 AM PT)", () => {
     const t = (h: number, win: boolean) => ({ ticker: "KXBTCD-X", profitCents: win ? 5 : -100, openedAt: `2026-12-02T${String(h).padStart(2, "0")}:45:00Z`, boughtAtCents: 93 });
     const now = Date.parse("2026-12-02T12:40:00Z");
     const six = [4, 5, 7, 8, 9, 10].map((h) => t(h, true));
-    expect(hourlyFavCap(cfg, now, six)).toBe(200);
-    expect(hourlyFavCap(cfg, now, [...six, t(11, false)])).toBe(100);
+    expect(hourlyFavCap(cfg, now, six)).toBe(300);
+    expect(hourlyFavCap(cfg, now, [...six, t(11, false)])).toBe(200);
+  });
+});
+
+describe("hourly favourite Level 12 (Dec 2 4:40 AM PT)", () => {
+  test("six wins in a row: Level 12 (26%) and a $3 cap; the first loss drops to Level 6 and $2", () => {
+    const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
+    const cfg = hourlyFavConfig(raw.hourlyFav)!;
+    const t = (h: number, win: boolean) => ({ ticker: "KXBTCD-X", profitCents: win ? 5 : -100, openedAt: `2026-12-02T${String(h).padStart(2, "0")}:45:00Z`, boughtAtCents: 93 });
+    const now = Date.parse("2026-12-02T12:40:00Z");
+    const six = [4, 5, 7, 8, 9, 10].map((h) => t(h, true));
+    expect(hourlyFavLevel(cfg, six)).toBe(12);
+    expect(cfg.ladder[11]).toBe(0.26);
+    expect(hourlyFavCap(cfg, now, six)).toBe(300);
+    const lost = [...six, t(11, false)];
+    expect(hourlyFavLevel(cfg, lost)).toBe(6);
+    expect(hourlyFavCap(cfg, now, lost)).toBe(200);
   });
 });
