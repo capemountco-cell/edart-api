@@ -345,7 +345,8 @@ export async function closeFavStep(
       const before = pick.side === "yes" ? ya : yb === null ? null : 100 - yb;
       if (before !== null && pick.price < before - 0.5) { out.push("close favourite " + series + ": trend variant skip, " + pick.side.toUpperCase() + " slipped " + before + "% -> " + pick.price + "% in the last minute"); continue; }
     }
-    const price = Math.ceil(pick.price);
+    // Under 1%, the exact 0.1c-step price (Dec 2 2:20 PM PT): rounding 0.3% up to 1% would buy a third of the contracts.
+    const price = pick.price < 1 ? Math.max(0.1, Math.round(pick.price * 10) / 10) : Math.ceil(pick.price);
     const count = Math.floor((closeFavBet(cfg, nowMs) / price) * 100) / 100;
     if (count < 0.01) continue;
     const order: Order = { ticker: m.ticker, outcome: pick.side, action: "buy", count, priceCents: price };

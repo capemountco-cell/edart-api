@@ -473,7 +473,8 @@ export function closeFavConfig(raw: unknown): CloseFav | null {
   if (!Array.isArray(v.series) || v.series.length < 1 || !v.series.every((x) => typeof x === "string" && /^[A-Z][A-Z0-9]{2,30}$/.test(x))) return null;
   if (typeof v.until !== "string" || !Number.isFinite(Date.parse(v.until))) return null;
   // 1-99 (Nov 30 6:35 PM PT: the underdog test buys the 5-10% side, the user: "Yes start it").
-  if (!num(v.loCents, 1, 99) || !num(v.hiCents, 1, 99) || v.loCents! > v.hiCents!) return null;
+  // From 0.1 (Dec 2 2:20 PM PT, the user: the longshot test buys sub-1% sides; Kalshi quotes 0.1c steps).
+  if (!num(v.loCents, 0.1, 99) || !num(v.hiCents, 1, 99) || v.loCents! > v.hiCents!) return null;
   // From 3 s (Dec 2 10:40 AM PT: the last-seconds longshot test buys with 5-35 s left).
   if (!num(v.minLeft, 3, 900) || !num(v.maxLeft, 3, 900) || v.minLeft! > v.maxLeft!) return null;
   if (!num(v.betCents, 1, 100)) return null;
