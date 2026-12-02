@@ -46,12 +46,15 @@ def close_of(ticker):
 rows = []
 for t in act["history"]["trades"]:
     op = dt.datetime.fromisoformat(t["openedAt"].replace("Z", "+00:00"))
-    if op < since or (15 < t["boughtAtCents"] < 65) or t["costCents"] > 6: continue  # 1-cent tests only (5-10% = the underdog test)  # 1-cent tests only
+    c0 = close_of(t["ticker"]); left0 = (c0 - op).total_seconds() if c0 else None
+    # The 1-cent model-edge (confidence) test (Dec 2 10:11 AM PT): its series, 10-11 min before the hour, any price 50-97%.
+    medge = t["ticker"].split("-")[0] in ("KXETHD", "KXSOLD", "KXXRPD", "KXDOGED") and left0 is not None and 590 <= left0 <= 670 and op >= dt.datetime(2026, 12, 2, 18, 11, tzinfo=dt.timezone.utc)
+    if op < since or t["costCents"] > 6 or (not medge and 15 < t["boughtAtCents"] < 65): continue  # 1-cent tests only (5-10% = the underdog test)  # 1-cent tests only
     c = close_of(t["ticker"]); left = (c - op).total_seconds() if c else None
     series = t["ticker"].split("-")[0]
     # The hourly favourite (BTC hourly ladder, 1 cent since 2:00 PM PT) is its own rule, not a 1-cent favourite test.
     # The underdog test (Nov 30 6:35 PM PT) buys the 5-10% side in the near-close windows.
-    test = "hourly-fav" if series == "KXBTCD" else "underdog" if t["boughtAtCents"] <= 15 else "against" if t["boughtAtCents"] < 85 else "last-minute" if left is not None and left < 90 else "close-fav"
+    test = "model-edge" if medge else "hourly-fav" if series == "KXBTCD" else "underdog" if t["boughtAtCents"] <= 15 else "against" if t["boughtAtCents"] < 85 else "last-minute" if left is not None and left < 90 else "close-fav"
     g = underlying(series)
     rows.append(dict(t=t, g=g, test=test, band=("3-5" if t["boughtAtCents"] < 5 else "5-10" if t["boughtAtCents"] <= 10 else "10-15") if t["boughtAtCents"] <= 15 else "65-72" if t["boughtAtCents"] < 85 else "90-95" if t["boughtAtCents"] < 95 else "95-99",
                      timing=("15m" if left and left > 780 else "10m" if left and left > 450 else "5m" if left and left > 210 else "3m" if left and left > 90 else "<90s"),
@@ -76,6 +79,7 @@ line("ALL", rows)
 # The live test (closeFavExtra) buys 14-15 min before the close; the dropped 3-10 min near-close test must not be mixed
 # in (Nov 30 5:13 PM PT: the mixed line showed DROP on 33 trades while the live test had 9).
 METALS_OIL = {"GOLD", "SILVER", "PLATINUM", "PALLADIUM", "COPPER", "OIL", "NATGAS"}  # their 15-min-before entry was dropped Dec 1 12:45 AM PT
+line("LIVE: model-edge (confidence) test", [r for r in rows if r["test"] == "model-edge"])
 line("LIVE: 15-min-before favourite test (crypto/daily, still running)", [r for r in rows if r["test"] == "close-fav" and r["timing"] == "15m" and r["g"] not in METALS_OIL])
 line("  dropped: 15-min-before metals/oil", [r for r in rows if r["test"] == "close-fav" and r["timing"] == "15m" and r["g"] in METALS_OIL])
 for key in ("test", "band", "timing", "variant", "g"):
