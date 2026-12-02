@@ -580,3 +580,11 @@ The user: "If it has a streak ... go back to a higher level", then chose "Back t
 jumpAfterWins 2: after 2 wins in a row the level jumps to the top (Level 12, 26%) instead of climbing one per win;
 a loss still drops to Level 6. Caps ($2-$10, one step per win/loss), 1 cent after 2 losses in 10 and the $40 loss
 limit are unchanged.
+
+## 2026-12-02 ~9:55 AM PT — 1-cent model-edge (confidence) test (the user)
+The user asked for a confidence algorithm "as we do bet low $0.01". New rules.modelEdge (hourly.ts modelEdgeStep):
+10-11 minutes before each hourly close on ETH, SOL, XRP and DOGE hourly ladders, a volatility model (last hour's
+1-minute moves, spot vs strike) gives each side's chance; buy the side whose model chance beats its price by 5+
+points (priced 50-97%), 1 cent, once per series per hour, held to the close. Not on KXBTCD (would mix into the
+money-maker's level/caps). Its positions are kept away from the main bot's cuts. Until Dec 6 00:00 PT. Judged by the
+usual Wilson rule (win rate vs average price). bug_scan: OVERSIZE / OFF-RULE / MICRO-SOLD for it.

@@ -97,7 +97,7 @@ export async function hourlyTest(creds: KalshiCredentials, nowMs: number): Promi
  * Capped bet (maxBetCents), at most one trade per hour, held to the close: the main bot leaves these alone.
  */
 export { hourlyFavConfig, type HourlyFav } from "@/lib/rules";
-import type { HourlyFav, CloseFav } from "@/lib/rules";
+import type { HourlyFav, CloseFav, ModelEdge } from "@/lib/rules";
 
 /** A position this trial holds (either side of the series at the favourite's price): the main bot must leave it alone.
  * The hourly 68% trial buys at 65-72%, so the price tells them apart. */
@@ -352,6 +352,92 @@ export async function closeFavStep(
     const placed = await place(creds, order, "cfav");
     boughtGroups.add(group);
     out.push("close favourite " + Math.round(win.minLeft / 60) + "-min " + series + ": BUY " + pick.side.toUpperCase() + " " + m.ticker + " at " + price + "%, " + count + " contracts, holding to the close" + (placed.filled ? "" : " (not filled yet)"));
+  }
+  return out.length ? out : null;
+}
+
+/** Standard normal CDF (Abramowitz-Stegun 7.1.26, |error| < 1.5e-7). */
+export function normCdf(x: number): number {
+  const t = 1 / (1 + 0.3275911 * Math.abs(x) / Math.SQRT2);
+  const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-(x * x) / 2);
+  return x >= 0 ? (1 + y) / 2 : (1 - y) / 2;
+}
+
+/** Per-minute volatility (root mean square of 1-minute log returns) from closes, oldest first. */
+export function minuteVol(closes: number[]): number | null {
+  const r: number[] = [];
+  for (let i = 1; i < closes.length; i++) if (closes[i]! > 0 && closes[i - 1]! > 0) r.push(Math.log(closes[i]! / closes[i - 1]!));
+  if (r.length < 20) return null;
+  return Math.sqrt(r.reduce((s, x) => s + x * x, 0) / r.length);
+}
+
+/** The confidence model's chance (0-100) that the price ends ABOVE the strike: spot vs strike in units of the last hour's
+ * volatility over the minutes left (Dec 2 9:50 AM PT, the user: "apply a new confidence algorithm ... bet low $0.01"). */
+export function modelChanceAbove(spot: number, strike: number, volPerMin: number, minutesLeft: number): number {
+  return 100 * normCdf(Math.log(spot / strike) / (volPerMin * Math.sqrt(Math.max(minutesLeft, 0.5))));
+}
+
+/** Among a ladder's strikes, the side whose model chance beats its price by the most (at least minEdge points), priced
+ * loCents-hiCents. YES at the ask, NO at 100 - YES bid. */
+export function pickModelEdge(cfg: ModelEdge, ms: RawMarket[], spot: number, volPerMin: number, minutesLeft: number):
+  { m: RawMarket; side: "yes" | "no"; priceCents: number; modelCents: number; edge: number } | null {
+  let best: { m: RawMarket; side: "yes" | "no"; priceCents: number; modelCents: number; edge: number } | null = null;
+  for (const m of ms) {
+    if (typeof m.floor_strike !== "number" || Math.abs(m.floor_strike / spot - 1) > 0.03) continue;
+    const up = modelChanceAbove(spot, m.floor_strike, volPerMin, minutesLeft);
+    const yb = cents(m.yes_bid_dollars), ya = cents(m.yes_ask_dollars);
+    const c: { side: "yes" | "no"; priceCents: number; modelCents: number }[] = [];
+    if (ya !== null && ya > 0 && ya < 100) c.push({ side: "yes", priceCents: ya, modelCents: up });
+    if (yb !== null && yb > 0 && yb < 100) c.push({ side: "no", priceCents: Math.round((100 - yb) * 10) / 10, modelCents: 100 - up });
+    for (const x of c) {
+      const edge = x.modelCents - x.priceCents;
+      if (x.priceCents < cfg.loCents || x.priceCents > cfg.hiCents || edge < cfg.minEdge) continue;
+      if (!best || edge > best.edge) best = { m, ...x, edge };
+    }
+  }
+  return best;
+}
+
+/** A model-edge test position: its series and a 1-cent-sized cost (held to the close; the main bot leaves it alone). */
+export function isModelEdgePosition(cfg: ModelEdge | null | undefined, ticker: string, p: { contracts: number; entryCents: number; costCents?: number }): boolean {
+  return !!cfg && cfg.series.some((s) => ticker.startsWith(s + "-")) && (p.costCents ?? p.contracts * p.entryCents) <= cfg.betCents * 3 + 1;
+}
+
+const COINBASE: Record<string, string> = { KXETHD: "ETH-USD", KXSOLD: "SOL-USD", KXXRPD: "XRP-USD", KXDOGED: "DOGE-USD", KXBTCD: "BTC-USD" };
+
+/** The 1-cent model-edge (confidence) test: minLeft-maxLeft seconds before an hourly close, on each series, buy the side
+ * whose model chance beats its price by minEdge points or more, betCents, once per series per hour, held to the close. */
+export async function modelEdgeStep(creds: KalshiCredentials, nowMs: number, cfg: ModelEdge | null | undefined, ctx: { blocked: string | null }): Promise<string[] | null> {
+  if (!cfg || nowMs >= Date.parse(cfg.until)) return null;
+  const closeSec = Math.ceil(nowMs / 3_600_000) * 3600;
+  const left = closeSec - nowMs / 1000;
+  if (left < cfg.minLeft || left > cfg.maxLeft) return null;
+  if (ctx.blocked) return [`model-edge test: no buy (${ctx.blocked})`];
+  const winStart = Math.floor(closeSec - cfg.maxLeft - 5);
+  const [fills, orders] = await Promise.all([
+    kalshi<{ fills?: { ticker: string }[] }>(creds, "GET", `/portfolio/fills?min_ts=${winStart}&limit=200`),
+    kalshi<{ orders?: { ticker: string; status?: string; fill_count_fp?: string }[] }>(creds, "GET", `/portfolio/orders?min_ts=${winStart}&limit=200`).catch(() => ({ orders: [] })),
+  ]);
+  const done = new Set<string>([...(fills.fills ?? []).map((f) => f.ticker), ...(orders.orders ?? []).filter((o) => o.status === "executed" || o.status === "resting" || Number(o.fill_count_fp ?? 0) > 0).map((o) => o.ticker)]);
+  const out: string[] = [];
+  for (const series of cfg.series) {
+    if ([...done].some((t) => t.startsWith(series + "-"))) { out.push(`model-edge ${series}: already bought this hour`); continue; }
+    const prod = COINBASE[series];
+    if (!prod) continue;
+    const r = await fetch(`https://api.exchange.coinbase.com/products/${prod}/candles?granularity=60`, { headers: { "User-Agent": "edart-api" } });
+    if (!r.ok) { out.push(`model-edge ${series}: no price`); continue; }
+    const rows = ((await r.json()) as number[][]).filter((x) => Array.isArray(x) && x[0]! * 1000 <= nowMs - 30_000).slice(0, 61);
+    const closes = rows.map((x) => x[4]!).reverse();
+    const vol = minuteVol(closes), spot = closes[closes.length - 1];
+    if (!vol || !spot) { out.push(`model-edge ${series}: volatility unknown`); continue; }
+    const list = await kalshi<{ markets?: RawMarket[] }>(creds, "GET", `/markets?series_ticker=${series}&status=open&limit=1000`);
+    const ms = (list.markets ?? []).filter((m) => Date.parse(m.close_time) / 1000 === closeSec && m.strike_type === "greater");
+    const pick = pickModelEdge(cfg, ms, spot, vol, left / 60);
+    if (!pick) { out.push(`model-edge ${series}: no side beats its price by ${cfg.minEdge}+ points`); continue; }
+    const price = Math.ceil(pick.priceCents);
+    const count = Math.max(0.01, Math.floor((cfg.betCents / price) * 100) / 100);
+    const placed = await place(creds, { ticker: pick.m.ticker, outcome: pick.side, action: "buy", count, priceCents: price }, "medge");
+    out.push(`model-edge ${series}: BUY ${pick.side.toUpperCase()} ${pick.m.ticker} at ${price}% (model ${pick.modelCents.toFixed(1)}%, edge +${pick.edge.toFixed(1)}), ${count} contracts, filled ${placed.filled ?? 0}`);
   }
   return out.length ? out : null;
 }
