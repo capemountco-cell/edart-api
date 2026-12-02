@@ -574,3 +574,9 @@ down per loss), restarted at $2 from 17:05 UTC; the 2-losses-in-10 window still 
 the 8 AM loss stays in it: one more loss in the next 9 -> 1 cent. New stopLossCents 4000: if the ladder's trades since
 17:05 UTC are down $40 in total -> 1 cent and ask the user. Bet = min(balance x level %, cap); levels unchanged (6-12).
 bug_scan: OVERSIZE if a money-maker bet costs more than the top cap step.
+
+## 2026-12-02 ~9:35 AM PT — money-maker back to Level 12 after 2 wins (the user)
+The user: "If it has a streak ... go back to a higher level", then chose "Back to Level 12 after 2 wins". hourlyFav
+jumpAfterWins 2: after 2 wins in a row the level jumps to the top (Level 12, 26%) instead of climbing one per win;
+a loss still drops to Level 6. Caps ($2-$10, one step per win/loss), 1 cent after 2 losses in 10 and the $40 loss
+limit are unchanged.
