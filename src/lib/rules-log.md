@@ -609,3 +609,11 @@ In its first four closes the test found few 1-3% sides; many final-seconds longs
 quotes in 0.1c steps; the user's gold example was 0.3%). loCents 1 -> 0.1 (closeFav validation now allows 0.1), and
 under 1% the order uses the exact 0.1c-step price instead of rounding up to 1c, so a 1c bet at 0.3% buys ~3.3
 contracts (~$3.33 if it wins). Still 1c per bet, 5-35 s before the close, held to settlement.
+
+## 2026-12-02 ~2:55 PM PT — bug fix: $1 cash reserve on non-crypto shards
+At the 2:45 PM close the longshot test's order was refused "Kalshi answered 400: insufficient balance". Cause:
+fundCryptoShard sweeps every other shard's cash to the crypto shard every 30 s (for the money-maker), but gold, oil,
+natgas, FX and index markets settle on other shards, so their 1-cent orders had no cash (the two natgas bets only
+filled on leftover cents). Since when: always, for non-crypto 1-cent tests; cost: missed test bets, no money lost.
+Fix: shardTransfers keeps SHARD_RESERVE_CENTS = $1 on each other shard (moves only the excess to crypto, and tops a
+shard back up to $1 from the crypto shard when it falls under 50c). Tests added.
