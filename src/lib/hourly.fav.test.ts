@@ -198,11 +198,11 @@ describe("hourly favourite cap ladder (Dec 1 6:55 PM PT)", () => {
     const { hourlyFavCap } = await import("./hourly");
     expect(hourlyFavCap(lad, now, [{ ...t(3, false), openedAt: "2026-12-02T02:45:00Z" }, { ...t(4, false), ticker: "KXETHD-X" }])).toBe(25);
   });
-  test("rules.json: ladder tops out at $1 and the base cap stays 1 cent", () => {
+  test("rules.json: ladder tops out at $2 (the user, Dec 2 4:35 AM PT) and the base cap stays 1 cent", () => {
     const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
     const h = hourlyFavConfig(raw.hourlyFav)!;
     expect(h.maxBetCents).toBe(1);
-    expect(Math.max(...h.capLadder!.steps)).toBeLessThanOrEqual(100);
+    expect(Math.max(...h.capLadder!.steps)).toBeLessThanOrEqual(200);
     expect(hourlyFavConfig({ ...raw.hourlyFav, capLadder: { ...raw.hourlyFav.capLadder, steps: [500] } })).toBeNull();
   });
 });
