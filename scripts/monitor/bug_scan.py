@@ -141,7 +141,9 @@ if act:
         cf = next((c for c in _cands if _fits(c)), _cands[0] if _cands else {})
         if cf:
             wins = cf.get("windows") or [{"minLeft": cf.get("minLeft", 0), "maxLeft": cf.get("maxLeft", 900)}]
-            if not (cf["loCents"] - 1.5 <= t["boughtAtCents"] <= cf["hiCents"] + 1):
+            # A fill BELOW the band is a cheaper fill, not a bug (Dec 2 12:28 AM PT: Solana "no" sent at 90%, filled at 84%
+            # against a resting order). Only a fill above the band means the bot paid more than its rule allows.
+            if t["boughtAtCents"] > cf["hiCents"] + 1:
                 bugs.append(f"OFF-RULE {tag}: 1-cent test outside its {cf['loCents']}-{cf['hiCents']}% band")
             if left is not None and not any(w["minLeft"] - 10 <= left <= w["maxLeft"] + 10 for w in wins):
                 bugs.append(f"OFF-RULE {tag}: 1-cent test bought with {left / 60:.1f} min left, outside its timings")
