@@ -222,3 +222,15 @@ describe("hourly favourite across midnight", () => {
     expect(mergeTrades(before, [before[2]!])).toHaveLength(3); // no double count
   });
 });
+
+describe("hourly favourite $2 top step (Dec 2 4:35 AM PT)", () => {
+  test("six ladder wins reach $2.00; the first loss drops it to $1.00", () => {
+    const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
+    const cfg = hourlyFavConfig(raw.hourlyFav)!;
+    const t = (h: number, win: boolean) => ({ ticker: "KXBTCD-X", profitCents: win ? 5 : -100, openedAt: `2026-12-02T${String(h).padStart(2, "0")}:45:00Z`, boughtAtCents: 93 });
+    const now = Date.parse("2026-12-02T12:40:00Z");
+    const six = [4, 5, 7, 8, 9, 10].map((h) => t(h, true));
+    expect(hourlyFavCap(cfg, now, six)).toBe(200);
+    expect(hourlyFavCap(cfg, now, [...six, t(11, false)])).toBe(100);
+  });
+});
