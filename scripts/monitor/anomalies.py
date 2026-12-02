@@ -132,6 +132,23 @@ try:
 except Exception:
     _rules = {}
 _b = _rules.get("bounce") or {}
+
+
+def _research(t):
+    """A research test trade: a 1-cent buy, or one placed during a closeFav* trial (e.g. $0.50 for an hour)."""
+    if t["costCents"] <= 6:
+        return True
+    if t.get("coin") == "BTCH":
+        return False
+    for cf in [_rules.get("closeFav") or {}] + list(_rules.get("closeFavExtra") or []):
+        tr = (cf or {}).get("trial") or {}
+        # Trials last one hour (the user's rule), so only trades in the hour before "until" count.
+        start = (dt.datetime.fromisoformat(tr["until"].replace("Z", "+00:00")) - dt.timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%S") if tr else ""
+        if tr and start <= t.get("openedAt", "") < tr.get("until", "") and t["costCents"] <= tr.get("betCents", 0) * 2.5 + 1:
+            return True
+    return False
+
+
 _cut = _rules.get("cutLossPct") or 0.3
 for t in sorted((t for t in trades if t.get("closedAt") and ts(t["closedAt"]) >= since), key=lambda t: t["closedAt"]):
     # 15-minute tickers end -YYMONDDHHMM-; hourly ones (KXBTCD-26NOV2918-T...) -YYMONDDHH- with the close on the hour.
@@ -149,7 +166,7 @@ for t in sorted((t for t in trades if t.get("closedAt") and ts(t["closedAt"]) >=
     why = []
     # The hourly favourite (BTCH, 90-95% with ~15 min left) and the 1-cent tests have their own rules (bug_scan.py checks
     # them); judging them by the main bot's 13-minute / 65-72% limits printed a false "BUG?" (Nov 30 3:08 PM PT).
-    _own = t["coin"] == "BTCH" or t["costCents"] <= 6
+    _own = t["coin"] == "BTCH" or _research(t)
     if t["profitCents"] <= -50:
         why.append("loss $0.50+")
     # On the sale price (fees add a few points to every loss): more than 8 points past the cut.
@@ -228,8 +245,8 @@ try:
     # favourite (BTCH) and the 1-cent tests (cost <= 6c); everything else today came from setups now paused/off. Update
     # this split if a setup above 1 cent goes live again.
     tod = [t for t in trades if t["openedAt"] >= midnight]
-    run = [t for t in tod if t["coin"] == "BTCH" or t["costCents"] <= 6]
-    off = [t for t in tod if not (t["coin"] == "BTCH" or t["costCents"] <= 6)]
+    run = [t for t in tod if t["coin"] == "BTCH" or _research(t)]
+    off = [t for t in tod if not (t["coin"] == "BTCH" or _research(t))]
     # The user (Nov 30 4:05 PM PT): "Don't mention this anymore as I don't need to know about our old losses" -> report
     # only the still-running line; the switched-off setups' result is no longer printed.
     # The user (Dec 1 6:05 AM PT): "Yes always split the data that way money maker vs research" -> every report gives the
@@ -278,7 +295,8 @@ try:
         strong = (b.get("strongMove") or {}).get("scale", 1)
         plan_hi = max(floor, frac * bal) * strong
         recent_b = [t for t in trades if ts(t["openedAt"]) >= time.time() - 3 * 3600]
-        over = [t for t in recent_b if t["costCents"] / 100 > 1.3 * plan_hi]
+        # Only the main bot's own trades: the hourly favourite (cap ladder) and research tests are sized by their own rules (bug_scan.py).
+        over = [t for t in recent_b if t["coin"] != "BTCH" and not _research(t) and t["costCents"] / 100 > 1.3 * plan_hi]
         if floor > frac * bal:
             # The user chose to keep the $1 minimum at Level 3 while winning (Nov 28 11:20 AM PT): note it, no alarm.
             print(f"size note: ${floor:.2f} minimum = {100 * floor / bal:.0f}%-{100 * floor * strong / bal:.0f}% of the balance per bet (user's choice while winning)")
