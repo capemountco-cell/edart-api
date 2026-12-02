@@ -553,3 +553,7 @@ Bugs (code doing something other than intended) still ship the same hour. The st
   today's trades (the day ledger restarts at midnight PT), so after three ladder wins ($0.25, $0.50, $0.75) the 12:45 AM
   bet went in at $0.25 instead of $1.00. It now reads the last 7 days of trades (the same cached list the safety stop
   uses) merged with today's. Test added (hourly.fav.test.ts "across midnight").
+- 2026-12-02 4:35 AM PT: **hourly favourite ladder top step $2.00** (the user: "can we put it to the highest level, it of
+  course drops at the first loss"). capLadder steps 25 / 50 / 75 / 100 / 200 cents. After 6 ladder wins in a row it is
+  at $2.00 now (the level share of the balance, level 9 = 20%, still applies on top); one step down per loss, so the
+  first loss drops it to $1.00; back to 1 cent after 2 losses in the last 10 ladder bets, as before.
