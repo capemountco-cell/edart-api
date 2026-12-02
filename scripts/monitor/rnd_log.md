@@ -464,3 +464,9 @@ Live hourly-favourite trades (bought 80%+), n=47, 5 lost. Coinbase 1-min closes:
 before the buy, as a share of the gap to the strike. The 8 AM loss had 0% drift at buy time (the $300 climb came after).
 Skip if drift >= 30% of the gap: skips 12 (2 lost, 10 won); kept 35 (3 lost). Rough money: avoids ~2 bets lost, forgoes
 ~0.8 bets of wins. Too few losses to judge (5); not shipped. Re-check at 100 trades (paper only).
+
+## 2026-12-02 11:00 AM PT — last-seconds longshots (the user's gold 0.3% example)
+Kalshi public trades, last 24 h, 15-minute gold and EUR/USD (BCH/ADA/TON returned no settled markets): the first trade
+at 1-3% in the final 5-35 s of each market, held to settlement. n=94, won 5 (5.3%) vs avg price 1.9%; Wilson low 2.3%
+(> price); about +68c per $1 after taker fees; halves 2/47 and 3/47 won. One day, 5 wins: needs live fills to confirm.
+1-cent test built (closeFavExtra, 17 series, 5-35 s, 1-3%), merged, waiting on the user's go to deploy.
