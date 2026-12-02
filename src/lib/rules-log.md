@@ -566,3 +566,11 @@ Bugs (code doing something other than intended) still ship the same hour. The st
   next hour"; chose $0.50). closeFavExtra[0] (15-min-before favourite on other crypto/daily ladders, 90-95%) gets
   trial { betCents 50, until 2026-12-02 15:00 UTC = 7 AM PT }, covering the 6:45 AM PT buys; back to 1 cent after.
   Per the risk rules, stopped at its first clear loss. Record before: ~26 trades, ~96% won vs ~93% price.
+
+## 2026-12-02 ~9:00 AM PT — money-maker caps $2-$10 with a $40 loss limit (the user)
+After a $135 deposit the user said they're "ok with losing some of it to just see if we can make wins here" and chose
+"Bigger caps + loss limit". hourlyFav.capLadder: steps 25-300 -> [200, 400, 600, 800, 1000] (one step up per win, one
+down per loss), restarted at $2 from 17:05 UTC; the 2-losses-in-10 window still counts from 03:00 UTC (windowSince), so
+the 8 AM loss stays in it: one more loss in the next 9 -> 1 cent. New stopLossCents 4000: if the ladder's trades since
+17:05 UTC are down $40 in total -> 1 cent and ask the user. Bet = min(balance x level %, cap); levels unchanged (6-12).
+bug_scan: OVERSIZE if a money-maker bet costs more than the top cap step.
