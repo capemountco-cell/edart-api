@@ -545,3 +545,7 @@ Bugs (code doing something other than intended) still ship the same hour. The st
   50 / 75 / 100 cents, since 7 PM PT }. Starts at $0.25, one step up per win, one down per loss (never below $0.25);
   back to 1 cent once 2 of the last 10 ladder bets lost (then the user decides). Replaces the 94% step-up rule while it
   runs. The level fraction still applies (bet = min(level share of balance, cap)).
+- 2026-12-01 11:15 PM PT: **underdog test switched off** (closeFav until 2026-12-02 07:15 UTC). The 3-4% range reached
+  100 trades: 1.9% won vs a 3.6% average price (-54.5c), not clearly above price; the 11-15% range was already off
+  (7.5% vs 12.3% on 107). Per the user's Dec 1 6:35 AM PT decision ("if neither does, switch the whole underdog test off
+  and tell the user"). The 1-cent 15-min-before favourite test (closeFavExtra) and the hourly favourite are unchanged.
