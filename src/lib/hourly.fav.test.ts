@@ -198,19 +198,19 @@ describe("hourly favourite cap ladder (Dec 1 6:55 PM PT)", () => {
     const { hourlyFavCap } = await import("./hourly");
     expect(hourlyFavCap(lad, now, [{ ...t(3, false), openedAt: "2026-12-02T02:45:00Z" }, { ...t(4, false), ticker: "KXETHD-X" }])).toBe(25);
   });
-  test("rules.json: ladder tops out at $3 (the user, Dec 2 4:40 AM PT: level should be 12) and the base cap stays 1 cent", () => {
+  test("rules.json: ladder tops out at $10 at most (the user, Dec 2 9 AM PT) and the base cap stays 1 cent", () => {
     const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
     const h = hourlyFavConfig(raw.hourlyFav)!;
     expect(h.maxBetCents).toBe(1);
-    expect(Math.max(...h.capLadder!.steps)).toBeLessThanOrEqual(300);
-    expect(hourlyFavConfig({ ...raw.hourlyFav, capLadder: { ...raw.hourlyFav.capLadder, steps: [500] } })).toBeNull();
+    expect(Math.max(...h.capLadder!.steps)).toBeLessThanOrEqual(1000);
+    expect(hourlyFavConfig({ ...raw.hourlyFav, capLadder: { ...raw.hourlyFav.capLadder, steps: [1500] } })).toBeNull();
   });
 });
 
 describe("hourly favourite across midnight", () => {
   test("the cap ladder keeps its wins from before midnight PT (Dec 2 12:45 AM PT reset to $0.25)", () => {
     const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
-    const cfg = hourlyFavConfig(raw.hourlyFav)!;
+    const cfg = { ...hourlyFavConfig(raw.hourlyFav)!, capLadder: { steps: [25, 50, 75, 100, 200, 300], since: "2026-12-02T03:00:00Z", losses: 2, window: 10 } }; // the ladder as it was then
     const before = [
       { ticker: "KXBTCD-26DEC0200-T59999.99", profitCents: 2, openedAt: "2026-12-02T04:45:10Z", boughtAtCents: 93 },
       { ticker: "KXBTCD-26DEC0201-T59799.99", profitCents: 3, openedAt: "2026-12-02T05:45:45Z", boughtAtCents: 93 },
@@ -226,7 +226,7 @@ describe("hourly favourite across midnight", () => {
 describe("hourly favourite $2 top step (Dec 2 4:35 AM PT)", () => {
   test("six ladder wins reach $2.00; the first loss drops it to $1.00", () => {
     const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
-    const cfg = hourlyFavConfig(raw.hourlyFav)!;
+    const cfg = { ...hourlyFavConfig(raw.hourlyFav)!, capLadder: { steps: [25, 50, 75, 100, 200, 300], since: "2026-12-02T03:00:00Z", losses: 2, window: 10 } }; // the ladder as it was then
     const t = (h: number, win: boolean) => ({ ticker: "KXBTCD-X", profitCents: win ? 5 : -100, openedAt: `2026-12-02T${String(h).padStart(2, "0")}:45:00Z`, boughtAtCents: 93 });
     const now = Date.parse("2026-12-02T12:40:00Z");
     const six = [4, 5, 7, 8, 9, 10].map((h) => t(h, true));
@@ -238,7 +238,7 @@ describe("hourly favourite $2 top step (Dec 2 4:35 AM PT)", () => {
 describe("hourly favourite Level 12 (Dec 2 4:40 AM PT)", () => {
   test("six wins in a row: Level 12 (26%) and a $3 cap; the first loss drops to Level 6 and $2", () => {
     const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
-    const cfg = hourlyFavConfig(raw.hourlyFav)!;
+    const cfg = { ...hourlyFavConfig(raw.hourlyFav)!, capLadder: { steps: [25, 50, 75, 100, 200, 300], since: "2026-12-02T03:00:00Z", losses: 2, window: 10 } }; // the ladder as it was then
     const t = (h: number, win: boolean) => ({ ticker: "KXBTCD-X", profitCents: win ? 5 : -100, openedAt: `2026-12-02T${String(h).padStart(2, "0")}:45:00Z`, boughtAtCents: 93 });
     const now = Date.parse("2026-12-02T12:40:00Z");
     const six = [4, 5, 7, 8, 9, 10].map((h) => t(h, true));
@@ -261,5 +261,30 @@ describe("research $0.50 hour (Dec 2 6:05 AM PT)", () => {
     expect(closeFavBet(c, Date.parse("2026-12-02T14:45:00Z"))).toBe(50);
     expect(closeFavBet(c, Date.parse("2026-12-02T15:00:00Z"))).toBe(1);
     expect(closeFavConfig({ ...raw.closeFavExtra[0], trial: { betCents: 500, until: "2026-12-02T15:00:00Z" } })).toBeNull();
+  });
+});
+
+describe("$2-$10 cap ladder with a $40 loss limit (Dec 2 9 AM PT)", () => {
+  const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
+  const cfg = hourlyFavConfig(raw.hourlyFav)!;
+  const now = Date.parse("2026-12-02T23:00:00Z");
+  const t = (iso: string, p: number) => ({ ticker: "KXBTCD-X", profitCents: p, openedAt: iso });
+  const earlier = [t("2026-12-02T14:45:00Z", 40), t("2026-12-02T15:45:00Z", -301)]; // the 8 AM loss stays in the window
+  test("restarts at $2, one step up per win, tops out at $10", async () => {
+    const { hourlyFavCap } = await import("./hourly");
+    expect(hourlyFavCap(cfg, now, earlier)).toBe(200);
+    expect(hourlyFavCap(cfg, now, [...earlier, t("2026-12-02T17:45:00Z", 10)])).toBe(400);
+    const wins = [17, 18, 19, 20, 21, 22].map((h) => t(`2026-12-02T${h}:45:00Z`, 10));
+    expect(hourlyFavCap(cfg, now, [...earlier, ...wins])).toBe(1000);
+  });
+  test("one more loss in the last 10 (with the 8 AM one) goes back to 1 cent", async () => {
+    const { hourlyFavCap } = await import("./hourly");
+    expect(hourlyFavCap(cfg, now, [...earlier, t("2026-12-02T17:45:00Z", 10), t("2026-12-02T18:45:00Z", -400)])).toBe(1);
+  });
+  test("down $40 since the restart goes back to 1 cent even without 2 losses in 10", async () => {
+    const { hourlyFavCap } = await import("./hourly");
+    const big = { ...cfg, capLadder: { ...cfg.capLadder!, windowSince: "2026-12-02T17:00:00Z" } };
+    expect(hourlyFavCap(big, now, [t("2026-12-02T17:45:00Z", -3990)])).toBe(200);
+    expect(hourlyFavCap(big, now, [t("2026-12-02T17:45:00Z", -4000)])).toBe(1);
   });
 });

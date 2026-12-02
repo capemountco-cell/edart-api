@@ -125,6 +125,10 @@ if act:
         if hf and t["ticker"].startswith(hf.get("series", "~") + "-"):
             if t["boughtAtCents"] > hf["hiCents"] + 2.5:
                 bugs.append(f"OFF-RULE {tag}: hourly favourite outside its {hf['loCents']}-{hf['hiCents']}% band")
+            # Cap check (Dec 2 9 AM PT: $2-$10 cap ladder): no money-maker bet may cost more than the top cap step (+5% for fees).
+            _lad = hf.get("capLadder") or {}
+            if _lad.get("steps") and t["openedAt"] >= _lad.get("since", "") and t.get("costCents", 0) > max(_lad["steps"]) * 1.05:
+                bugs.append(f"OVERSIZE {tag}: cost {t['costCents']:.0f}c above the top cap step {max(_lad['steps'])}c")
             if t.get("how") == "sold":
                 bugs.append(f"FAV-SOLD {tag}: an hourly favourite trade was sold before the close (it holds to settlement)")
             continue

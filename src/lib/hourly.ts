@@ -166,10 +166,13 @@ export function hourlyFavCap(cfg: HourlyFav, nowMs: number, trades: { ticker: st
   const lad = cfg.capLadder;
   if (lad) {
     // The ladder's own trades (this series, since it started), oldest first.
-    const mine = trades.filter((t) => t.ticker.startsWith(`${cfg.series}-`) && t.openedAt >= lad.since).sort((a, b) => a.openedAt.localeCompare(b.openedAt));
-    const recent = mine.slice(-lad.window);
+    const series = trades.filter((t) => t.ticker.startsWith(`${cfg.series}-`)).sort((a, b) => a.openedAt.localeCompare(b.openedAt));
+    const mine = series.filter((t) => t.openedAt >= lad.since);
+    const recent = series.filter((t) => t.openedAt >= (lad.windowSince ?? lad.since)).slice(-lad.window);
     // Too many losses lately: back to the normal (1 cent) cap until the ladder is restarted.
     if (recent.filter((t) => t.profitCents <= 0).length >= lad.losses) return cfg.maxBetCents ?? Infinity;
+    // Loss limit on the ladder since it (re)started: back to the normal cap until the user decides.
+    if (lad.stopLossCents && mine.reduce((s, t) => s + t.profitCents, 0) <= -lad.stopLossCents) return cfg.maxBetCents ?? Infinity;
     let i = 0;
     for (const t of mine) i = t.profitCents > 0 ? Math.min(i + 1, lad.steps.length - 1) : Math.max(i - 1, 0);
     return lad.steps[i]!;
