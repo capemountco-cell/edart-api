@@ -529,3 +529,6 @@ Bugs (code doing something other than intended) still ship the same hour. The st
   average price, -46c; not clearly above its price at 100 trades, so it is dropped. closeFav now buys only 3-4%
   (hiCents 15 -> 4; the 5-10% skip is no longer needed). 3-4% keeps running at 1 cent to 100 trades (72 so far,
   2.8% won vs 3.6%).
+- 2026-12-01 4:15 PM PT: **crypto/daily 15-min-before favourite test extended to midnight PT Dec 2** (closeFavExtra[0]
+  until 2026-12-03T08:00Z; the user approved after seeing the data): 34 trades, 32 won (94.1%) vs 93.1% price, net 0.0c,
+  Wilson 80.9-98.4%. Still 1 cent; judged at 50 trades by the scale-up/drop rule.
