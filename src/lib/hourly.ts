@@ -270,6 +270,11 @@ export function isCloseFavPosition(cfg: CloseFav | null | undefined, ticker: str
 /** The near-close favourite trial's step: with minLeft-maxLeft seconds left in a 15-minute market of one of its series,
  * buy the side priced loCents-hiCents (YES at the ask, NO at 100 - YES bid), a flat betCents, once per market, held to
  * the close. Null when there's nothing to do (quiet). */
+/** The research bet now: a live trial's size until its end, else betCents. */
+export function closeFavBet(cfg: CloseFav, nowMs: number): number {
+  return cfg.trial && nowMs < Date.parse(cfg.trial.until) ? cfg.trial.betCents : cfg.betCents;
+}
+
 export async function closeFavStep(
   creds: KalshiCredentials, nowMs: number, cfg: CloseFav | null | undefined,
   ctx: { blocked: string | null; held: [string, { side: string; entryCents: number }][] },
@@ -336,7 +341,7 @@ export async function closeFavStep(
       if (before !== null && pick.price < before - 0.5) { out.push("close favourite " + series + ": trend variant skip, " + pick.side.toUpperCase() + " slipped " + before + "% -> " + pick.price + "% in the last minute"); continue; }
     }
     const price = Math.ceil(pick.price);
-    const count = Math.floor((cfg.betCents / price) * 100) / 100;
+    const count = Math.floor((closeFavBet(cfg, nowMs) / price) * 100) / 100;
     if (count < 0.01) continue;
     const order: Order = { ticker: m.ticker, outcome: pick.side, action: "buy", count, priceCents: price };
     const placed = await place(creds, order, "cfav");
