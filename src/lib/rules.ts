@@ -435,7 +435,7 @@ export function buyGuard(rules: Rules, side: "up" | "down", recentDrift: number,
 /** ladder: bet as a share of the balance per level (Level 1 first); startLevel after a loss; each winning trade moves
  * stepUp levels (the user, Nov 30 5:37 PM: "move to level 3 now and move two levels per hour that the data shows positive
  * gains"; "add another level beyond 9 ... up to 12"). since: trades counted for the level from this time. */
-export type HourlyFav = { series: string; until: string; loCents: number; hiCents: number; minLeft: number; maxLeft: number; strikeBand: number; ladder: number[]; startLevel: number; stepUp: number; since: string; maxBetCents?: number };
+export type HourlyFav = { series: string; until: string; loCents: number; hiCents: number; minLeft: number; maxLeft: number; strikeBand: number; ladder: number[]; startLevel: number; stepUp: number; since: string; maxBetCents?: number; /** A time-boxed cap that replaces maxBetCents until `until` (Dec 1 4:30 PM PT, the user: "increase that bid slightly to test for an hour"). */ trial?: { maxBetCents: number; until: string } };
 
 export function hourlyFavConfig(raw: unknown): HourlyFav | null {
   const v = raw as Partial<HourlyFav> | null | undefined;
@@ -451,6 +451,7 @@ export function hourlyFavConfig(raw: unknown): HourlyFav | null {
   if (!num(v.startLevel, 1, v.ladder.length) || !num(v.stepUp, 0, 12) || !Number.isInteger(v.startLevel) || !Number.isInteger(v.stepUp)) return null;
   if (typeof v.since !== "string" || !Number.isFinite(Date.parse(v.since))) return null;
   if (v.maxBetCents !== undefined && !num(v.maxBetCents, 1, 10_000)) return null;
+  if (v.trial !== undefined && !(v.trial && num(v.trial.maxBetCents, 1, 100) && typeof v.trial.until === "string" && Number.isFinite(Date.parse(v.trial.until)))) return null;
   return v as HourlyFav;
 }
 
