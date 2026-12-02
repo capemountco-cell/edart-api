@@ -178,3 +178,31 @@ describe("hourly favourite one-hour trial cap (Dec 1 4:30 PM PT)", () => {
     expect(hourlyFavConfig({ ...raw.hourlyFav, trial: { maxBetCents: 500, until: "2026-12-02T01:00:00Z" } })).toBeNull();
   });
 });
+
+describe("hourly favourite cap ladder (Dec 1 6:55 PM PT)", () => {
+  const lad = { ...cfg, maxBetCents: 1, capLadder: { steps: [25, 50, 75, 100], since: "2026-12-02T03:00:00Z", losses: 2, window: 10 } };
+  const t = (h: number, win: boolean) => ({ ticker: "KXBTCD-X", profitCents: win ? 2 : -24, openedAt: `2026-12-02T${String(h).padStart(2, "0")}:45:00Z` });
+  const now = Date.parse("2026-12-02T12:00:00Z");
+  test("starts at $0.25 and steps up one per win, capped at the top", async () => {
+    const { hourlyFavCap } = await import("./hourly");
+    expect(hourlyFavCap(lad, now, [])).toBe(25);
+    expect(hourlyFavCap(lad, now, [t(3, true)])).toBe(50);
+    expect(hourlyFavCap(lad, now, [t(3, true), t(4, true), t(5, true), t(6, true), t(7, true)])).toBe(100);
+  });
+  test("steps down one per loss, and back to 1 cent after 2 losses in the last 10", async () => {
+    const { hourlyFavCap } = await import("./hourly");
+    expect(hourlyFavCap(lad, now, [t(3, true), t(4, true), t(5, false)])).toBe(50);
+    expect(hourlyFavCap(lad, now, [t(3, true), t(4, false), t(5, true), t(6, false)])).toBe(1);
+  });
+  test("ignores trades before the ladder started and other series", async () => {
+    const { hourlyFavCap } = await import("./hourly");
+    expect(hourlyFavCap(lad, now, [{ ...t(3, false), openedAt: "2026-12-02T02:45:00Z" }, { ...t(4, false), ticker: "KXETHD-X" }])).toBe(25);
+  });
+  test("rules.json: ladder tops out at $1 and the base cap stays 1 cent", () => {
+    const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
+    const h = hourlyFavConfig(raw.hourlyFav)!;
+    expect(h.maxBetCents).toBe(1);
+    expect(Math.max(...h.capLadder!.steps)).toBeLessThanOrEqual(100);
+    expect(hourlyFavConfig({ ...raw.hourlyFav, capLadder: { ...raw.hourlyFav.capLadder, steps: [500] } })).toBeNull();
+  });
+});
