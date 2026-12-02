@@ -451,7 +451,7 @@ export function hourlyFavConfig(raw: unknown): HourlyFav | null {
   if (!num(v.startLevel, 1, v.ladder.length) || !num(v.stepUp, 0, 12) || !Number.isInteger(v.startLevel) || !Number.isInteger(v.stepUp)) return null;
   if (typeof v.since !== "string" || !Number.isFinite(Date.parse(v.since))) return null;
   if (v.maxBetCents !== undefined && !num(v.maxBetCents, 1, 10_000)) return null;
-  if (v.capLadder !== undefined && !(v.capLadder && Array.isArray(v.capLadder.steps) && v.capLadder.steps.length >= 1 && v.capLadder.steps.length <= 10 && v.capLadder.steps.every((c) => num(c, 1, 200)) && typeof v.capLadder.since === "string" && Number.isFinite(Date.parse(v.capLadder.since)) && num(v.capLadder.losses, 1, 10) && num(v.capLadder.window, 1, 50))) return null;
+  if (v.capLadder !== undefined && !(v.capLadder && Array.isArray(v.capLadder.steps) && v.capLadder.steps.length >= 1 && v.capLadder.steps.length <= 10 && v.capLadder.steps.every((c) => num(c, 1, 400)) && typeof v.capLadder.since === "string" && Number.isFinite(Date.parse(v.capLadder.since)) && num(v.capLadder.losses, 1, 10) && num(v.capLadder.window, 1, 50))) return null;
   if (v.trial !== undefined && !(v.trial && num(v.trial.maxBetCents, 1, 100) && typeof v.trial.until === "string" && Number.isFinite(Date.parse(v.trial.until)))) return null;
   return v as HourlyFav;
 }
