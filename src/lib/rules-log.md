@@ -588,3 +588,12 @@ The user asked for a confidence algorithm "as we do bet low $0.01". New rules.mo
 points (priced 50-97%), 1 cent, once per series per hour, held to the close. Not on KXBTCD (would mix into the
 money-maker's level/caps). Its positions are kept away from the main bot's cuts. Until Dec 6 00:00 PT. Judged by the
 usual Wilson rule (win rate vs average price). bug_scan: OVERSIZE / OFF-RULE / MICRO-SOLD for it.
+
+## 2026-12-02 ~10:40 AM PT — 1-cent last-seconds longshot test (the user)
+The user showed a Kalshi gold 15-minute "Down" bought at 0.3% in the last seconds that paid ~311x and asked to test
+it at 1 cent first. New closeFavExtra entry: 17 15-minute series (gold, copper, natgas, coffee, S&P, Nasdaq, Dow,
+10-year yield, 6 FX pairs, BCH, ADA, TON; never the main bot's coins), 5-35 seconds before the close, the side priced
+1-3%, 1 cent (about 1 contract at 1% = $1 if it wins), one per underlying per close, held to the close, until Dec 6
+00:00 PT. closeFav windows may now start at 3 s (was 20 s). Judged by the Wilson rule at 100 trades (longshots win
+rarely). Note: the old 3-4% underdog test (3 min before) won 1.9% vs 3.6% priced and was dropped; this tests only the
+final seconds, where a fast move can leave the price stale.

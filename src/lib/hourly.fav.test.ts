@@ -301,3 +301,15 @@ describe("back to Level 12 after 2 wins (Dec 2 9:35 AM PT)", () => {
     expect(hourlyFavLevel(cfg, [t(15, false), t(16, true), t(17, true), t(18, false)])).toBe(6);
   });
 });
+
+describe("last-seconds longshot 1-cent test (Dec 2 10:40 AM PT)", () => {
+  test("rules.json: 1 cent, the 1-3% side, 5-35 s before a 15-minute close, never the main bot's coins", async () => {
+    const { closeFavConfig } = await import("./rules");
+    const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
+    const c = closeFavConfig(raw.closeFavExtra[raw.closeFavExtra.length - 1])!;
+    expect(c).not.toBeNull();
+    expect([c.loCents, c.hiCents, c.minLeft, c.maxLeft, c.betCents]).toEqual([1, 3, 5, 35, 1]);
+    for (const s of ["KXBTC15M", "KXETH15M", "KXSOL15M", "KXXRP15M", "KXBTCD"]) expect(c.series).not.toContain(s);
+    expect(closeFavConfig({ ...raw.closeFavExtra[raw.closeFavExtra.length - 1], minLeft: 1 })).toBeNull();
+  });
+});
