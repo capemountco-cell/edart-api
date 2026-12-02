@@ -147,8 +147,11 @@ if act:
                 bugs.append(f"OFF-RULE {tag}: 1-cent test outside its {cf['loCents']}-{cf['hiCents']}% band")
             if left is not None and not any(w["minLeft"] - 10 <= left <= w["maxLeft"] + 10 for w in wins):
                 bugs.append(f"OFF-RULE {tag}: 1-cent test bought with {left / 60:.1f} min left, outside its timings")
-            if t.get("costCents", 0) > cf.get("betCents", 1) * 2.5 + 1:
-                bugs.append(f"OVERSIZE {tag}: 1-cent test cost {t.get('costCents')}c (bet {cf.get('betCents')}c)")
+            # A time-boxed trial bet (Dec 2 6:05 AM PT: research at $0.50 until 7 AM PT) is the allowed size while it runs.
+            tr = cf.get("trial") or {}
+            bet = tr["betCents"] if tr and t["openedAt"] < tr.get("until", "") else cf.get("betCents", 1)
+            if t.get("costCents", 0) > bet * 2.5 + 1:
+                bugs.append(f"OVERSIZE {tag}: test cost {t.get('costCents')}c (bet {bet}c)")
             if t.get("how") == "sold":
                 bugs.append(f"MICRO-SOLD {tag}: a 1-cent test trade was sold before the close (it holds to settlement)")
             continue
