@@ -309,6 +309,7 @@ describe("last-seconds longshot 1-cent test (Dec 2 10:40 AM PT)", () => {
     const c = closeFavConfig(raw.closeFavExtra[raw.closeFavExtra.length - 1])!;
     expect(c).not.toBeNull();
     expect([c.loCents, c.hiCents, c.minLeft, c.maxLeft, c.betCents]).toEqual([1, 3, 5, 35, 1]);
+    expect(c.trend).toBe(false); // no price-trend skip for longshots
     for (const s of ["KXBTC15M", "KXETH15M", "KXSOL15M", "KXXRP15M", "KXBTCD"]) expect(c.series).not.toContain(s);
     expect(closeFavConfig({ ...raw.closeFavExtra[raw.closeFavExtra.length - 1], minLeft: 1 })).toBeNull();
   });

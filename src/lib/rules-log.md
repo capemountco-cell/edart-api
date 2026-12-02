@@ -597,3 +597,9 @@ it at 1 cent first. New closeFavExtra entry: 17 15-minute series (gold, copper, 
 00:00 PT. closeFav windows may now start at 3 s (was 20 s). Judged by the Wilson rule at 100 trades (longshots win
 rarely). Note: the old 3-4% underdog test (3 min before) won 1.9% vs 3.6% priced and was dropped; this tests only the
 final seconds, where a fast move can leave the price stale.
+
+## 2026-12-02 ~1:50 PM PT — longshot test: no price-trend skip (bug fix)
+First live window (1:45 PM): the longshot test reached all 17 markets and bought natgas YES at 1%, but the price-trend
+coin-flip (built for favourites: "skip if the price slipped in the last minute") skipped copper, the 10-year yield and
+GBP/USD because their 1-3% side had just fallen from 4-12% — which is what every longshot looks like. New CloseFav
+option trend:false, set on the longshot entry, so it judges every candidate.

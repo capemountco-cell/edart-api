@@ -338,7 +338,7 @@ export async function closeFavStep(
     const m = best.m, pick = best.pick!;
     // Price-trend variant: skip a favourite whose price dropped over the last minute (1-minute candles; one extra read,
     // only when there's something to buy). The other half (by market and close time) buys regardless, to compare.
-    if (trendVariant(group, closeSec)) {
+    if (cfg.trend !== false && trendVariant(group, closeSec)) {
       const cs = await kalshi<{ candlesticks?: Candle[] }>(creds, "GET", `/series/${series}/markets/${encodeURIComponent(m.ticker)}/candlesticks?start_ts=${Math.floor(nowMs / 1000) - 180}&end_ts=${Math.ceil(nowMs / 1000)}&period_interval=1`).catch(() => ({ candlesticks: [] as Candle[] }));
       const ago = (cs.candlesticks ?? []).filter((b) => b.end_period_ts * 1000 <= nowMs - 55_000).pop();
       const yb = ago ? cents(ago.yes_bid?.close_dollars) : null, ya = ago ? cents(ago.yes_ask?.close_dollars) : null;
