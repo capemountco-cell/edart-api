@@ -474,12 +474,13 @@ export function closeFavConfig(raw: unknown): CloseFav | null {
   if (typeof v.until !== "string" || !Number.isFinite(Date.parse(v.until))) return null;
   // 1-99 (Nov 30 6:35 PM PT: the underdog test buys the 5-10% side, the user: "Yes start it").
   if (!num(v.loCents, 1, 99) || !num(v.hiCents, 1, 99) || v.loCents! > v.hiCents!) return null;
-  if (!num(v.minLeft, 20, 900) || !num(v.maxLeft, 20, 900) || v.minLeft! > v.maxLeft!) return null;
+  // From 3 s (Dec 2 10:40 AM PT: the last-seconds longshot test buys with 5-35 s left).
+  if (!num(v.minLeft, 3, 900) || !num(v.maxLeft, 3, 900) || v.minLeft! > v.maxLeft!) return null;
   if (!num(v.betCents, 1, 100)) return null;
   if (v.trial !== undefined && !(v.trial && num(v.trial.betCents, 1, 100) && typeof v.trial.until === "string" && Number.isFinite(Date.parse(v.trial.until)))) return null;
   if (v.skip !== undefined && !(v.skip && num(v.skip.loCents, 1, 99) && num(v.skip.hiCents, 1, 99) && v.skip.loCents <= v.skip.hiCents)) return null;
   if (v.windows !== undefined) {
-    if (!Array.isArray(v.windows) || v.windows.length > 6 || !v.windows.every((w) => w && num(w.minLeft, 20, 900) && num(w.maxLeft, 20, 900) && w.minLeft < w.maxLeft)) return null;
+    if (!Array.isArray(v.windows) || v.windows.length > 6 || !v.windows.every((w) => w && num(w.minLeft, 3, 900) && num(w.maxLeft, 3, 900) && w.minLeft < w.maxLeft)) return null;
     const ws = [...v.windows].sort((a, b) => a.minLeft - b.minLeft);
     if (ws.some((w, i) => i > 0 && w.minLeft <= ws[i - 1]!.maxLeft)) return null; // must not overlap
   }
