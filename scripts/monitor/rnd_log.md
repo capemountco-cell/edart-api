@@ -458,3 +458,9 @@ The "15m" timing DROP line (n=70) mixes in the already-dropped metals/oil part (
 Underdog (all-time): 3-4% n=47, 4.3% vs 3.6%, +2.9c; 11-15% n=65, 9.2% vs 12.5%, -17.1c; both collecting toward 100.
 Hourly favourite (money-maker, 1c): 9:45 AM BTC up at 89% lost; 28 of the last 31 won; it stays at 1c.
 slice_scan LOSING flags are all main-bot setups that are off (high paused, medium/low off), so they are already handled. No new test.
+
+## 2026-12-02 9:00 AM PT — money-maker drift filter (the user: why did the 8 AM bet lose?)
+Live hourly-favourite trades (bought 80%+), n=47, 5 lost. Coinbase 1-min closes: Bitcoin's 5-min move toward the strike
+before the buy, as a share of the gap to the strike. The 8 AM loss had 0% drift at buy time (the $300 climb came after).
+Skip if drift >= 30% of the gap: skips 12 (2 lost, 10 won); kept 35 (3 lost). Rough money: avoids ~2 bets lost, forgoes
+~0.8 bets of wins. Too few losses to judge (5); not shipped. Re-check at 100 trades (paper only).
