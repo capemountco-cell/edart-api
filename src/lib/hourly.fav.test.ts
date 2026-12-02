@@ -92,7 +92,10 @@ describe("close favourite (WTI near-close trial)", () => {
     expect(closeFavConfig(raw.closeFav)?.betCents).toBe(1);
     expect(closeFavConfig(raw.closeFav)?.skip).toBeUndefined(); // Dec 1 3:50 PM PT: only 3-4% left, so no skip range is needed
     expect(Date.parse((raw as any).bounce.confidence.highPausedUntil)).toBeGreaterThan(Date.parse("2026-12-02T00:00:00Z")); // the pause must not lapse at a placeholder date (Dec 1 bug)
-    expect(raw.closeFav.series).toEqual(expect.arrayContaining(["KXWTI15M", "KXGOLD15M", "KXSILVER15M", "KX10YRRATE15M"]));
+    expect(raw.closeFav.series).toEqual(expect.arrayContaining(["KXGOLD15M", "KX10YRRATE15M"]));
+    // Dec 1 4:20 PM PT (the user: "Yes"): oil, palladium, platinum and silver are off in every 1-cent test.
+    const all = [...raw.closeFav.series, ...raw.closeFavExtra.flatMap((c: { series: string[] }) => c.series)];
+    expect(all.filter((s: string) => /^KX(WTI|BRENT|SILVER|PLATINUM|PALLADIUM)/.test(s) && !(raw.closeFavExtra[1]?.series ?? []).includes(s))).toEqual([]);
     // never the main bot's own 15-minute coins
     for (const c of ["KXBTC15M", "KXETH15M", "KXSOL15M", "KXXRP15M", "KXDOGE15M", "KXZEC15M", "KXNEAR15M", "KXHYPE15M", "KXBNB15M"]) expect(raw.closeFav.series).not.toContain(c);
   });

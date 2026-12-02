@@ -532,3 +532,8 @@ Bugs (code doing something other than intended) still ship the same hour. The st
 - 2026-12-01 4:15 PM PT: **crypto/daily 15-min-before favourite test extended to midnight PT Dec 2** (closeFavExtra[0]
   until 2026-12-03T08:00Z; the user approved after seeing the data): 34 trades, 32 won (94.1%) vs 93.1% price, net 0.0c,
   Wilson 80.9-98.4%. Still 1 cent; judged at 50 trades by the scale-up/drop rule.
+- 2026-12-01 4:20 PM PT: **oil, palladium, platinum and silver removed from every 1-cent test** (the user: "Yes"): over
+  3 days they lost -$2.09 together (oil 92 trades 22.8% won vs 29.3% price; palladium 89, 16.9% vs 24.3%; platinum 64,
+  21.9% vs 29.4%; silver 77, 18.2% vs 24.7%). closeFav drops KXWTI15M, KXBRENT15M, KXSILVER15M, KXPLATINUM15M,
+  KXPALLADIUM15M, KXPALLADIUMH, KXPLATINUMH, KXSILVERH, KXWTIH; closeFavExtra[0] drops KXWTI. Gold, copper, natgas,
+  FX, rates, indices and crypto keep running at 1 cent.
