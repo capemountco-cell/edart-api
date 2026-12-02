@@ -540,3 +540,8 @@ Bugs (code doing something other than intended) still ship the same hour. The st
 - 2026-12-01 4:30 PM PT: **hourly favourite one-hour trial at $0.25** (the user: "increase that bid slightly to test for
   an hour"): hourlyFav.trial { maxBetCents 25, until 5 PM PT } covers the 4:45 PM bet only, then the cap is back to 1
   cent automatically (hourlyFavCap). Record before: 30 of 33 since Nov 29 5:40 PM, last 30 at 90%.
+- 2026-12-01 6:55 PM PT: **hourly favourite cap ladder** (the user: "I want a $0.25 trial and then $0.50 if it succeeds
+  and keep going up the level no more $0.01 trials until it loses too many times"): hourlyFav.capLadder { steps 25 /
+  50 / 75 / 100 cents, since 7 PM PT }. Starts at $0.25, one step up per win, one down per loss (never below $0.25);
+  back to 1 cent once 2 of the last 10 ladder bets lost (then the user decides). Replaces the 94% step-up rule while it
+  runs. The level fraction still applies (bet = min(level share of balance, cap)).

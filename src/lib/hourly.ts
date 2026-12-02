@@ -152,8 +152,19 @@ export function hourlyFavLevel(cfg: HourlyFav, trades: { ticker: string; boughtA
 }
 
 /** The per-trade cap now: a live trial's cap (at most $1, until its end) replaces maxBetCents; otherwise maxBetCents. */
-export function hourlyFavCap(cfg: HourlyFav, nowMs: number): number {
+export function hourlyFavCap(cfg: HourlyFav, nowMs: number, trades: { ticker: string; profitCents: number; openedAt: string }[] = []): number {
   if (cfg.trial && nowMs < Date.parse(cfg.trial.until)) return cfg.trial.maxBetCents;
+  const lad = cfg.capLadder;
+  if (lad) {
+    // The ladder's own trades (this series, since it started), oldest first.
+    const mine = trades.filter((t) => t.ticker.startsWith(`${cfg.series}-`) && t.openedAt >= lad.since).sort((a, b) => a.openedAt.localeCompare(b.openedAt));
+    const recent = mine.slice(-lad.window);
+    // Too many losses lately: back to the normal (1 cent) cap until the ladder is restarted.
+    if (recent.filter((t) => t.profitCents <= 0).length >= lad.losses) return cfg.maxBetCents ?? Infinity;
+    let i = 0;
+    for (const t of mine) i = t.profitCents > 0 ? Math.min(i + 1, lad.steps.length - 1) : Math.max(i - 1, 0);
+    return lad.steps[i]!;
+  }
   return cfg.maxBetCents ?? Infinity;
 }
 
@@ -192,7 +203,7 @@ export async function hourlyFavStep(
   const price = Math.ceil(pick.priceCents);
   const level = hourlyFavLevel(cfg, ctx.trades);
   // The user (Nov 30 6:50 PM: "I said bet low"): an optional hard cap per trade on top of the level.
-  const betCents = Math.min(Math.floor(ctx.balanceCents * cfg.ladder[level - 1]!), hourlyFavCap(cfg, nowMs));
+  const betCents = Math.min(Math.floor(ctx.balanceCents * cfg.ladder[level - 1]!), hourlyFavCap(cfg, nowMs, ctx.trades));
   const count = Math.floor((betCents / price) * 100) / 100;
   if (count < 0.01) return { verdict: "hourly favourite: bet too small" };
   const order: Order = { ticker: pick.m.ticker, outcome: pick.side, action: "buy", count, priceCents: price };

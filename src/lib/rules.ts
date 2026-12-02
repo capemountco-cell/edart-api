@@ -435,7 +435,7 @@ export function buyGuard(rules: Rules, side: "up" | "down", recentDrift: number,
 /** ladder: bet as a share of the balance per level (Level 1 first); startLevel after a loss; each winning trade moves
  * stepUp levels (the user, Nov 30 5:37 PM: "move to level 3 now and move two levels per hour that the data shows positive
  * gains"; "add another level beyond 9 ... up to 12"). since: trades counted for the level from this time. */
-export type HourlyFav = { series: string; until: string; loCents: number; hiCents: number; minLeft: number; maxLeft: number; strikeBand: number; ladder: number[]; startLevel: number; stepUp: number; since: string; maxBetCents?: number; /** A time-boxed cap that replaces maxBetCents until `until` (Dec 1 4:30 PM PT, the user: "increase that bid slightly to test for an hour"). */ trial?: { maxBetCents: number; until: string } };
+export type HourlyFav = { series: string; until: string; loCents: number; hiCents: number; minLeft: number; maxLeft: number; strikeBand: number; ladder: number[]; startLevel: number; stepUp: number; since: string; maxBetCents?: number; /** A time-boxed cap that replaces maxBetCents until `until` (Dec 1 4:30 PM PT, the user: "increase that bid slightly to test for an hour"). */ trial?: { maxBetCents: number; until: string }; /** Dec 1 6:55 PM PT (the user: "I want a $0.25 trial and then $0.50 if it succeeds and keep going up the level no more $0.01 trials until it loses too many times"): a cap ladder that replaces maxBetCents. Starts at steps[0], one step up per win, one down per loss (never below steps[0]); back to maxBetCents once `losses` of the last `window` ladder trades lost. */ capLadder?: { steps: number[]; since: string; losses: number; window: number } };
 
 export function hourlyFavConfig(raw: unknown): HourlyFav | null {
   const v = raw as Partial<HourlyFav> | null | undefined;
@@ -451,6 +451,7 @@ export function hourlyFavConfig(raw: unknown): HourlyFav | null {
   if (!num(v.startLevel, 1, v.ladder.length) || !num(v.stepUp, 0, 12) || !Number.isInteger(v.startLevel) || !Number.isInteger(v.stepUp)) return null;
   if (typeof v.since !== "string" || !Number.isFinite(Date.parse(v.since))) return null;
   if (v.maxBetCents !== undefined && !num(v.maxBetCents, 1, 10_000)) return null;
+  if (v.capLadder !== undefined && !(v.capLadder && Array.isArray(v.capLadder.steps) && v.capLadder.steps.length >= 1 && v.capLadder.steps.length <= 10 && v.capLadder.steps.every((c) => num(c, 1, 200)) && typeof v.capLadder.since === "string" && Number.isFinite(Date.parse(v.capLadder.since)) && num(v.capLadder.losses, 1, 10) && num(v.capLadder.window, 1, 50))) return null;
   if (v.trial !== undefined && !(v.trial && num(v.trial.maxBetCents, 1, 100) && typeof v.trial.until === "string" && Number.isFinite(Date.parse(v.trial.until)))) return null;
   return v as HourlyFav;
 }
