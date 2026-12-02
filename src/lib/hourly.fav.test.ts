@@ -250,3 +250,16 @@ describe("hourly favourite Level 12 (Dec 2 4:40 AM PT)", () => {
     expect(hourlyFavCap(cfg, now, lost)).toBe(200);
   });
 });
+
+describe("research $0.50 hour (Dec 2 6:05 AM PT)", () => {
+  test("the 15-min-before favourite test bets 50 cents until 7 AM PT, then 1 cent again", async () => {
+    const { closeFavBet } = await import("./hourly");
+    const { closeFavConfig } = await import("./rules");
+    const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
+    const c = closeFavConfig(raw.closeFavExtra[0])!;
+    expect(c.betCents).toBe(1);
+    expect(closeFavBet(c, Date.parse("2026-12-02T14:45:00Z"))).toBe(50);
+    expect(closeFavBet(c, Date.parse("2026-12-02T15:00:00Z"))).toBe(1);
+    expect(closeFavConfig({ ...raw.closeFavExtra[0], trial: { betCents: 500, until: "2026-12-02T15:00:00Z" } })).toBeNull();
+  });
+});

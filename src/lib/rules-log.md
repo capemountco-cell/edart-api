@@ -562,3 +562,7 @@ Bugs (code doing something other than intended) still ship the same hour. The st
   current 6-win streak sits at Level 12, and a loss drops to Level 6 (14%). capLadder top step $3 (steps 25/50/75/100/
   200/300; rules.ts now allows steps up to $4): bet = min(26% of balance, $3) now; the first loss drops one step to $2;
   2 losses in the last 10 ladder bets still return it to 1 cent. At ~93% a win pays ~23c, one loss costs ~$3.
+- 2026-12-02 6:05 AM PT: **research at $0.50 for one hour** (the user: "Switch the research to above $0.01 bets for the
+  next hour"; chose $0.50). closeFavExtra[0] (15-min-before favourite on other crypto/daily ladders, 90-95%) gets
+  trial { betCents 50, until 2026-12-02 15:00 UTC = 7 AM PT }, covering the 6:45 AM PT buys; back to 1 cent after.
+  Per the risk rules, stopped at its first clear loss. Record before: ~26 trades, ~96% won vs ~93% price.
