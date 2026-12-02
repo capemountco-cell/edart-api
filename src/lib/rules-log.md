@@ -603,3 +603,9 @@ First live window (1:45 PM): the longshot test reached all 17 markets and bought
 coin-flip (built for favourites: "skip if the price slipped in the last minute") skipped copper, the 10-year yield and
 GBP/USD because their 1-3% side had just fallen from 4-12% — which is what every longshot looks like. New CloseFav
 option trend:false, set on the longshot entry, so it judges every candidate.
+
+## 2026-12-02 ~2:20 PM PT — longshot test widened to 0.1-3% (the user: "Yes")
+In its first four closes the test found few 1-3% sides; many final-seconds longshots are quoted at 0.1-0.9% (Kalshi
+quotes in 0.1c steps; the user's gold example was 0.3%). loCents 1 -> 0.1 (closeFav validation now allows 0.1), and
+under 1% the order uses the exact 0.1c-step price instead of rounding up to 1c, so a 1c bet at 0.3% buys ~3.3
+contracts (~$3.33 if it wins). Still 1c per bet, 5-35 s before the close, held to settlement.
