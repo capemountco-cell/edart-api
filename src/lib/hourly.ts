@@ -157,6 +157,8 @@ export function hourlyFavLevel(cfg: HourlyFav, trades: { ticker: string; boughtA
     .sort((a, b) => b.openedAt.localeCompare(a.openedAt));
   let wins = 0;
   for (const t of mine) { if (t.profitCents > 0) wins++; else break; }
+  // Dec 2 9:35 AM PT (the user: on a winning streak go back to a higher level): after jumpAfterWins wins in a row, the top level.
+  if (cfg.jumpAfterWins && wins >= cfg.jumpAfterWins) return cfg.ladder.length;
   return Math.min(cfg.ladder.length, cfg.startLevel + cfg.stepUp * wins);
 }
 

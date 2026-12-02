@@ -288,3 +288,16 @@ describe("$2-$10 cap ladder with a $40 loss limit (Dec 2 9 AM PT)", () => {
     expect(hourlyFavCap(big, now, [t("2026-12-02T17:45:00Z", -4000)])).toBe(1);
   });
 });
+
+describe("back to Level 12 after 2 wins (Dec 2 9:35 AM PT)", () => {
+  test("loss -> Level 6, 1 win -> 7, 2 wins -> 12", () => {
+    const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
+    const cfg = hourlyFavConfig(raw.hourlyFav)!;
+    const t = (h: number, win: boolean) => ({ ticker: "KXBTCD-X", profitCents: win ? 5 : -100, openedAt: `2026-12-02T${String(h).padStart(2, "0")}:45:00Z`, boughtAtCents: 93 });
+    expect(cfg.jumpAfterWins).toBe(2);
+    expect(hourlyFavLevel(cfg, [t(15, false)])).toBe(6);
+    expect(hourlyFavLevel(cfg, [t(15, false), t(16, true)])).toBe(7);
+    expect(hourlyFavLevel(cfg, [t(15, false), t(16, true), t(17, true)])).toBe(12);
+    expect(hourlyFavLevel(cfg, [t(15, false), t(16, true), t(17, true), t(18, false)])).toBe(6);
+  });
+});
