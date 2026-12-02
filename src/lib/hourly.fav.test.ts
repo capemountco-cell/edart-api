@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { readFileSync } from "node:fs";
-import { hourlyFavConfig, hourlyFavLevel, isHourlyFavFill, isHourlyFavPosition, pickFavourite, type HourlyFav } from "./hourly";
+import { hourlyFavConfig, hourlyFavLevel, isHourlyFavFill, isHourlyFavPosition, pickFavourite, hourlyFavCap, mergeTrades, type HourlyFav } from "./hourly";
 
 const cfg: HourlyFav = { series: "KXBTCD", until: "2026-11-30T02:00:00Z", loCents: 90, hiCents: 95, minLeft: 880, maxLeft: 900, strikeBand: 0.02, ladder: [0.045, 0.0675, 0.09, 0.10, 0.12, 0.14, 0.16, 0.18, 0.20, 0.22, 0.24, 0.26], startLevel: 3, stepUp: 2, since: "2026-11-30T01:40:00Z" };
 const mk = (strike: number, yesBid: string, yesAsk = "0.99") => ({ ticker: `KXBTCD-26NOV2918-T${strike}`, close_time: "2026-11-30T02:00:00Z", open_time: "2026-11-30T01:00:00Z", strike_type: "greater", floor_strike: strike, yes_bid_dollars: yesBid, yes_ask_dollars: yesAsk });
@@ -204,5 +204,21 @@ describe("hourly favourite cap ladder (Dec 1 6:55 PM PT)", () => {
     expect(h.maxBetCents).toBe(1);
     expect(Math.max(...h.capLadder!.steps)).toBeLessThanOrEqual(100);
     expect(hourlyFavConfig({ ...raw.hourlyFav, capLadder: { ...raw.hourlyFav.capLadder, steps: [500] } })).toBeNull();
+  });
+});
+
+describe("hourly favourite across midnight", () => {
+  test("the cap ladder keeps its wins from before midnight PT (Dec 2 12:45 AM PT reset to $0.25)", () => {
+    const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
+    const cfg = hourlyFavConfig(raw.hourlyFav)!;
+    const before = [
+      { ticker: "KXBTCD-26DEC0200-T59999.99", profitCents: 2, openedAt: "2026-12-02T04:45:10Z", boughtAtCents: 93 },
+      { ticker: "KXBTCD-26DEC0201-T59799.99", profitCents: 3, openedAt: "2026-12-02T05:45:45Z", boughtAtCents: 93 },
+      { ticker: "KXBTCD-26DEC0203-T60099.99", profitCents: 8, openedAt: "2026-12-02T07:45:45Z", boughtAtCents: 90 },
+    ];
+    const now = Date.parse("2026-12-02T08:45:00Z");
+    expect(hourlyFavCap(cfg, now, mergeTrades(before, []))).toBe(100);
+    expect(hourlyFavCap(cfg, now, [])).toBe(25); // what the day-only ledger gave
+    expect(mergeTrades(before, [before[2]!])).toHaveLength(3); // no double count
   });
 });
