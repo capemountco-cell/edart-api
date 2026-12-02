@@ -160,3 +160,21 @@ describe("close favourite (WTI near-close trial)", () => {
     expect(closeFavSlots(41)).toBe(7);
   });
 });
+
+describe("hourly favourite one-hour trial cap (Dec 1 4:30 PM PT)", () => {
+  test("uses the trial cap only before its end, then falls back to maxBetCents", async () => {
+    const { hourlyFavCap } = await import("./hourly");
+    const c = { ...cfg, maxBetCents: 1, trial: { maxBetCents: 25, until: "2026-12-02T01:00:00Z" } };
+    expect(hourlyFavCap(c, Date.parse("2026-12-02T00:45:00Z"))).toBe(25);
+    expect(hourlyFavCap(c, Date.parse("2026-12-02T01:00:00Z"))).toBe(1);
+    expect(hourlyFavCap({ ...cfg, maxBetCents: 1 }, Date.parse("2026-12-02T00:45:00Z"))).toBe(1);
+  });
+  test("rules.json: the trial is at most $0.25 and ends by 5 PM PT Dec 1; the normal cap stays 1 cent", () => {
+    const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
+    const h = hourlyFavConfig(raw.hourlyFav)!;
+    expect(h.maxBetCents).toBe(1);
+    expect(h.trial!.maxBetCents).toBeLessThanOrEqual(25);
+    expect(Date.parse(h.trial!.until)).toBeLessThanOrEqual(Date.parse("2026-12-02T01:00:00Z"));
+    expect(hourlyFavConfig({ ...raw.hourlyFav, trial: { maxBetCents: 500, until: "2026-12-02T01:00:00Z" } })).toBeNull();
+  });
+});

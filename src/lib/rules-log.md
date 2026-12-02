@@ -537,3 +537,6 @@ Bugs (code doing something other than intended) still ship the same hour. The st
   21.9% vs 29.4%; silver 77, 18.2% vs 24.7%). closeFav drops KXWTI15M, KXBRENT15M, KXSILVER15M, KXPLATINUM15M,
   KXPALLADIUM15M, KXPALLADIUMH, KXPLATINUMH, KXSILVERH, KXWTIH; closeFavExtra[0] drops KXWTI. Gold, copper, natgas,
   FX, rates, indices and crypto keep running at 1 cent.
+- 2026-12-01 4:30 PM PT: **hourly favourite one-hour trial at $0.25** (the user: "increase that bid slightly to test for
+  an hour"): hourlyFav.trial { maxBetCents 25, until 5 PM PT } covers the 4:45 PM bet only, then the cap is back to 1
+  cent automatically (hourlyFavCap). Record before: 30 of 33 since Nov 29 5:40 PM, last 30 at 90%.

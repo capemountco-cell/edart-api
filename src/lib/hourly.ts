@@ -151,6 +151,12 @@ export function hourlyFavLevel(cfg: HourlyFav, trades: { ticker: string; boughtA
   return Math.min(cfg.ladder.length, cfg.startLevel + cfg.stepUp * wins);
 }
 
+/** The per-trade cap now: a live trial's cap (at most $1, until its end) replaces maxBetCents; otherwise maxBetCents. */
+export function hourlyFavCap(cfg: HourlyFav, nowMs: number): number {
+  if (cfg.trial && nowMs < Date.parse(cfg.trial.until)) return cfg.trial.maxBetCents;
+  return cfg.maxBetCents ?? Infinity;
+}
+
 export async function hourlyFavStep(
   creds: KalshiCredentials, nowMs: number, cfg: HourlyFav | null,
   ctx: { balanceCents: number; trades: { ticker: string; boughtAtCents: number; profitCents: number; openedAt: string }[]; blocked: string | null; held: [string, { side: string; entryCents: number }][] },
@@ -186,7 +192,7 @@ export async function hourlyFavStep(
   const price = Math.ceil(pick.priceCents);
   const level = hourlyFavLevel(cfg, ctx.trades);
   // The user (Nov 30 6:50 PM: "I said bet low"): an optional hard cap per trade on top of the level.
-  const betCents = Math.min(Math.floor(ctx.balanceCents * cfg.ladder[level - 1]!), cfg.maxBetCents ?? Infinity);
+  const betCents = Math.min(Math.floor(ctx.balanceCents * cfg.ladder[level - 1]!), hourlyFavCap(cfg, nowMs));
   const count = Math.floor((betCents / price) * 100) / 100;
   if (count < 0.01) return { verdict: "hourly favourite: bet too small" };
   const order: Order = { ticker: pick.m.ticker, outcome: pick.side, action: "buy", count, priceCents: price };
