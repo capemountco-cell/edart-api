@@ -310,11 +310,27 @@ export function shardCents(b: ShardBalance): number {
  * moves it automatically for orders placed in its app. The transfers that
  * bring every other shard's cash (at least minCents) to `shard`. Pure.
  */
-export function shardTransfers(breakdown: ShardBalance[], shard: number, minCents = 50): { from: number; cents: number }[] {
-  return breakdown
-    .map((b) => ({ from: b.exchange_index, cents: shardCents(b) }))
-    .filter((b) => b.from !== shard && b.cents >= minCents);
+export function shardTransfers(breakdown: ShardBalance[], shard: number, minCents = 50, reserveCents = 0): { from: number; to: number; cents: number }[] {
+  // reserveCents (Dec 2 2:50 PM PT): every other shard keeps this much for the 1-cent tests on non-crypto markets
+  // (gold, oil, FX, indices settle on other shards; with all cash swept to the crypto shard, their orders were refused
+  // "insufficient balance"). Above the reserve the rest moves to `shard`; under half of it, `shard` tops it back up.
+  const out: { from: number; to: number; cents: number }[] = [];
+  const main = breakdown.find((b) => b.exchange_index === shard);
+  let spare = main ? shardCents(main) : 0;
+  for (const b of breakdown) {
+    if (b.exchange_index === shard) continue;
+    const c = shardCents(b);
+    if (c - reserveCents >= minCents) out.push({ from: b.exchange_index, to: shard, cents: c - reserveCents });
+    else if (reserveCents > 0 && c < reserveCents / 2 && spare >= reserveCents - c + 100) {
+      out.push({ from: shard, to: b.exchange_index, cents: reserveCents - c });
+      spare -= reserveCents - c;
+    }
+  }
+  return out;
 }
+
+/** Cash kept on each non-crypto shard for the 1-cent tests there. */
+export const SHARD_RESERVE_CENTS = 100;
 
 /** The shard the crypto markets trade on. */
 export const CRYPTO_SHARD = 2;
@@ -324,7 +340,7 @@ let lastFundAt = 0;
  * Moves cash from other shards to the crypto shard (at most every 30 s per
  * server). Returns what it moved, in cents, or null when nothing was needed.
  */
-export async function fundCryptoShard(creds: KalshiCredentials, nowMs = Date.now(), force = false): Promise<{ from: number; cents: number }[] | null> {
+export async function fundCryptoShard(creds: KalshiCredentials, nowMs = Date.now(), force = false): Promise<{ from: number; to: number; cents: number }[] | null> {
   // force: Kalshi keeps refusing orders (the breaker): read the balance afresh and try now.
   if (force) balanceCache = null;
   else if (nowMs - lastFundAt < 30_000) return null;
@@ -339,7 +355,7 @@ export async function fundCryptoShard(creds: KalshiCredentials, nowMs = Date.now
     }
     throw e;
   }
-  const moves = shardTransfers(balanceCache?.breakdown ?? [], CRYPTO_SHARD);
+  const moves = shardTransfers(balanceCache?.breakdown ?? [], CRYPTO_SHARD, 50, SHARD_RESERVE_CENTS);
   if (moves.length === 0) return null;
   lastFundAt = nowMs;
   for (const m of moves) {
@@ -348,7 +364,7 @@ export async function fundCryptoShard(creds: KalshiCredentials, nowMs = Date.now
       source: "event_contract",
       destination: "event_contract",
       source_exchange_shard: m.from,
-      destination_exchange_shard: CRYPTO_SHARD,
+      destination_exchange_shard: m.to,
       amount: Math.round(m.cents * 100),
     });
   }

@@ -171,7 +171,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           if (fromRunner) {
             try {
               const moved = await fundCryptoShard(creds, Date.now(), breakerState(breaker, Date.now()).tryFix);
-              if (moved) funding = `moved ${moved.map((m) => `$${(m.cents / 100).toFixed(2)} from shard ${m.from}`).join(", ")} to the crypto shard`;
+              if (moved) funding = `moved ${moved.map((m) => `$${(m.cents / 100).toFixed(2)} from shard ${m.from} to shard ${m.to}`).join(", ")}`;
             } catch (e) {
               funding = `couldn't move cash to the crypto shard: ${e instanceof Error ? e.message : String(e)}`;
             }

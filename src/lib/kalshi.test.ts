@@ -114,8 +114,12 @@ describe("crypto shard funding", () => {
   it("moves every other shard's cash (50c or more) to the crypto shard", async () => {
     const { shardTransfers } = await import("./kalshi");
     // Kalshi's breakdown is in dollars, as strings (seen live on 2026-11-27).
-    expect(shardTransfers([{ exchange_index: 0, balance: "16.2600" }, { exchange_index: 1, balance: "0.0000" }, { exchange_index: 2, balance: "0.3175" }], 2)).toEqual([{ from: 0, cents: 1626 }]);
+    expect(shardTransfers([{ exchange_index: 0, balance: "16.2600" }, { exchange_index: 1, balance: "0.0000" }, { exchange_index: 2, balance: "0.3175" }], 2)).toEqual([{ from: 0, to: 2, cents: 1626 }]);
     expect(shardTransfers([{ exchange_index: 0, balance: "0.2000" }, { exchange_index: 2, balance: "16.00" }], 2)).toEqual([]);
+    // A $1 reserve stays on other shards for the 1-cent tests there; an empty one is topped up from the crypto shard.
+    expect(shardTransfers([{ exchange_index: 0, balance: "16.2600" }, { exchange_index: 2, balance: "5.00" }], 2, 50, 100)).toEqual([{ from: 0, to: 2, cents: 1526 }]);
+    expect(shardTransfers([{ exchange_index: 0, balance: "0.0000" }, { exchange_index: 1, balance: "0.9000" }, { exchange_index: 2, balance: "50.00" }], 2, 50, 100)).toEqual([{ from: 2, to: 0, cents: 100 }]);
+    expect(shardTransfers([{ exchange_index: 0, balance: "0.0000" }, { exchange_index: 2, balance: "1.50" }], 2, 50, 100)).toEqual([]);
     expect(shardTransfers([], 2)).toEqual([]);
   });
 });
