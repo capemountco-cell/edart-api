@@ -137,6 +137,16 @@ if act:
         # A market can be in several tests (Nov 30 7:28 PM PT: hourly gold is in both the 90-95% 15-min-before test and the
         # 5-10% underdog test, and a 93% buy read as OFF-RULE against the underdog band): judge it by the test whose band
         # and timing it fits, else the first test that lists the market.
+        # The 1-cent model-edge (confidence) test (Dec 2 9:50 AM PT): its own series, 10-11 min window, any price 50-97%.
+        me = repo.get("modelEdge") or {}
+        if me and any(t["ticker"].startswith(s_ + "-") for s_ in me.get("series", [])) and left is not None and me["minLeft"] - 10 <= left <= me["maxLeft"] + 10:
+            if t.get("costCents", 0) > me.get("betCents", 1) * 2.5 + 1:
+                bugs.append(f"OVERSIZE {tag}: model-edge test cost {t.get('costCents')}c (bet {me.get('betCents', 1)}c)")
+            if t["boughtAtCents"] > me["hiCents"] + 1:
+                bugs.append(f"OFF-RULE {tag}: model-edge test above its {me['hiCents']}% top")
+            if t.get("how") == "sold":
+                bugs.append(f"MICRO-SOLD {tag}: a model-edge test trade was sold before the close (it holds to settlement)")
+            continue
         def _fits(c):
             ws = c.get("windows") or [{"minLeft": c.get("minLeft", 0), "maxLeft": c.get("maxLeft", 900)}]
             return (c["loCents"] - 1.5 <= t["boughtAtCents"] <= c["hiCents"] + 1) and (left is None or any(w["minLeft"] - 10 <= left <= w["maxLeft"] + 10 for w in ws))

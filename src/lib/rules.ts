@@ -66,6 +66,8 @@ export type Rules = {
   closeFav?: CloseFav;
   /** More 1-cent near-close tests side by side, each with its own series/band/timing (Nov 30: last minute, 95-98%, the main bot's coins). */
   closeFavExtra?: CloseFav[];
+  /** The 1-cent model-edge (confidence) test on hourly ladders (hourly.ts modelEdgeStep; Dec 2 9:50 AM PT). */
+  modelEdge?: ModelEdge;
   /**
    * Manual mode: Monemetrics buys nothing on its own; the user trades by hand
    * and it only sells a held position once its bid is up takeProfit over the
@@ -209,7 +211,7 @@ export const RULE_RANGES = {
   trendWeight: [0, 3],
   trendMinutes: [3, 60],
   takeProfit: [0.05, 5],
-} as const satisfies Record<Exclude<keyof Rules, "stopLoss" | "onlyWithTrend" | "noBuyHoursET" | "dailyLossLimitCents" | "dailyLossFraction" | "dailyLossOffUntil" | "hourlyFav" | "closeFav" | "closeFavExtra" | "manualMode" | "bounce" | "lockGain" | "maxHoldSeconds" | "cutLossPct" | "timerOnly" | "busyHours" | "nightHours" | "boostHours" | "cutGrace" | "drawdownStop" | "holdToSettle" | "balanceFloor" | "takeProfitLastSeconds">, readonly [number, number]>;
+} as const satisfies Record<Exclude<keyof Rules, "stopLoss" | "onlyWithTrend" | "noBuyHoursET" | "dailyLossLimitCents" | "dailyLossFraction" | "dailyLossOffUntil" | "hourlyFav" | "closeFav" | "closeFavExtra" | "modelEdge" | "manualMode" | "bounce" | "lockGain" | "maxHoldSeconds" | "cutLossPct" | "timerOnly" | "busyHours" | "nightHours" | "boostHours" | "cutGrace" | "drawdownStop" | "holdToSettle" | "balanceFloor" | "takeProfitLastSeconds">, readonly [number, number]>;
 
 const inRange = (v: unknown, [lo, hi]: readonly [number, number]): v is number =>
   typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi;
@@ -252,6 +254,8 @@ export function parseRules(value: unknown): Rules {
   if (cf2) out.closeFav = cf2;
   const cfx = Array.isArray(v["closeFavExtra"]) ? (v["closeFavExtra"] as unknown[]).map(closeFavConfig).filter((x): x is CloseFav => !!x) : [];
   if (cfx.length) out.closeFavExtra = cfx;
+  const me = modelEdgeConfig(v["modelEdge"]);
+  if (me) out.modelEdge = me;
   const ds = v["drawdownStop"] as Record<string, unknown> | null | undefined;
   if (ds && typeof ds === "object" && inRange(ds["fraction"], [0.05, 0.95]) && inRange(ds["days"], [1, 30])) {
     out.drawdownStop = { fraction: ds["fraction"] as number, days: ds["days"] as number };
@@ -480,4 +484,22 @@ export function closeFavConfig(raw: unknown): CloseFav | null {
     if (ws.some((w, i) => i > 0 && w.minLeft <= ws[i - 1]!.maxLeft)) return null; // must not overlap
   }
   return v as CloseFav;
+}
+
+/** The 1-cent model-edge (confidence) test (Dec 2 9:50 AM PT, the user: "apply a new confidence algorithm ... as we do bet
+ * low $0.01"): minLeft-maxLeft s before an hourly close, the side whose volatility-model chance beats its price by minEdge+
+ * points, priced loCents-hiCents, betCents (1-2 cents), once per series per hour, held to the close. Never the money-maker's
+ * series (KXBTCD): its trades there would count toward the money-maker's level and caps. */
+export type ModelEdge = { series: string[]; until: string; minLeft: number; maxLeft: number; loCents: number; hiCents: number; minEdge: number; betCents: number };
+
+export function modelEdgeConfig(raw: unknown): ModelEdge | null {
+  const v = raw as Partial<ModelEdge> | null | undefined;
+  if (!v || typeof v !== "object") return null;
+  const num = (x: unknown, lo: number, hi: number) => typeof x === "number" && Number.isFinite(x) && x >= lo && x <= hi;
+  if (!Array.isArray(v.series) || !v.series.length || !v.series.every((s) => typeof s === "string" && /^KX[A-Z]+D$/.test(s) && s !== "KXBTCD")) return null;
+  if (typeof v.until !== "string" || !Number.isFinite(Date.parse(v.until))) return null;
+  if (!num(v.minLeft, 60, 3000) || !num(v.maxLeft, 60, 3000) || v.minLeft! > v.maxLeft!) return null;
+  if (!num(v.loCents, 1, 99) || !num(v.hiCents, 1, 99) || v.loCents! > v.hiCents!) return null;
+  if (!num(v.minEdge, 0.5, 50) || !num(v.betCents, 1, 2)) return null;
+  return v as ModelEdge;
 }

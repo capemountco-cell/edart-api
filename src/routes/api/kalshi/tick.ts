@@ -21,7 +21,7 @@ import {
 } from "@/lib/apitrade";
 import { balanceCents, bestBidSince, COINS, credentialsFromEnv, fundCryptoShard, windowOpenMid, previousEfficiency, previousWinner, currentMarket, currentHourlyMarket, kalshi, liveQuote, ZEC_15M_SERIES, type Coin, type ZecMarket } from "@/lib/kalshi";
 import { RULES } from "@/lib/rules";
-import { hourlyTest, hourlyFavStep, isHourlyFavPosition, closeFavStep, isCloseFavPosition, mergeTrades } from "@/lib/hourly";
+import { hourlyTest, hourlyFavStep, isHourlyFavPosition, closeFavStep, isCloseFavPosition, mergeTrades, modelEdgeStep, isModelEdgePosition } from "@/lib/hourly";
 import { fadeTest, isFadePosition } from "@/lib/fade";
 import { loadCutTimers, saveCutTimers } from "@/lib/cuttimer";
 import { bounceBetCents, breaker, breakerState, noteOrder, sellWithinHeld, withinSizeCap } from "@/lib/guards";
@@ -222,6 +222,11 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           for (const [t, p] of held) if (isHourlyFavPosition(FAV, t, p)) held.delete(t);
           const cfAll = [RULES.closeFav, ...(RULES.closeFavExtra ?? [])];
           for (const [t, p] of held) if (cfAll.some((c) => isCloseFavPosition(c, t, p))) held.delete(t);
+          // The 1-cent model-edge test's positions are held to the close: the main bot leaves them alone.
+          for (const [t, p] of held) if (isModelEdgePosition(RULES.modelEdge, t, p)) held.delete(t);
+          const medgeP = fromRunner
+            ? modelEdgeStep(creds, now, RULES.modelEdge, { blocked }).catch((e: unknown) => ["model-edge error: " + message(e)])
+            : Promise.resolve(null);
           const cfavP = fromRunner
             ? Promise.all(cfAll.map((c) => closeFavStep(creds, now, c, { blocked, held: [...held0] }).catch((e: unknown) => ["close favourite error: " + message(e)]))).then((r) => { const f = r.flatMap((x) => x ?? []); return f.length ? f : null; })
             : Promise.resolve(null);
@@ -698,6 +703,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
             hourly: await hourlyP,
             hourlyFav: await favP,
             closeFav: await cfavP,
+            modelEdge: await medgeP,
             fade: await fadeP,
             buyProblems: [...actions.entries()]
               .filter(([c, a]) => c.decision.order?.action === "buy" && !a.placed && a.orderError)
