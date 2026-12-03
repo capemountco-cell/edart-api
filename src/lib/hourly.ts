@@ -430,7 +430,10 @@ export async function closeFavStep(
     // Under 1%, the exact 0.1c-step price (Dec 2 2:20 PM PT): rounding 0.3% up to 1% would buy a third of the contracts.
     // Over 99% too (Dec 3, the steady-favourite test): rounding 99.4% up would ask for 100c, which can never pay.
     const price = pick.price < 1 || pick.price > 99 ? Math.min(99.9, Math.max(0.1, Math.round(pick.price * 10) / 10)) : Math.ceil(pick.price);
-    const count = Math.floor((closeFavBet(cfg, nowMs, ctx.trades, Math.floor(closeSec / 900) + cfg.series.indexOf(series)) / price) * 100) / 100;
+    const bet = closeFavBet(cfg, nowMs, ctx.trades, Math.floor(closeSec / 900) + cfg.series.indexOf(series));
+    // lossDrop.betCents 0 (Dec 3 12:55 PM PT, the user: "bet $2 ... the moment it loses, first loss, turn it off"): stopped.
+    if (bet <= 0) { out.push("close favourite " + series + ": stopped after a loss (lossDrop), no more real bets"); continue; }
+    const count = Math.floor((bet / price) * 100) / 100;
     if (count < 0.01) continue;
     const order: Order = { ticker: m.ticker, outcome: pick.side, action: "buy", count, priceCents: price };
     const placed = await place(creds, order, "cfav");

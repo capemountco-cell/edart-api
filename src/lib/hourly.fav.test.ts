@@ -116,7 +116,7 @@ describe("close favourite (WTI near-close trial)", () => {
     expect([raw.closeFav.loCents, raw.closeFav.hiCents, raw.closeFav.betCents]).toEqual([3, 4, 1]);
     // (12:55 PM PT: closeFavExtra is reused for the hourly-favourite pattern on other markets, 90-95%, not the dropped band.)
     // (Dec 3: the one exception is the steady-favourite test, 97-99.9% only when already 95%+ a minute before, 1 cent.)
-    for (const c of raw.closeFavExtra ?? []) if (c.stableMinCents === undefined) expect(c.hiCents).toBeLessThanOrEqual(95); else expect([c.betCents, c.stableMinCents, c.lossDrop?.betCents]).toEqual([100, 95, 1]); // $1 since Dec 3 10:40 AM PT, 1c after 3 losses in a row
+    for (const c of raw.closeFavExtra ?? []) if (c.stableMinCents === undefined) expect(c.hiCents).toBeLessThanOrEqual(95); else expect([c.betCents, c.stableMinCents, c.lossDrop?.losses, c.lossDrop?.betCents]).toEqual([200, 95, 1, 0]); // $2 since Dec 3 1 PM PT, stopped at the first loss
   });
   test("the hourly-favourite pattern as a 1-cent test on other crypto hourly ladders and daily markets (15 min before the close, 90-95%)", async () => {
     const { closeFavConfig } = await import("./rules");
