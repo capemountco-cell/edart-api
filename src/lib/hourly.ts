@@ -347,13 +347,20 @@ export function isCloseFavPosition(cfg: CloseFav | null | undefined, ticker: str
  * buy the side priced loCents-hiCents (YES at the ask, NO at 100 - YES bid), a flat betCents, once per market, held to
  * the close. Null when there's nothing to do (quiet). */
 /** The research bet now: a live trial's size until its end, else betCents. */
-export function closeFavBet(cfg: CloseFav, nowMs: number): number {
-  return cfg.trial && nowMs < Date.parse(cfg.trial.until) ? cfg.trial.betCents : cfg.betCents;
+export function closeFavBet(cfg: CloseFav, nowMs: number, trades: { ticker: string; boughtAtCents: number; profitCents: number; openedAt: string }[] = []): number {
+  const base = cfg.trial && nowMs < Date.parse(cfg.trial.until) ? cfg.trial.betCents : cfg.betCents;
+  const d = cfg.lossDrop;
+  if (!d) return base;
+  // This entry's own trades (its series, bought in its band), newest first: losses in a row since lossDrop.since.
+  const mine = trades.filter((t) => t.openedAt >= d.since && t.boughtAtCents >= cfg.loCents - 1 && cfg.series.some((x) => t.ticker.startsWith(x + "-"))).sort((a, b) => b.openedAt.localeCompare(a.openedAt));
+  let lost = 0;
+  for (const t of mine) { if (t.profitCents < 0) lost++; else break; }
+  return lost >= d.losses ? d.betCents : base;
 }
 
 export async function closeFavStep(
   creds: KalshiCredentials, nowMs: number, cfg: CloseFav | null | undefined,
-  ctx: { blocked: string | null; held: [string, { side: string; entryCents: number }][] },
+  ctx: { blocked: string | null; held: [string, { side: string; entryCents: number }][]; trades?: { ticker: string; boughtAtCents: number; profitCents: number; openedAt: string }[] },
 ): Promise<string[] | null> {
   if (!cfg || nowMs >= Date.parse(cfg.until)) return null;
   const closeSec = Math.ceil(nowMs / 900_000) * 900;
@@ -420,7 +427,7 @@ export async function closeFavStep(
     // Under 1%, the exact 0.1c-step price (Dec 2 2:20 PM PT): rounding 0.3% up to 1% would buy a third of the contracts.
     // Over 99% too (Dec 3, the steady-favourite test): rounding 99.4% up would ask for 100c, which can never pay.
     const price = pick.price < 1 || pick.price > 99 ? Math.min(99.9, Math.max(0.1, Math.round(pick.price * 10) / 10)) : Math.ceil(pick.price);
-    const count = Math.floor((closeFavBet(cfg, nowMs) / price) * 100) / 100;
+    const count = Math.floor((closeFavBet(cfg, nowMs, ctx.trades) / price) * 100) / 100;
     if (count < 0.01) continue;
     const order: Order = { ticker: m.ticker, outcome: pick.side, action: "buy", count, priceCents: price };
     const placed = await place(creds, order, "cfav");

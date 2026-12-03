@@ -20,3 +20,17 @@ describe("steady-favourite filter", () => {
     expect(closeFavConfig({ ...base, hiCents: 100 })).toBeNull();
   });
 });
+
+describe("steady-favourite at $1, back to 1c after 3 losses in a row (Dec 3 10:40 AM PT)", () => {
+  it("bets $1 until 3 losses in a row since lossDrop.since, then 1c; a win restarts", async () => {
+    const { closeFavBet } = await import("./hourly");
+    const cfg = closeFavConfig({ series: ["KXGOLD15M", "KXEURUSD15M"], until: "2026-12-10T08:00:00Z", loCents: 97, hiCents: 99.9, minLeft: 5, maxLeft: 35, betCents: 100, trend: false, stableMinCents: 95, lossDrop: { losses: 3, betCents: 1, since: "2026-12-03T18:45:00Z" } })!;
+    const t = (min: number, p: number, tk = "KXGOLD15M-X", at = 99) => ({ ticker: tk, boughtAtCents: at, profitCents: p, openedAt: new Date(Date.parse("2026-12-03T19:00:00Z") + min * 60000).toISOString() });
+    const now = Date.parse("2026-12-03T23:00:00Z");
+    expect(closeFavBet(cfg, now, [])).toBe(100);
+    expect(closeFavBet(cfg, now, [t(0, -100), t(15, -100)])).toBe(100);
+    expect(closeFavBet(cfg, now, [t(0, -100), t(15, -100), t(30, -99, "KXEURUSD15M-Y")])).toBe(1);
+    expect(closeFavBet(cfg, now, [t(0, -100), t(15, -100), t(30, -99), t(45, 1)])).toBe(100);
+    expect(closeFavBet(cfg, now, [t(0, -100), t(15, -100), t(30, -1, "KXGOLD15M-Z", 2)])).toBe(100); // a 2% longshot isn't this test
+  });
+});
