@@ -44,10 +44,16 @@ describe("steady-favourite size ladder", () => {
     const lost = (m: number) => ({ ticker: "KXGOLD15M-X" + m, boughtAtCents: 99, profitCents: -50, openedAt: new Date(now - m * 60000).toISOString() });
     expect(closeFavBet(cfg, now, [lost(1), lost(2), lost(3)], 4)).toBe(1);
   });
-  it("live config has the ladder and the parser accepts it", async () => {
+  it("the parser checks a ladder; live config is $2 a bet, stopped (0) after the first loss", async () => {
+    const { closeFavBet } = await import("./hourly");
     const raw = JSON.parse((await import("node:fs")).readFileSync("src/lib/rules.json", "utf8")) as { closeFavExtra: Record<string, unknown>[] };
-    const live = closeFavConfig(raw.closeFavExtra[3]);
-    expect(live?.sizeLadder).toEqual([1, 10, 25, 50, 100]);
+    const live = closeFavConfig(raw.closeFavExtra[3])!;
+    expect(closeFavConfig({ ...raw.closeFavExtra[3], sizeLadder: [1, 10, 25, 50, 100] })?.sizeLadder).toEqual([1, 10, 25, 50, 100]);
+    const at = Date.parse("2026-12-03T22:00:00Z");
+    expect(closeFavBet(live, at, [])).toBe(200);
+    expect(closeFavBet(live, at, [{ ticker: "KXGOLD15M-A", boughtAtCents: 99, profitCents: 1, openedAt: "2026-12-03T21:30:00Z" }])).toBe(200);
+    expect(closeFavBet(live, at, [{ ticker: "KXGOLD15M-A", boughtAtCents: 99, profitCents: -200, openedAt: "2026-12-03T21:30:00Z" }])).toBe(0);
+    expect(closeFavConfig({ ...raw.closeFavExtra[3], betCents: 250 })).toBeNull();
     expect(closeFavConfig({ ...raw.closeFavExtra[3], sizeLadder: [1, 150] })).toBeNull();
     expect(closeFavConfig({ ...raw.closeFavExtra[3], sizeLadder: [] })).toBeNull();
   });

@@ -481,12 +481,12 @@ export function closeFavConfig(raw: unknown): CloseFav | null {
   if (!num(v.loCents, 0.1, 99) || !num(v.hiCents, 1, 99.9) || v.loCents! > v.hiCents!) return null;
   // From 3 s (Dec 2 10:40 AM PT: the last-seconds longshot test buys with 5-35 s left).
   if (!num(v.minLeft, 3, 900) || !num(v.maxLeft, 3, 900) || v.minLeft! > v.maxLeft!) return null;
-  if (!num(v.betCents, 1, 100)) return null;
+  if (!num(v.betCents, 1, 200)) return null;
   if (v.trial !== undefined && !(v.trial && num(v.trial.betCents, 1, 100) && typeof v.trial.until === "string" && Number.isFinite(Date.parse(v.trial.until)))) return null;
   if (v.trend !== undefined && typeof v.trend !== "boolean") return null;
   if (v.stableMinCents !== undefined && !num(v.stableMinCents, 1, 99.9)) return null;
   if (v.sizeLadder !== undefined && !(Array.isArray(v.sizeLadder) && v.sizeLadder.length >= 1 && v.sizeLadder.length <= 10 && v.sizeLadder.every((c: unknown) => num(c, 1, 100)))) return null;
-  if (v.lossDrop !== undefined && !(v.lossDrop && num(v.lossDrop.losses, 1, 20) && num(v.lossDrop.betCents, 1, 100) && typeof v.lossDrop.since === "string" && Number.isFinite(Date.parse(v.lossDrop.since)))) return null;
+  if (v.lossDrop !== undefined && !(v.lossDrop && num(v.lossDrop.losses, 1, 20) && num(v.lossDrop.betCents, 0, 100) && typeof v.lossDrop.since === "string" && Number.isFinite(Date.parse(v.lossDrop.since)))) return null;
   if (v.skip !== undefined && !(v.skip && num(v.skip.loCents, 1, 99) && num(v.skip.hiCents, 1, 99) && v.skip.loCents <= v.skip.hiCents)) return null;
   if (v.windows !== undefined) {
     if (!Array.isArray(v.windows) || v.windows.length > 6 || !v.windows.every((w) => w && num(w.minLeft, 3, 900) && num(w.maxLeft, 3, 900) && w.minLeft < w.maxLeft)) return null;
