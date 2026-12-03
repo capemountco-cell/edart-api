@@ -29,7 +29,7 @@ for o in d.get("orders", []):
 json.dump(store, open(STORE, "w"), indent=0)
 by = defaultdict(lambda: [0, 0, 0.0])
 for r in store.values():
-    k = min((1, 10, 25, 50, 100), key=lambda s: abs(s - r["betCents"]))
+    k = min((1, 10, 25, 50, 100, 200), key=lambda s: abs(s - r["betCents"]))
     by[k][0] += 1; by[k][1] += r["filled"] >= r["count"] - 1e-9; by[k][2] += r["filled"] / r["count"] if r["count"] else 0
 for r in sorted(store.values(), key=lambda r: r["t"])[-10:]:
     print(r["t"][11:19], r["ticker"], r["side"], f'{r["price"]}%', f'{r["betCents"]}c', "filled" if r["filled"] >= r["count"] - 1e-9 else f'filled {r["filled"]}/{r["count"]}')
