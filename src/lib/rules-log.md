@@ -617,3 +617,4 @@ natgas, FX and index markets settle on other shards, so their 1-cent orders had 
 filled on leftover cents). Since when: always, for non-crypto 1-cent tests; cost: missed test bets, no money lost.
 Fix: shardTransfers keeps SHARD_RESERVE_CENTS = $1 on each other shard (moves only the excess to crypto, and tops a
 shard back up to $1 from the crypto shard when it falls under 50c). Tests added.
+- 2026-12-02 4:10 PM PT: **research paused except longshots** (the user: "shouldn't we pause that and focus on Money-maker", chose "Keep longshots only": "it shows the most promise"). closeFavExtra[0] (15-min-before favourite, 54 crypto/daily series) and modelEdge `until` set to 2026-12-03 00:10 UTC. The last-seconds longshot test (closeFavExtra[2], 0.1-3%, 1c) keeps running until Dec 6. Money-maker unchanged.
