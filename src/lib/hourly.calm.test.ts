@@ -20,7 +20,7 @@ const ladder = (spread: number) => {
 describe("calm vs jumpy hour sizing (Dec 2 7:15 PM PT)", () => {
   test("the live rules carry the calm setting", () => {
     const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
-    expect(hourlyFavConfig(raw.hourlyFav)?.calm).toEqual({ maxWidthPct: 0.55, jumpyBetCents: 1, since: "2026-12-03T03:20:00Z" });
+    expect(hourlyFavConfig(raw.hourlyFav)?.calm).toEqual({ maxWidthPct: 0.55, jumpyBetCents: 10, since: "2026-12-03T03:20:00Z" });
   });
   test("bad calm settings are refused", () => {
     expect(hourlyFavConfig({ ...base, calm: { maxWidthPct: 0, jumpyBetCents: 1, since: base.calm!.since } })).toBeNull();
