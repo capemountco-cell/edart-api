@@ -245,7 +245,9 @@ export async function hourlyFavStep(
   const ms = (list.markets ?? []).filter((m) => Date.parse(m.close_time) / 1000 === closeSec && m.strike_type === "greater");
   const pick = pickFavourite(cfg, ms, spot);
   if (!pick) return { verdict: `hourly favourite: no strike within ${(cfg.strikeBand * 100).toFixed(0)}% with a side at ${cfg.loCents}-${cfg.hiCents}% (${ms.length} strikes)` };
-  const price = Math.ceil(pick.priceCents);
+  // After an unfilled try this hour (the ask moved), pay retryUpCents more on the next one (cfg.retryUpCents).
+  const missed = (orders.orders ?? []).some((o) => isHourlyFavFill(cfg, o) && Number(o.fill_count_fp ?? 0) === 0 && o.status !== "resting");
+  const price = Math.ceil(pick.priceCents) + (missed && cfg.retryUpCents ? cfg.retryUpCents : 0);
   const level = hourlyFavLevel(cfg, ctx.trades);
   // The user (Nov 30 6:50 PM: "I said bet low"): an optional hard cap per trade on top of the level.
   let betCents = Math.min(Math.floor(ctx.balanceCents * cfg.ladder[level - 1]!), hourlyFavCap(cfg, nowMs, ctx.trades));
@@ -261,7 +263,7 @@ export async function hourlyFavStep(
   if (count < 0.01) return { verdict: "hourly favourite: bet too small" };
   const order: Order = { ticker: pick.m.ticker, outcome: pick.side, action: "buy", count, priceCents: price };
   const placed = await place(creds, order, "hfav");
-  return { verdict: `hourly favourite: BUY ${pick.side.toUpperCase()} (${pick.side === "yes" ? "above" : "below"} ${pick.m.floor_strike}) ${pick.m.ticker} at ${price}%, ${count} contracts (Level ${level}${mood}), holding to the close`, order, filled: placed.filled };
+  return { verdict: `hourly favourite: BUY ${pick.side.toUpperCase()} (${pick.side === "yes" ? "above" : "below"} ${pick.m.floor_strike}) ${pick.m.ticker} at ${price}%${missed && cfg.retryUpCents ? ` (retry +${cfg.retryUpCents})` : ""}, ${count} contracts (Level ${level}${mood}), holding to the close`, order, filled: placed.filled };
 }
 
 /** The timings the near-close favourite buys at: cfg.windows when set, else its single minLeft-maxLeft window. */
