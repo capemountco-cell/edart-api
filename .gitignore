@@ -31,3 +31,4 @@ dist-ssr
 *.sln
 *.sw?
 scripts/monitor/tape/
+scripts/monitor/paper_longshot.json
