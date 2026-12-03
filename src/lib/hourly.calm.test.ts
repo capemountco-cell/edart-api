@@ -1,0 +1,45 @@
+import { describe, expect, test } from "vitest";
+import { readFileSync } from "node:fs";
+import { hourlyFavConfig, hourlyFavLevel, hourlyFavCap, ladderWidthPct, isCalmTestTrade, type HourlyFav } from "./hourly";
+
+const base: HourlyFav = { series: "KXBTCD", until: "2026-12-07T08:00:00Z", loCents: 90, hiCents: 95, minLeft: 840, maxLeft: 900, strikeBand: 0.02, ladder: [0.045, 0.0675, 0.09, 0.1, 0.12, 0.14, 0.16, 0.18, 0.2, 0.22, 0.24, 0.26], startLevel: 6, stepUp: 1, jumpAfterWins: 2, since: "2026-11-30T01:40:00Z", maxBetCents: 1,
+  capLadder: { steps: [200, 400, 600, 800, 1000], since: "2026-12-02T17:05:00Z", windowSince: "2026-12-02T03:00:00Z", losses: 2, window: 10, stopLossCents: 4000 },
+  calm: { maxWidthPct: 0.55, jumpyBetCents: 1, since: "2026-12-03T03:20:00Z" } };
+// A ladder of YES mids around 60,000: `spread` dollars between the 90% and 10% strikes.
+const ladder = (spread: number) => {
+  const out = [];
+  for (let k = 59000; k <= 61000; k += 50) {
+    const z = (k - 60000) / (spread / 2.563); // 10%-90% = 2.563 sd
+    const p = 100 / (1 + Math.exp(1.702 * z));
+    const b = Math.max(0, p - 1) / 100, a = Math.min(100, p + 1) / 100;
+    out.push({ ticker: `KXBTCD-26DEC0300-T${k - 0.01}`, close_time: "2026-12-03T05:00:00Z", open_time: "2026-12-03T04:00:00Z", strike_type: "greater", floor_strike: k - 0.01, yes_bid_dollars: b.toFixed(2), yes_ask_dollars: a.toFixed(2) });
+  }
+  return out;
+};
+
+describe("calm vs jumpy hour sizing (Dec 2 7:15 PM PT)", () => {
+  test("the live rules carry the calm setting", () => {
+    const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
+    expect(hourlyFavConfig(raw.hourlyFav)?.calm).toEqual({ maxWidthPct: 0.55, jumpyBetCents: 1, since: "2026-12-03T03:20:00Z" });
+  });
+  test("bad calm settings are refused", () => {
+    expect(hourlyFavConfig({ ...base, calm: { maxWidthPct: 0, jumpyBetCents: 1, since: base.calm!.since } })).toBeNull();
+    expect(hourlyFavConfig({ ...base, calm: { maxWidthPct: 0.55, jumpyBetCents: 1, since: "x" } })).toBeNull();
+  });
+  test("ladder width: narrow vs wide", () => {
+    const narrow = ladderWidthPct(ladder(240)); // 0.4% of 60,000
+    const wide = ladderWidthPct(ladder(480)); // 0.8%
+    expect(narrow).toBeGreaterThan(0.3); expect(narrow).toBeLessThan(0.5);
+    expect(wide).toBeGreaterThan(0.7); expect(wide).toBeLessThan(0.9);
+    expect(ladderWidthPct(ladder(240).slice(0, 3))).toBeNull();
+  });
+  test("1-cent jumpy bets stay out of the level and the cap ladder", () => {
+    const big = (h: string, p: number) => ({ ticker: `KXBTCD-26DEC03${h}-T1`, boughtAtCents: 92, profitCents: p, openedAt: `2026-12-03T${h}:45:00Z`, costCents: 900 });
+    const tiny = (h: string, p: number) => ({ ticker: `KXBTCD-26DEC03${h}-T1`, boughtAtCents: 92, profitCents: p, openedAt: `2026-12-03T${h}:45:00Z`, costCents: 0.93 });
+    expect(isCalmTestTrade(base, tiny("04", -0.94))).toBe(true);
+    expect(isCalmTestTrade(base, big("04", 80))).toBe(false);
+    const trades = [big("01", 80), big("02", 80), tiny("04", -0.94), tiny("05", -0.94)];
+    expect(hourlyFavLevel(base, trades)).toBe(12); // the two 1-cent losses don't break the streak
+    expect(hourlyFavCap(base, Date.parse("2026-12-03T06:00:00Z"), trades)).toBe(600); // nor count as ladder losses
+  });
+});

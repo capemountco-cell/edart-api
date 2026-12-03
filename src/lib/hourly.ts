@@ -140,6 +140,37 @@ export function pickFavourite(cfg: HourlyFav, ms: RawMarket[], spot: number): { 
   return ok[0] ?? null;
 }
 
+/** The strike where the YES mid-price ladder (sorted by strike, mids falling) crosses `lvl` (0-100), interpolated. */
+function ladderCross(lad: [number, number][], lvl: number): number | null {
+  for (let i = 0; i + 1 < lad.length; i++) {
+    const [k1, m1] = lad[i]!, [k2, m2] = lad[i + 1]!;
+    if (m1 >= lvl && lvl >= m2 && m1 !== m2) return k1 + ((m1 - lvl) / (m1 - m2)) * (k2 - k1);
+  }
+  return null;
+}
+
+/** How jumpy the market expects the hour to be: the distance between the strikes priced 90% and 10% YES, as a % of the
+ * implied Bitcoin level (the 50% strike). Null when the ladder can't tell. Dec 2 replay (599 hours): under 0.55% the
+ * 90-95% favourite won 97% (+4c per $1), at 0.55%+ 91% (-2c per $1), in both halves. */
+export function ladderWidthPct(ms: RawMarket[]): number | null {
+  const lad: [number, number][] = [];
+  for (const m of ms) {
+    const b = cents(m.yes_bid_dollars), a = cents(m.yes_ask_dollars);
+    if (typeof m.floor_strike !== "number" || b === null || a === null) continue;
+    lad.push([m.floor_strike, (b + a) / 2]);
+  }
+  if (lad.length < 5) return null;
+  lad.sort((x, y) => x[0] - y[0]);
+  const L = ladderCross(lad, 50), k90 = ladderCross(lad, 90), k10 = ladderCross(lad, 10);
+  if (L === null || k90 === null || k10 === null || L <= 0) return null;
+  return ((k10 - k90) / L) * 100;
+}
+
+/** A jumpy-hour 1-cent bet (cfg.calm): kept out of the level and the cap ladder so a 1-cent result doesn't move them. */
+export function isCalmTestTrade(cfg: HourlyFav, t: { openedAt: string; costCents?: number }): boolean {
+  return !!cfg.calm && t.openedAt >= cfg.calm.since && typeof t.costCents === "number" && t.costCents <= cfg.calm.jumpyBetCents * 2 + 1;
+}
+
 /** Trades across midnight for the hourly favourite's level and cap ladder (Dec 2 12:45 AM PT: the day ledger restarts at
  * midnight PT, so the ladder fell from $1.00 back to $0.25 after three wins). Recent trades plus today's, one per trade. */
 export function mergeTrades<T extends { ticker: string; openedAt: string }>(recent: T[], today: T[]): T[] {
@@ -151,9 +182,9 @@ export function mergeTrades<T extends { ticker: string; openedAt: string }>(rece
 
 /** The trial's step. Null outside its window (quiet); otherwise what it did or why it didn't buy. */
 /** The trial's level: startLevel, plus stepUp for each win in a row since the last loss (its own trades since `since`). */
-export function hourlyFavLevel(cfg: HourlyFav, trades: { ticker: string; boughtAtCents: number; profitCents: number; openedAt: string }[]): number {
+export function hourlyFavLevel(cfg: HourlyFav, trades: { ticker: string; boughtAtCents: number; profitCents: number; openedAt: string; costCents?: number }[]): number {
   const mine = trades
-    .filter((t) => t.ticker.startsWith(`${cfg.series}-`) && t.boughtAtCents >= cfg.loCents - 5 && t.openedAt >= cfg.since)
+    .filter((t) => t.ticker.startsWith(`${cfg.series}-`) && t.boughtAtCents >= cfg.loCents - 5 && t.openedAt >= cfg.since && !isCalmTestTrade(cfg, t))
     .sort((a, b) => b.openedAt.localeCompare(a.openedAt));
   let wins = 0;
   for (const t of mine) { if (t.profitCents > 0) wins++; else break; }
@@ -163,12 +194,12 @@ export function hourlyFavLevel(cfg: HourlyFav, trades: { ticker: string; boughtA
 }
 
 /** The per-trade cap now: a live trial's cap (at most $1, until its end) replaces maxBetCents; otherwise maxBetCents. */
-export function hourlyFavCap(cfg: HourlyFav, nowMs: number, trades: { ticker: string; profitCents: number; openedAt: string }[] = []): number {
+export function hourlyFavCap(cfg: HourlyFav, nowMs: number, trades: { ticker: string; profitCents: number; openedAt: string; costCents?: number }[] = []): number {
   if (cfg.trial && nowMs < Date.parse(cfg.trial.until)) return cfg.trial.maxBetCents;
   const lad = cfg.capLadder;
   if (lad) {
     // The ladder's own trades (this series, since it started), oldest first.
-    const series = trades.filter((t) => t.ticker.startsWith(`${cfg.series}-`)).sort((a, b) => a.openedAt.localeCompare(b.openedAt));
+    const series = trades.filter((t) => t.ticker.startsWith(`${cfg.series}-`) && !isCalmTestTrade(cfg, t)).sort((a, b) => a.openedAt.localeCompare(b.openedAt));
     const mine = series.filter((t) => t.openedAt >= lad.since);
     const recent = series.filter((t) => t.openedAt >= (lad.windowSince ?? lad.since)).slice(-lad.window);
     // Too many losses lately: back to the normal (1 cent) cap until the ladder is restarted.
@@ -184,7 +215,7 @@ export function hourlyFavCap(cfg: HourlyFav, nowMs: number, trades: { ticker: st
 
 export async function hourlyFavStep(
   creds: KalshiCredentials, nowMs: number, cfg: HourlyFav | null,
-  ctx: { balanceCents: number; trades: { ticker: string; boughtAtCents: number; profitCents: number; openedAt: string }[]; blocked: string | null; held: [string, { side: string; entryCents: number }][] },
+  ctx: { balanceCents: number; trades: { ticker: string; boughtAtCents: number; profitCents: number; openedAt: string; costCents?: number }[]; blocked: string | null; held: [string, { side: string; entryCents: number }][] },
 ): Promise<{ verdict: string; order?: Order; filled?: number } | null> {
   if (!cfg || nowMs >= Date.parse(cfg.until) + 15 * 60_000) return null;
   const closeSec = Math.ceil(nowMs / 3_600_000) * 3600;
@@ -217,12 +248,20 @@ export async function hourlyFavStep(
   const price = Math.ceil(pick.priceCents);
   const level = hourlyFavLevel(cfg, ctx.trades);
   // The user (Nov 30 6:50 PM: "I said bet low"): an optional hard cap per trade on top of the level.
-  const betCents = Math.min(Math.floor(ctx.balanceCents * cfg.ladder[level - 1]!), hourlyFavCap(cfg, nowMs, ctx.trades));
+  let betCents = Math.min(Math.floor(ctx.balanceCents * cfg.ladder[level - 1]!), hourlyFavCap(cfg, nowMs, ctx.trades));
+  // Calm vs jumpy hour (cfg.calm): a wide ladder (or one that can't be read) bets jumpyBetCents only.
+  let mood = "";
+  if (cfg.calm) {
+    const w = ladderWidthPct(ms);
+    const calm = w !== null && w < cfg.calm.maxWidthPct;
+    if (!calm) betCents = Math.min(betCents, cfg.calm.jumpyBetCents);
+    mood = `, ${calm ? "calm" : "jumpy"} hour (width ${w === null ? "unknown" : w.toFixed(2) + "%"})`;
+  }
   const count = Math.floor((betCents / price) * 100) / 100;
   if (count < 0.01) return { verdict: "hourly favourite: bet too small" };
   const order: Order = { ticker: pick.m.ticker, outcome: pick.side, action: "buy", count, priceCents: price };
   const placed = await place(creds, order, "hfav");
-  return { verdict: `hourly favourite: BUY ${pick.side.toUpperCase()} (${pick.side === "yes" ? "above" : "below"} ${pick.m.floor_strike}) ${pick.m.ticker} at ${price}%, ${count} contracts (Level ${level}), holding to the close`, order, filled: placed.filled };
+  return { verdict: `hourly favourite: BUY ${pick.side.toUpperCase()} (${pick.side === "yes" ? "above" : "below"} ${pick.m.floor_strike}) ${pick.m.ticker} at ${price}%, ${count} contracts (Level ${level}${mood}), holding to the close`, order, filled: placed.filled };
 }
 
 /** The timings the near-close favourite buys at: cfg.windows when set, else its single minLeft-maxLeft window. */
