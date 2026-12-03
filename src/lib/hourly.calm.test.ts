@@ -43,3 +43,11 @@ describe("calm vs jumpy hour sizing (Dec 2 7:15 PM PT)", () => {
     expect(hourlyFavCap(base, Date.parse("2026-12-03T06:00:00Z"), trades)).toBe(600); // nor count as ladder losses
   });
 });
+
+describe("+1c retry after a miss (Dec 2 8:10 PM PT)", () => {
+  test("live rules carry it; out-of-range refused", () => {
+    const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
+    expect(hourlyFavConfig(raw.hourlyFav)?.retryUpCents).toBe(1);
+    expect(hourlyFavConfig({ ...base, retryUpCents: 5 })).toBeNull();
+  });
+});

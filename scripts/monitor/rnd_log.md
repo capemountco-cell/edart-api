@@ -470,3 +470,12 @@ Kalshi public trades, last 24 h, 15-minute gold and EUR/USD (BCH/ADA/TON returne
 at 1-3% in the final 5-35 s of each market, held to settlement. n=94, won 5 (5.3%) vs avg price 1.9%; Wilson low 2.3%
 (> price); about +68c per $1 after taker fees; halves 2/47 and 3/47 won. One day, 5 wins: needs live fills to confirm.
 1-cent test built (closeFavExtra, 17 series, 5-35 s, 1-3%), merged, waiting on the user's go to deploy.
+
+## 2026-12-02 evening: hourly favourite deep replay (31 days, Nov 2 - Dec 3; scratchpad conf2/, swing/)
+- Bot rule (strike within 2%, price nearest 92.5c, 15 min left): BTC 590-599 bets, 94.3% won at 92.9c avg, +1.0-1.1c per $1 (halves +1.1 / +1.1).
+- Ladder width (90%->10% strike distance / level) < 0.55%: 97.1-97.5% won, +4.0 / +4.7c; >= 0.55%: 90-92.5% won, -3.5 / -0.9c. Cut chosen post hoc. Out of sample on ETH/SOL/HYPE/BNB: NOT confirmed (rule loses there; HYPE -9.5c). Shipped as "calm full, jumpy 1c" (PR #412), BTC only.
+- Streaks: runs test z=+0.71 (no clustering); 94.9% won after 8+ wins. No streak sizing.
+- Entry time 20/15/10/5 min: differences within noise (SE ~1.4c per half); width split only works at 15 min.
+- Fill slippage: a +1c retry fills ~61% of misses; narrow hours stay +3.0 / +3.6c per $1. Shipped as retryUpCents 1.
+- Exits: stop-loss and take-profit (98c, 99c, +2c, +5c) all worse than holding in narrow hours (bid touched 99c in 558/590, 557 won). Not shipped (the user agreed).
+- Swing trading cheap strikes (216 variants, momentum and mean reversion, buy ask / sell bid, fees both sides): no robust rule; cheap strikes win less than their price (5-10c: 4.1% vs 6.0c). Round trip costs 16-28% of stake at 5-25c.
