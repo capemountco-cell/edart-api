@@ -13,11 +13,16 @@ import json, os, sys, time, urllib.request, datetime as dt
 
 SERIES = ["KXGOLD15M", "KXCOPPER15M", "KXNATGAS15M", "KXCOFFEE15M", "KXINX15M", "KXNDQ15M", "KXDJIA15M", "KX10YRRATE15M",
           "KXEURUSD15M", "KXGBPUSD15M", "KXAUDUSD15M", "KXUSDJPY15M", "KXUSDCAD15M", "KXUSDMXN15M", "KXBCH15M", "KXADA15M", "KXTON15M"]
-START = dt.datetime.fromisoformat(os.environ.get("PAPER_START", "2026-12-03T03:25:00+00:00"))
+# --fav (the user, Dec 2 10:35 PM PT): the opposite side, the 97-99.9% favourite in the same last 5-35 s, $1 paper per bet.
+FAV = "--fav" in sys.argv
+if FAV: sys.argv.remove("--fav")
+START = dt.datetime.fromisoformat(os.environ.get("PAPER_START", "2026-12-03T06:40:00+00:00" if FAV else "2026-12-03T03:25:00+00:00"))
 API = "https://api.elections.kalshi.com/trade-api/v2"
-CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "paper_longshot.json")
-LO, HI, MIN_LEFT, MAX_LEFT, BET = 0.1, 3.0, 5, 35, 1.0  # cents, seconds, cents
-FEE = 0.07  # cents per 1-cent bet, as seen on the real bets (1.07c cost)
+CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "paper_fav.json" if FAV else "paper_longshot.json")
+LO, HI = (97.0, 99.9) if FAV else (0.1, 3.0)  # cents
+MIN_LEFT, MAX_LEFT = 5, 35  # seconds
+BET = 100.0 if FAV else 1.0  # cents staked per paper bet
+FEE = None  # Kalshi fee 0.07*p*(1-p) per contract, computed per bet
 
 
 def get(path):
@@ -69,11 +74,19 @@ def main():
     json.dump(cache, open(CACHE, "w"), indent=0)
     bets = [(tk, c) for tk, c in cache.items() if c.get("bet") and c.get("done") and ts(c["close"]) >= since]
     won = [(tk, c) for tk, c in bets if c["bet"]["side"] == c["result"]]
-    pnl = sum((BET / c["bet"]["price"]) * 100 if c["bet"]["side"] == c["result"] else 0 for _, c in bets) - len(bets) * (BET + FEE)
+    def one(c):
+        p = c["bet"]["price"] / 100; n = BET / 100 / p  # contracts
+        fee = 0.07 * n * p * (1 - p) * 100  # cents
+        return (n * 100 - BET if c["bet"]["side"] == c["result"] else -BET) - fee
+    pnl = sum(one(c) for _, c in bets)
     pend = sum(1 for c in cache.values() if c.get("bet") and not c.get("done"))
-    print(f"PAPER longshot since {since:%Y-%m-%d %H:%M} UTC: {len(bets)} bets, {len(won)} won, {pnl:+.1f}c ({pend} awaiting settlement)")
-    for tk, c in won:
-        print(f"  WIN {tk} {c['bet']['side']} at {c['bet']['price']}% -> pays ${BET / c['bet']['price']:.2f} on 1c")
+    print(f"PAPER {'favourite 97-99.9% ($1 each)' if FAV else 'longshot'} since {since:%Y-%m-%d %H:%M} UTC: {len(bets)} bets, {len(won)} won, {pnl:+.1f}c ({pend} awaiting settlement)")
+    if FAV:
+        for tk, c in bets:
+            if c["bet"]["side"] != c["result"]: print(f"  LOSS {tk} {c['bet']['side']} at {c['bet']['price']}% -> -$1")
+    else:
+        for tk, c in won:
+            print(f"  WIN {tk} {c['bet']['side']} at {c['bet']['price']}% -> pays ${BET / c['bet']['price']:.2f} on 1c")
 
 
 if __name__ == "__main__":
