@@ -34,3 +34,21 @@ describe("steady-favourite at $1, back to 1c after 3 losses in a row (Dec 3 10:4
     expect(closeFavBet(cfg, now, [t(0, -100), t(15, -100), t(30, -1, "KXGOLD15M-Z", 2)])).toBe(100); // a 2% longshot isn't this test
   });
 });
+
+describe("steady-favourite size ladder", () => {
+  it("tries each size in turn, and lossDrop still wins", async () => {
+    const { closeFavBet } = await import("./hourly");
+    const cfg = { series: ["KXGOLD15M"], until: "2026-12-10T08:00:00Z", loCents: 97, hiCents: 99.9, minLeft: 5, maxLeft: 35, betCents: 100, sizeLadder: [1, 10, 25, 50, 100], lossDrop: { losses: 3, betCents: 1, since: "2026-12-03T18:45:00Z" } };
+    const now = Date.parse("2026-12-03T21:00:00Z");
+    expect([0, 1, 2, 3, 4, 5].map((k) => closeFavBet(cfg, now, [], k))).toEqual([1, 10, 25, 50, 100, 1]);
+    const lost = (m: number) => ({ ticker: "KXGOLD15M-X" + m, boughtAtCents: 99, profitCents: -50, openedAt: new Date(now - m * 60000).toISOString() });
+    expect(closeFavBet(cfg, now, [lost(1), lost(2), lost(3)], 4)).toBe(1);
+  });
+  it("live config has the ladder and the parser accepts it", async () => {
+    const raw = JSON.parse((await import("node:fs")).readFileSync("src/lib/rules.json", "utf8")) as { closeFavExtra: Record<string, unknown>[] };
+    const live = closeFavConfig(raw.closeFavExtra[3]);
+    expect(live?.sizeLadder).toEqual([1, 10, 25, 50, 100]);
+    expect(closeFavConfig({ ...raw.closeFavExtra[3], sizeLadder: [1, 150] })).toBeNull();
+    expect(closeFavConfig({ ...raw.closeFavExtra[3], sizeLadder: [] })).toBeNull();
+  });
+});
