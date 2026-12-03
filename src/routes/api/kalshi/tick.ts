@@ -228,7 +228,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
             ? modelEdgeStep(creds, now, RULES.modelEdge, { blocked }).catch((e: unknown) => ["model-edge error: " + message(e)])
             : Promise.resolve(null);
           const cfavP = fromRunner
-            ? Promise.all(cfAll.map((c) => closeFavStep(creds, now, c, { blocked, held: [...held0] }).catch((e: unknown) => ["close favourite error: " + message(e)]))).then((r) => { const f = r.flatMap((x) => x ?? []); return f.length ? f : null; })
+            ? Promise.all(cfAll.map((c) => closeFavStep(creds, now, c, { blocked, held: [...held0], trades: ledger.trades }).catch((e: unknown) => ["close favourite error: " + message(e)]))).then((r) => { const f = r.flatMap((x) => x ?? []); return f.length ? f : null; })
             : Promise.resolve(null);
           const favP = fromRunner
             ? recentTrades(creds, RULES.drawdownStop?.days ?? 7).catch(() => [] as Trade[]).then((recent) => hourlyFavStep(creds, now, FAV, { balanceCents: balance, trades: mergeTrades(recent, ledger.trades), blocked, held: [...held0] })).catch((e: unknown) => ({ verdict: `hourly favourite error: ${message(e)}` }))
