@@ -466,7 +466,7 @@ export function hourlyFavConfig(raw: unknown): HourlyFav | null {
 /** Near-close favourite trial (the user, Nov 30 9:20 AM PT: "Gold, oil and silver should also be tied to a live test right
  * now"; research replay: WTI 15-minute, side at 90-95% with 3 min left, held to settle, 33 of 33, +6.8c per $1, halves
  * +7.2 / +6.5; gold had nothing positive). Kalshi prices only (no spot feed), flat betCents, one per market, until `until`. */
-export type CloseFav = { series: string[]; until: string; loCents: number; hiCents: number; minLeft: number; maxLeft: number; betCents: number; /** Extra timings side by side, each its own trade per market (disjoint, 20-900 s). */ windows?: { minLeft: number; maxLeft: number }[]; /** A price range inside lo-hi not to buy (inclusive; Dec 1: the underdog test's losing 5-10% range). */ skip?: { loCents: number; hiCents: number }; /** A time-boxed bet size that replaces betCents until `until` (Dec 2 6:05 AM PT, the user: research at $0.50 for the next hour). */ trial?: { betCents: number; until: string }; /** false: no price-trend coin-flip (Dec 2 1:46 PM PT: the last-seconds longshot test skipped every longshot whose price had just fallen, i.e. half its candidates). */ trend?: boolean };
+export type CloseFav = { series: string[]; until: string; loCents: number; hiCents: number; minLeft: number; maxLeft: number; betCents: number; /** Extra timings side by side, each its own trade per market (disjoint, 20-900 s). */ windows?: { minLeft: number; maxLeft: number }[]; /** A price range inside lo-hi not to buy (inclusive; Dec 1: the underdog test's losing 5-10% range). */ skip?: { loCents: number; hiCents: number }; /** A time-boxed bet size that replaces betCents until `until` (Dec 2 6:05 AM PT, the user: research at $0.50 for the next hour). */ trial?: { betCents: number; until: string }; /** false: no price-trend coin-flip (Dec 2 1:46 PM PT: the last-seconds longshot test skipped every longshot whose price had just fallen, i.e. half its candidates). */ trend?: boolean; /** Buy only a favourite whose price a minute ago was already this high or more (Dec 3 study: 97%+ that was 95%+ a minute earlier won 99.6% of 1,214; ones that had just jumped lost far more). Unknown earlier price: no buy. */ stableMinCents?: number };
 
 export function closeFavConfig(raw: unknown): CloseFav | null {
   const v = raw as Partial<CloseFav> | null | undefined;
@@ -476,12 +476,14 @@ export function closeFavConfig(raw: unknown): CloseFav | null {
   if (typeof v.until !== "string" || !Number.isFinite(Date.parse(v.until))) return null;
   // 1-99 (Nov 30 6:35 PM PT: the underdog test buys the 5-10% side, the user: "Yes start it").
   // From 0.1 (Dec 2 2:20 PM PT, the user: the longshot test buys sub-1% sides; Kalshi quotes 0.1c steps).
-  if (!num(v.loCents, 0.1, 99) || !num(v.hiCents, 1, 99) || v.loCents! > v.hiCents!) return null;
+  // hiCents to 99.9 (Dec 3: the steady-favourite test buys 97-99.9% sides; Kalshi quotes 0.1c steps on these markets).
+  if (!num(v.loCents, 0.1, 99) || !num(v.hiCents, 1, 99.9) || v.loCents! > v.hiCents!) return null;
   // From 3 s (Dec 2 10:40 AM PT: the last-seconds longshot test buys with 5-35 s left).
   if (!num(v.minLeft, 3, 900) || !num(v.maxLeft, 3, 900) || v.minLeft! > v.maxLeft!) return null;
   if (!num(v.betCents, 1, 100)) return null;
   if (v.trial !== undefined && !(v.trial && num(v.trial.betCents, 1, 100) && typeof v.trial.until === "string" && Number.isFinite(Date.parse(v.trial.until)))) return null;
   if (v.trend !== undefined && typeof v.trend !== "boolean") return null;
+  if (v.stableMinCents !== undefined && !num(v.stableMinCents, 1, 99.9)) return null;
   if (v.skip !== undefined && !(v.skip && num(v.skip.loCents, 1, 99) && num(v.skip.hiCents, 1, 99) && v.skip.loCents <= v.skip.hiCents)) return null;
   if (v.windows !== undefined) {
     if (!Array.isArray(v.windows) || v.windows.length > 6 || !v.windows.every((w) => w && num(w.minLeft, 3, 900) && num(w.maxLeft, 3, 900) && w.minLeft < w.maxLeft)) return null;

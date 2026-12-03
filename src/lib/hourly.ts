@@ -25,7 +25,7 @@ export const HOURLY_TEST = {
 } as const;
 
 type RawMarket = { ticker: string; close_time: string; open_time: string; strike_type?: string; floor_strike?: number; yes_bid_dollars?: string; yes_ask_dollars?: string; status?: string };
-type Candle = { end_period_ts: number; yes_bid?: { close_dollars?: string }; yes_ask?: { close_dollars?: string } };
+export type Candle = { end_period_ts: number; yes_bid?: { close_dollars?: string }; yes_ask?: { close_dollars?: string } };
 
 const cents = (d: string | undefined) => (d === undefined || d === "" ? null : Math.round(Number(d) * 1000) / 10);
 const mid = (c: Candle) => {
@@ -303,6 +303,14 @@ export function trendVariant(group: string, closeSec: number): boolean {
   return h % 2 === 0;
 }
 
+/** The price of `side` about a minute ago from 1-minute candles (the last candle that ended 55+ s before now): YES at the
+ * ask, NO at 100 - YES bid. Null when there's no such candle. */
+export function priceMinuteAgo(cs: Candle[], side: "yes" | "no", nowMs: number): number | null {
+  const ago = cs.filter((b) => b.end_period_ts * 1000 <= nowMs - 55_000).pop();
+  const yb = ago ? cents(ago.yes_bid?.close_dollars) : null, ya = ago ? cents(ago.yes_ask?.close_dollars) : null;
+  return side === "yes" ? ya : yb === null ? null : Math.round((100 - yb) * 10) / 10;
+}
+
 /** How many time slots the near-close favourite spreads its series over (about 6 market reads per tick). */
 export function closeFavSlots(n: number): number {
   return Math.max(1, Math.ceil(n / 6));
@@ -379,15 +387,17 @@ export async function closeFavStep(
     const m = best.m, pick = best.pick!;
     // Price-trend variant: skip a favourite whose price dropped over the last minute (1-minute candles; one extra read,
     // only when there's something to buy). The other half (by market and close time) buys regardless, to compare.
-    if (cfg.trend !== false && trendVariant(group, closeSec)) {
+    const useTrend = cfg.trend !== false && trendVariant(group, closeSec);
+    if (useTrend || cfg.stableMinCents !== undefined) {
       const cs = await kalshi<{ candlesticks?: Candle[] }>(creds, "GET", `/series/${series}/markets/${encodeURIComponent(m.ticker)}/candlesticks?start_ts=${Math.floor(nowMs / 1000) - 180}&end_ts=${Math.ceil(nowMs / 1000)}&period_interval=1`).catch(() => ({ candlesticks: [] as Candle[] }));
-      const ago = (cs.candlesticks ?? []).filter((b) => b.end_period_ts * 1000 <= nowMs - 55_000).pop();
-      const yb = ago ? cents(ago.yes_bid?.close_dollars) : null, ya = ago ? cents(ago.yes_ask?.close_dollars) : null;
-      const before = pick.side === "yes" ? ya : yb === null ? null : 100 - yb;
-      if (before !== null && pick.price < before - 0.5) { out.push("close favourite " + series + ": trend variant skip, " + pick.side.toUpperCase() + " slipped " + before + "% -> " + pick.price + "% in the last minute"); continue; }
+      const before = priceMinuteAgo(cs.candlesticks ?? [], pick.side, nowMs);
+      if (useTrend && before !== null && pick.price < before - 0.5) { out.push("close favourite " + series + ": trend variant skip, " + pick.side.toUpperCase() + " slipped " + before + "% -> " + pick.price + "% in the last minute"); continue; }
+      // Steady-favourite filter (Dec 3): skip a favourite that wasn't already stableMinCents+ a minute ago (it just jumped).
+      if (cfg.stableMinCents !== undefined && (before === null || before < cfg.stableMinCents)) { out.push("close favourite " + series + ": not steady, " + pick.side.toUpperCase() + " " + (before === null ? "unknown" : before + "%") + " a minute ago -> " + pick.price + "% now"); continue; }
     }
     // Under 1%, the exact 0.1c-step price (Dec 2 2:20 PM PT): rounding 0.3% up to 1% would buy a third of the contracts.
-    const price = pick.price < 1 ? Math.max(0.1, Math.round(pick.price * 10) / 10) : Math.ceil(pick.price);
+    // Over 99% too (Dec 3, the steady-favourite test): rounding 99.4% up would ask for 100c, which can never pay.
+    const price = pick.price < 1 || pick.price > 99 ? Math.min(99.9, Math.max(0.1, Math.round(pick.price * 10) / 10)) : Math.ceil(pick.price);
     const count = Math.floor((closeFavBet(cfg, nowMs) / price) * 100) / 100;
     if (count < 0.01) continue;
     const order: Order = { ticker: m.ticker, outcome: pick.side, action: "buy", count, priceCents: price };

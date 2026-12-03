@@ -115,7 +115,8 @@ describe("close favourite (WTI near-close trial)", () => {
     expect(raw.closeFav.hiCents).toBeLessThanOrEqual(95);
     expect([raw.closeFav.loCents, raw.closeFav.hiCents, raw.closeFav.betCents]).toEqual([3, 4, 1]);
     // (12:55 PM PT: closeFavExtra is reused for the hourly-favourite pattern on other markets, 90-95%, not the dropped band.)
-    for (const c of raw.closeFavExtra ?? []) expect(c.hiCents).toBeLessThanOrEqual(95);
+    // (Dec 3: the one exception is the steady-favourite test, 97-99.9% only when already 95%+ a minute before, 1 cent.)
+    for (const c of raw.closeFavExtra ?? []) if (c.stableMinCents === undefined) expect(c.hiCents).toBeLessThanOrEqual(95); else expect([c.betCents, c.stableMinCents]).toEqual([1, 95]);
   });
   test("the hourly-favourite pattern as a 1-cent test on other crypto hourly ladders and daily markets (15 min before the close, 90-95%)", async () => {
     const { closeFavConfig } = await import("./rules");
@@ -306,11 +307,11 @@ describe("last-seconds longshot 1-cent test (Dec 2 10:40 AM PT)", () => {
   test("rules.json: 1 cent, the 0.1-3% side, 5-35 s before a 15-minute close, never the main bot's coins", async () => {
     const { closeFavConfig } = await import("./rules");
     const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
-    const c = closeFavConfig(raw.closeFavExtra[raw.closeFavExtra.length - 1])!;
+    const c = closeFavConfig(raw.closeFavExtra[2])!;
     expect(c).not.toBeNull();
     expect([c.loCents, c.hiCents, c.minLeft, c.maxLeft, c.betCents]).toEqual([0.1, 3, 5, 35, 1]);
     expect(c.trend).toBe(false); // no price-trend skip for longshots
     for (const s of ["KXBTC15M", "KXETH15M", "KXSOL15M", "KXXRP15M", "KXBTCD"]) expect(c.series).not.toContain(s);
-    expect(closeFavConfig({ ...raw.closeFavExtra[raw.closeFavExtra.length - 1], minLeft: 1 })).toBeNull();
+    expect(closeFavConfig({ ...raw.closeFavExtra[2], minLeft: 1 })).toBeNull();
   });
 });
