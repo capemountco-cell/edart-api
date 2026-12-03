@@ -479,3 +479,11 @@ at 1-3% in the final 5-35 s of each market, held to settlement. n=94, won 5 (5.3
 - Fill slippage: a +1c retry fills ~61% of misses; narrow hours stay +3.0 / +3.6c per $1. Shipped as retryUpCents 1.
 - Exits: stop-loss and take-profit (98c, 99c, +2c, +5c) all worse than holding in narrow hours (bid touched 99c in 558/590, 557 won). Not shipped (the user agreed).
 - Swing trading cheap strikes (216 variants, momentum and mean reversion, buy ask / sell bid, fees both sides): no robust rule; cheap strikes win less than their price (5-10c: 4.1% vs 6.0c). Round trip costs 16-28% of stake at 5-25c.
+
+## 2026-12-03 7 AM PT: near-close favourite (90-99.9%, last 5-35 s) on the 17 longshot series, Nov 30 00:00 - Dec 3 6 AM PT
+n=2229 bets rebuilt from Kalshi public trades (first trade in the window at 90-99.9%), per $1 after fees, halves by time.
+- By price: 90-93% -2.8c (88.7% won), 93-96% -4.9c, 96-97% -2.2c, 97-98% -1.0c (halves +0.6/-2.5), 98-99% +0.7c (+0.7/+0.8), 99%+ +0.5c (+0.6/+0.3).
+- Stability (this side's price 60-120 s before): already 95%+ -> 99.1% won, +0.4c (+0.4/+0.4); was 80-90% -> 88.3% won, -6.9c (-5.3/-8.6); jumped 1-5 pts in the last ~min -> -4.5c both halves.
+- Streak/time of day/seconds left: nothing consistent.
+- Best rule: 97%+ AND already 95%+ 1-2 min before: n=1214, 99.59% won vs 98.91% avg price, Wilson low 99.04%, +0.61c per $1 (halves +0.8/+0.4), 5 losses. Fragile: +0.5c worse fills -> +0.2c, +1c -> -0.14c.
+- Next: paper test of that rule (paper_longshot.py --fav prints STABLE line) before any real money.

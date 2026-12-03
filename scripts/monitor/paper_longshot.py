@@ -56,15 +56,19 @@ def main():
                 if c and c.get("done"): continue
                 res = m.get("result") or ""
                 if c is None:
-                    tr = get(f"/markets/trades?ticker={tk}&min_ts={int(close.timestamp()) - MAX_LEFT}&max_ts={int(close.timestamp()) - MIN_LEFT}&limit=1000").get("trades", [])
+                    tr = get(f"/markets/trades?ticker={tk}&min_ts={int(close.timestamp()) - (120 if FAV else MAX_LEFT)}&max_ts={int(close.timestamp()) - MIN_LEFT}&limit=1000").get("trades", [])
                     tr.sort(key=lambda t: t["created_time"])
                     bet = None
                     for t in tr:
+                        if not (MIN_LEFT <= (close - ts(t["created_time"])).total_seconds() <= MAX_LEFT): continue
                         for side in ("yes", "no"):
                             p = float(t[f"{side}_price_dollars"]) * 100
                             if LO <= p <= HI:
                                 bet = {"side": side, "price": round(p, 2), "at": t["created_time"]}; break
                         if bet: break
+                    if bet and FAV:  # stability: this side's last trade 60-120 s before the close (Dec 3 study: 97%+ that was already 95%+ won 99.6%)
+                        early = [float(t[f"{bet['side']}_price_dollars"]) * 100 for t in tr if 60 <= (close - ts(t["created_time"])).total_seconds() <= 120]
+                        bet["early"] = round(early[-1], 2) if early else None
                     c = {"close": m["close_time"], "bet": bet}
                 if res in ("yes", "no"):
                     c["result"] = res; c["done"] = True
@@ -82,6 +86,9 @@ def main():
     pend = sum(1 for c in cache.values() if c.get("bet") and not c.get("done"))
     print(f"PAPER {'favourite 97-99.9% ($1 each)' if FAV else 'longshot'} since {since:%Y-%m-%d %H:%M} UTC: {len(bets)} bets, {len(won)} won, {pnl:+.1f}c ({pend} awaiting settlement)")
     if FAV:
+        st = [(tk, c) for tk, c in bets if c["bet"]["price"] >= 97 and (c["bet"].get("early") or 0) >= 95]
+        if st:
+            print(f"  STABLE 97%+ (was 95%+ 1-2 min before): {len(st)} bets, {sum(1 for _, c in st if c['bet']['side'] == c['result'])} won, {sum(one(c) for _, c in st):+.1f}c")
         for tk, c in bets:
             if c["bet"]["side"] != c["result"]: print(f"  LOSS {tk} {c['bet']['side']} at {c['bet']['price']}% -> -$1")
     else:
