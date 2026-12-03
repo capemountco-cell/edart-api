@@ -1,6 +1,6 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { hourlyFavConfig, hourlyFavLevel, hourlyFavCap, ladderWidthPct, isCalmTestTrade, type HourlyFav } from "./hourly";
+import { hourlyFavConfig, hourlyFavLevel, hourlyFavCap, ladderWidthPct, isCalmTestTrade, jumpyBet, jumpyWinStreak, type HourlyFav } from "./hourly";
 
 const base: HourlyFav = { series: "KXBTCD", until: "2026-12-07T08:00:00Z", loCents: 90, hiCents: 95, minLeft: 840, maxLeft: 900, strikeBand: 0.02, ladder: [0.045, 0.0675, 0.09, 0.1, 0.12, 0.14, 0.16, 0.18, 0.2, 0.22, 0.24, 0.26], startLevel: 6, stepUp: 1, jumpAfterWins: 2, since: "2026-11-30T01:40:00Z", maxBetCents: 1,
   capLadder: { steps: [200, 400, 600, 800, 1000], since: "2026-12-02T17:05:00Z", windowSince: "2026-12-02T03:00:00Z", losses: 2, window: 10, stopLossCents: 4000 },
@@ -20,7 +20,7 @@ const ladder = (spread: number) => {
 describe("calm vs jumpy hour sizing (Dec 2 7:15 PM PT)", () => {
   test("the live rules carry the calm setting", () => {
     const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
-    expect(hourlyFavConfig(raw.hourlyFav)?.calm).toEqual({ maxWidthPct: 0.55, jumpyBetCents: 10, since: "2026-12-03T03:20:00Z" });
+    expect(hourlyFavConfig(raw.hourlyFav)?.calm).toEqual({ maxWidthPct: 0.55, jumpyBetCents: 10, since: "2026-12-03T03:20:00Z", jumpyWinCents: 10, jumpyMaxCents: 180, jumpySmallAfterWins: 10, jumpySince: "2026-12-03T16:20:00Z" });
   });
   test("bad calm settings are refused", () => {
     expect(hourlyFavConfig({ ...base, calm: { maxWidthPct: 0, jumpyBetCents: 1, since: base.calm!.since } })).toBeNull();
@@ -49,5 +49,23 @@ describe("+1c retry after a miss (Dec 2 8:10 PM PT)", () => {
     const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
     expect(hourlyFavConfig(raw.hourlyFav)?.retryUpCents).toBe(1);
     expect(hourlyFavConfig({ ...base, retryUpCents: 5 })).toBeNull();
+  });
+});
+
+describe("jumpy hours: win about 10c until 10 jumpy wins in a row, then 10c (Dec 3 8:15 AM PT)", () => {
+  const cfg = { ...base, calm: { maxWidthPct: 0.55, jumpyBetCents: 10, since: "2026-12-03T03:20:00Z", jumpyWinCents: 10, jumpyMaxCents: 180, jumpySmallAfterWins: 10, jumpySince: "2026-12-03T16:20:00Z" } };
+  it("sizes the bet to win about 10c, capped at $1.80, and drops to 10c after 10 wins", () => {
+    expect(jumpyBet(cfg, 92, 0)).toBe(115);
+    expect(jumpyBet(cfg, 95, 3)).toBe(180); // 190 capped
+    expect(jumpyBet(cfg, 90, 9)).toBe(90);
+    expect(jumpyBet(cfg, 92, 10)).toBe(10);
+  });
+  it("counts jumpy wins in a row since jumpySince; a loss restarts; calm-size bets don't count", () => {
+    const t = (min: number, profit: number, cost: number) => ({ ticker: "KXBTCD-26DEC03-T1", boughtAtCents: 92, profitCents: profit, openedAt: new Date(Date.parse("2026-12-03T17:00:00Z") + min * 60000).toISOString(), costCents: cost });
+    expect(jumpyWinStreak(cfg, [t(0, 10, 116), t(60, 9, 115), t(120, 1, 11)])).toBe(3);
+    expect(jumpyWinStreak(cfg, [t(0, 10, 116), t(60, -115, 115), t(120, 9, 115)])).toBe(1);
+    expect(jumpyWinStreak(cfg, [t(0, 10, 116), t(60, 70, 1000)])).toBe(1);
+    expect(isCalmTestTrade(cfg, t(0, 10, 185))).toBe(true);
+    expect(isCalmTestTrade(cfg, t(0, 10, 200))).toBe(false);
   });
 });
