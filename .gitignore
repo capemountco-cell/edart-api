@@ -33,3 +33,4 @@ dist-ssr
 scripts/monitor/tape/
 scripts/monitor/paper_longshot.json
 scripts/monitor/paper_fav.json
+scripts/monitor/steady_orders.json

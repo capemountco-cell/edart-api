@@ -347,8 +347,11 @@ export function isCloseFavPosition(cfg: CloseFav | null | undefined, ticker: str
  * buy the side priced loCents-hiCents (YES at the ask, NO at 100 - YES bid), a flat betCents, once per market, held to
  * the close. Null when there's nothing to do (quiet). */
 /** The research bet now: a live trial's size until its end, else betCents. */
-export function closeFavBet(cfg: CloseFav, nowMs: number, trades: { ticker: string; boughtAtCents: number; profitCents: number; openedAt: string }[] = []): number {
-  const base = cfg.trial && nowMs < Date.parse(cfg.trial.until) ? cfg.trial.betCents : cfg.betCents;
+export function closeFavBet(cfg: CloseFav, nowMs: number, trades: { ticker: string; boughtAtCents: number; profitCents: number; openedAt: string }[] = [], key = 0): number {
+  // sizeLadder (Dec 3 12:05 PM PT, the user: "test up to $1 all denominations so we measure what was filled"): each
+  // attempt takes the next size in turn (key = the close's 15-minute index + the series' place), so every size gets tried.
+  const ladder = cfg.sizeLadder && cfg.sizeLadder.length ? cfg.sizeLadder[((key % cfg.sizeLadder.length) + cfg.sizeLadder.length) % cfg.sizeLadder.length]! : null;
+  const base = cfg.trial && nowMs < Date.parse(cfg.trial.until) ? cfg.trial.betCents : ladder ?? cfg.betCents;
   const d = cfg.lossDrop;
   if (!d) return base;
   // This entry's own trades (its series, bought in its band), newest first: losses in a row since lossDrop.since.
@@ -427,7 +430,7 @@ export async function closeFavStep(
     // Under 1%, the exact 0.1c-step price (Dec 2 2:20 PM PT): rounding 0.3% up to 1% would buy a third of the contracts.
     // Over 99% too (Dec 3, the steady-favourite test): rounding 99.4% up would ask for 100c, which can never pay.
     const price = pick.price < 1 || pick.price > 99 ? Math.min(99.9, Math.max(0.1, Math.round(pick.price * 10) / 10)) : Math.ceil(pick.price);
-    const count = Math.floor((closeFavBet(cfg, nowMs, ctx.trades) / price) * 100) / 100;
+    const count = Math.floor((closeFavBet(cfg, nowMs, ctx.trades, Math.floor(closeSec / 900) + cfg.series.indexOf(series)) / price) * 100) / 100;
     if (count < 0.01) continue;
     const order: Order = { ticker: m.ticker, outcome: pick.side, action: "buy", count, priceCents: price };
     const placed = await place(creds, order, "cfav");
