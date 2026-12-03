@@ -168,7 +168,28 @@ export function ladderWidthPct(ms: RawMarket[]): number | null {
 
 /** A jumpy-hour 1-cent bet (cfg.calm): kept out of the level and the cap ladder so a 1-cent result doesn't move them. */
 export function isCalmTestTrade(cfg: HourlyFav, t: { openedAt: string; costCents?: number }): boolean {
-  return !!cfg.calm && t.openedAt >= cfg.calm.since && typeof t.costCents === "number" && t.costCents <= cfg.calm.jumpyBetCents * 2 + 1;
+  // A jumpy-hour bet costs at most jumpyMaxCents (+ fees); calm bets start at the cap ladder's $2 step, so cost tells them apart.
+  const limit = cfg.calm?.jumpyMaxCents ? Math.max(cfg.calm.jumpyMaxCents, cfg.calm.jumpyBetCents) + 5 : (cfg.calm?.jumpyBetCents ?? 0) * 2 + 1;
+  return !!cfg.calm && t.openedAt >= cfg.calm.since && typeof t.costCents === "number" && t.costCents <= limit;
+}
+
+/** Jumpy-hour wins in a row (newest first, since calm.jumpySince); a jumpy loss ends the count. */
+export function jumpyWinStreak(cfg: HourlyFav, trades: { ticker: string; profitCents: number; openedAt: string; costCents?: number }[]): number {
+  const since = cfg.calm?.jumpySince;
+  if (!since) return 0;
+  const mine = trades.filter((t) => t.ticker.startsWith(`${cfg.series}-`) && t.openedAt >= since && isCalmTestTrade(cfg, t)).sort((a, b) => b.openedAt.localeCompare(a.openedAt));
+  let n = 0;
+  for (const t of mine) { if (t.profitCents > 0) n++; else break; }
+  return n;
+}
+
+/** The jumpy-hour bet: enough to win about jumpyWinCents at this price (capped at jumpyMaxCents) until jumpySmallAfterWins
+ * jumpy wins in a row, then jumpyBetCents. Without jumpyWinCents, always jumpyBetCents. */
+export function jumpyBet(cfg: HourlyFav, priceCents: number, streak: number): number {
+  const c = cfg.calm;
+  if (!c) return Infinity;
+  if (!c.jumpyWinCents || streak >= (c.jumpySmallAfterWins ?? Infinity) || priceCents >= 100) return c.jumpyBetCents;
+  return Math.min(c.jumpyMaxCents ?? c.jumpyBetCents, Math.ceil((c.jumpyWinCents * priceCents) / (100 - priceCents)));
 }
 
 /** Trades across midnight for the hourly favourite's level and cap ladder (Dec 2 12:45 AM PT: the day ledger restarts at
@@ -256,8 +277,9 @@ export async function hourlyFavStep(
   if (cfg.calm) {
     const w = ladderWidthPct(ms);
     const calm = w !== null && w < cfg.calm.maxWidthPct;
-    if (!calm) betCents = Math.min(betCents, cfg.calm.jumpyBetCents);
-    mood = `, ${calm ? "calm" : "jumpy"} hour (width ${w === null ? "unknown" : w.toFixed(2) + "%"})`;
+    const streak = calm ? 0 : jumpyWinStreak(cfg, ctx.trades);
+    if (!calm) betCents = Math.min(betCents, jumpyBet(cfg, price, streak));
+    mood = `, ${calm ? "calm" : "jumpy"} hour (width ${w === null ? "unknown" : w.toFixed(2) + "%"}${calm || !cfg.calm.jumpyWinCents ? "" : `, ${streak} jumpy wins in a row`})`;
   }
   const count = Math.floor((betCents / price) * 100) / 100;
   if (count < 0.01) return { verdict: "hourly favourite: bet too small" };
