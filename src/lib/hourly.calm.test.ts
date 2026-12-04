@@ -1,6 +1,6 @@
 import { describe, expect, test, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { hourlyFavConfig, hourlyFavLevel, hourlyFavCap, ladderWidthPct, isCalmTestTrade, jumpyBet, oneBetCents, untilLossFraction, jumpyWinStreak, type HourlyFav } from "./hourly";
+import { hourlyFavConfig, hourlyFavLevel, hourlyFavCap, ladderWidthPct, isCalmTestTrade, jumpyBet, oneBetCents, untilLossFraction, jumpyWinStreak, winStreak, streakCapCents, type HourlyFav } from "./hourly";
 
 const base: HourlyFav = { series: "KXBTCD", until: "2026-12-07T08:00:00Z", loCents: 90, hiCents: 95, minLeft: 840, maxLeft: 900, strikeBand: 0.02, ladder: [0.045, 0.0675, 0.09, 0.1, 0.12, 0.14, 0.16, 0.18, 0.2, 0.22, 0.24, 0.26], startLevel: 6, stepUp: 1, jumpAfterWins: 2, since: "2026-11-30T01:40:00Z", maxBetCents: 1,
   capLadder: { steps: [200, 400, 600, 800, 1000], since: "2026-12-02T17:05:00Z", windowSince: "2026-12-02T03:00:00Z", losses: 2, window: 10, stopLossCents: 4000 },
@@ -103,7 +103,7 @@ describe("50% until a loss (Dec 4 6:50 AM PT, the user)", () => {
   const t = (openedAt: string, profitCents: number) => ({ ticker: "KXBTCD-26DEC0411-T51999.99", openedAt, profitCents });
   test("live rules: 50% since 14:50 UTC", () => {
     const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
-    expect(hourlyFavConfig(raw.hourlyFav)?.untilLoss).toEqual({ fraction: 0.5, since: "2026-12-04T14:50:00Z", keepAfterLoss: true });
+    expect(hourlyFavConfig(raw.hourlyFav)?.untilLoss).toEqual({ fraction: 0.5, since: "2026-12-04T14:50:00Z", keepAfterLoss: true, maxStreak: 10, afterStreakCents: 1 });
   });
   test("50% while every money-maker trade since then won, off after the first loss", () => {
     const cfg = { ...base, untilLoss: { fraction: 0.5, since: "2026-12-04T14:50:00Z" } };
@@ -117,5 +117,24 @@ describe("50% until a loss (Dec 4 6:50 AM PT, the user)", () => {
   test("bad settings refused (max 50%)", () => {
     expect(hourlyFavConfig({ ...base, untilLoss: { fraction: 0.6, since: "2026-12-04T14:50:00Z" } })).toBeNull();
     expect(hourlyFavConfig({ ...base, untilLoss: { fraction: 0.5, since: "x" } })).toBeNull();
+  });
+});
+
+describe("streak cap: small bet after 10 wins in a row (Dec 4 1:15 PM PT, the user)", () => {
+  const t = (h: number, profitCents: number) => ({ ticker: `KXBTCD-26DEC04${String(h).padStart(2, "0")}-T1`, openedAt: `2026-12-04T${String(h).padStart(2, "0")}:45:10Z`, profitCents });
+  const cfg = { ...base, untilLoss: { fraction: 0.5, since: "2026-12-04T00:00:00Z", keepAfterLoss: true, maxStreak: 10, afterStreakCents: 1 } };
+  const wins = (n: number) => Array.from({ length: n }, (_, i) => t(i + 1, 30));
+  test("counts wins since the last loss", () => {
+    expect(winStreak(cfg, [t(0, -700), ...wins(3)])).toBe(3);
+    expect(winStreak(cfg, [...wins(3), t(5, -700)])).toBe(0);
+  });
+  test("1 cent from the 11th bet; a loss brings the share back", () => {
+    expect(streakCapCents(cfg, wins(9))).toBeNull();
+    expect(streakCapCents(cfg, wins(10))).toBe(1);
+    expect(streakCapCents(cfg, [...wins(12), t(13, -1)])).toBeNull();
+    expect(streakCapCents(base, wins(20))).toBeNull();
+  });
+  test("bad settings refused", () => {
+    expect(hourlyFavConfig({ ...base, untilLoss: { ...cfg.untilLoss, maxStreak: 0 } })).toBeNull();
   });
 });

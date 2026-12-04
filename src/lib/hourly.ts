@@ -193,6 +193,21 @@ export function untilLossFraction(cfg: HourlyFav, trades: { ticker: string; prof
   return lost ? null : u.fraction;
 }
 
+/** Money-maker wins in a row (this series, any size, newest first); a loss ends the count. */
+export function winStreak(cfg: HourlyFav, trades: { ticker: string; profitCents: number; openedAt: string }[]): number {
+  const mine = trades.filter((t) => t.ticker.startsWith(`${cfg.series}-`)).sort((a, b) => b.openedAt.localeCompare(a.openedAt));
+  let n = 0;
+  for (const t of mine) { if (t.profitCents > 0) n++; else break; }
+  return n;
+}
+
+/** The streak cap on the share (cfg.untilLoss.maxStreak): after that many wins in a row, the small bet in cents; else null. */
+export function streakCapCents(cfg: HourlyFav, trades: { ticker: string; profitCents: number; openedAt: string }[]): number | null {
+  const u = cfg.untilLoss;
+  if (!u?.maxStreak) return null;
+  return winStreak(cfg, trades) >= u.maxStreak ? (u.afterStreakCents ?? 1) : null;
+}
+
 /** The one-off fixed bet (cfg.oneBet) when this hour (closing at closeSec) is the one it names, else null. */
 export function oneBetCents(cfg: HourlyFav, closeSec: number): number | null {
   return cfg.oneBet && closeSec * 1000 === Date.parse(cfg.oneBet.close) ? cfg.oneBet.cents : null;
@@ -301,6 +316,11 @@ export async function hourlyFavStep(
   if (share !== null) {
     betCents = Math.min(Math.floor(ctx.balanceCents * share), 1000);
     mood += `, ${Math.round(share * 100)}% until a loss`;
+    const small = streakCapCents(cfg, ctx.trades);
+    if (small !== null) {
+      betCents = small;
+      mood += `, ${cfg.untilLoss!.maxStreak}+ wins in a row: small bet until a loss`;
+    }
   }
   const one = oneBetCents(cfg, closeSec);
   if (one !== null) {
