@@ -487,3 +487,9 @@ n=2229 bets rebuilt from Kalshi public trades (first trade in the window at 90-9
 - Streak/time of day/seconds left: nothing consistent.
 - Best rule: 97%+ AND already 95%+ 1-2 min before: n=1214, 99.59% won vs 98.91% avg price, Wilson low 99.04%, +0.61c per $1 (halves +0.8/+0.4), 5 losses. Fragile: +0.5c worse fills -> +0.2c, +1c -> -0.14c.
 - Next: paper test of that rule (paper_longshot.py --fav prints STABLE line) before any real money.
+
+## 2026-12-03 4:05 PM PT: steady-favourite variants (paper_ideas.py, Nov 30 - Dec 4, 17 longshot 15-min series, per $1 after fees, trade prices)
+- S-base 97-99.9%, 5-35 s left, 95%+ a minute before: n=1408, 99.5% won vs 98.8% price, +0.59c per $1 (halves +0.95 / +0.22).
+- S-cap same, capped at 99.5%: n=1218, 99.4% vs 98.7%, +0.66c per $1 (halves +1.08 / +0.23). Same total, fewer bets, a little more per $1.
+- S-early 97-99.5% bought 60-120 s left, 95%+ 2-4 min before: n=1401, 98.8% vs 98.4%, +0.25c per $1 (halves -0.21 / +0.71). Worse, and mixed halves: not worth it.
+- Live $2 fills so far: 1 of 6 filled in full (21% of contracts): size, not the edge, is the limit here.
