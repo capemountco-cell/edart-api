@@ -188,6 +188,7 @@ export function jumpyWinStreak(cfg: HourlyFav, trades: { ticker: string; profitC
 export function untilLossFraction(cfg: HourlyFav, trades: { ticker: string; profitCents: number; openedAt: string }[]): number | null {
   const u = cfg.untilLoss;
   if (!u) return null;
+  if (u.keepAfterLoss) return u.fraction;
   const lost = trades.some((t) => t.ticker.startsWith(`${cfg.series}-`) && t.openedAt >= u.since && t.profitCents <= 0);
   return lost ? null : u.fraction;
 }
