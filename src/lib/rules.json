@@ -164,7 +164,7 @@
   "drawdownStop": {
     "fraction": 0.4,
     "days": 7,
-    "since": "2026-11-30T17:58:00Z"
+    "since": "2026-12-04T22:40:00Z"
   },
   "cutGrace": {
     "graceSeconds": 0,
