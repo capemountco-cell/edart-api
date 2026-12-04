@@ -493,3 +493,9 @@ n=2229 bets rebuilt from Kalshi public trades (first trade in the window at 90-9
 - S-cap same, capped at 99.5%: n=1218, 99.4% vs 98.7%, +0.66c per $1 (halves +1.08 / +0.23). Same total, fewer bets, a little more per $1.
 - S-early 97-99.5% bought 60-120 s left, 95%+ 2-4 min before: n=1401, 98.8% vs 98.4%, +0.25c per $1 (halves -0.21 / +0.71). Worse, and mixed halves: not worth it.
 - Live $2 fills so far: 1 of 6 filled in full (21% of contracts): size, not the edge, is the limit here.
+
+## 2026-12-04 ~1:05 AM PT: money-maker by side ("stays above" YES vs "stays below" NO)
+Trigger: paper H-* picks since Dec 3 lost only on YES (YES 10/17, NO 31/31). Real money-maker (last 100 settlements): NO 13/13, YES 7/7.
+Replay (hourly_fav_scan.py, KXBTCD, Nov 24 09:00 - Nov 28 02:00 UTC, rate-limited so 78 hours, not 240):
+YES 41 trades, 92.7% won vs 92.3% price, -0.6c per $1; NO 37 trades, 94.6% won vs 92.7%, +0.9c per $1.
+Verdict: gap well within noise (2-3 losses each side). No change. Re-check on a longer replay before any side filter.
