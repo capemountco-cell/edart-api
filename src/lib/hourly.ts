@@ -183,6 +183,11 @@ export function jumpyWinStreak(cfg: HourlyFav, trades: { ticker: string; profitC
   return n;
 }
 
+/** The one-off fixed bet (cfg.oneBet) when this hour (closing at closeSec) is the one it names, else null. */
+export function oneBetCents(cfg: HourlyFav, closeSec: number): number | null {
+  return cfg.oneBet && closeSec * 1000 === Date.parse(cfg.oneBet.close) ? cfg.oneBet.cents : null;
+}
+
 /** The jumpy-hour bet: enough to win about jumpyWinCents at this price (capped at jumpyMaxCents) until jumpySmallAfterWins
  * jumpy wins in a row, then jumpyBetCents. Without jumpyWinCents, always jumpyBetCents. */
 export function jumpyBet(cfg: HourlyFav, priceCents: number, streak: number): number {
@@ -280,6 +285,12 @@ export async function hourlyFavStep(
     const streak = calm ? 0 : jumpyWinStreak(cfg, ctx.trades);
     if (!calm) betCents = Math.min(betCents, jumpyBet(cfg, price, streak));
     mood = `, ${calm ? "calm" : "jumpy"} hour (width ${w === null ? "unknown" : w.toFixed(2) + "%"}${calm || !cfg.calm.jumpyWinCents ? "" : `, ${streak} jumpy wins in a row`})`;
+  }
+  // One-off fixed bet for a single hour (cfg.oneBet), replacing every sizing rule above for that hour only.
+  const one = oneBetCents(cfg, closeSec);
+  if (one !== null) {
+    betCents = Math.min(one, Math.floor(ctx.balanceCents));
+    mood += ", one-off bet";
   }
   const count = Math.floor((betCents / price) * 100) / 100;
   if (count < 0.01) return { verdict: "hourly favourite: bet too small" };
