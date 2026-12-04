@@ -499,3 +499,9 @@ Trigger: paper H-* picks since Dec 3 lost only on YES (YES 10/17, NO 31/31). Rea
 Replay (hourly_fav_scan.py, KXBTCD, Nov 24 09:00 - Nov 28 02:00 UTC, rate-limited so 78 hours, not 240):
 YES 41 trades, 92.7% won vs 92.3% price, -0.6c per $1; NO 37 trades, 94.6% won vs 92.7%, +0.9c per $1.
 Verdict: gap well within noise (2-3 losses each side). No change. Re-check on a longer replay before any side filter.
+
+## 2026-12-04 1:40 PM PT: money-maker stop-loss study (after the 11:45 AM loss)
+stop_study.py on the live-rule replay (hourly_fav_scan logic, KXBTCD, 15 min before the hour, 90-95%), interim n=70 hours (69 won, 1 lost); sell at the first minute our bid's low reaches the stop, filled at min(stop, close) - 1 pt, taker fee.
+Per $1 after fees: hold +5.2c; stop 85% -5.4c (34 stopped, 33 would have won); 80% -5.4c; 75% -4.5c; 70% -4.1c; 60% -3.4c; 50% -0.8c; 40% -0.2c; 30% -0.1c.
+Half the winners dip to 85% before the close. Every stop is worse than holding. Kept: hold to the close. Replay continues to 336 h for more losses.
+11:45 AM bet path: bought 95%, bid never above 94% (no profit to take), 78% at 11:48, 60% at 11:50, back to 89% at 11:54, 41% at 11:57, 0% at the close (BTC $48,637 vs $48,700).
