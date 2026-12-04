@@ -103,7 +103,7 @@ describe("50% until a loss (Dec 4 6:50 AM PT, the user)", () => {
   const t = (openedAt: string, profitCents: number) => ({ ticker: "KXBTCD-26DEC0411-T51999.99", openedAt, profitCents });
   test("live rules: 50% since 14:50 UTC", () => {
     const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
-    expect(hourlyFavConfig(raw.hourlyFav)?.untilLoss).toEqual({ fraction: 0.5, since: "2026-12-04T14:50:00Z" });
+    expect(hourlyFavConfig(raw.hourlyFav)?.untilLoss).toEqual({ fraction: 0.5, since: "2026-12-04T14:50:00Z", keepAfterLoss: true });
   });
   test("50% while every money-maker trade since then won, off after the first loss", () => {
     const cfg = { ...base, untilLoss: { fraction: 0.5, since: "2026-12-04T14:50:00Z" } };
@@ -111,6 +111,8 @@ describe("50% until a loss (Dec 4 6:50 AM PT, the user)", () => {
     expect(untilLossFraction(cfg, [t("2026-12-04T14:45:30Z", -350), t("2026-12-04T15:45:10Z", 40)])).toBe(0.5); // loss before `since` ignored
     expect(untilLossFraction(cfg, [t("2026-12-04T15:45:10Z", 40), t("2026-12-04T16:45:10Z", -700)])).toBeNull();
     expect(untilLossFraction(base, [])).toBeNull();
+    const keep = { ...base, untilLoss: { fraction: 0.5, since: "2026-12-04T14:50:00Z", keepAfterLoss: true } };
+    expect(untilLossFraction(keep, [t("2026-12-04T16:45:10Z", -700)])).toBe(0.5); // 50% stays after a loss
   });
   test("bad settings refused (max 50%)", () => {
     expect(hourlyFavConfig({ ...base, untilLoss: { fraction: 0.6, since: "2026-12-04T14:50:00Z" } })).toBeNull();
