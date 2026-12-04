@@ -20,7 +20,7 @@ const ladder = (spread: number) => {
 describe("calm vs jumpy hour sizing (Dec 2 7:15 PM PT)", () => {
   test("the live rules carry the calm setting", () => {
     const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
-    expect(hourlyFavConfig(raw.hourlyFav)?.calm).toEqual({ maxWidthPct: 0.55, jumpyBetCents: 10, since: "2026-12-03T03:20:00Z", jumpyWinCents: 100, jumpyMaxCents: 500, jumpySmallAfterWins: 10, jumpySince: "2026-12-04T05:05:00Z" });
+    expect(hourlyFavConfig(raw.hourlyFav)?.calm).toEqual({ maxWidthPct: 0.55, jumpyBetCents: 10, since: "2026-12-03T03:20:00Z", jumpyWinCents: 100, jumpyMaxCents: 600, jumpySmallAfterWins: 10, jumpySince: "2026-12-04T05:05:00Z" });
   });
   test("bad calm settings are refused", () => {
     expect(hourlyFavConfig({ ...base, calm: { maxWidthPct: 0, jumpyBetCents: 1, since: base.calm!.since } })).toBeNull();
@@ -70,13 +70,14 @@ describe("jumpy hours: win about 10c until 10 jumpy wins in a row, then 10c (Dec
   });
 });
 
-describe("jumpy bet $5 (Dec 3 5:20 PM PT)", () => {
-  it("live config bets $5 at any 90-95% price until 10 jumpy wins, then 10c", async () => {
+describe("jumpy bet $6 ceiling (Dec 3 11:05 PM PT)", () => {
+  it("live config bets up to $6 at 90-95% until 10 jumpy wins, then 10c", async () => {
     const { jumpyBet } = await import("./hourly");
     const raw = JSON.parse((await import("node:fs")).readFileSync("src/lib/rules.json", "utf8"));
     const c = hourlyFavConfig(raw.hourlyFav)!;
-    for (const p of [90, 92, 93, 95]) expect(jumpyBet(c, p, 0)).toBe(500);
-    expect(jumpyBet(c, 93, 9)).toBe(500);
+    expect(jumpyBet(c, 90, 0)).toBe(600); // 100c x 90/10 = 900, capped at 600
+    for (const p of [92, 93, 95]) expect(jumpyBet(c, p, 0)).toBe(600);
+    expect(jumpyBet(c, 93, 9)).toBe(600);
     expect(jumpyBet(c, 93, 10)).toBe(10);
   });
 });
