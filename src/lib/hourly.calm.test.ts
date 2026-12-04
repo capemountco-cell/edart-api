@@ -1,6 +1,6 @@
 import { describe, expect, test, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { hourlyFavConfig, hourlyFavLevel, hourlyFavCap, ladderWidthPct, isCalmTestTrade, jumpyBet, oneBetCents, jumpyWinStreak, type HourlyFav } from "./hourly";
+import { hourlyFavConfig, hourlyFavLevel, hourlyFavCap, ladderWidthPct, isCalmTestTrade, jumpyBet, oneBetCents, untilLossFraction, jumpyWinStreak, type HourlyFav } from "./hourly";
 
 const base: HourlyFav = { series: "KXBTCD", until: "2026-12-07T08:00:00Z", loCents: 90, hiCents: 95, minLeft: 840, maxLeft: 900, strikeBand: 0.02, ladder: [0.045, 0.0675, 0.09, 0.1, 0.12, 0.14, 0.16, 0.18, 0.2, 0.22, 0.24, 0.26], startLevel: 6, stepUp: 1, jumpAfterWins: 2, since: "2026-11-30T01:40:00Z", maxBetCents: 1,
   capLadder: { steps: [200, 400, 600, 800, 1000], since: "2026-12-02T17:05:00Z", windowSince: "2026-12-02T03:00:00Z", losses: 2, window: 10, stopLossCents: 4000 },
@@ -96,5 +96,24 @@ describe("one-off $6 bet (Dec 4 12:00 AM PT, the user: lift the cap for one bet)
     expect(hourlyFavConfig({ ...base, oneBet: { close: "2026-12-04T09:00:00Z", cents: 700 } })).toBeNull();
     expect(hourlyFavConfig({ ...base, oneBet: { close: "x", cents: 600 } })).toBeNull();
     expect(hourlyFavConfig({ ...base, oneBet: { close: "2026-12-04T09:00:00Z", cents: 600 } })?.oneBet?.cents).toBe(600);
+  });
+});
+
+describe("50% until a loss (Dec 4 6:50 AM PT, the user)", () => {
+  const t = (openedAt: string, profitCents: number) => ({ ticker: "KXBTCD-26DEC0411-T51999.99", openedAt, profitCents });
+  test("live rules: 50% since 14:50 UTC", () => {
+    const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
+    expect(hourlyFavConfig(raw.hourlyFav)?.untilLoss).toEqual({ fraction: 0.5, since: "2026-12-04T14:50:00Z" });
+  });
+  test("50% while every money-maker trade since then won, off after the first loss", () => {
+    const cfg = { ...base, untilLoss: { fraction: 0.5, since: "2026-12-04T14:50:00Z" } };
+    expect(untilLossFraction(cfg, [])).toBe(0.5);
+    expect(untilLossFraction(cfg, [t("2026-12-04T14:45:30Z", -350), t("2026-12-04T15:45:10Z", 40)])).toBe(0.5); // loss before `since` ignored
+    expect(untilLossFraction(cfg, [t("2026-12-04T15:45:10Z", 40), t("2026-12-04T16:45:10Z", -700)])).toBeNull();
+    expect(untilLossFraction(base, [])).toBeNull();
+  });
+  test("bad settings refused (max 50%)", () => {
+    expect(hourlyFavConfig({ ...base, untilLoss: { fraction: 0.6, since: "2026-12-04T14:50:00Z" } })).toBeNull();
+    expect(hourlyFavConfig({ ...base, untilLoss: { fraction: 0.5, since: "x" } })).toBeNull();
   });
 });

@@ -183,6 +183,15 @@ export function jumpyWinStreak(cfg: HourlyFav, trades: { ticker: string; profitC
   return n;
 }
 
+/** The until-first-loss share (cfg.untilLoss): while no money-maker trade opened since `since` has lost, the bet is this
+ * fraction of the balance; null once one has lost (or when not set). */
+export function untilLossFraction(cfg: HourlyFav, trades: { ticker: string; profitCents: number; openedAt: string }[]): number | null {
+  const u = cfg.untilLoss;
+  if (!u) return null;
+  const lost = trades.some((t) => t.ticker.startsWith(`${cfg.series}-`) && t.openedAt >= u.since && t.profitCents <= 0);
+  return lost ? null : u.fraction;
+}
+
 /** The one-off fixed bet (cfg.oneBet) when this hour (closing at closeSec) is the one it names, else null. */
 export function oneBetCents(cfg: HourlyFav, closeSec: number): number | null {
   return cfg.oneBet && closeSec * 1000 === Date.parse(cfg.oneBet.close) ? cfg.oneBet.cents : null;
@@ -287,6 +296,11 @@ export async function hourlyFavStep(
     mood = `, ${calm ? "calm" : "jumpy"} hour (width ${w === null ? "unknown" : w.toFixed(2) + "%"}${calm || !cfg.calm.jumpyWinCents ? "" : `, ${streak} jumpy wins in a row`})`;
   }
   // One-off fixed bet for a single hour (cfg.oneBet), replacing every sizing rule above for that hour only.
+  const share = untilLossFraction(cfg, ctx.trades);
+  if (share !== null) {
+    betCents = Math.min(Math.floor(ctx.balanceCents * share), 1000);
+    mood += `, ${Math.round(share * 100)}% until a loss`;
+  }
   const one = oneBetCents(cfg, closeSec);
   if (one !== null) {
     betCents = Math.min(one, Math.floor(ctx.balanceCents));
