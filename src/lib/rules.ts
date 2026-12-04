@@ -459,7 +459,7 @@ export function hourlyFavConfig(raw: unknown): HourlyFav | null {
   if (v.jumpAfterWins !== undefined && !num(v.jumpAfterWins, 1, 12)) return null;
   if (v.retryUpCents !== undefined && !num(v.retryUpCents, 1, 3)) return null;
   if (v.calm !== undefined && !(v.calm && num(v.calm.maxWidthPct, 0.05, 5) && num(v.calm.jumpyBetCents, 1, 100) && typeof v.calm.since === "string" && Number.isFinite(Date.parse(v.calm.since)))) return null;
-  if (v.calm?.jumpyWinCents !== undefined && !(num(v.calm.jumpyWinCents, 1, 50) && num(v.calm.jumpyMaxCents, 10, 190) && num(v.calm.jumpySmallAfterWins, 1, 100) && typeof v.calm.jumpySince === "string" && Number.isFinite(Date.parse(v.calm.jumpySince)))) return null;
+  if (v.calm?.jumpyWinCents !== undefined && !(num(v.calm.jumpyWinCents, 1, 100) && num(v.calm.jumpyMaxCents, 10, 500) && num(v.calm.jumpySmallAfterWins, 1, 100) && typeof v.calm.jumpySince === "string" && Number.isFinite(Date.parse(v.calm.jumpySince)))) return null;
   if (v.trial !== undefined && !(v.trial && num(v.trial.maxBetCents, 1, 100) && typeof v.trial.until === "string" && Number.isFinite(Date.parse(v.trial.until)))) return null;
   return v as HourlyFav;
 }
