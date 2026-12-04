@@ -1,6 +1,6 @@
 import { describe, expect, test, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { hourlyFavConfig, hourlyFavLevel, hourlyFavCap, ladderWidthPct, isCalmTestTrade, jumpyBet, jumpyWinStreak, type HourlyFav } from "./hourly";
+import { hourlyFavConfig, hourlyFavLevel, hourlyFavCap, ladderWidthPct, isCalmTestTrade, jumpyBet, oneBetCents, jumpyWinStreak, type HourlyFav } from "./hourly";
 
 const base: HourlyFav = { series: "KXBTCD", until: "2026-12-07T08:00:00Z", loCents: 90, hiCents: 95, minLeft: 840, maxLeft: 900, strikeBand: 0.02, ladder: [0.045, 0.0675, 0.09, 0.1, 0.12, 0.14, 0.16, 0.18, 0.2, 0.22, 0.24, 0.26], startLevel: 6, stepUp: 1, jumpAfterWins: 2, since: "2026-11-30T01:40:00Z", maxBetCents: 1,
   capLadder: { steps: [200, 400, 600, 800, 1000], since: "2026-12-02T17:05:00Z", windowSince: "2026-12-02T03:00:00Z", losses: 2, window: 10, stopLossCents: 4000 },
@@ -79,5 +79,21 @@ describe("jumpy bet $6 ceiling (Dec 3 11:05 PM PT)", () => {
     for (const p of [92, 93, 95]) expect(jumpyBet(c, p, 0)).toBe(600);
     expect(jumpyBet(c, 93, 9)).toBe(600);
     expect(jumpyBet(c, 93, 10)).toBe(10);
+  });
+});
+
+describe("one-off $6 bet (Dec 4 12:00 AM PT, the user: lift the cap for one bet)", () => {
+  test("live rules: $6 for the hour closing 1:00 AM PT only", () => {
+    const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
+    const cfg = hourlyFavConfig(raw.hourlyFav)!;
+    expect(cfg.oneBet).toEqual({ close: "2026-12-04T09:00:00Z", cents: 600 });
+    expect(oneBetCents(cfg, Date.parse("2026-12-04T09:00:00Z") / 1000)).toBe(600);
+    expect(oneBetCents(cfg, Date.parse("2026-12-04T08:00:00Z") / 1000)).toBeNull();
+    expect(oneBetCents(cfg, Date.parse("2026-12-04T10:00:00Z") / 1000)).toBeNull();
+  });
+  test("bad one-off settings are refused", () => {
+    expect(hourlyFavConfig({ ...base, oneBet: { close: "2026-12-04T09:00:00Z", cents: 700 } })).toBeNull();
+    expect(hourlyFavConfig({ ...base, oneBet: { close: "x", cents: 600 } })).toBeNull();
+    expect(hourlyFavConfig({ ...base, oneBet: { close: "2026-12-04T09:00:00Z", cents: 600 } })?.oneBet?.cents).toBe(600);
   });
 });
