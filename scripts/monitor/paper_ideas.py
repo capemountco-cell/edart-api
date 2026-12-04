@@ -124,9 +124,9 @@ def snap():
     nxt = (now.replace(minute=0, second=0, microsecond=0) + dt.timedelta(hours=1))
     left = (nxt - now).total_seconds()
     # Wider windows (Dec 3 8:30 PM PT): the 15-minute checks run snap at about :31 and :46, so the loop that ran every 30 s is no longer needed.
-    tag = "H" if 780 <= left <= 900 else "H30" if 1680 <= left <= 1800 else None
+    tag = "H" if 720 <= left <= 900 else "H30" if 1680 <= left <= 1800 else None
     if not tag:
-        print(f"snap: {left:.0f} s before the hour, not in a window (780-900 or 1680-1800)")
+        print(f"snap: {left:.0f} s before the hour, not in a window (720-900 or 1680-1800)")
         return
     for coin, s in HOURLY.items():
         d = get(f"/markets?series_ticker={s}&status=open&min_close_ts={int(nxt.timestamp())}&max_close_ts={int(nxt.timestamp())}&limit=1000")
