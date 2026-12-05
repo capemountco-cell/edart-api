@@ -314,7 +314,7 @@ export async function hourlyFavStep(
   // One-off fixed bet for a single hour (cfg.oneBet), replacing every sizing rule above for that hour only.
   const share = untilLossFraction(cfg, ctx.trades);
   if (share !== null) {
-    betCents = Math.min(Math.floor(ctx.balanceCents * share), 1000);
+    betCents = Math.min(Math.floor(ctx.balanceCents * share), Math.min(cfg.untilLoss!.maxCents ?? 1000, 1500));
     mood += `, ${Math.round(share * 100)}% until a loss`;
     const small = streakCapCents(cfg, ctx.trades);
     if (small !== null) {
