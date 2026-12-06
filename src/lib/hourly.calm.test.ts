@@ -1,6 +1,6 @@
 import { describe, expect, test, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { dailyCapCents, hourlyFavConfig, hourlyFavLevel, hourlyFavCap, ladderWidthPct, isCalmTestTrade, jumpyBet, oneBetCents, untilLossFraction, jumpyWinStreak, winStreak, streakCapCents, type HourlyFav } from "./hourly";
+import { dailyCapCents, comebackSmallCents, hourlyFavConfig, hourlyFavLevel, hourlyFavCap, ladderWidthPct, isCalmTestTrade, jumpyBet, oneBetCents, untilLossFraction, jumpyWinStreak, winStreak, streakCapCents, type HourlyFav } from "./hourly";
 
 const base: HourlyFav = { series: "KXBTCD", until: "2026-12-07T08:00:00Z", loCents: 90, hiCents: 95, minLeft: 840, maxLeft: 900, strikeBand: 0.02, ladder: [0.045, 0.0675, 0.09, 0.1, 0.12, 0.14, 0.16, 0.18, 0.2, 0.22, 0.24, 0.26], startLevel: 6, stepUp: 1, jumpAfterWins: 2, since: "2026-11-30T01:40:00Z", maxBetCents: 1,
   capLadder: { steps: [200, 400, 600, 800, 1000], since: "2026-12-02T17:05:00Z", windowSince: "2026-12-02T03:00:00Z", losses: 2, window: 10, stopLossCents: 4000 },
@@ -103,7 +103,7 @@ describe("50% until a loss (Dec 4 6:50 AM PT, the user)", () => {
   const t = (openedAt: string, profitCents: number) => ({ ticker: "KXBTCD-26DEC0411-T51999.99", openedAt, profitCents });
   test("live rules: 25% (Dec 5, the user: \"So let's go to 25%\"), at most $15 a bet", () => {
     const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
-    expect(hourlyFavConfig(raw.hourlyFav)?.untilLoss).toEqual({ fraction: 0.25, since: "2026-12-04T14:50:00Z", keepAfterLoss: true, maxCents: 5000, dailyWins: 10, afterDailyCents: 100 }); // Dec 5: $50 a bet, $1 after 10 wins in a Pacific day (the user)
+    expect(hourlyFavConfig(raw.hourlyFav)?.untilLoss).toEqual({ fraction: 0.25, since: "2026-12-04T14:50:00Z", keepAfterLoss: true, maxCents: 5000, dailyWins: 10, afterDailyCents: 100, comeback: { since: "2026-12-06T09:00:00Z", wins: 3, smallCents: 100 } }); // Dec 5: $50 a bet, $1 after 10 wins in a Pacific day (the user)
   });
   test("50% while every money-maker trade since then won, off after the first loss", () => {
     const cfg = { ...base, untilLoss: { fraction: 0.5, since: "2026-12-04T14:50:00Z" } };
@@ -159,5 +159,24 @@ describe("daily win cap: $1 after 10 wins in a Pacific day (Dec 5, the user)", (
   });
   test("off when not set", () => {
     expect(dailyCapCents(base, [], Date.now())).toBeNull();
+  });
+});
+
+describe("comeback rule (Dec 6, the owner)", () => {
+  const t = (iso: string, p: number) => ({ ticker: "KXBTCD-26DEC06-T1", openedAt: iso, profitCents: p });
+  const cfg = { ...base, untilLoss: { fraction: 0.25, since: "2026-12-04T14:50:00Z", keepAfterLoss: true, maxCents: 5000, dailyWins: 10, afterDailyCents: 100, comeback: { since: "2026-12-06T09:00:00Z", wins: 3, smallCents: 100 } } };
+  test("full until a loss, then $1 until 3 wins in a row", () => {
+    expect(comebackSmallCents(cfg, [])).toBeNull();
+    expect(comebackSmallCents(cfg, [t("2026-12-06T09:45:00Z", -1430)])).toBe(100);
+    expect(comebackSmallCents(cfg, [t("2026-12-06T09:45:00Z", -1430), t("2026-12-06T10:45:00Z", 8), t("2026-12-06T11:45:00Z", 8)])).toBe(100);
+    expect(comebackSmallCents(cfg, [t("2026-12-06T09:45:00Z", -1430), t("2026-12-06T10:45:00Z", 8), t("2026-12-06T11:45:00Z", -90), t("2026-12-06T12:45:00Z", 8), t("2026-12-06T13:45:00Z", 8)])).toBe(100);
+    expect(comebackSmallCents(cfg, [t("2026-12-06T09:45:00Z", -1430), t("2026-12-06T10:45:00Z", 8), t("2026-12-06T11:45:00Z", 8), t("2026-12-06T12:45:00Z", 8)])).toBeNull();
+    expect(comebackSmallCents(cfg, [t("2026-12-06T08:45:00Z", -1430)])).toBeNull(); // before since
+  });
+  test("10 full wins in a day: $1 until a loss and then 3 wins", () => {
+    const ten = Array.from({ length: 10 }, (_, i) => t(`2026-12-06T${String(9 + i).padStart(2, "0")}:45:00Z`, 400));
+    expect(comebackSmallCents(cfg, ten)).toBe(100);
+    expect(comebackSmallCents(cfg, [...ten, t("2026-12-06T19:45:00Z", 8), t("2026-12-06T20:45:00Z", 8), t("2026-12-06T21:45:00Z", 8)])).toBe(100);
+    expect(comebackSmallCents(cfg, [...ten, t("2026-12-06T19:45:00Z", -90), t("2026-12-06T20:45:00Z", 8), t("2026-12-06T21:45:00Z", 8), t("2026-12-06T22:45:00Z", 8)])).toBeNull();
   });
 });

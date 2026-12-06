@@ -222,6 +222,33 @@ export function dailyCapCents(cfg: HourlyFav, trades: { ticker: string; profitCe
   return wins >= u.dailyWins ? (u.afterDailyCents ?? 100) : null;
 }
 
+/** The comeback rule (cfg.untilLoss.comeback, Dec 6 2:15 AM PT, the owner): walking the money-maker's trades since
+ * comeback.since, oldest first: a loss, or dailyWins wins in a Pacific day while betting full, switches to small bets;
+ * after the 10-win switch a loss must come first; in small mode `wins` wins in a row switch back to full. Returns the
+ * small bet in cents while in small mode, else null. */
+export function comebackSmallCents(cfg: HourlyFav, trades: { ticker: string; profitCents: number; openedAt: string }[]): number | null {
+  const u = cfg.untilLoss;
+  const c = u?.comeback;
+  if (!u || !c) return null;
+  const mine = trades.filter((t) => t.ticker.startsWith(`${cfg.series}-`) && t.openedAt >= c.since).sort((a, b) => a.openedAt.localeCompare(b.openedAt));
+  let state: "full" | "wait" | "small" = "full";
+  let wins = 0, fullWins = 0, day = "";
+  for (const t of mine) {
+    const won = t.profitCents > 0;
+    if (state === "full") {
+      const d = dayPT(Date.parse(t.openedAt));
+      if (d !== day) { day = d; fullWins = 0; }
+      if (!won) { state = "small"; wins = 0; }
+      else if (u.dailyWins && ++fullWins >= u.dailyWins) state = "wait";
+    } else if (state === "wait") {
+      if (!won) { state = "small"; wins = 0; }
+    } else if (won) {
+      if (++wins >= c.wins) { state = "full"; fullWins = 0; day = dayPT(Date.parse(t.openedAt)); }
+    } else wins = 0;
+  }
+  return state === "full" ? null : c.smallCents;
+}
+
 /** The one-off fixed bet (cfg.oneBet) when this hour (closing at closeSec) is the one it names, else null. */
 export function oneBetCents(cfg: HourlyFav, closeSec: number): number | null {
   return cfg.oneBet && closeSec * 1000 === Date.parse(cfg.oneBet.close) ? cfg.oneBet.cents : null;
@@ -335,10 +362,15 @@ export async function hourlyFavStep(
       betCents = small;
       mood += `, ${cfg.untilLoss!.maxStreak}+ wins in a row: small bet until a loss`;
     }
-    const daily = dailyCapCents(cfg, ctx.trades, nowMs);
+    const daily = cfg.untilLoss!.comeback ? null : dailyCapCents(cfg, ctx.trades, nowMs);
     if (daily !== null) {
       betCents = Math.min(daily, Math.floor(ctx.balanceCents));
       mood += `, ${cfg.untilLoss!.dailyWins} wins today: small bet until midnight PT`;
+    }
+    const back = comebackSmallCents(cfg, ctx.trades);
+    if (back !== null) {
+      betCents = Math.min(back, Math.floor(ctx.balanceCents));
+      mood += `, comeback: small bet until ${cfg.untilLoss!.comeback!.wins} wins in a row after a loss`;
     }
   }
   const one = oneBetCents(cfg, closeSec);
