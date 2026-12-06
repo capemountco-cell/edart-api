@@ -263,6 +263,17 @@ export function jumpyCentsNow(cfg: HourlyFav, trades: { ticker: string; profitCe
   return lost ? u.jumpyCents : t.cents;
 }
 
+/** The most one share bet may cost (cfg.untilLoss.maxCents, hard cap $50). Dec 6 12:40 PM PT (the owner: "0.4% to
+ * 0.55% ... bets should be $100"): a calm hour whose ladder width is in [calmBand.minWidthPct, calmBand.maxWidthPct) may
+ * cost up to calmBand.maxCents (hard cap $100). 31-day replay: width 0.4-0.55% lost 2.0% (+4.6c per $1, both halves). */
+export function shareCapCents(cfg: HourlyFav, widthPct: number | null): number {
+  const u = cfg.untilLoss;
+  const base = Math.min(u?.maxCents ?? 1000, 5000);
+  const b = u?.calmBand;
+  if (b && widthPct !== null && widthPct >= b.minWidthPct && widthPct < b.maxWidthPct) return Math.min(b.maxCents, 10000);
+  return base;
+}
+
 /** The one-off fixed bet (cfg.oneBet) when this hour (closing at closeSec) is the one it names, else null. */
 export function oneBetCents(cfg: HourlyFav, closeSec: number): number | null {
   return cfg.oneBet && closeSec * 1000 === Date.parse(cfg.oneBet.close) ? cfg.oneBet.cents : null;
@@ -373,7 +384,7 @@ export async function hourlyFavStep(
   // One-off fixed bet for a single hour (cfg.oneBet), replacing every sizing rule above for that hour only.
   const share = untilLossFraction(cfg, ctx.trades);
   if (share !== null) {
-    betCents = Math.min(Math.floor(ctx.balanceCents * share), Math.min(cfg.untilLoss!.maxCents ?? 1000, 5000));
+    betCents = Math.min(Math.floor(ctx.balanceCents * share), shareCapCents(cfg, widthPct));
     mood += `, ${Math.round(share * 100)}% until a loss`;
     const small = streakCapCents(cfg, ctx.trades);
     if (small !== null) {
