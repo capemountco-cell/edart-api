@@ -249,6 +249,18 @@ export function comebackSmallCents(cfg: HourlyFav, trades: { ticker: string; pro
   return state === "full" ? null : c.smallCents;
 }
 
+/** The jumpy-hour bet in cents (cfg.untilLoss.jumpyCents). Dec 6 11:50 AM PT (the owner: "bet $10 instead of $1 when it's
+ * jumpy to test, a single loss drops it back to $1"): while no money-maker trade opened since jumpyTest.since has lost,
+ * jumpyTest.cents; after the first such loss, jumpyCents again. */
+export function jumpyCentsNow(cfg: HourlyFav, trades: { ticker: string; profitCents: number; openedAt: string }[]): number | undefined {
+  const u = cfg.untilLoss;
+  if (!u) return undefined;
+  const t = u.jumpyTest;
+  if (!t) return u.jumpyCents;
+  const lost = trades.some((x) => x.ticker.startsWith(`${cfg.series}-`) && x.openedAt >= t.since && x.profitCents <= 0);
+  return lost ? u.jumpyCents : t.cents;
+}
+
 /** The one-off fixed bet (cfg.oneBet) when this hour (closing at closeSec) is the one it names, else null. */
 export function oneBetCents(cfg: HourlyFav, closeSec: number): number | null {
   return cfg.oneBet && closeSec * 1000 === Date.parse(cfg.oneBet.close) ? cfg.oneBet.cents : null;
@@ -377,7 +389,7 @@ export async function hourlyFavStep(
     // Confidence check (Dec 6 5 AM PT, the owner: "knowing when to reduce the bet ... tied to a confidence scoring"): a jumpy
     // hour (ladder width >= calm.maxWidthPct, or unreadable) bets jumpyCents even at full size. 31-day replay: narrow hours
     // 97.3% won (+3.7c per $1), wide 91.3% (-2.8c), both halves; 5 of the 7 live losses (incl. Dec 4 -$7.89, Dec 6 -$14.30) were wide.
-    const jc = cfg.untilLoss!.jumpyCents;
+    const jc = jumpyCentsNow(cfg, ctx.trades);
     if (jc !== undefined && jumpy && betCents > jc) {
       betCents = Math.min(jc, Math.floor(ctx.balanceCents));
       mood += ", jumpy hour: low-confidence small bet";
