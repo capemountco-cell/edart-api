@@ -345,9 +345,11 @@ export async function hourlyFavStep(
   let betCents = Math.min(Math.floor(ctx.balanceCents * cfg.ladder[level - 1]!), hourlyFavCap(cfg, nowMs, ctx.trades));
   // Calm vs jumpy hour (cfg.calm): a wide ladder (or one that can't be read) bets jumpyBetCents only.
   let mood = "";
+  let jumpy = false;
   if (cfg.calm) {
     const w = ladderWidthPct(ms);
     const calm = w !== null && w < cfg.calm.maxWidthPct;
+    jumpy = !calm;
     const streak = calm ? 0 : jumpyWinStreak(cfg, ctx.trades);
     if (!calm) betCents = Math.min(betCents, jumpyBet(cfg, price, streak));
     mood = `, ${calm ? "calm" : "jumpy"} hour (width ${w === null ? "unknown" : w.toFixed(2) + "%"}${calm || !cfg.calm.jumpyWinCents ? "" : `, ${streak} jumpy wins in a row`})`;
@@ -371,6 +373,14 @@ export async function hourlyFavStep(
     if (back !== null) {
       betCents = Math.min(back, Math.floor(ctx.balanceCents));
       mood += `, comeback: small bet until ${cfg.untilLoss!.comeback!.wins} wins in a row after a loss`;
+    }
+    // Confidence check (Dec 6 5 AM PT, the owner: "knowing when to reduce the bet ... tied to a confidence scoring"): a jumpy
+    // hour (ladder width >= calm.maxWidthPct, or unreadable) bets jumpyCents even at full size. 31-day replay: narrow hours
+    // 97.3% won (+3.7c per $1), wide 91.3% (-2.8c), both halves; 5 of the 7 live losses (incl. Dec 4 -$7.89, Dec 6 -$14.30) were wide.
+    const jc = cfg.untilLoss!.jumpyCents;
+    if (jc !== undefined && jumpy && betCents > jc) {
+      betCents = Math.min(jc, Math.floor(ctx.balanceCents));
+      mood += ", jumpy hour: low-confidence small bet";
     }
   }
   const one = oneBetCents(cfg, closeSec);
