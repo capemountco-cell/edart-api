@@ -108,6 +108,9 @@ export type Rules = {
   cutLossPct: number | null;
   /** Only the server timer (EDART_RUNNER_TOKEN) places and cancels orders; the Mac app's checks are view-only. */
   timerOnly: boolean;
+  /** Dec 6 2:10 PM PT (the owner: "Research should be paper trading only"): every buy except the money-maker's (tag "hfav")
+   * is logged as a paper trade and never sent to Kalshi. Sells (exits of anything already held) still go out. */
+  paperResearch?: boolean;
   /**
    * Busy hours (US stock market hours, when crypto swings hardest): between
    * fromMinutePT and toMinutePT (minutes after midnight, Pacific time), on
@@ -211,7 +214,7 @@ export const RULE_RANGES = {
   trendWeight: [0, 3],
   trendMinutes: [3, 60],
   takeProfit: [0.05, 5],
-} as const satisfies Record<Exclude<keyof Rules, "stopLoss" | "onlyWithTrend" | "noBuyHoursET" | "dailyLossLimitCents" | "dailyLossFraction" | "dailyLossOffUntil" | "hourlyFav" | "closeFav" | "closeFavExtra" | "modelEdge" | "manualMode" | "bounce" | "lockGain" | "maxHoldSeconds" | "cutLossPct" | "timerOnly" | "busyHours" | "nightHours" | "boostHours" | "cutGrace" | "drawdownStop" | "holdToSettle" | "balanceFloor" | "takeProfitLastSeconds">, readonly [number, number]>;
+} as const satisfies Record<Exclude<keyof Rules, "stopLoss" | "onlyWithTrend" | "noBuyHoursET" | "dailyLossLimitCents" | "dailyLossFraction" | "dailyLossOffUntil" | "hourlyFav" | "closeFav" | "closeFavExtra" | "modelEdge" | "manualMode" | "bounce" | "lockGain" | "maxHoldSeconds" | "cutLossPct" | "timerOnly" | "paperResearch" | "busyHours" | "nightHours" | "boostHours" | "cutGrace" | "drawdownStop" | "holdToSettle" | "balanceFloor" | "takeProfitLastSeconds">, readonly [number, number]>;
 
 const inRange = (v: unknown, [lo, hi]: readonly [number, number]): v is number =>
   typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi;
@@ -246,6 +249,7 @@ export function parseRules(value: unknown): Rules {
   else if (v["holdToSettle"] === null) out.holdToSettle = null;
   if (inRange(v["cutLossPct"], [0.05, 0.95])) out.cutLossPct = v["cutLossPct"] as number;
   if (v["timerOnly"] === true) out.timerOnly = true;
+  if (v["paperResearch"] === true) out.paperResearch = true;
   const bf = v["balanceFloor"] as Record<string, unknown> | null | undefined;
   if (bf && typeof bf === "object" && inRange(bf["cents"], [100, 10_000_000])) out.balanceFloor = { cents: bf["cents"] as number };
   const hf = hourlyFavConfig(v["hourlyFav"]);
@@ -514,4 +518,9 @@ export function modelEdgeConfig(raw: unknown): ModelEdge | null {
   if (!num(v.loCents, 1, 99) || !num(v.hiCents, 1, 99) || v.loCents! > v.hiCents!) return null;
   if (!num(v.minEdge, 0.5, 50) || !num(v.betCents, 1, 2)) return null;
   return v as ModelEdge;
+}
+
+/** Paper-only research (RULES.paperResearch): true when this buy must not reach Kalshi. Only the money-maker ("hfav") buys for real. */
+export function paperOnly(order: { action: string }, tag?: string, rules: Pick<Rules, "paperResearch"> = RULES): boolean {
+  return !!rules.paperResearch && order.action === "buy" && tag !== "hfav";
 }
