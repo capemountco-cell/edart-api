@@ -5,7 +5,7 @@
 
 import { COINS, dedupeKey, kalshi, onOfferUpTo, type Coin, type KalshiCredentials, type ZecMarket } from "./kalshi";
 import { analyse, driftPerSecond, maxBuy, EXIT_BY_SECONDS, expectedReturn, quantLine, signalFor, type Quant, type Readings } from "./quant";
-import { buyGuard, HARD_MAX_BET_CENTS, HARD_MAX_BOUNCE_BET_CENTS, minutesText, RULES, type Bounce, type Rules } from "./rules";
+import { buyGuard, HARD_MAX_BET_CENTS, HARD_MAX_BOUNCE_BET_CENTS, minutesText, paperOnly, RULES, type Bounce, type Rules } from "./rules";
 
 /**
  * Bets are sized by the Kelly rule: buying at price c a side whose real
@@ -1172,6 +1172,8 @@ export function outcomeAverage(order: Pick<Order, "outcome">, yesAverage: string
 }
 
 export async function place(creds: KalshiCredentials, order: Order, tag?: string): Promise<Placed> {
+  // Research is paper only (RULES.paperResearch): a research buy is recorded as unfilled and never sent.
+  if (paperOnly(order, tag)) return { orderId: `paper-${tag ?? "research"}`, filled: 0, remaining: order.count, averagePrice: null };
   // The tag (e.g. how old the price was when the order went out) is kept on
   // Kalshi's order record, so a buy that filled nothing can be explained later.
   // Buys get a per-market, per-15-seconds id so two callers can't both buy (see dedupeKey);

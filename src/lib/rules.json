@@ -151,6 +151,7 @@
     "secondsLeft": 540
   },
   "timerOnly": true,
+  "paperResearch": true,
   "nightHours": { "fromMinutePT": 1260, "toMinutePT": 180, "betScale": 0.5 },
   "busyHours": {
     "fromMinutePT": 390,

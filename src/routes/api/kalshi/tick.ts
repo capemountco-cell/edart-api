@@ -20,7 +20,7 @@ import {
   type Position,
 } from "@/lib/apitrade";
 import { balanceCents, bestBidSince, COINS, credentialsFromEnv, fundCryptoShard, windowOpenMid, previousEfficiency, previousWinner, currentMarket, currentHourlyMarket, kalshi, liveQuote, ZEC_15M_SERIES, type Coin, type ZecMarket } from "@/lib/kalshi";
-import { RULES } from "@/lib/rules";
+import { paperOnly, RULES } from "@/lib/rules";
 import { hourlyTest, hourlyFavStep, isHourlyFavPosition, closeFavStep, isCloseFavPosition, mergeTrades, modelEdgeStep, isModelEdgePosition } from "@/lib/hourly";
 import { fadeTest, isFadePosition } from "@/lib/fade";
 import { loadCutTimers, saveCutTimers } from "@/lib/cuttimer";
@@ -545,6 +545,11 @@ export const Route = createFileRoute("/api/kalshi/tick")({
                     if (!trimmed) errorHere = "nothing held on that side any more; sale not sent";
                     toPlace = trimmed;
                   }
+                }
+                // Research is paper only (RULES.paperResearch): log the buy, send nothing.
+                if (toPlace && paperOnly(toPlace)) {
+                  errorHere = `PAPER: research buy logged, not sent (${toPlace.outcome} at ${toPlace.priceCents}¢)`;
+                  toPlace = null;
                 }
                 // Fee-free first; where one just went unfilled (the price ran away,
                 // often a winner) and the setup still holds, pay the ask instead.
