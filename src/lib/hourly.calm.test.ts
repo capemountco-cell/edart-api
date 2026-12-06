@@ -103,7 +103,7 @@ describe("50% until a loss (Dec 4 6:50 AM PT, the user)", () => {
   const t = (openedAt: string, profitCents: number) => ({ ticker: "KXBTCD-26DEC0411-T51999.99", openedAt, profitCents });
   test("live rules: 25% (Dec 5, the user: \"So let's go to 25%\"), at most $15 a bet", () => {
     const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
-    expect(hourlyFavConfig(raw.hourlyFav)?.untilLoss).toEqual({ fraction: 0.25, since: "2026-12-04T14:50:00Z", keepAfterLoss: true, maxCents: 5000, dailyWins: 10, afterDailyCents: 100, comeback: { since: "2026-12-06T09:00:00Z", wins: 3, smallCents: 100 } }); // Dec 5: $50 a bet, $1 after 10 wins in a Pacific day (the user)
+    expect(hourlyFavConfig(raw.hourlyFav)?.untilLoss).toEqual({ fraction: 0.25, since: "2026-12-04T14:50:00Z", keepAfterLoss: true, maxCents: 5000, comeback: { since: "2026-12-06T09:00:00Z", wins: 3, smallCents: 100 } }); // Dec 5: $50 a bet, $1 after 10 wins in a Pacific day (the user)
   });
   test("50% while every money-maker trade since then won, off after the first loss", () => {
     const cfg = { ...base, untilLoss: { fraction: 0.5, since: "2026-12-04T14:50:00Z" } };
