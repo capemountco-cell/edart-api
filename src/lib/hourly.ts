@@ -252,11 +252,13 @@ export function comebackSmallCents(cfg: HourlyFav, trades: { ticker: string; pro
 /** The jumpy-hour bet in cents (cfg.untilLoss.jumpyCents). Dec 6 11:50 AM PT (the owner: "bet $10 instead of $1 when it's
  * jumpy to test, a single loss drops it back to $1"): while no money-maker trade opened since jumpyTest.since has lost,
  * jumpyTest.cents; after the first such loss, jumpyCents again. */
-export function jumpyCentsNow(cfg: HourlyFav, trades: { ticker: string; profitCents: number; openedAt: string }[]): number | undefined {
+export function jumpyCentsNow(cfg: HourlyFav, trades: { ticker: string; profitCents: number; openedAt: string }[], widthPct: number | null = null): number | undefined {
   const u = cfg.untilLoss;
   if (!u) return undefined;
   const t = u.jumpyTest;
   if (!t) return u.jumpyCents;
+  // Dec 6 12:30 PM PT (the owner: "Only bet $10 when width is above 0.9%"): narrower (or unreadable) jumpy hours stay at jumpyCents.
+  if (t.minWidthPct !== undefined && (widthPct === null || widthPct < t.minWidthPct)) return u.jumpyCents;
   const lost = trades.some((x) => x.ticker.startsWith(`${cfg.series}-`) && x.openedAt >= t.since && x.profitCents <= 0);
   return lost ? u.jumpyCents : t.cents;
 }
@@ -358,8 +360,10 @@ export async function hourlyFavStep(
   // Calm vs jumpy hour (cfg.calm): a wide ladder (or one that can't be read) bets jumpyBetCents only.
   let mood = "";
   let jumpy = false;
+  let widthPct: number | null = null;
   if (cfg.calm) {
     const w = ladderWidthPct(ms);
+    widthPct = w;
     const calm = w !== null && w < cfg.calm.maxWidthPct;
     jumpy = !calm;
     const streak = calm ? 0 : jumpyWinStreak(cfg, ctx.trades);
@@ -389,7 +393,7 @@ export async function hourlyFavStep(
     // Confidence check (Dec 6 5 AM PT, the owner: "knowing when to reduce the bet ... tied to a confidence scoring"): a jumpy
     // hour (ladder width >= calm.maxWidthPct, or unreadable) bets jumpyCents even at full size. 31-day replay: narrow hours
     // 97.3% won (+3.7c per $1), wide 91.3% (-2.8c), both halves; 5 of the 7 live losses (incl. Dec 4 -$7.89, Dec 6 -$14.30) were wide.
-    const jc = jumpyCentsNow(cfg, ctx.trades);
+    const jc = jumpyCentsNow(cfg, ctx.trades, widthPct);
     if (jc !== undefined && jumpy && betCents > jc) {
       betCents = Math.min(jc, Math.floor(ctx.balanceCents));
       mood += ", jumpy hour: low-confidence small bet";
