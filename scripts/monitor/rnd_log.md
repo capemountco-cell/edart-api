@@ -505,3 +505,12 @@ stop_study.py on the live-rule replay (hourly_fav_scan logic, KXBTCD, 15 min bef
 Per $1 after fees: hold +5.2c; stop 85% -5.4c (34 stopped, 33 would have won); 80% -5.4c; 75% -4.5c; 70% -4.1c; 60% -3.4c; 50% -0.8c; 40% -0.2c; 30% -0.1c.
 Half the winners dip to 85% before the close. Every stop is worse than holding. Kept: hold to the close. Replay continues to 336 h for more losses.
 11:45 AM bet path: bought 95%, bid never above 94% (no profit to take), 78% at 11:48, 60% at 11:50, back to 89% at 11:54, 41% at 11:57, 0% at the close (BTC $48,637 vs $48,700).
+
+## 2026-12-06 5 AM PT: money-maker confidence score (the owner, after Bitcoin's drop)
+31-day replay (conf2/rows.json, 595 BTC hours with features) + Coinbase hourly closes. Win rate / per $1 after fees, halves by time:
+- Ladder width < 0.55%: 97.3% (+3.7c; +3.4 / +4.1). >= 0.55%: 91.3% (-2.8c; -3.4 / -2.4). Strongest and stable.
+- Bitcoin 24 h / 6 h move toward or against our side, 24 h absolute move (crash size), 24 h volatility: non-monotonic, halves disagree; no usable signal.
+- Last-hour move >= 0.5% toward our side: 90.1% (-4.1c; -4.9 / -3.3), n=81; adding "quiet last hour" to the width score lowered total money (+$463 vs +$534), not used.
+- Sizing sim: $50 always +$121; $50 narrow / $1 wide +$534 (halves +$291 / +$242).
+- Live losses' widths: 0.86, 1.40, 0.48, 0.96, 0.44, 0.73, 0.76% -> 5 of 7 wide.
+Shipped: untilLoss.jumpyCents 100 ($1 in wide hours).

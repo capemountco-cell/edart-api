@@ -103,7 +103,7 @@ describe("50% until a loss (Dec 4 6:50 AM PT, the user)", () => {
   const t = (openedAt: string, profitCents: number) => ({ ticker: "KXBTCD-26DEC0411-T51999.99", openedAt, profitCents });
   test("live rules: 25% (Dec 5, the user: \"So let's go to 25%\"), at most $15 a bet", () => {
     const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
-    expect(hourlyFavConfig(raw.hourlyFav)?.untilLoss).toEqual({ fraction: 0.25, since: "2026-12-04T14:50:00Z", keepAfterLoss: true, maxCents: 5000, comeback: { since: "2026-12-06T09:00:00Z", wins: 3, smallCents: 100 } }); // Dec 5: $50 a bet, $1 after 10 wins in a Pacific day (the user)
+    expect(hourlyFavConfig(raw.hourlyFav)?.untilLoss).toEqual({ fraction: 0.25, since: "2026-12-04T14:50:00Z", keepAfterLoss: true, maxCents: 5000, comeback: { since: "2026-12-06T09:00:00Z", wins: 3, smallCents: 100 }, jumpyCents: 100 }); // Dec 5: $50 a bet, $1 after 10 wins in a Pacific day (the user)
   });
   test("50% while every money-maker trade since then won, off after the first loss", () => {
     const cfg = { ...base, untilLoss: { fraction: 0.5, since: "2026-12-04T14:50:00Z" } };
@@ -178,5 +178,13 @@ describe("comeback rule (Dec 6, the owner)", () => {
     expect(comebackSmallCents(cfg, ten)).toBe(100);
     expect(comebackSmallCents(cfg, [...ten, t("2026-12-06T19:45:00Z", 8), t("2026-12-06T20:45:00Z", 8), t("2026-12-06T21:45:00Z", 8)])).toBe(100);
     expect(comebackSmallCents(cfg, [...ten, t("2026-12-06T19:45:00Z", -90), t("2026-12-06T20:45:00Z", 8), t("2026-12-06T21:45:00Z", 8), t("2026-12-06T22:45:00Z", 8)])).toBeNull();
+  });
+});
+
+describe("jumpy-hour confidence check (Dec 6, the owner)", () => {
+  test("live rules: $1 in jumpy hours; bad values refused", () => {
+    const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
+    expect(hourlyFavConfig(raw.hourlyFav)?.untilLoss?.jumpyCents).toBe(100);
+    expect(hourlyFavConfig({ ...raw.hourlyFav, untilLoss: { ...raw.hourlyFav.untilLoss, jumpyCents: 0 } })).toBeNull();
   });
 });
