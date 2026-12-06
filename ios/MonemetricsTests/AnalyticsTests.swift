@@ -1,0 +1,188 @@
+import XCTest
+@testable import Monemetrics
+
+final class AnalyticsTests: XCTestCase {
+    private func d(_ s: String) -> Date { FeedDecoding.parseDate(s)! }
+
+    private func trade(_ opened: String, _ profit: Double, ticker: String = "KXBTCD-26DEC0616-T46999.99", price: Double = 92, closed: String? = nil) -> Trade {
+        let o = d(opened)
+        return Trade(ticker: ticker, side: "down", contracts: 1, boughtAtCents: price, costCents: 100, profitCents: profit,
+                     openedAt: o, closedAt: closed.map(d) ?? o.addingTimeInterval(16 * 60), how: profit > 0 ? "settled-won" : "settled-lost")
+    }
+
+    private var rules: Rules {
+        Rules(series: "KXBTCD", calmMaxWidthPct: 0.55, fraction: 0.25, maxCents: 5000, jumpyCents: 100,
+              comeback: .init(since: d("2026-12-06T09:00:00Z"), wins: 3, smallCents: 100),
+              jumpyTest: .init(since: d("2026-12-06T19:55:00Z"), cents: 1000, minWidthPct: 0.9),
+              calmBand: .init(minWidthPct: 0.4, maxWidthPct: 0.55, maxCents: 10000), safetyStopPct: 0.4)
+    }
+
+    // MARK: Decoding
+
+    func testParsesMicrosecondAndPlainTimestamps() {
+        let a = FeedDecoding.parseDate("2026-12-06T18:45:42.986054Z")!
+        XCTAssertEqual(a.timeIntervalSince1970, d("2026-12-06T18:45:42Z").timeIntervalSince1970 + 0.986, accuracy: 0.001)
+        XCTAssertNotNil(FeedDecoding.parseDate("2026-12-06T18:45:42Z"))
+        XCTAssertNotNil(FeedDecoding.parseDate("2026-12-06T18:45:42.1Z"))
+        XCTAssertNil(FeedDecoding.parseDate("not a date"))
+    }
+
+    func testDecodesFeedJSON() throws {
+        let json = """
+        {"generatedAt":"2026-12-06T21:47:53.189Z","balanceCents":6000,"floorCents":500,"openPositions":0,
+         "trades":[{"ticker":"KXBTCD-26DEC0616-T46999.99","side":"down","contracts":10.98,"boughtAtCents":91,"costCents":1005.48,
+         "profitCents":92.52,"openedAt":"2026-12-06T20:45:04.603907Z","closedAt":"2026-12-06T21:02:10.1Z","how":"settled-won"}],
+         "rules":{"series":"KXBTCD","calmMaxWidthPct":0.55,"fraction":0.25,"maxCents":5000,"jumpyCents":100,
+         "comeback":{"since":"2026-12-06T09:00:00Z","wins":3,"smallCents":100},
+         "jumpyTest":{"since":"2026-12-06T19:55:00Z","cents":1000,"minWidthPct":0.9},
+         "calmBand":{"minWidthPct":0.4,"maxWidthPct":0.55,"maxCents":10000},"safetyStopPct":0.4},
+         "hour":{"eventTicker":"KXBTCD-26DEC0617","closeTime":"2026-12-06T22:00:00Z","widthPct":0.95},"problems":[]}
+        """
+        let f = try FeedDecoding.decoder().decode(Feed.self, from: Data(json.utf8))
+        XCTAssertEqual(f.trades.count, 1)
+        XCTAssertEqual(f.trades[0].strike, 47000)
+        XCTAssertEqual(f.trades[0].direction, "Below")
+        XCTAssertEqual(f.hour?.widthPct, 0.95)
+        XCTAssertEqual(f.rules.calmBand?.maxCents, 10000)
+        // Round-trips through the on-device cache.
+        let again = try FeedDecoding.decoder().decode(Feed.self, from: FeedDecoding.encoder().encode(f))
+        XCTAssertEqual(again.trades[0].profitCents, 92.52)
+        XCTAssertEqual(again.rules, f.rules)
+    }
+
+    func testDecodesFeedWithoutOptionalRules() throws {
+        let json = """
+        {"generatedAt":"2026-12-06T21:47:53Z","balanceCents":0,"floorCents":500,"openPositions":0,"trades":[],
+         "rules":{"series":"KXBTCD","calmMaxWidthPct":0.55,"fraction":0.25,"maxCents":5000,"jumpyCents":100,
+         "comeback":null,"jumpyTest":null,"calmBand":null,"safetyStopPct":null},"hour":null}
+        """
+        let f = try FeedDecoding.decoder().decode(Feed.self, from: Data(json.utf8))
+        XCTAssertNil(f.rules.comeback)
+        XCTAssertNil(f.hour)
+    }
+
+    // MARK: Totals and buckets
+
+    func testTodayStartsAtLasVegasMidnight() {
+        let now = d("2026-12-06T21:30:00Z") // 1:30 PM PT
+        let ts = [
+            trade("2026-12-06T07:40:00Z", 500, closed: "2026-12-06T07:59:00Z"), // 11:59 PM PT Dec 5: not today
+            trade("2026-12-06T07:45:00Z", 120, closed: "2026-12-06T08:01:00Z"), // 12:01 AM PT: today
+            trade("2026-12-06T09:45:00Z", -1430),
+            trade("2026-12-06T10:00:00Z", 3, ticker: "KXETH15M-26DEC060215-15"),
+        ]
+        let t = Analytics.today(ts, series: "KXBTCD", now: now)
+        XCTAssertEqual(t.moneyMakerCents, 120 - 1430)
+        XCTAssertEqual(t.moneyMakerBets, 2)
+        XCTAssertEqual(t.moneyMakerWins, 1)
+        XCTAssertEqual(t.researchCents, 3)
+        XCTAssertEqual(t.totalCents, 120 - 1430 + 3)
+    }
+
+    func testHourlyBucketsCoverLast24HoursOldestFirst() {
+        let now = d("2026-12-06T21:30:00Z")
+        let ts = [trade("2026-12-06T20:45:00Z", 93, closed: "2026-12-06T21:02:00Z"),
+                  trade("2026-12-06T19:45:00Z", 9, closed: "2026-12-06T20:01:00Z"),
+                  trade("2026-12-05T19:45:00Z", 50, closed: "2026-12-05T20:01:00Z")] // 25 h ago: outside
+        let b = Analytics.hourly(ts, now: now)
+        XCTAssertEqual(b.count, 24)
+        XCTAssertEqual(b.last?.start, d("2026-12-06T21:00:00Z"))
+        XCTAssertEqual(b.last?.profitCents, 93)
+        XCTAssertEqual(b[22].profitCents, 9)
+        XCTAssertEqual(b.reduce(0) { $0 + $1.profitCents }, 102)
+    }
+
+    func testDailyAndPerDayAverage() {
+        let now = d("2026-12-06T21:30:00Z")
+        let ts = [trade("2026-12-05T18:45:00Z", 1000), trade("2026-12-04T18:45:00Z", -400), trade("2026-12-06T18:45:00Z", 77)]
+        let days = Analytics.daily(ts, now: now)
+        XCTAssertEqual(days.count, 7)
+        XCTAssertEqual(days.last?.profitCents, 77)
+        XCTAssertEqual(days[5].profitCents, 1000)
+        XCTAssertEqual(Analytics.perDay(ts, now: now), 300) // (1000 - 400) / 2 full days with trades
+        XCTAssertEqual(Analytics.perHour(ts, now: now), 77.0 / 24, accuracy: 0.001) // the Dec 5 trade closed over 24 h ago
+    }
+
+    func testStreakAndAccuracy() {
+        let now = d("2026-12-06T21:30:00Z")
+        let ts = [trade("2026-12-06T09:45:00Z", -1430, price: 88), trade("2026-12-06T10:45:00Z", 9, price: 91),
+                  trade("2026-12-06T11:45:00Z", 9, price: 91), trade("2026-12-06T12:45:00Z", 4, ticker: "KXETH15M-X", price: 70)]
+        XCTAssertEqual(Analytics.streak(ts, series: "KXBTCD"), 2)
+        let a = Analytics.accuracy(ts, series: "KXBTCD", lastHours: 24, now: now)
+        XCTAssertEqual(a.bets, 3)
+        XCTAssertEqual(a.wins, 2)
+        XCTAssertEqual(a.averagePricePct, 90, accuracy: 0.001)
+    }
+
+    // MARK: Cash out
+
+    func testCashOutIsLast24hProfitAboveFloor() {
+        var c = Analytics.cashOut(balanceCents: 6000, floorCents: 500, profit24hCents: 1234.7)
+        XCTAssertEqual(c.availableCents, 1234)
+        XCTAssertEqual(c.limit, .profit)
+        c = Analytics.cashOut(balanceCents: 900, floorCents: 500, profit24hCents: 1234)
+        XCTAssertEqual(c.availableCents, 400)
+        XCTAssertEqual(c.limit, .floor)
+        c = Analytics.cashOut(balanceCents: 6000, floorCents: 500, profit24hCents: -144)
+        XCTAssertEqual(c.availableCents, 0)
+        XCTAssertEqual(c.limit, .nothing)
+        c = Analytics.cashOut(balanceCents: 400, floorCents: 500, profit24hCents: 300)
+        XCTAssertEqual(c.availableCents, 0)
+        c = Analytics.cashOut(balanceCents: 6000, floorCents: 500, profit24hCents: 1000, alreadyCashedCents: 600)
+        XCTAssertEqual(c.availableCents, 400)
+    }
+
+    // MARK: Next bet (mirrors the bot's sizing)
+
+    func testComebackAfterLossUntilThreeWins() {
+        let loss = trade("2026-12-06T09:45:00Z", -1430)
+        XCTAssertEqual(Analytics.comebackWins([loss], rules: rules), 0)
+        let two = [loss, trade("2026-12-06T10:45:00Z", 9), trade("2026-12-06T11:45:00Z", 9)]
+        XCTAssertEqual(Analytics.comebackWins(two, rules: rules), 2)
+        XCTAssertNil(Analytics.comebackWins(two + [trade("2026-12-06T12:45:00Z", 9)], rules: rules))
+        XCTAssertNil(Analytics.comebackWins([trade("2026-12-06T08:45:00Z", -1430)], rules: rules)) // before `since`
+        let nb = Analytics.nextBet(two, rules: rules, balanceCents: 6000, widthPct: 0.45)
+        XCTAssertEqual(nb.mood, .comeback)
+        XCTAssertEqual(nb.cents, 100)
+    }
+
+    func testCalmBetsUseShareWithBandCaps() {
+        // 25% of $600 = $150: capped at $100 in the 0.4-0.55% band, $50 under 0.4%.
+        XCTAssertEqual(Analytics.nextBet([], rules: rules, balanceCents: 60000, widthPct: 0.45).cents, 10000)
+        XCTAssertEqual(Analytics.nextBet([], rules: rules, balanceCents: 60000, widthPct: 0.3).cents, 5000)
+        // Small account: the 25% share is the limit.
+        let nb = Analytics.nextBet([], rules: rules, balanceCents: 6000, widthPct: 0.45)
+        XCTAssertEqual(nb.cents, 1500)
+        XCTAssertEqual(nb.mood, .calm)
+    }
+
+    func testJumpyBetsTestOnlyAtWideWidthUntilALoss() {
+        XCTAssertEqual(Analytics.nextBet([], rules: rules, balanceCents: 6000, widthPct: 0.95).cents, 1000)
+        XCTAssertEqual(Analytics.nextBet([], rules: rules, balanceCents: 6000, widthPct: 0.7).cents, 100)
+        XCTAssertEqual(Analytics.nextBet([], rules: rules, balanceCents: 6000, widthPct: nil).cents, 100)
+        // A loss since the test started ends it (and also starts the comeback, which is $1 too).
+        let lost = [trade("2026-12-06T20:45:00Z", -1000)]
+        XCTAssertFalse(Analytics.jumpyTestActive(lost, rules: rules))
+        XCTAssertEqual(Analytics.nextBet(lost, rules: rules, balanceCents: 6000, widthPct: 0.95).cents, 100)
+        // A loss before the test started doesn't count.
+        XCTAssertTrue(Analytics.jumpyTestActive([trade("2026-12-06T09:45:00Z", -1430)], rules: rules))
+    }
+
+    // MARK: Formatting
+
+    func testMoneyFormatting() {
+        XCTAssertEqual(Format.money(92.52), "+$0.93")
+        XCTAssertEqual(Format.money(-1053.54), "−$10.54")
+        XCTAssertEqual(Format.money(0), "$0.00")
+        XCTAssertEqual(Format.money(1234, signed: false), "$12.34")
+        XCTAssertEqual(Format.stake(1000), "$10")
+        XCTAssertEqual(Format.stake(1430), "$14.30")
+        XCTAssertEqual(Format.pct2(0.55), "0.55%")
+        XCTAssertEqual(Format.pct2(0.9), "0.9%")
+    }
+
+    func testTimesAreLasVegas() {
+        XCTAssertEqual(Format.time(d("2026-12-06T20:45:00Z")), "12:45 PM")
+        XCTAssertEqual(Format.time(d("2026-12-06T09:45:00Z")), "1:45 AM")
+    }
+}

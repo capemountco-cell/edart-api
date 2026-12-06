@@ -1,0 +1,107 @@
+import Foundation
+
+/// The feed served by the Supabase edge function `monemetrics-app` (ios/server/monemetrics-app/index.ts).
+struct Feed: Codable, Equatable {
+    var generatedAt: Date
+    var balanceCents: Double
+    var floorCents: Double
+    var openPositions: Int
+    var trades: [Trade]
+    var rules: Rules
+    var hour: Hour?
+    var problems: [String]?
+}
+
+struct Trade: Codable, Equatable, Hashable, Identifiable {
+    var ticker: String
+    var side: String
+    var contracts: Double
+    var boughtAtCents: Double
+    var costCents: Double
+    var profitCents: Double
+    var openedAt: Date
+    var closedAt: Date
+    var how: String
+
+    var id: String { "\(ticker)|\(openedAt.timeIntervalSince1970)" }
+    var won: Bool { profitCents > 0 }
+
+    /// "Above" for a YES / up position, "Below" for NO / down.
+    var direction: String { (side == "up" || side == "yes") ? "Above" : "Below" }
+
+    /// The strike in the ticker (e.g. `KXBTCD-26DEC0616-T46999.99` -> 47000), rounded to the nearest dollar.
+    var strike: Double? {
+        guard let r = ticker.range(of: "-T", options: .backwards) else { return nil }
+        guard let v = Double(ticker[r.upperBound...]) else { return nil }
+        return v.rounded()
+    }
+}
+
+struct Rules: Codable, Equatable {
+    struct Comeback: Codable, Equatable { var since: Date; var wins: Int; var smallCents: Double }
+    struct JumpyTest: Codable, Equatable { var since: Date; var cents: Double; var minWidthPct: Double? }
+    struct CalmBand: Codable, Equatable { var minWidthPct: Double; var maxWidthPct: Double; var maxCents: Double }
+
+    var series: String
+    var calmMaxWidthPct: Double
+    var fraction: Double
+    var maxCents: Double
+    var jumpyCents: Double
+    var comeback: Comeback?
+    var jumpyTest: JumpyTest?
+    var calmBand: CalmBand?
+    var safetyStopPct: Double?
+}
+
+struct Hour: Codable, Equatable {
+    var eventTicker: String
+    var closeTime: Date
+    var widthPct: Double?
+}
+
+/// One tap of "Cash out", kept on the device.
+struct CashOutEntry: Codable, Equatable, Identifiable {
+    var id: UUID
+    var date: Date
+    var amountCents: Double
+    var profit24hCents: Double
+}
+
+enum FeedDecoding {
+    /// Kalshi and Postgres timestamps carry 0-6 fractional digits ("2026-12-06T18:45:42.986054Z"); trim to milliseconds.
+    static func parseDate(_ raw: String) -> Date? {
+        var s = raw.trimmingCharacters(in: .whitespaces)
+        if let dot = s.firstIndex(of: ".") {
+            var end = s.index(after: dot)
+            while end < s.endIndex, s[end].isNumber { end = s.index(after: end) }
+            let digits = String(s[s.index(after: dot)..<end])
+            let ms = String((digits + "000").prefix(3))
+            s = String(s[..<dot]) + "." + ms + String(s[end...])
+        }
+        let withFraction = ISO8601DateFormatter()
+        withFraction.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let d = withFraction.date(from: s) { return d }
+        let plain = ISO8601DateFormatter()
+        plain.formatOptions = [.withInternetDateTime]
+        return plain.date(from: s)
+    }
+
+    static func decoder() -> JSONDecoder {
+        let d = JSONDecoder()
+        d.dateDecodingStrategy = .custom { dec in
+            let c = try dec.singleValueContainer()
+            let s = try c.decode(String.self)
+            guard let date = parseDate(s) else {
+                throw DecodingError.dataCorruptedError(in: c, debugDescription: "Bad date \(s)")
+            }
+            return date
+        }
+        return d
+    }
+
+    static func encoder() -> JSONEncoder {
+        let e = JSONEncoder()
+        e.dateEncodingStrategy = .iso8601
+        return e
+    }
+}
