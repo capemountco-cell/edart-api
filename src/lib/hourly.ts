@@ -208,6 +208,20 @@ export function streakCapCents(cfg: HourlyFav, trades: { ticker: string; profitC
   return winStreak(cfg, trades) >= u.maxStreak ? (u.afterStreakCents ?? 1) : null;
 }
 
+/** The calendar day in Pacific time (YYYY-MM-DD) of a moment, for the daily win cap. */
+const dayPT = (ms: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(ms));
+
+/** The daily win cap (cfg.untilLoss.dailyWins, Dec 5 the user: "$50 ... after 10 wins it drops down to $1"): once the
+ * money-maker has won that many times today (Pacific day, by when the trade opened), the bet in cents for the rest of the
+ * day (afterDailyCents); else null. */
+export function dailyCapCents(cfg: HourlyFav, trades: { ticker: string; profitCents: number; openedAt: string }[], nowMs: number): number | null {
+  const u = cfg.untilLoss;
+  if (!u?.dailyWins) return null;
+  const today = dayPT(nowMs);
+  const wins = trades.filter((t) => t.ticker.startsWith(`${cfg.series}-`) && t.profitCents > 0 && dayPT(Date.parse(t.openedAt)) === today).length;
+  return wins >= u.dailyWins ? (u.afterDailyCents ?? 100) : null;
+}
+
 /** The one-off fixed bet (cfg.oneBet) when this hour (closing at closeSec) is the one it names, else null. */
 export function oneBetCents(cfg: HourlyFav, closeSec: number): number | null {
   return cfg.oneBet && closeSec * 1000 === Date.parse(cfg.oneBet.close) ? cfg.oneBet.cents : null;
@@ -314,12 +328,17 @@ export async function hourlyFavStep(
   // One-off fixed bet for a single hour (cfg.oneBet), replacing every sizing rule above for that hour only.
   const share = untilLossFraction(cfg, ctx.trades);
   if (share !== null) {
-    betCents = Math.min(Math.floor(ctx.balanceCents * share), Math.min(cfg.untilLoss!.maxCents ?? 1000, 1500));
+    betCents = Math.min(Math.floor(ctx.balanceCents * share), Math.min(cfg.untilLoss!.maxCents ?? 1000, 5000));
     mood += `, ${Math.round(share * 100)}% until a loss`;
     const small = streakCapCents(cfg, ctx.trades);
     if (small !== null) {
       betCents = small;
       mood += `, ${cfg.untilLoss!.maxStreak}+ wins in a row: small bet until a loss`;
+    }
+    const daily = dailyCapCents(cfg, ctx.trades, nowMs);
+    if (daily !== null) {
+      betCents = Math.min(daily, Math.floor(ctx.balanceCents));
+      mood += `, ${cfg.untilLoss!.dailyWins} wins today: small bet until midnight PT`;
     }
   }
   const one = oneBetCents(cfg, closeSec);

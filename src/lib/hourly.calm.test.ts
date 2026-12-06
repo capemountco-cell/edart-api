@@ -1,6 +1,6 @@
 import { describe, expect, test, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { hourlyFavConfig, hourlyFavLevel, hourlyFavCap, ladderWidthPct, isCalmTestTrade, jumpyBet, oneBetCents, untilLossFraction, jumpyWinStreak, winStreak, streakCapCents, type HourlyFav } from "./hourly";
+import { dailyCapCents, hourlyFavConfig, hourlyFavLevel, hourlyFavCap, ladderWidthPct, isCalmTestTrade, jumpyBet, oneBetCents, untilLossFraction, jumpyWinStreak, winStreak, streakCapCents, type HourlyFav } from "./hourly";
 
 const base: HourlyFav = { series: "KXBTCD", until: "2026-12-07T08:00:00Z", loCents: 90, hiCents: 95, minLeft: 840, maxLeft: 900, strikeBand: 0.02, ladder: [0.045, 0.0675, 0.09, 0.1, 0.12, 0.14, 0.16, 0.18, 0.2, 0.22, 0.24, 0.26], startLevel: 6, stepUp: 1, jumpAfterWins: 2, since: "2026-11-30T01:40:00Z", maxBetCents: 1,
   capLadder: { steps: [200, 400, 600, 800, 1000], since: "2026-12-02T17:05:00Z", windowSince: "2026-12-02T03:00:00Z", losses: 2, window: 10, stopLossCents: 4000 },
@@ -103,7 +103,7 @@ describe("50% until a loss (Dec 4 6:50 AM PT, the user)", () => {
   const t = (openedAt: string, profitCents: number) => ({ ticker: "KXBTCD-26DEC0411-T51999.99", openedAt, profitCents });
   test("live rules: 25% (Dec 5, the user: \"So let's go to 25%\"), at most $15 a bet", () => {
     const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
-    expect(hourlyFavConfig(raw.hourlyFav)?.untilLoss).toEqual({ fraction: 0.25, since: "2026-12-04T14:50:00Z", keepAfterLoss: true, maxCents: 1500 }); // Dec 5: 1c-after-10-wins rule removed (the user)
+    expect(hourlyFavConfig(raw.hourlyFav)?.untilLoss).toEqual({ fraction: 0.25, since: "2026-12-04T14:50:00Z", keepAfterLoss: true, maxCents: 5000, dailyWins: 10, afterDailyCents: 100 }); // Dec 5: $50 a bet, $1 after 10 wins in a Pacific day (the user)
   });
   test("50% while every money-maker trade since then won, off after the first loss", () => {
     const cfg = { ...base, untilLoss: { fraction: 0.5, since: "2026-12-04T14:50:00Z" } };
@@ -117,8 +117,8 @@ describe("50% until a loss (Dec 4 6:50 AM PT, the user)", () => {
   test("bad settings refused (max 50%)", () => {
     expect(hourlyFavConfig({ ...base, untilLoss: { fraction: 0.6, since: "2026-12-04T14:50:00Z" } })).toBeNull();
     expect(hourlyFavConfig({ ...base, untilLoss: { fraction: 0.5, since: "x" } })).toBeNull();
-    expect(hourlyFavConfig({ ...base, untilLoss: { fraction: 0.25, since: "2026-12-04T14:50:00Z", maxCents: 1600 } })).toBeNull(); // $15 at most
-    expect(hourlyFavConfig({ ...base, untilLoss: { fraction: 0.25, since: "2026-12-04T14:50:00Z", maxCents: 1500 } })?.untilLoss?.maxCents).toBe(1500);
+    expect(hourlyFavConfig({ ...base, untilLoss: { fraction: 0.25, since: "2026-12-04T14:50:00Z", maxCents: 5100 } })).toBeNull(); // $50 at most
+    expect(hourlyFavConfig({ ...base, untilLoss: { fraction: 0.25, since: "2026-12-04T14:50:00Z", maxCents: 5000 } })?.untilLoss?.maxCents).toBe(5000);
   });
 });
 
@@ -138,5 +138,26 @@ describe("streak cap: small bet after 10 wins in a row (Dec 4 1:15 PM PT, the us
   });
   test("bad settings refused", () => {
     expect(hourlyFavConfig({ ...base, untilLoss: { ...cfg.untilLoss, maxStreak: 0 } })).toBeNull();
+  });
+});
+
+describe("daily win cap: $1 after 10 wins in a Pacific day (Dec 5, the user)", () => {
+  const cfg = { ...base, untilLoss: { fraction: 0.25, since: "2026-12-04T00:00:00Z", keepAfterLoss: true, maxCents: 5000, dailyWins: 10, afterDailyCents: 100 } };
+  // Dec 5 PT runs 08:00Z Dec 5 to 08:00Z Dec 6.
+  const t = (iso: string, profitCents: number) => ({ ticker: "KXBTCD-26DEC05-T1", openedAt: iso, profitCents });
+  const nine = Array.from({ length: 9 }, (_, i) => t(`2026-12-05T${String(9 + i).padStart(2, "0")}:45:10Z`, 70));
+  test("full size until the 10th win today, then $1", () => {
+    const now = Date.parse("2026-12-06T01:40:00Z"); // 5:40 PM PT Dec 5
+    expect(dailyCapCents(cfg, nine, now)).toBeNull();
+    expect(dailyCapCents(cfg, [...nine, t("2026-12-05T18:45:10Z", -5000)], now)).toBeNull(); // losses don't count
+    expect(dailyCapCents(cfg, [...nine, t("2026-12-05T19:45:10Z", 70)], now)).toBe(100);
+  });
+  test("yesterday's wins don't count; resets at midnight PT", () => {
+    const ten = [...nine, t("2026-12-05T19:45:10Z", 70)];
+    expect(dailyCapCents(cfg, ten, Date.parse("2026-12-06T08:30:00Z"))).toBeNull(); // 12:30 AM PT Dec 6
+    expect(dailyCapCents(cfg, [t("2026-12-05T07:45:10Z", 70), ...nine], Date.parse("2026-12-06T01:40:00Z"))).toBeNull(); // 11:45 PM PT Dec 4
+  });
+  test("off when not set", () => {
+    expect(dailyCapCents(base, [], Date.now())).toBeNull();
   });
 });
