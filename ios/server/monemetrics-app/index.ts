@@ -88,6 +88,7 @@ Deno.serve(async (req) => {
       jumpyTest: u.jumpyTest ? { since: u.jumpyTest.since, cents: u.jumpyTest.cents, minWidthPct: u.jumpyTest.minWidthPct ?? null } : null,
       calmBand: u.calmBand ? { minWidthPct: u.calmBand.minWidthPct, maxWidthPct: u.calmBand.maxWidthPct, maxCents: u.calmBand.maxCents } : null,
       safetyStopPct: r.drawdownStop?.pct ?? r.drawdownStop?.fraction ?? null,
+      jumpyBand: u.jumpyBand ? { minWidthPct: u.jumpyBand.minWidthPct, maxWidthPct: u.jumpyBand.maxWidthPct, cents: u.jumpyBand.cents } : null,
     },
     hour,
     problems,

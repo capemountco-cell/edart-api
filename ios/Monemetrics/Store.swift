@@ -110,6 +110,11 @@ final class AppModel {
     var streak: Int { Analytics.streak(trades, series: series) }
     var accuracy24h: Analytics.Accuracy { Analytics.accuracy(trades, series: series, lastHours: 24, now: now) }
     var accuracy7d: Analytics.Accuracy { Analytics.accuracy(trades, series: series, lastHours: 24 * 7, now: now) }
+    var comparison: Analytics.Comparison { Analytics.comparison(trades, series: series, now: now) }
+    var runningToday: [Analytics.Point] { Analytics.runningToday(trades, now: now) }
+    var runningYesterday: [Analytics.Point] { Analytics.runningYesterday(trades, now: now) }
+    var runningWeek: [Analytics.Point] { Analytics.runningWeek(trades, now: now) }
+    var dailyRates: [Analytics.DayRate] { Analytics.dailyRates(trades, series: series, now: now) }
 
     var cashOut: Analytics.CashOut {
         guard let f = feed else { return Analytics.CashOut(availableCents: 0, profit24hCents: 0, limit: .nothing) }

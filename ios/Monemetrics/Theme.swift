@@ -6,6 +6,10 @@ enum Theme {
     static let calm = Color(red: 0.063, green: 0.725, blue: 0.506)
     static let jumpy = Color(red: 0.961, green: 0.620, blue: 0.043)
     static let comeback = Color(red: 0.376, green: 0.490, blue: 0.957)
+    /// Today's line in the charts.
+    static let line = Color(red: 0.145, green: 0.388, blue: 0.922)
+    /// The price-paid (break-even) line.
+    static let breakEven = Color(red: 0.851, green: 0.467, blue: 0.024)
     static let card = Color(.secondarySystemGroupedBackground)
     static let radius: CGFloat = 16
     static let pad: CGFloat = 16
@@ -23,19 +27,45 @@ enum Theme {
     }
 }
 
+/// A titled card. Tapping the title folds the card away or opens it again; the choice is remembered per card.
 struct Card<Content: View>: View {
     var title: String?
-    @ViewBuilder var content: Content
+    var content: Content
+    @AppStorage private var collapsed: Bool
+
+    init(title: String? = nil, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.content = content()
+        _collapsed = AppStorage(wrappedValue: false, "card.collapsed." + (title ?? "untitled"))
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let title {
-                Text(title.uppercased())
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .accessibilityAddTraits(.isHeader)
+                Button {
+                    withAnimation(.snappy) { collapsed.toggle() }
+                } label: {
+                    HStack {
+                        Text(title.uppercased())
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Image(systemName: "chevron.down")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .rotationEffect(.degrees(collapsed ? -90 : 0))
+                    }
+                    .frame(minHeight: 28)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityValue(collapsed ? "Collapsed" : "Expanded")
+                .accessibilityHint(collapsed ? "Shows this card" : "Hides this card")
             }
-            content
+            if title == nil || !collapsed {
+                content
+            }
         }
         .padding(Theme.pad)
         .frame(maxWidth: .infinity, alignment: .leading)

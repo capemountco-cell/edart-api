@@ -170,6 +170,81 @@ final class AnalyticsTests: XCTestCase {
 
     // MARK: Formatting
 
+    // MARK: Today vs yesterday, running profit, daily win rate
+
+    func testComparisonTodayYesterdaySoFarAndWeekAverage() {
+        // Now: Mon Dec 7, 10:10 AM Las Vegas (18:10Z). Las Vegas midnight = 08:00Z.
+        let now = d("2026-12-07T18:10:00Z")
+        let trades = [
+            trade("2026-12-07T09:45:00Z", 10),                    // today, won
+            trade("2026-12-07T16:45:00Z", 20, price: 90),         // today, won
+            trade("2026-12-06T09:45:00Z", 30),                    // yesterday before 10:10 AM, won
+            trade("2026-12-07T00:45:00Z", -5000),                 // yesterday 4:45 PM, lost (after this time of day)
+            trade("2026-12-01T12:00:00Z", 700),                   // within the 7 days before today
+            trade("2026-11-29T12:00:00Z", 99999),                 // older than 7 days: left out
+            trade("2026-12-07T10:00:00Z", 1, ticker: "KXETH15M-26DEC07-B"), // research: profit only
+        ]
+        let c = Analytics.comparison(trades, series: "KXBTCD", now: now)
+        XCTAssertEqual(c.today.profitCents, 31)
+        XCTAssertEqual(c.today.bets, 2)
+        XCTAssertEqual(c.today.winPct, 100)
+        XCTAssertEqual(c.today.averagePricePct, 91)
+        XCTAssertEqual(c.yesterdaySoFar.profitCents, 30)
+        XCTAssertEqual(c.yesterdaySoFar.bets, 1)
+        XCTAssertEqual(c.yesterday.profitCents, -4970)
+        XCTAssertEqual(c.yesterday.losses, 1)
+        XCTAssertEqual(c.yesterday.winPct, 50)
+        XCTAssertEqual(c.weekAverage.profitCents, (30 - 5000 + 700) / 7.0, accuracy: 0.001)
+        XCTAssertEqual(c.weekAverage.bets, 3 / 7.0, accuracy: 0.001)
+        XCTAssertNil(Analytics.Summary().winPct)
+    }
+
+    func testRunningTodayStartsAtZeroAndEndsNow() {
+        let now = d("2026-12-07T18:10:00Z")
+        let trades = [trade("2026-12-07T16:45:00Z", 20), trade("2026-12-07T09:45:00Z", 10), trade("2026-12-06T20:00:00Z", 500)]
+        let r = Analytics.runningToday(trades, now: now)
+        XCTAssertEqual(r.map(\.cents), [0, 10, 30, 30])
+        XCTAssertEqual(r.first?.date, d("2026-12-07T08:00:00Z"))
+        XCTAssertEqual(r.last?.date, now)
+    }
+
+    func testRunningYesterdayLinesUpWithTodaysClock() {
+        let now = d("2026-12-07T18:10:00Z")
+        let r = Analytics.runningYesterday([trade("2026-12-06T09:45:00Z", 30), trade("2026-12-07T00:45:00Z", -5000)], now: now)
+        XCTAssertEqual(r.map(\.cents), [0, 30, -4970, -4970])
+        XCTAssertEqual(r.first?.date, d("2026-12-07T08:00:00Z"))
+        XCTAssertEqual(r[1].date, d("2026-12-07T10:01:00Z"))   // 9:45 + 16 min close, a day later
+        XCTAssertEqual(r.last?.date, d("2026-12-08T08:00:00Z"))
+    }
+
+    func testRunningWeekAddsUpDays() {
+        let now = d("2026-12-07T18:10:00Z")
+        let r = Analytics.runningWeek([trade("2026-12-05T20:00:00Z", 1159), trade("2026-12-07T00:45:00Z", -6134), trade("2026-12-07T16:00:00Z", 229)], now: now)
+        XCTAssertEqual(r.count, 7)
+        XCTAssertEqual(r.map(\.cents), [0, 0, 0, 0, 1159, 1159 - 6134, 1159 - 6134 + 229])
+    }
+
+    func testDailyRatesWinPctAndPricePaid() {
+        let now = d("2026-12-07T18:10:00Z")
+        let rates = Analytics.dailyRates([trade("2026-12-06T20:00:00Z", 50, price: 90), trade("2026-12-06T21:00:00Z", -100, price: 94)], series: "KXBTCD", now: now)
+        XCTAssertEqual(rates.count, 7)
+        XCTAssertEqual(rates[5].winPct, 50)
+        XCTAssertEqual(rates[5].averagePricePct, 92)
+        XCTAssertNil(rates[6].winPct)
+    }
+
+    func testJumpyBandBetsFiveDollarsInsideTheBand() {
+        var r = rules
+        r.jumpyTest = nil
+        r.jumpyBand = .init(minWidthPct: 0.7, maxWidthPct: 1.2, cents: 500)
+        XCTAssertEqual(Analytics.nextBet([], rules: r, balanceCents: 60000, widthPct: 1.04).cents, 500)
+        XCTAssertEqual(Analytics.nextBet([], rules: r, balanceCents: 60000, widthPct: 0.7).cents, 500)
+        XCTAssertEqual(Analytics.nextBet([], rules: r, balanceCents: 60000, widthPct: 0.69).cents, 100)
+        XCTAssertEqual(Analytics.nextBet([], rules: r, balanceCents: 60000, widthPct: 1.2).cents, 100)
+        XCTAssertEqual(Analytics.nextBet([], rules: r, balanceCents: 60000, widthPct: 2.19).cents, 100)
+        XCTAssertEqual(Analytics.nextBet([], rules: r, balanceCents: 60000, widthPct: nil).cents, 100)
+    }
+
     func testMoneyFormatting() {
         XCTAssertEqual(Format.money(92.52), "+$0.93")
         XCTAssertEqual(Format.money(-1053.54), "−$10.54")

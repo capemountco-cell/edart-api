@@ -41,6 +41,7 @@ struct Rules: Codable, Equatable {
     struct Comeback: Codable, Equatable { var since: Date; var wins: Int; var smallCents: Double }
     struct JumpyTest: Codable, Equatable { var since: Date; var cents: Double; var minWidthPct: Double? }
     struct CalmBand: Codable, Equatable { var minWidthPct: Double; var maxWidthPct: Double; var maxCents: Double }
+    struct JumpyBand: Codable, Equatable { var minWidthPct: Double; var maxWidthPct: Double; var cents: Double }
 
     var series: String
     var calmMaxWidthPct: Double
@@ -51,6 +52,8 @@ struct Rules: Codable, Equatable {
     var jumpyTest: JumpyTest?
     var calmBand: CalmBand?
     var safetyStopPct: Double?
+    /// Jumpy hours with a width in this band bet `cents` instead of `jumpyCents`.
+    var jumpyBand: JumpyBand? = nil
 }
 
 struct Hour: Codable, Equatable {

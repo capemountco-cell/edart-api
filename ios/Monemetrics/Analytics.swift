@@ -125,6 +125,122 @@ enum Analytics {
         return Accuracy(bets: mine.count, wins: mine.filter(\.won).count, averagePricePct: avg)
     }
 
+    // MARK: Today vs yesterday vs the week
+
+    /// One stretch of time: profit of every trade closed in it, and the money-maker's bets, wins and average price paid.
+    struct Summary: Equatable {
+        var profitCents: Double = 0
+        var bets: Double = 0
+        var wins: Double = 0
+        var priceSumPct: Double = 0
+        var losses: Double { bets - wins }
+        var winPct: Double? { bets > 0 ? wins / bets * 100 : nil }
+        var averagePricePct: Double? { bets > 0 ? priceSumPct / bets : nil }
+
+        /// This summary divided over `days` days (for a per-day average).
+        func perDay(_ days: Double) -> Summary {
+            guard days > 0 else { return self }
+            return Summary(profitCents: profitCents / days, bets: bets / days, wins: wins / days, priceSumPct: priceSumPct / days)
+        }
+    }
+
+    static func summary(_ trades: [Trade], series: String, from start: Date, to end: Date) -> Summary {
+        var s = Summary()
+        for t in trades where t.closedAt >= start && t.closedAt < end {
+            s.profitCents += t.profitCents
+            if isMoneyMaker(t, series: series) {
+                s.bets += 1
+                if t.won { s.wins += 1 }
+                s.priceSumPct += t.boughtAtCents
+            }
+        }
+        return s
+    }
+
+    struct Comparison: Equatable {
+        var today: Summary
+        /// Yesterday from midnight up to this time of day.
+        var yesterdaySoFar: Summary
+        /// All of yesterday.
+        var yesterday: Summary
+        /// Average day over the 7 full days before today.
+        var weekAverage: Summary
+    }
+
+    static func comparison(_ trades: [Trade], series: String, now: Date) -> Comparison {
+        let cal = calendar
+        let today = cal.startOfDay(for: now)
+        let yesterday = cal.date(byAdding: .day, value: -1, to: today) ?? today.addingTimeInterval(-86400)
+        let weekStart = cal.date(byAdding: .day, value: -7, to: today) ?? today.addingTimeInterval(-7 * 86400)
+        let sameTimeYesterday = cal.date(byAdding: .day, value: -1, to: now) ?? now.addingTimeInterval(-86400)
+        return Comparison(
+            today: summary(trades, series: series, from: today, to: now.addingTimeInterval(1)),
+            yesterdaySoFar: summary(trades, series: series, from: yesterday, to: sameTimeYesterday),
+            yesterday: summary(trades, series: series, from: yesterday, to: today),
+            weekAverage: summary(trades, series: series, from: weekStart, to: today).perDay(7))
+    }
+
+    // MARK: Running profit (line charts)
+
+    struct Point: Equatable, Identifiable {
+        var date: Date
+        var cents: Double
+        var id: Date { date }
+    }
+
+    /// Profit added up trade by trade from `start` to `end`: starts at $0, one point per closed trade, and a last point at
+    /// `end` so the line reaches the present. `shift` moves every point (to lay yesterday over today's clock).
+    static func running(_ trades: [Trade], from start: Date, to end: Date, shift: TimeInterval = 0) -> [Point] {
+        var total = 0.0
+        var points = [Point(date: start.addingTimeInterval(shift), cents: 0)]
+        for t in trades.filter({ $0.closedAt >= start && $0.closedAt < end }).sorted(by: { $0.closedAt < $1.closedAt }) {
+            total += t.profitCents
+            points.append(Point(date: t.closedAt.addingTimeInterval(shift), cents: total))
+        }
+        points.append(Point(date: end.addingTimeInterval(shift), cents: total))
+        return points
+    }
+
+    /// Today since midnight, up to now.
+    static func runningToday(_ trades: [Trade], now: Date) -> [Point] {
+        running(trades, from: startOfDay(now), to: now)
+    }
+
+    /// Yesterday's whole day, moved forward a day so it lines up with today's clock.
+    static func runningYesterday(_ trades: [Trade], now: Date) -> [Point] {
+        let cal = calendar
+        let today = cal.startOfDay(for: now)
+        let yesterday = cal.date(byAdding: .day, value: -1, to: today) ?? today.addingTimeInterval(-86400)
+        return running(trades, from: yesterday, to: today, shift: today.timeIntervalSince(yesterday))
+    }
+
+    /// The last `days` days added up day by day: one point per day (at the day's start) with the total so far.
+    static func runningWeek(_ trades: [Trade], now: Date, days: Int = 7) -> [Point] {
+        var total = 0.0
+        return daily(trades, now: now, days: days).map { b in
+            total += b.profitCents
+            return Point(date: b.start, cents: total)
+        }
+    }
+
+    struct DayRate: Equatable, Identifiable {
+        var start: Date
+        var bets: Int
+        var winPct: Double?
+        var averagePricePct: Double?
+        var id: Date { start }
+    }
+
+    /// The money-maker's % won and average price paid on each of the last `days` days.
+    static func dailyRates(_ trades: [Trade], series: String, now: Date, days: Int = 7) -> [DayRate] {
+        let cal = calendar
+        return daily(trades, now: now, days: days).map { b in
+            let end = cal.date(byAdding: .day, value: 1, to: b.start) ?? b.start.addingTimeInterval(86400)
+            let s = summary(trades, series: series, from: b.start, to: end)
+            return DayRate(start: b.start, bets: Int(s.bets), winPct: s.winPct, averagePricePct: s.averagePricePct)
+        }
+    }
+
     // MARK: Cash out
 
     struct CashOut: Equatable {
@@ -191,10 +307,16 @@ enum Analytics {
         if !calm {
             var jc = rules.jumpyCents
             var why = "Jumpy hour"
+            var banded = false
+            if let b = rules.jumpyBand, let w = widthPct, w >= b.minWidthPct, w < b.maxWidthPct {
+                jc = b.cents
+                banded = true
+                why = "Jumpy hour (width \(Format.pct2(b.minWidthPct))–\(Format.pct2(b.maxWidthPct))): bigger bet"
+            }
             if let j = rules.jumpyTest, jumpyTestActive(trades, rules: rules) {
                 if let minW = j.minWidthPct {
                     if let w = widthPct, w >= minW { jc = j.cents; why = "Very jumpy hour (width \(Format.pct2(minW))+): test bet" }
-                    else { why = "Jumpy hour under \(Format.pct2(minW)) width" }
+                    else if !banded { why = "Jumpy hour under \(Format.pct2(minW)) width" }
                 } else {
                     jc = j.cents; why = "Jumpy hour: test bet"
                 }
