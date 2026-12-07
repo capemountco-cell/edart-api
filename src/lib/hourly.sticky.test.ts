@@ -43,13 +43,13 @@ describe("jumpy band $5 at width 0.9-1.2% (Dec 7 4:05 AM PT)", () => {
   const live = hourlyFavConfig(raw.hourlyFav)!;
   const lossAfterTest = [{ ticker: "KXBTCD-26DEC0617-T46299.99", profitCents: -5025, openedAt: "2026-12-07T00:45:00Z" }];
   test("live rules carry the band", () => {
-    expect(live.untilLoss?.jumpyBand).toEqual({ minWidthPct: 0.7, maxWidthPct: 1.2, cents: 500 });
+    expect(live.untilLoss?.jumpyBand).toEqual({ minWidthPct: 0.7, maxWidthPct: 1.2, cents: 2500 });
   });
-  test("in band: $5; edges and outside: $1; unreadable: $1", () => {
-    expect(jumpyCentsNow(live, lossAfterTest, 0.9)).toBe(500);
-    expect(jumpyCentsNow(live, lossAfterTest, 1.14)).toBe(500);
+  test("in band: $25 (Dec 7 2:20 PM); edges and outside: $1; unreadable: $1", () => {
+    expect(jumpyCentsNow(live, lossAfterTest, 0.9)).toBe(2500);
+    expect(jumpyCentsNow(live, lossAfterTest, 1.14)).toBe(2500);
     expect(jumpyCentsNow(live, lossAfterTest, 1.2)).toBe(100);
-    expect(jumpyCentsNow(live, lossAfterTest, 0.7)).toBe(500); // Dec 7 9:35 AM: band widened to 0.7%
+    expect(jumpyCentsNow(live, lossAfterTest, 0.7)).toBe(2500); // Dec 7 9:35 AM: band widened to 0.7%
     expect(jumpyCentsNow(live, lossAfterTest, 0.69)).toBe(100);
     expect(jumpyCentsNow(live, lossAfterTest, null)).toBe(100);
   });
