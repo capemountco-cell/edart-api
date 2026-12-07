@@ -523,3 +523,11 @@ Owner's question: "Bitcoin is not doing well, we shouldn't have bet yes". 31-day
 - Calm hours: no trend problem (against 6 h lost 1.0%, with 3.1%).
 - Dec 6 4:45 PM bet: YES above $46,300 in a 1.10% jumpy hour right after a +1.36% hour (45,770 -> 46,390); settled 46,126, -$50.25.
 Shipped (owner request): untilLoss.jumpyChase { minMovePct 0.5, maxCents 1000 } ($10 cap in that case).
+
+## 2026-12-07 3:15 PM PT — hour mix and win streaks (owner: "how many wins does it take to say with high confidence we will be on that streak?")
+31-day replay (conf3/rows_feat.json, 599 BTC hours, after fees; scripts/monitor/streak_study.py).
+- Hour mix: calm (<0.55%) 49%, 97.3% won, +3.7c per $1 (halves +3.4/+3.9); jumpy 0.7-1.2% 23%, 93.5%, -0.6c (-0.0/-1.1); other jumpy 28%, 89.7%, -4.5c (-6.7/-2.3).
+- Streaks: 34 losses; wins before each loss median 10, mean 16, range 0-54; reach 4+ 82%, 8+ 56%, 10+ 53%, 15+ 38%.
+- Next-bet win rate by wins in a row before it: 0-3 95.4% (n=130), 4-7 90.6% (n=96), 8-11 94.7% (n=75), 12+ 95.0% (n=298). Calm-only: 100 / 98.4 / 92.1 / 97.2%. No streak effect; hour type is the signal.
+- Sizing sims (31 days): calm $50 / else $1 +$534 (+$16.7/day, worst day -$50); live (calm $50, band $25, other $1) +$516; owner's streak plan ($1 wins 1-4, $75 wins 5-8, $5 after) -$239 (worst day -$125); same plan calm-only +$230; flat $50 +$134.
+Not shipped (sizing is the owner's call). Told the owner; suggested band back to $1 and any extra size on calm hours. Design: Insights cards (hour mix, streaks, next-win predictors, plans).
