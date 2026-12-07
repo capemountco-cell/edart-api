@@ -295,12 +295,18 @@ export function comebackSmallCents(cfg: HourlyFav, trades: { ticker: string; pro
 export function jumpyCentsNow(cfg: HourlyFav, trades: { ticker: string; profitCents: number; openedAt: string }[], widthPct: number | null = null): number | undefined {
   const u = cfg.untilLoss;
   if (!u) return undefined;
+  // Dec 7 4:05 AM PT (the owner: "$5 only in the 0.9-1.2% band, apply it now"): a jumpy hour whose ladder width is in
+  // [jumpyBand.minWidthPct, jumpyBand.maxWidthPct) bets jumpyBand.cents instead of jumpyCents. 31-day replay: width
+  // 0.9-1.2% lost 5.9% (+0.2c per $1), the only jumpy band near break-even. The comeback and chase caps still apply.
+  const b = u.jumpyBand;
+  const base = u.jumpyCents;
+  const banded = b && widthPct !== null && widthPct >= b.minWidthPct && widthPct < b.maxWidthPct ? b.cents : base;
   const t = u.jumpyTest;
-  if (!t) return u.jumpyCents;
+  if (!t) return banded;
   // Dec 6 12:30 PM PT (the owner: "Only bet $10 when width is above 0.9%"): narrower (or unreadable) jumpy hours stay at jumpyCents.
-  if (t.minWidthPct !== undefined && (widthPct === null || widthPct < t.minWidthPct)) return u.jumpyCents;
+  if (t.minWidthPct !== undefined && (widthPct === null || widthPct < t.minWidthPct)) return banded;
   const lost = trades.some((x) => x.ticker.startsWith(`${cfg.series}-`) && x.openedAt >= t.since && x.profitCents <= 0);
-  return lost ? u.jumpyCents : t.cents;
+  return lost ? banded : t.cents;
 }
 
 /** The most one share bet may cost (cfg.untilLoss.maxCents, hard cap $50). Dec 6 12:40 PM PT (the owner: "0.4% to
