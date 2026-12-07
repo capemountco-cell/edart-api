@@ -221,7 +221,7 @@ final class AnalyticsTests: XCTestCase {
         let now = d("2026-12-07T18:10:00Z")
         let r = Analytics.runningWeek([trade("2026-12-05T20:00:00Z", 1159), trade("2026-12-07T00:45:00Z", -6134), trade("2026-12-07T16:00:00Z", 229)], now: now)
         XCTAssertEqual(r.count, 7)
-        XCTAssertEqual(r.map(\.cents), [0, 0, 0, 0, 1159, 1159 - 6134, 1159 - 6134 + 229])
+        XCTAssertEqual(r.map(\.cents), [0, 0, 0, 0, 1159, -4975, -4746] as [Double])
     }
 
     func testDailyRatesWinPctAndPricePaid() {
