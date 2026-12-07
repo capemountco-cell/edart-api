@@ -514,3 +514,12 @@ Half the winners dip to 85% before the close. Every stop is worse than holding. 
 - Sizing sim: $50 always +$121; $50 narrow / $1 wide +$534 (halves +$291 / +$242).
 - Live losses' widths: 0.86, 1.40, 0.48, 0.96, 0.44, 0.73, 0.76% -> 5 of 7 wide.
 Shipped: untilLoss.jumpyCents 100 ($1 in wide hours).
+
+## 2026-12-06 5:30 PM PT — trend vs the money-maker side (after the 4:45 PM $50 jumpy loss)
+Owner's question: "Bitcoin is not doing well, we shouldn't have bet yes". 31-day replay (conf3/rows_feat.json, 599 hourly bets, halves by time).
+- 24 h trend: no edge. YES while BTC down >0.3% over 24 h lost 4.8% (n=168); NO while down lost 4.5% (n=178).
+- 6 h trend: against it lost 6.6% vs with it 5.2% overall; in jumpy hours against 6 h 10.7% (n=131, -4.9c) vs with 6.9%.
+- Chasing the last hour in jumpy hours: 1 h move >0.5% toward our side lost 11.7% (n=60, -6.0c per $1; halves 11.1% / 12.1%) vs 6.1% when the move was against our side.
+- Calm hours: no trend problem (against 6 h lost 1.0%, with 3.1%).
+- Dec 6 4:45 PM bet: YES above $46,300 in a 1.10% jumpy hour right after a +1.36% hour (45,770 -> 46,390); settled 46,126, -$50.25.
+Shipped (owner request): untilLoss.jumpyChase { minMovePct 0.5, maxCents 1000 } ($10 cap in that case).
