@@ -33,6 +33,31 @@ const mid = (c: Candle) => {
   return b === null || a === null ? null : (a + b) / 2;
 };
 
+/** Bitcoin's move (%) over the last complete clock hour before the market's hour (Coinbase 1-hour candle opening at
+ * closeSec - 2 h, i.e. the hour before entry); null if it can't be read. */
+async function btcLastHourMovePct(closeSec: number): Promise<number | null> {
+  try {
+    const start = new Date((closeSec - 3 * 3600) * 1000).toISOString(), end = new Date((closeSec - 3600) * 1000).toISOString();
+    const r = await fetch(`https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=3600&start=${start}&end=${end}`, { headers: { "User-Agent": "edart-api" } });
+    if (!r.ok) return null;
+    const rows = (await r.json()) as number[][]; // [time, low, high, open, close, volume]
+    const c = Array.isArray(rows) ? rows.find((x) => x[0] === closeSec - 2 * 3600) : undefined;
+    return c && c[3]! > 0 && c[4]! > 0 ? ((c[4]! - c[3]!) / c[3]!) * 100 : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The jumpy-chase cap (cfg.untilLoss.jumpyChase): in a jumpy hour, when Bitcoin moved at least minMovePct toward our side
+ * in the last hour (or the move can't be read), the most the bet may cost; else null. */
+export function jumpyChaseCap(cfg: HourlyFav, jumpy: boolean, side: "yes" | "no", lastHourMovePct: number | null): number | null {
+  const j = cfg.untilLoss?.jumpyChase;
+  if (!j || !jumpy) return null;
+  if (lastHourMovePct === null) return j.maxCents;
+  const toward = side === "yes" ? lastHourMovePct : -lastHourMovePct;
+  return toward >= j.minMovePct ? j.maxCents : null;
+}
+
 /** Bitcoin's log move over the last 5 complete minutes (Coinbase 1-minute closes). */
 async function btcMove5(): Promise<number | null> {
   const r = await fetch("https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=60", { headers: { "User-Agent": "edart-api" } });
@@ -416,6 +441,17 @@ export async function hourlyFavStep(
     if (jc !== undefined && jumpy && betCents > jc) {
       betCents = Math.min(jc, Math.floor(ctx.balanceCents));
       mood += ", jumpy hour: low-confidence small bet";
+    }
+  }
+  // Dec 6 5:35 PM PT (the owner: "no more than $10 in a jumpy hour right after Bitcoin jumped 0.5% or more toward our
+  // side"): 31-day replay, jumpy hours after a 0.5%+ last-hour move toward the side lost 11.7% (60 bets, -6c per $1, both
+  // halves) vs 6.1% against it; the Dec 6 4:45 PM $50 loss came right after a +1.4% hour.
+  if (cfg.untilLoss?.jumpyChase && jumpy) {
+    const mv = await btcLastHourMovePct(closeSec);
+    const cap = jumpyChaseCap(cfg, jumpy, pick.side, mv);
+    if (cap !== null && betCents > cap) {
+      betCents = Math.min(cap, Math.floor(ctx.balanceCents));
+      mood += `, jumpy hour after a ${mv === null ? "unknown" : mv.toFixed(2) + "%"} last-hour move: capped`;
     }
   }
   const one = oneBetCents(cfg, closeSec);
