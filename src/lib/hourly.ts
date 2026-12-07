@@ -35,17 +35,37 @@ const mid = (c: Candle) => {
 
 /** Bitcoin's move (%) over the last complete clock hour before the market's hour (Coinbase 1-hour candle opening at
  * closeSec - 2 h, i.e. the hour before entry); null if it can't be read. */
-async function btcLastHourMovePct(closeSec: number): Promise<number | null> {
-  try {
+/** Bitcoin's % move over the last full clock hour before the hour closing at closeSec (the hour starting closeSec - 2 h).
+ * Dec 7 2:45 PM PT: one failed Coinbase read capped a $25 band bet at $10, so Coinbase is tried twice, then Kraken; null
+ * only when every source fails. */
+export async function btcLastHourMovePct(closeSec: number, f: typeof fetch = fetch): Promise<number | null> {
+  const hourStart = closeSec - 2 * 3600;
+  const pct = (open: number, close: number) => (open > 0 && close > 0 ? ((close - open) / open) * 100 : null);
+  const coinbase = async (): Promise<number | null> => {
     const start = new Date((closeSec - 3 * 3600) * 1000).toISOString(), end = new Date((closeSec - 3600) * 1000).toISOString();
-    const r = await fetch(`https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=3600&start=${start}&end=${end}`, { headers: { "User-Agent": "edart-api" } });
+    const r = await f(`https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=3600&start=${start}&end=${end}`, { headers: { "User-Agent": "edart-api" } });
     if (!r.ok) return null;
     const rows = (await r.json()) as number[][]; // [time, low, high, open, close, volume]
-    const c = Array.isArray(rows) ? rows.find((x) => x[0] === closeSec - 2 * 3600) : undefined;
-    return c && c[3]! > 0 && c[4]! > 0 ? ((c[4]! - c[3]!) / c[3]!) * 100 : null;
-  } catch {
-    return null;
+    const c = Array.isArray(rows) ? rows.find((x) => x[0] === hourStart) : undefined;
+    return c ? pct(Number(c[3]), Number(c[4])) : null;
+  };
+  const kraken = async (): Promise<number | null> => {
+    const r = await f(`https://api.kraken.com/0/public/OHLC?pair=XBTUSD&interval=60&since=${closeSec - 4 * 3600}`, { headers: { "User-Agent": "edart-api" } });
+    if (!r.ok) return null;
+    const j = (await r.json()) as { result?: Record<string, unknown> };
+    const rows = Object.entries(j.result ?? {}).find(([k]) => k !== "last")?.[1] as (string | number)[][] | undefined;
+    const c = Array.isArray(rows) ? rows.find((x) => Number(x[0]) === hourStart) : undefined; // [time, open, high, low, close, ...]
+    return c ? pct(Number(c[1]), Number(c[4])) : null;
+  };
+  for (const src of [coinbase, coinbase, kraken]) {
+    try {
+      const v = await src();
+      if (v !== null && Number.isFinite(v)) return v;
+    } catch {
+      /* try the next source */
+    }
   }
+  return null;
 }
 
 /** The jumpy-chase cap (cfg.untilLoss.jumpyChase): in a jumpy hour, when Bitcoin moved at least minMovePct toward our side
