@@ -320,7 +320,16 @@ export function jumpyCentsNow(cfg: HourlyFav, trades: { ticker: string; profitCe
   // 0.9-1.2% lost 5.9% (+0.2c per $1), the only jumpy band near break-even. The comeback and chase caps still apply.
   const b = u.jumpyBand;
   const base = u.jumpyCents;
-  const banded = b && widthPct !== null && widthPct >= b.minWidthPct && widthPct < b.maxWidthPct ? b.cents : base;
+  const inBand = !!b && widthPct !== null && widthPct >= b.minWidthPct && widthPct < b.maxWidthPct;
+  let banded = inBand && b ? b.cents : base;
+  // Dec 7 9:55 PM PT (the owner: "Let's bet $25 for band ... I just want to test", chose "until the first band loss"):
+  // band hours bet jumpyBand.test.cents until the first money-maker loss opened since test.since, then jumpyBand.cents.
+  // Any money-maker loss ends it (the bot can't tell past band hours from others; after any loss the comeback bets $1 anyway).
+  if (inBand && b?.test) {
+    const since = b.test.since;
+    const lostSince = trades.some((x) => x.ticker.startsWith(`${cfg.series}-`) && x.openedAt >= since && x.profitCents <= 0);
+    if (!lostSince) banded = b.test.cents;
+  }
   const t = u.jumpyTest;
   if (!t) return banded;
   // Dec 6 12:30 PM PT (the owner: "Only bet $10 when width is above 0.9%"): narrower (or unreadable) jumpy hours stay at jumpyCents.
