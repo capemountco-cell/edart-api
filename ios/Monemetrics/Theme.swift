@@ -138,6 +138,16 @@ extension Theme {
     /// Unselected tab colour (passes 4.5:1 on white).
     static let tabOff = Color(red: 0.420, green: 0.439, blue: 0.478)
 
+    /// One colour per hour type, used everywhere on the home screen.
+    static func kindColor(_ k: Analytics.HourKind) -> Color {
+        switch k {
+        case .calm: return Color(red: 0.169, green: 0.373, blue: 0.851)
+        case .band: return Color(red: 0.910, green: 0.627, blue: 0.251)
+        case .other: return Color(red: 0.420, green: 0.439, blue: 0.478)
+        case .none: return Color(red: 0.890, green: 0.898, blue: 0.914)
+        }
+    }
+
     /// Green text for money won, red for lost, ink for zero.
     static func moneyText(_ cents: Double) -> Color {
         cents.rounded() == 0 ? ink : (cents > 0 ? upText : downText)

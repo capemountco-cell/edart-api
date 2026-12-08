@@ -1,12 +1,12 @@
 import Charts
 import SwiftUI
 
-/// Home screen in the new look: big centred profit, the day's line, hour-type cards and the next bet.
+/// Home screen: today's result, what the bot does next, today by hour type, and how each hour type pays on a typical day.
 struct OverviewView: View {
     @Environment(AppModel.self) private var model
     @Binding var tab: AppTab
-    @State private var period: Analytics.Period = .today
     @State private var showWorking = false
+    @State private var mixLive = true
 
     var body: some View {
         ScrollView {
@@ -19,17 +19,20 @@ struct OverviewView: View {
                     ProgressView("Loading…").frame(maxWidth: .infinity, minHeight: 240)
                 }
                 if model.feed != nil {
-                    hero.padding(.top, 20)
-                    if period == .today { dayChart.padding(.top, 16) }
-                    periodPicker.padding(.top, 20)
-                    workingButton.padding(.top, 16)
-                    nextBetCard.padding(.top, 24)
-                    sectionTitle("Hour types today").padding(.top, 28)
-                    kindCards.padding(.top, 12)
-                    openNow.padding(.top, 28)
+                    todayCard.padding(.top, 12)
+                    nextBetCard.padding(.top, 12)
+                    sectionTitle("Today by hour type").padding(.top, 28)
+                    kindList.padding(.top, 10)
+                    HStack(alignment: .firstTextBaseline) {
+                        sectionTitle("A typical day")
+                        Spacer()
+                        Text(String(format: "%.1f bets a day", mixNumbers.perDay)).font(.footnote).foregroundStyle(Theme.muted)
+                    }
+                    .padding(.top, 28)
+                    typicalDayCard.padding(.top, 10)
                 }
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, 16)
             .padding(.bottom, 24)
         }
         .scrollIndicators(.hidden)
@@ -45,7 +48,7 @@ struct OverviewView: View {
             Text("M")
                 .font(.headline)
                 .foregroundStyle(.white)
-                .frame(width: 44, height: 44)
+                .frame(width: 40, height: 40)
                 .background(Theme.ink, in: Circle())
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
@@ -56,9 +59,7 @@ struct OverviewView: View {
                 }
             }
             Spacer()
-            if model.isLoading {
-                ProgressView().frame(width: 44, height: 44)
-            }
+            if model.isLoading { ProgressView().frame(width: 44, height: 44) }
         }
         .frame(minHeight: 56)
         .padding(.top, 8)
@@ -69,32 +70,41 @@ struct OverviewView: View {
         return "Betting · updated \(Format.time(f.generatedAt))"
     }
 
-    // MARK: Hero
+    // MARK: Today
 
-    private var hero: some View {
-        let t = model.periodTotals(period)
+    private var todayCard: some View {
+        let t = model.today
         let lost = t.moneyMakerBets - t.moneyMakerWins
-        let label: String
-        switch period {
-        case .today: label = "Today · money-maker"
-        case .week: label = "Last 7 days · money-maker"
-        case .all: label = "Everything in the app · money-maker"
+        return SoftCard {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("Today · money-maker").font(.subheadline).foregroundStyle(Theme.muted)
+                    Spacer()
+                    Button { showWorking = true } label: {
+                        HStack(spacing: 4) { Text("Is it working?"); Image(systemName: "chevron.right").font(.caption.weight(.semibold)) }
+                            .font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink)
+                            .frame(minHeight: 44)
+                    }
+                    .buttonStyle(.plain)
+                }
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text(Format.money(t.moneyMakerCents))
+                        .font(.system(size: 44, weight: .semibold)).monospacedDigit()
+                        .foregroundStyle(Theme.ink)
+                        .minimumScaleFactor(0.6).lineLimit(1)
+                        .contentTransition(.numericText())
+                    Spacer(minLength: 0)
+                    if t.moneyMakerBets > 0 {
+                        Chip(text: lost == 0 ? "\(t.moneyMakerWins) of \(t.moneyMakerBets) won" : "\(t.moneyMakerWins) won · \(lost) lost",
+                             tone: t.moneyMakerCents >= 0 ? .up : .down)
+                    } else {
+                        Chip(text: "No bets yet", tone: .plain)
+                    }
+                }
+                dayChart.padding(.top, 6)
+            }
+            .padding(20)
         }
-        let when = period == .today ? " today" : ""
-        return VStack(spacing: 8) {
-            Text(label).font(.subheadline).foregroundStyle(Theme.muted)
-            Text(Format.money(t.moneyMakerCents))
-                .font(.system(size: 56, weight: .medium))
-                .monospacedDigit()
-                .foregroundStyle(Theme.ink)
-                .minimumScaleFactor(0.6)
-                .lineLimit(1)
-                .contentTransition(.numericText())
-            Chip(text: "\(t.moneyMakerWins) won · \(lost) lost\(when)",
-                 tone: t.moneyMakerBets == 0 ? .plain : (t.moneyMakerCents >= 0 ? .up : .down), arrow: t.moneyMakerBets > 0)
-        }
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .combine)
     }
 
     private var dayChart: some View {
@@ -123,24 +133,148 @@ struct OverviewView: View {
                 }
             }
         }
-        .frame(height: 110)
+        .frame(height: 84)
         .accessibilityLabel("Profit through today")
         .accessibilityValue(Format.money(last))
     }
 
-    // MARK: Controls
+    // MARK: Next bet
 
-    private var periodPicker: some View {
-        HStack(spacing: 4) {
-            ForEach(Analytics.Period.allCases) { p in
-                let on = p == period
-                Button {
-                    withAnimation(.snappy) { period = p }
-                } label: {
-                    Text(p.rawValue)
-                        .font(.callout.weight(on ? .semibold : .regular))
-                        .foregroundStyle(on ? Theme.ink : Theme.muted)
-                        .frame(maxWidth: .infinity, minHeight: 40)
+    private var nextBetCard: some View {
+        let kindNow = model.hourKindNow
+        let open = model.feed?.openPositions ?? 0
+        let faint = Color.white.opacity(0.72)
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Next bet").font(.footnote).foregroundStyle(faint)
+                    Text(model.nextBetTime.map(Format.time) ?? "—").font(.system(size: 30, weight: .semibold))
+                }
+                Spacer()
+                VStack(alignment: .trailing, spacing: 4) {
+                    Text("If it bets now").font(.footnote).foregroundStyle(faint)
+                    Text(model.nextBet.map { Format.stake($0.cents) } ?? "—").font(.system(size: 30, weight: .semibold))
+                }
+            }
+            if let k = kindNow {
+                HStack(spacing: 8) {
+                    RoundedRectangle(cornerRadius: 3).fill(Theme.kindColor(k)).frame(width: 10, height: 10)
+                    Text(hourLine(k)).font(.subheadline)
+                }
+            }
+            if let w = model.comebackWins, let c = model.feed?.rules.comeback {
+                Text("After a loss: \(Format.stake(c.smallCents)) bets until \(c.wins) wins in a row (\(w) so far)")
+                    .font(.subheadline).foregroundStyle(faint)
+            } else if let r = model.feed?.rules {
+                HStack(spacing: 6) {
+                    ForEach([Analytics.HourKind.calm, .band, .other]) { k in
+                        let on = k == kindNow
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(on ? "\(shortName(k)) · now" : shortName(k)).font(.caption).foregroundStyle(on ? Theme.muted : faint)
+                            Text(Analytics.betCents(for: k, rules: r).map(Format.stake) ?? "—").font(.headline)
+                        }
+                        .foregroundStyle(on ? Theme.ink : .white)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 12).padding(.vertical, 10)
+                        .background(on ? Color.white : Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
+                }
+            }
+            Text(open == 0 ? "Nothing open right now · \(model.streak) wins in a row"
+                           : "\(open) bet\(open == 1 ? "" : "s") open, held to the close · \(model.streak) wins in a row")
+                .font(.footnote).foregroundStyle(faint)
+        }
+        .foregroundStyle(.white)
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.ink, in: RoundedRectangle(cornerRadius: Theme.bigRadius, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+
+    private func hourLine(_ k: Analytics.HourKind) -> String {
+        let w = model.feed?.hour?.widthPct.map { " (width \(Format.pct2($0)))" } ?? ""
+        switch k {
+        case .calm: return "This hour is calm\(w)"
+        case .band: return "This hour is a band hour\(w)"
+        case .other, .none: return "This hour is jumpy\(w)"
+        }
+    }
+
+    private func shortName(_ k: Analytics.HourKind) -> String {
+        switch k {
+        case .calm: return "Calm"
+        case .band: return "Band"
+        case .other: return "Other"
+        case .none: return "No bet"
+        }
+    }
+
+    // MARK: Today by hour type
+
+    private var kindList: some View {
+        let rows = model.kindsToday.sorted { a, b in a.bets == b.bets ? a.kind == .calm : a.bets > b.bets }
+        return SoftCard {
+            VStack(spacing: 0) {
+                ForEach(Array(rows.enumerated()), id: \.element.id) { i, d in
+                    Button { tab = .bets } label: {
+                        KindRow(day: d, betCents: model.feed.flatMap { Analytics.betCents(for: d.kind, rules: $0.rules) })
+                    }
+                    .buttonStyle(.plain)
+                    if i < rows.count - 1 { Divider().padding(.leading, 44) }
+                }
+            }
+        }
+    }
+
+    // MARK: A typical day
+
+    private var mixNumbers: (rows: [Analytics.HourMixRow], byHour: [[Int]], days: Int, perDay: Double, bets: Int?) {
+        if mixLive, let live = model.liveHourMix, live.bets > 0 {
+            return (live.rows, live.byHour, live.days, live.betsPerDay, live.bets)
+        }
+        return (Analytics.hourMix, Analytics.hourMixByHour, Analytics.hourMixDays, Analytics.hourMixBetsPerDay, nil)
+    }
+
+    private var typicalDayCard: some View {
+        let m = mixNumbers
+        return SoftCard {
+            VStack(alignment: .leading, spacing: 18) {
+                mixPicker
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("How the 24 hours split").font(.footnote).foregroundStyle(Theme.muted)
+                    GeometryReader { g in
+                        let total = max(m.rows.reduce(0) { $0 + $1.hoursPerDay }, 1)
+                        let gaps = CGFloat(max(m.rows.count - 1, 0)) * 2
+                        HStack(spacing: 2) {
+                            ForEach(m.rows) { r in
+                                Rectangle().fill(Theme.kindColor(r.kind))
+                                    .frame(width: max(0, (g.size.width - gaps) * r.hoursPerDay / total))
+                            }
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    }
+                    .frame(height: 28)
+                    .accessibilityHidden(true)
+                }
+                mixTable(m.rows)
+                byHourStrip(m.byHour, days: m.days)
+                Text(m.bets.map { "From \($0) logged money-maker bets in the last \(m.days) days." }
+                     ?? "From the 31-day replay of the money-maker rule (599 bets, after fees).")
+                    .font(.caption).foregroundStyle(Theme.muted)
+            }
+            .padding(20)
+        }
+    }
+
+    private var mixPicker: some View {
+        HStack(spacing: 3) {
+            ForEach([true, false], id: \.self) { live in
+                let on = live == mixLive
+                Button { withAnimation(.snappy) { mixLive = live } } label: {
+                    Text(live ? "Last 7 days" : "31-day replay")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.ink)
+                        .frame(maxWidth: .infinity, minHeight: 36)
                         .background(on ? Color.white : Color.clear, in: Capsule())
                         .shadow(color: on ? Theme.ink.opacity(0.08) : .clear, radius: 2, y: 1)
                         .contentShape(Capsule())
@@ -149,98 +283,79 @@ struct OverviewView: View {
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
-        .padding(4)
+        .padding(3)
         .background(Theme.soft, in: Capsule())
     }
 
-    private var workingButton: some View {
-        Button {
-            showWorking = true
-        } label: {
-            Label("Is it working?", systemImage: "chart.bar.fill")
-                .font(.headline)
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity, minHeight: 56)
-                .background(Theme.ink, in: Capsule())
+    private func mixTable(_ rows: [Analytics.HourMixRow]) -> some View {
+        let cols: [GridItem] = [GridItem(.flexible(), alignment: .leading)] + [52, 56, 60, 44].map { GridItem(.fixed($0), alignment: .trailing) }
+        return VStack(alignment: .leading, spacing: 0) {
+            LazyVGrid(columns: cols, spacing: 0) {
+                ForEach(["Hour type", "Hours", "Won", "Per $1", "Bet"], id: \.self) { h in
+                    Text(h.uppercased()).font(.caption2.weight(.semibold)).foregroundStyle(Theme.muted).padding(.bottom, 8)
+                }
+                ForEach(rows) { r in
+                    HStack(spacing: 8) {
+                        RoundedRectangle(cornerRadius: 3).fill(Theme.kindColor(r.kind)).frame(width: 10, height: 10)
+                        Text(r.kind == .other ? "Other jumpy" : shortName(r.kind))
+                            .font(.subheadline.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.85)
+                    }
+                    .padding(.vertical, 12)
+                    Text(String(format: "%.1fh", r.hoursPerDay))
+                    Text(r.winPct.map(Format.pct1) ?? "—")
+                    Text(r.centsPerDollar.map { ($0 >= 0 ? "+" : "−") + String(format: "%.1f¢", abs($0)) } ?? "—")
+                        .fontWeight(.semibold)
+                        .foregroundStyle(r.centsPerDollar.map { $0 >= 0 ? Theme.upText : Theme.downText } ?? Theme.muted)
+                    Text(model.feed.flatMap { Analytics.betCents(for: r.kind, rules: $0.rules) }.map(Format.stake) ?? "—")
+                }
+            }
+            .font(.subheadline.monospacedDigit())
+            .foregroundStyle(Theme.ink)
+            Text("Per $1 is the profit on each dollar bet, after fees. No bet means no strike priced 90–95% that hour.")
+                .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
         }
-        .buttonStyle(.plain)
     }
 
-    // MARK: Next bet
-
-    private var nextBetCard: some View {
-        SoftCard {
+    private func byHourStrip(_ byHour: [[Int]], days: Int) -> some View {
+        let nowHour = Analytics.calendar.component(.hour, from: model.now)
+        let unit: CGFloat = 84 / CGFloat(max(days, 1))
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("When each type happens").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+            Text("One column per hour of the day, Las Vegas time. The outlined column is now.")
+                .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .bottom, spacing: 2) {
+                ForEach(0..<24, id: \.self) { h in
+                    let c = h < byHour.count ? byHour[h] : [0, 0, 0]
+                    let none = max(0, days - c.reduce(0, +))
+                    VStack(spacing: 0) {
+                        Rectangle().fill(Theme.kindColor(.none)).frame(height: CGFloat(none) * unit)
+                        Rectangle().fill(Theme.kindColor(.other)).frame(height: CGFloat(c[2]) * unit)
+                        Rectangle().fill(Theme.kindColor(.band)).frame(height: CGFloat(c[1]) * unit)
+                        Rectangle().fill(Theme.kindColor(.calm)).frame(height: CGFloat(c[0]) * unit)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(h == nowHour ? Theme.ink : .clear, lineWidth: 2).padding(-2))
+                }
+            }
+            .frame(height: 88, alignment: .bottom)
+            .accessibilityLabel("Hour types by hour of day")
+            HStack {
+                ForEach(["12 AM", "6 AM", "12 PM", "6 PM", "11 PM"], id: \.self) { l in
+                    Text(l)
+                    if l != "11 PM" { Spacer() }
+                }
+            }
+            .font(.caption2).foregroundStyle(Theme.muted)
             HStack(spacing: 14) {
-                Image(systemName: "clock")
-                    .font(.title3)
-                    .foregroundStyle(Theme.ink)
-                    .frame(width: 44, height: 44)
-                    .background(Theme.ground, in: Circle())
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(model.nextBetTime.map { "Next bet · \(Format.time($0))" } ?? "Next bet")
-                        .font(.footnote).foregroundStyle(Theme.muted)
-                    Text(sizesLine).font(.headline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-                    if let nb = model.nextBet {
-                        Text("Right now: \(Format.stake(nb.cents)) · \(nb.reason)")
-                            .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                ForEach([Analytics.HourKind.calm, .band, .other, .none]) { k in
+                    HStack(spacing: 6) {
+                        RoundedRectangle(cornerRadius: 3).fill(Theme.kindColor(k)).frame(width: 10, height: 10)
+                        Text(k == .other ? "Other jumpy" : shortName(k))
                     }
                 }
             }
-            .padding(.horizontal, 20).padding(.vertical, 18)
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private var sizesLine: String {
-        guard let r = model.feed?.rules else { return "—" }
-        if let w = model.comebackWins, let c = r.comeback {
-            return "\(Format.stake(c.smallCents)) until \(c.wins) wins in a row (\(w) so far)"
-        }
-        let parts: [(String, Analytics.HourKind)] = [("calm", .calm), ("band", .band), ("other", .other)]
-        return parts.compactMap { name, k in Analytics.betCents(for: k, rules: r).map { "\(Format.stake($0)) \(name)" } }
-            .joined(separator: " · ")
-    }
-
-    // MARK: Hour-type cards
-
-    private var kindCards: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 12) {
-                ForEach(orderedKinds) { k in
-                    Button { tab = .bets } label: { KindCard(day: k, betCents: model.feed.flatMap { Analytics.betCents(for: k.kind, rules: $0.rules) }) }
-                        .buttonStyle(.plain)
-                }
-            }
-            .padding(.trailing, 20)
-        }
-        .scrollIndicators(.hidden)
-        .padding(.trailing, -20)
-    }
-
-    /// Hour types that had bets come first, busiest first; calm stays visible even when empty.
-    private var orderedKinds: [Analytics.KindDay] {
-        model.kindsToday.sorted { a, b in a.bets == b.bets ? a.kind == .calm : a.bets > b.bets }
-    }
-
-    // MARK: Open now
-
-    private var openNow: some View {
-        let open = model.feed?.openPositions ?? 0
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                sectionTitle("Open now · \(open)")
-                Spacer()
-                Button("All bets ›") { tab = .bets }
-                    .font(.callout).foregroundStyle(Theme.muted)
-            }
-            SoftCard {
-                Text(open == 0
-                     ? (model.nextBetTime.map { "Nothing open. The next bet goes in at \(Format.time($0))." } ?? "Nothing open right now.")
-                     : "\(open) bet\(open == 1 ? "" : "s") open, held to the close.")
-                    .font(.subheadline).foregroundStyle(Theme.muted)
-                    .padding(.horizontal, 20).padding(.vertical, 18)
-            }
+            .font(.caption).foregroundStyle(Theme.muted)
         }
     }
 
@@ -250,69 +365,58 @@ struct OverviewView: View {
     }
 }
 
-/// One swipeable card per hour type: bets today, wins, a bar per bet, and a footer saying how it went.
-struct KindCard: View {
+/// One row per hour type for today: colour, wins, a bar per bet, and money won.
+struct KindRow: View {
     var day: Analytics.KindDay
     var betCents: Double?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.headline).foregroundStyle(Theme.ink).lineLimit(1)
-                Text(subtitle).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
-                Text(day.bets == 0 ? "None yet" : Format.money(day.profitCents))
-                    .font(.system(size: 28, weight: .medium)).monospacedDigit()
-                    .foregroundStyle(Theme.ink)
-                    .padding(.top, 8)
-                bars.frame(height: 40).padding(.top, 6)
+        HStack(spacing: 12) {
+            RoundedRectangle(cornerRadius: 3).fill(Theme.kindColor(day.kind)).frame(width: 12, height: 12)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                Text(subtitle).font(.footnote).foregroundStyle(day.bets == 0 ? Theme.muted : (day.losses == 0 ? Theme.upText : Theme.downText))
+                    .lineLimit(2)
             }
-            .padding(16)
-            Text(footer)
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(footerText)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 16).padding(.vertical, 10)
-                .background(footerFill)
+            Spacer(minLength: 8)
+            bars.frame(width: 72, height: 28)
+            Text(day.bets == 0 ? "—" : Format.money(day.profitCents))
+                .font(.body.weight(.semibold)).monospacedDigit()
+                .foregroundStyle(day.bets == 0 ? Theme.muted : Theme.moneyText(day.profitCents))
+                .frame(minWidth: 64, alignment: .trailing)
         }
-        .frame(width: 176)
-        .background(Color.white)
-        .clipShape(RoundedRectangle(cornerRadius: Theme.bigRadius, style: .continuous))
+        .padding(.horizontal, 20).padding(.vertical, 14)
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
 
     private var title: String {
         switch day.kind {
-        case .calm: return "Calm hours"
-        case .band: return "Band hours"
+        case .calm: return "Calm"
+        case .band: return "Band"
         case .other, .none: return "Other jumpy"
         }
     }
 
     private var subtitle: String {
         let size = betCents.map { " · \(Format.stake($0)) each" } ?? ""
-        return "\(day.bets) bet\(day.bets == 1 ? "" : "s")\(size)"
+        if day.bets == 0 { return (day.kind == .calm ? "No calm hour yet" : "No bets yet") + size }
+        if day.losses == 0 { return "\(day.wins) of \(day.bets) won\(size)" }
+        return "\(day.losses) lost of \(day.bets)\(size)"
     }
-
-    private var footer: String {
-        if day.bets == 0 { return day.kind == .calm ? "Waiting for calm" : "No bets yet" }
-        if day.losses == 0 { return "▲ \(day.wins) of \(day.bets) won" }
-        return (day.profitCents >= 0 ? "▲ " : "▼ ") + "\(day.losses) lost today"
-    }
-
-    private var footerFill: Color { day.bets == 0 ? Theme.soft : (day.profitCents >= 0 ? Theme.upFill : Theme.downFill) }
-    private var footerText: Color { day.bets == 0 ? Theme.muted : (day.profitCents >= 0 ? Theme.upText : Theme.downText) }
 
     @ViewBuilder private var bars: some View {
         if day.profits.isEmpty {
             Color.clear
         } else {
             let top = max(day.profits.map { abs($0) }.max() ?? 1, 1)
-            HStack(alignment: .bottom, spacing: 3) {
+            HStack(alignment: .bottom, spacing: 2) {
                 ForEach(Array(day.profits.suffix(14).enumerated()), id: \.offset) { _, p in
-                    RoundedRectangle(cornerRadius: 2, style: .continuous)
+                    RoundedRectangle(cornerRadius: 1.5, style: .continuous)
                         .fill(p > 0 ? Theme.upBar : Theme.downBar)
                         .frame(maxWidth: .infinity)
-                        .frame(height: max(4, 40 * abs(p) / top))
+                        .frame(height: max(3, 28 * abs(p) / top))
                 }
             }
             .accessibilityHidden(true)
