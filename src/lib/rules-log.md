@@ -669,3 +669,6 @@ shard back up to $1 from the crypto shard when it falls under 50c). Tests added.
 
 ## 2026-12-08 13:12 UTC (Dec 8 5:12 AM PT) — jumpy and band to $10
 - `hourlyFav.untilLoss.jumpyCents` 500 → 1000 and `jumpyBand.cents` 500 → 1000 (the owner: "Band should be $10 and jumpy $10"). jumpyChase cap stays $10, comeback $1, calm $100 unchanged (owner also asked for calm $150; held pending a check: the code caps calm at $100 and a $150 calm loss would trip the 40% safety stop). Safety stop and $5 floor unchanged.
+
+## 2026-12-08 13:14 UTC (Dec 8 5:14 AM PT) — calm to $125
+- `hourlyFav.untilLoss.calmFixed.cents` 10000 → 12500, and the calm hard cap in hourly.ts and the validator raised from $100 to $125 (the owner asked for $150, then chose $125 after being told a $150 calm loss is about 54% of the account and would trip the 40% safety stop). Jumpy/band $10, comeback $1 unchanged. Safety stop and $5 floor unchanged.
