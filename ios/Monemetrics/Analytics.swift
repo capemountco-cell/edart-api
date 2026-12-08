@@ -454,7 +454,11 @@ extension Analytics {
 
     /// Today's money-maker bets (closed since midnight) split into calm, band and other hours by the width the bot saw.
     static func kindsToday(_ trades: [Trade], rules: Rules, now: Date) -> [KindDay] {
-        let start = startOfDay(now)
+        kinds(trades, rules: rules, since: startOfDay(now))
+    }
+
+    /// Money-maker bets closed since `start`, split into calm, band and other hours by the width the bot saw.
+    static func kinds(_ trades: [Trade], rules: Rules, since start: Date) -> [KindDay] {
         var out: [HourKind: KindDay] = [.calm: KindDay(kind: .calm), .band: KindDay(kind: .band), .other: KindDay(kind: .other)]
         let mine = trades.filter { isMoneyMaker($0, series: rules.series) && $0.closedAt >= start }.sorted { $0.openedAt < $1.openedAt }
         for t in mine {
@@ -466,6 +470,33 @@ extension Analytics {
             out[k, default: KindDay(kind: k)].profits.append(t.profitCents)
         }
         return [HourKind.calm, .band, .other].compactMap { out[$0] }
+    }
+
+    /// The home screen's "How it's going" picker (Dec 8, the owner: today first, then 24 hours, then a week).
+    enum MixRange: String, CaseIterable, Identifiable {
+        case today = "Today", day = "24 hours", week = "7 days"
+        var id: String { rawValue }
+    }
+
+    struct RaiseAdvice: Equatable {
+        var ok: Bool
+        var reason: String
+    }
+
+    /// Plain answer to "can I raise this hour type's bet?": no when one loss at today's size is already a big share of
+    /// the account (it could trip the safety stop) or when the type lost money over the last 7 days; yes when it made money.
+    static func raiseAdvice(betCents: Double?, row: HourMixRow?, balanceCents: Double) -> RaiseAdvice {
+        if let b = betCents, balanceCents > 0, b / balanceCents >= 0.3 {
+            return RaiseAdvice(ok: false, reason: "Already big for the account. One loss could trip the safety stop and pause betting.")
+        }
+        guard let c = row?.centsPerDollar else {
+            return RaiseAdvice(ok: false, reason: "Not enough bets this week to tell.")
+        }
+        if c < 0 {
+            return RaiseAdvice(ok: false, reason: String(format: "Losing money this week (−%.1f¢ per $1). Bigger bets lose more.", abs(c)))
+        }
+        let won = row?.winPct.map { String(format: ", %.1f%% won", $0) } ?? ""
+        return RaiseAdvice(ok: true, reason: String(format: "Making money this week (+%.1f¢ per $1%@).", c, won))
     }
 
     enum Period: String, CaseIterable, Identifiable {

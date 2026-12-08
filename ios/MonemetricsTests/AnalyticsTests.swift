@@ -368,4 +368,13 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(Analytics.nextBetTime(closeTime: close, now: d("2026-12-08T03:30:00Z")), d("2026-12-08T03:45:00Z"))
         XCTAssertEqual(Analytics.nextBetTime(closeTime: close, now: d("2026-12-08T03:50:00Z")), d("2026-12-08T04:45:00Z"))
     }
+
+    func testRaiseAdvice() {
+        let win = Analytics.HourMixRow(kind: .other, hoursPerDay: 11.7, betShare: nil, winPct: 96.3, centsPerDollar: 4.4)
+        let lose = Analytics.HourMixRow(kind: .band, hoursPerDay: 7.1, betShare: nil, winPct: 84.0, centsPerDollar: -25.3)
+        XCTAssertTrue(Analytics.raiseAdvice(betCents: 1000, row: win, balanceCents: 27000).ok)
+        XCTAssertFalse(Analytics.raiseAdvice(betCents: 1000, row: lose, balanceCents: 27000).ok)
+        XCTAssertFalse(Analytics.raiseAdvice(betCents: 12500, row: win, balanceCents: 27000).ok) // a big share of the account
+        XCTAssertFalse(Analytics.raiseAdvice(betCents: 1000, row: nil, balanceCents: 27000).ok)
+    }
 }

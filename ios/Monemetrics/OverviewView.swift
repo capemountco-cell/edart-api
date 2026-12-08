@@ -6,7 +6,7 @@ struct OverviewView: View {
     @Environment(AppModel.self) private var model
     @Binding var tab: AppTab
     @State private var showWorking = false
-    @State private var mixLive = true
+    @State private var range: Analytics.MixRange = .today
 
     var body: some View {
         ScrollView {
@@ -20,12 +20,10 @@ struct OverviewView: View {
                 if model.feed != nil {
                     todayCard.padding(.top, 16)
                     nextBetCard.padding(.top, 12)
-                    sectionTitle("Today by hour type").padding(.top, 28)
-                    kindList.padding(.top, 10)
                     HStack(alignment: .firstTextBaseline) {
-                        sectionTitle("A typical day")
+                        sectionTitle("How it's going")
                         Spacer()
-                        Text(String(format: "%.1f bets a day", mixNumbers.perDay)).font(.footnote).foregroundStyle(Theme.muted)
+                        Text(rangeSubtitle).font(.footnote).foregroundStyle(Theme.muted)
                     }
                     .padding(.top, 28)
                     typicalDayCard.padding(.top, 10)
@@ -147,21 +145,7 @@ struct OverviewView: View {
                 Text("After a loss: \(Format.stake(c.smallCents)) bets until \(c.wins) wins in a row (\(w) so far)")
                     .font(.subheadline).foregroundStyle(faint)
             } else if let r = model.feed?.rules {
-                HStack(spacing: 6) {
-                    ForEach([Analytics.HourKind.calm, .band, .other]) { k in
-                        let on = k == kindNow
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(on ? "\(shortName(k)) · now" : shortName(k)).font(.caption).foregroundStyle(on ? Theme.muted : faint)
-                            Text(Analytics.betCents(for: k, rules: r).map(Format.stake) ?? "—").font(.headline)
-                        }
-                        .foregroundStyle(on ? Theme.ink : .white)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 12).padding(.vertical, 10)
-                        .background(on ? Color.white : Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .strokeBorder(on && losesMoney(k) ? Theme.kindColor(.band) : .clear, lineWidth: 2))
-                    }
-                }
+                raiseList(rules: r, kindNow: kindNow)
             }
             Text(open == 0 ? "Nothing open right now · \(model.streak) wins in a row"
                            : "\(open) bet\(open == 1 ? "" : "s") open, held to the close · \(model.streak) wins in a row")
@@ -225,6 +209,40 @@ struct OverviewView: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// "Can I raise it?": one plain Yes / No per hour type, with the reason, on the dark next-bet card.
+    private func raiseList(rules: Rules, kindNow: Analytics.HourKind?) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("CAN I RAISE IT?").font(.caption.weight(.semibold)).foregroundStyle(Color.white.opacity(0.6)).padding(.vertical, 8)
+            ForEach(Array([Analytics.HourKind.calm, .band, .other].enumerated()), id: \.offset) { i, k in
+                let adv = model.raiseAdvice(k)
+                let ok = adv?.ok ?? false
+                HStack(alignment: .top, spacing: 10) {
+                    Text(ok ? "Yes" : "No")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(ok ? Color(red: 0.608, green: 0.890, blue: 0.722) : Color(red: 1.0, green: 0.851, blue: 0.627))
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(ok ? Color(red: 0.090, green: 0.220, blue: 0.149) : Color(red: 0.227, green: 0.165, blue: 0.071), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 4) {
+                            Text("\(k == .other ? "Other jumpy" : shortName(k)) · \(Analytics.betCents(for: k, rules: rules).map(Format.stake) ?? "—")")
+                                .font(.subheadline.weight(.semibold))
+                            if k == kindNow { Text("· this hour").font(.subheadline.weight(.semibold)).foregroundStyle(Color(red: 0.561, green: 0.839, blue: 0.675)) }
+                        }
+                        Text(adv?.reason ?? "—").font(.footnote).foregroundStyle(Color.white.opacity(0.72))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.vertical, 10)
+                if i < 2 { Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1) }
+            }
+            Text("Changes can't go live from :44 to :47 while the bot is buying.")
+                .font(.caption).foregroundStyle(Color.white.opacity(0.5)).padding(.top, 6)
+        }
+        .padding(.horizontal, 14).padding(.bottom, 10)
+        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
     private func shortName(_ k: Analytics.HourKind) -> String {
         switch k {
         case .calm: return "Calm"
@@ -254,10 +272,18 @@ struct OverviewView: View {
     // MARK: A typical day
 
     private var mixNumbers: (rows: [Analytics.HourMixRow], byHour: [[Int]], days: Int, perDay: Double, bets: Int?) {
-        if mixLive, let live = model.liveHourMix, live.bets > 0 {
+        if let live = model.liveHourMix, live.bets > 0 {
             return (live.rows, live.byHour, live.days, live.betsPerDay, live.bets)
         }
         return (Analytics.hourMix, Analytics.hourMixByHour, Analytics.hourMixDays, Analytics.hourMixBetsPerDay, nil)
+    }
+
+    private var rangeSubtitle: String {
+        switch range {
+        case .today: return "Since midnight · live"
+        case .day: return "Last 24 hours"
+        case .week: return String(format: "%.1f bets a day", mixNumbers.perDay)
+        }
     }
 
     private var typicalDayCard: some View {
@@ -265,39 +291,91 @@ struct OverviewView: View {
         return SoftCard {
             VStack(alignment: .leading, spacing: 18) {
                 mixPicker
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("How the 24 hours split").font(.footnote).foregroundStyle(Theme.muted)
-                    GeometryReader { g in
-                        let total = max(m.rows.reduce(0) { $0 + $1.hoursPerDay }, 1)
-                        let gaps = CGFloat(max(m.rows.count - 1, 0)) * 2
-                        HStack(spacing: 2) {
-                            ForEach(m.rows) { r in
-                                Rectangle().fill(Theme.kindColor(r.kind))
-                                    .frame(width: max(0, (g.size.width - gaps) * r.hoursPerDay / total))
+                if range == .week {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("How the 24 hours split").font(.footnote).foregroundStyle(Theme.muted)
+                        GeometryReader { g in
+                            let total = max(m.rows.reduce(0) { $0 + $1.hoursPerDay }, 1)
+                            let gaps = CGFloat(max(m.rows.count - 1, 0)) * 2
+                            HStack(spacing: 2) {
+                                ForEach(m.rows) { r in
+                                    Rectangle().fill(Theme.kindColor(r.kind))
+                                        .frame(width: max(0, (g.size.width - gaps) * r.hoursPerDay / total))
+                                }
                             }
+                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                         }
-                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .frame(height: 14)
+                        .accessibilityHidden(true)
                     }
-                    .frame(height: 28)
-                    .accessibilityHidden(true)
+                    mixTable(m.rows)
+                } else {
+                    periodList(model.kinds(range))
                 }
-                mixTable(m.rows)
                 byHourStrip(m.byHour, days: m.days)
-                Text(m.bets.map { "From \($0) logged money-maker bets in the last \(m.days) days." }
-                     ?? "From the 31-day replay of the money-maker rule (599 bets, after fees).")
+                Text(m.bets.map { "Hour strip from \($0) logged money-maker bets in the last \(m.days) days." }
+                     ?? "Hour strip from the 31-day replay of the money-maker rule.")
                     .font(.caption).foregroundStyle(Theme.muted)
             }
             .padding(20)
         }
     }
 
+    /// Today / 24 hours: one row per hour type with wins and money won or lost; a losing type is tinted and says so.
+    private func periodList(_ days: [Analytics.KindDay]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(days.enumerated()), id: \.element.id) { i, d in
+                let loses = d.bets > 0 && d.profitCents < 0
+                let stake = model.feed.flatMap { Analytics.betCents(for: d.kind, rules: $0.rules) }
+                let name = d.kind == .other ? "Other jumpy" : shortName(d.kind)
+                let detail = d.bets == 0 ? "No bets yet" : (d.losses == 0 ? "\(d.wins) of \(d.bets) won" : "\(d.bets) bet\(d.bets == 1 ? "" : "s") · \(d.losses) lost")
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 12) {
+                        RoundedRectangle(cornerRadius: 3).fill(Theme.kindColor(d.kind)).frame(width: 10, height: 10)
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(spacing: 6) {
+                                Text(name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                                    .lineLimit(1).fixedSize().layoutPriority(1)
+                                if let stake { Text("· \(Format.stake(stake)) each").font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1) }
+                            }
+                            Text(detail).font(.footnote.monospacedDigit()).foregroundStyle(Theme.muted)
+                        }
+                        Spacer(minLength: 8)
+                        Text(d.bets == 0 ? "—" : Format.money(d.profitCents))
+                            .font(.body.weight(.bold).monospacedDigit())
+                            .foregroundStyle(d.bets == 0 ? Theme.muted : Theme.moneyText(d.profitCents))
+                    }
+                    if loses {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Losing money over this period").font(.footnote.weight(.bold)).foregroundStyle(Theme.downText)
+                            if let stake {
+                                Text("Each loss wipes out many small wins. That's why it bets \(Format.stake(stake)).")
+                                    .font(.footnote).foregroundStyle(Color(red: 0.361, green: 0.267, blue: 0.133))
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .padding(.leading, 22)
+                    }
+                }
+                .padding(.vertical, loses ? 10 : 12)
+                .padding(.horizontal, loses ? 8 : 0)
+                .background(loses ? Color(red: 1.0, green: 0.965, blue: 0.918) : .clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .padding(.horizontal, loses ? -8 : 0)
+                .accessibilityElement(children: .combine)
+                if i < days.count - 1 && !loses { Divider() }
+            }
+            Text("Money won or lost after fees.")
+                .font(.caption).foregroundStyle(Theme.muted).padding(.top, 8)
+        }
+    }
+
     private var mixPicker: some View {
         HStack(spacing: 3) {
-            ForEach([true, false], id: \.self) { live in
-                let on = live == mixLive
-                Button { withAnimation(.snappy) { mixLive = live } } label: {
-                    Text(live ? "Last 7 days" : "31-day replay")
-                        .font(.subheadline.weight(.semibold))
+            ForEach(Analytics.MixRange.allCases) { r in
+                let on = r == range
+                Button { withAnimation(.snappy) { range = r } } label: {
+                    Text(r.rawValue)
+                        .font(.subheadline.weight(on ? .semibold : .medium))
                         .foregroundStyle(Theme.ink)
                         .frame(maxWidth: .infinity, minHeight: 36)
                         .background(on ? Color.white : Color.clear, in: Capsule())
@@ -336,7 +414,7 @@ struct OverviewView: View {
                     if i < rows.count - 1, (rows[i + 1].centsPerDollar ?? 0) >= 0 { Divider() }
                 }
             }
-            Text("Per $1 is the profit on each dollar bet, after fees. A type turns red when it loses money over the period shown.")
+            Text("Per $1 is the profit on each dollar bet, after fees, over the last 7 days.")
                 .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
         }
     }
@@ -352,10 +430,11 @@ struct OverviewView: View {
                 HStack(spacing: 6) {
                     Text(r.kind == .other ? "Other jumpy" : shortName(r.kind))
                         .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+                        .fixedSize().layoutPriority(1)
                     if r.kind != .none, let stake {
                         Tag(text: "Bet \(Format.stake(stake))", fg: Theme.ink.opacity(0.75), bg: Theme.soft)
                     }
-                    if loses { Tag.losesMoney }
+                    if loses { Tag(text: "Losing money", fg: Theme.downText, bg: Theme.downFill) }
                 }
                 Text(detail).font(.footnote.monospacedDigit()).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.85)
             }

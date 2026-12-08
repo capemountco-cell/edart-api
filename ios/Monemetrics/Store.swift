@@ -164,6 +164,21 @@ extension AppModel {
         guard let f = feed else { return [] }
         return Analytics.kindsToday(f.trades, rules: f.rules, now: now)
     }
+    func kinds(_ r: Analytics.MixRange) -> [Analytics.KindDay] {
+        guard let f = feed else { return [] }
+        let start: Date
+        switch r {
+        case .today: start = Analytics.startOfDay(now)
+        case .day: start = now.addingTimeInterval(-86400)
+        case .week: start = now.addingTimeInterval(-7 * 86400)
+        }
+        return Analytics.kinds(f.trades, rules: f.rules, since: start)
+    }
+    func raiseAdvice(_ k: Analytics.HourKind) -> Analytics.RaiseAdvice? {
+        guard let f = feed else { return nil }
+        return Analytics.raiseAdvice(betCents: Analytics.betCents(for: k, rules: f.rules),
+                                     row: liveHourMix?.rows.first(where: { $0.kind == k }), balanceCents: f.balanceCents)
+    }
     func periodTotals(_ p: Analytics.Period) -> Analytics.Totals { Analytics.periodTotals(trades, series: series, period: p, now: now) }
     var nextBetTime: Date? {
         guard let h = feed?.hour else { return nil }
