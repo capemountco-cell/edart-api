@@ -18,10 +18,12 @@ struct OverviewView: View {
                     ProgressView("Loading…").frame(maxWidth: .infinity, minHeight: 240)
                 }
                 if model.feed != nil {
-                    todayCard.padding(.top, 16)
-                    nextBetCard.padding(.top, 12)
+                    todayCard.padding(.top, 12)
+                    thisHourCard.padding(.top, 10)
+                    typeTable.padding(.top, 10)
+                    miniStrip.padding(.top, 10)
                     HStack(alignment: .firstTextBaseline) {
-                        sectionTitle("How it's going")
+                        sectionTitle("More detail")
                         Spacer()
                         Text(rangeSubtitle).font(.footnote).foregroundStyle(Theme.muted)
                     }
@@ -43,7 +45,7 @@ struct OverviewView: View {
 
     private var statusLine: String {
         guard let f = model.feed else { return "Connecting…" }
-        return "Betting · updated \(Format.time(f.generatedAt))"
+        return "Updated \(Format.time(f.generatedAt)) · Las Vegas"
     }
 
     // MARK: Today
@@ -51,36 +53,31 @@ struct OverviewView: View {
     private var todayCard: some View {
         let t = model.today
         let lost = t.moneyMakerBets - t.moneyMakerWins
-        return SoftCard {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Text("Today · money-maker").font(.subheadline).foregroundStyle(Theme.muted)
-                    Spacer()
-                    Button { showWorking = true } label: {
-                        HStack(spacing: 4) { Text("Is it working?"); Image(systemName: "chevron.right").font(.caption.weight(.semibold)) }
-                            .font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink)
-                            .frame(minHeight: 44)
+        let line = t.moneyMakerBets == 0 ? "No bets yet"
+            : "\(t.moneyMakerWins) won · \(lost) lost · \(model.streak) wins in a row"
+        return Button { showWorking = true } label: {
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 4) {
+                        Text("Today · money-maker")
+                        Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
                     }
-                    .buttonStyle(.plain)
-                }
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    .font(.footnote.weight(.medium)).foregroundStyle(Theme.muted)
                     Text(Format.money(t.moneyMakerCents))
-                        .font(.system(size: 44, weight: .semibold)).monospacedDigit()
-                        .foregroundStyle(Theme.ink)
+                        .font(.system(size: 32, weight: .bold)).monospacedDigit()
+                        .foregroundStyle(Theme.moneyText(t.moneyMakerCents))
                         .minimumScaleFactor(0.6).lineLimit(1)
                         .contentTransition(.numericText())
-                    Spacer(minLength: 0)
-                    if t.moneyMakerBets > 0 {
-                        Chip(text: lost == 0 ? "\(t.moneyMakerWins) of \(t.moneyMakerBets) won" : "\(t.moneyMakerWins) won · \(lost) lost",
-                             tone: t.moneyMakerCents >= 0 ? .up : .down)
-                    } else {
-                        Chip(text: "No bets yet", tone: .plain)
-                    }
+                    Text(line).font(.footnote.monospacedDigit()).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
                 }
-                dayChart.padding(.top, 6)
+                Spacer(minLength: 0)
+                dayChart.frame(width: 112)
             }
-            .padding(20)
+            .padding(.horizontal, 16).padding(.vertical, 12)
+            .background(Color.white, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
+        .buttonStyle(.plain)
+        .accessibilityHint("Opens Is it working?")
     }
 
     private var dayChart: some View {
@@ -92,70 +89,200 @@ struct OverviewView: View {
                 .foregroundStyle(Theme.muted.opacity(0.3))
                 .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
             ForEach(pts) { p in
-                AreaMark(x: .value("Time", p.date), y: .value("Profit", p.cents / 100))
-                    .foregroundStyle(color.opacity(0.10))
-                    .interpolationMethod(.monotone)
                 LineMark(x: .value("Time", p.date), y: .value("Profit", p.cents / 100))
                     .foregroundStyle(color)
-                    .lineStyle(StrokeStyle(lineWidth: 2.25, lineCap: .round, lineJoin: .round))
+                    .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
                     .interpolationMethod(.monotone)
             }
         }
         .chartYAxis(.hidden)
-        .chartXAxis {
-            AxisMarks(values: .stride(by: .hour, count: 6)) { v in
-                AxisValueLabel {
-                    if let d = v.as(Date.self) { Text(Format.hourLabel(d)).font(.caption2).foregroundStyle(Theme.muted) }
-                }
-            }
-        }
-        .frame(height: 84)
+        .chartXAxis(.hidden)
+        .frame(height: 48)
         .accessibilityLabel("Profit through today")
         .accessibilityValue(Format.money(last))
     }
 
-    // MARK: Next bet
+    // MARK: This hour (yellow = this hour, everywhere)
 
-    private var nextBetCard: some View {
+    private var hourLabel: String {
+        let h = Analytics.calendar.component(.hour, from: model.nextBetTime ?? model.now)
+        return h == 0 ? "12 AM" : h < 12 ? "\(h) AM" : h == 12 ? "12 PM" : "\(h - 12) PM"
+    }
+
+    private var minutesToBet: String? {
+        guard let t = model.nextBetTime else { return nil }
+        let m = Int((t.timeIntervalSince(model.now) / 60).rounded(.up))
+        return m <= 0 ? "buying now" : "in \(m) min"
+    }
+
+    private var thisHourCard: some View {
         let kindNow = model.hourKindNow
         let open = model.feed?.openPositions ?? 0
         let faint = Color.white.opacity(0.72)
-        return VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 4) {
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("THIS HOUR · \(hourLabel)")
+                    .font(.caption.weight(.heavy)).tracking(0.6)
+                    .foregroundStyle(Color(red: 0.169, green: 0.129, blue: 0.0))
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(Theme.nowRing, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                Spacer()
+                Text(open == 0 ? "Nothing open right now" : "\(open) open, held to the close")
+                    .font(.footnote).foregroundStyle(faint)
+            }
+            HStack(alignment: .bottom) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text("Next bet").font(.footnote).foregroundStyle(faint)
-                    Text(model.nextBetTime.map(Format.time) ?? "—").font(.system(size: 30, weight: .semibold))
+                    Text(model.nextBetTime.map(Format.time) ?? "—").font(.system(size: 26, weight: .bold)).monospacedDigit()
+                    if let m = minutesToBet { Text(m).font(.footnote).foregroundStyle(faint) }
                 }
                 Spacer()
-                VStack(alignment: .trailing, spacing: 4) {
+                VStack(alignment: .trailing, spacing: 2) {
                     Text("If it bets now").font(.footnote).foregroundStyle(faint)
-                    Text(model.nextBet.map { Format.stake($0.cents) } ?? "—").font(.system(size: 30, weight: .semibold))
-                }
-            }
-            if let k = kindNow {
-                HStack(spacing: 8) {
-                    RoundedRectangle(cornerRadius: 3).fill(Theme.kindColor(k)).frame(width: 10, height: 10)
-                    Text(hourLine(k)).font(.subheadline)
-                }
-                if let p = payoff(k), let c = p.row.centsPerDollar, c < 0 {
-                    lossWarning(k, period: p.period, row: p.row, cents: c)
+                    Text(model.nextBet.map { Format.stake($0.cents) } ?? "—").font(.system(size: 26, weight: .bold)).monospacedDigit()
+                    if let k = kindNow { Text(typeName(k)).font(.footnote).foregroundStyle(faint) }
                 }
             }
             if let w = model.comebackWins, let c = model.feed?.rules.comeback {
                 Text("After a loss: \(Format.stake(c.smallCents)) bets until \(c.wins) wins in a row (\(w) so far)")
-                    .font(.subheadline).foregroundStyle(faint)
-            } else if let r = model.feed?.rules {
-                raiseList(rules: r, kindNow: kindNow)
+                    .font(.footnote).foregroundStyle(faint)
             }
-            Text(open == 0 ? "Nothing open right now · \(model.streak) wins in a row"
-                           : "\(open) bet\(open == 1 ? "" : "s") open, held to the close · \(model.streak) wins in a row")
-                .font(.footnote).foregroundStyle(faint)
+            if let k = kindNow {
+                let adv = model.raiseAdvice(k)
+                HStack(spacing: 8) {
+                    RoundedRectangle(cornerRadius: 3).fill(Theme.kindColor(k)).frame(width: 10, height: 10)
+                    Text(hourLine(k)).font(.subheadline).lineLimit(1).minimumScaleFactor(0.85)
+                    Spacer(minLength: 4)
+                    if let adv {
+                        Text(adv.ok ? "Can raise" : "Don't raise")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(adv.ok ? Color(red: 0.498, green: 0.878, blue: 0.651) : Color(red: 1.0, green: 0.851, blue: 0.627))
+                            .padding(.horizontal, 8).padding(.vertical, 3)
+                            .background(adv.ok ? Color(red: 0.090, green: 0.239, blue: 0.153) : Color(red: 0.227, green: 0.165, blue: 0.071), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    }
+                }
+                .padding(.horizontal, 10).padding(.vertical, 8)
+                .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                if let p = payoff(k), let c = p.row.centsPerDollar, c < 0 {
+                    lossWarning(k, period: p.period, row: p.row, cents: c)
+                }
+            }
         }
         .foregroundStyle(.white)
-        .padding(20)
+        .padding(.horizontal, 14).padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.ink, in: RoundedRectangle(cornerRadius: Theme.bigRadius, style: .continuous))
+        .background(Theme.ink, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.nowRing, lineWidth: 3).padding(-3))
+        .padding(3)
         .accessibilityElement(children: .combine)
+    }
+
+    private func typeName(_ k: Analytics.HourKind) -> String { k == .other ? "Other jumpy" : shortName(k) }
+
+    // MARK: One table: bet size, today, can I raise it
+
+    private var typeTable: some View {
+        let rules = model.feed?.rules
+        let kinds: [Analytics.HourKind] = rules?.nearCalm == nil ? [.calm, .band, .other] : [.calm, .nearCalm, .band, .other]
+        let today = model.kindsToday
+        let now = model.hourKindNow.map { $0 == .none ? Analytics.HourKind.other : $0 }
+        return VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) {
+                Text("HOUR TYPE").frame(maxWidth: .infinity, alignment: .leading)
+                Text("BET").frame(width: 56, alignment: .trailing)
+                Text("TODAY").frame(width: 66, alignment: .trailing)
+                Text("RAISE?").frame(width: 52, alignment: .trailing)
+            }
+            .font(.caption2.weight(.semibold)).tracking(0.3).foregroundStyle(Theme.muted)
+            .padding(.horizontal, 10).padding(.bottom, 4)
+            ForEach(kinds, id: \.self) { k in
+                let d = today.first { $0.kind == k }
+                let on = k == now
+                let adv = model.raiseAdvice(k)
+                let bets = d?.bets ?? 0
+                let detail = bets == 0 ? "No bets yet" : ((d?.losses ?? 0) == 0 ? "\(d?.wins ?? 0) of \(bets) won" : "\(bets) bets · \(d?.losses ?? 0) lost")
+                Button { tab = .bets } label: {
+                    HStack(spacing: 6) {
+                        HStack(spacing: 8) {
+                            RoundedRectangle(cornerRadius: 3).fill(Theme.kindColor(k)).frame(width: 10, height: 10)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(typeName(k)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+                                Text(on ? "Now · \(detail)" : detail)
+                                    .font(.caption.weight(on ? .semibold : .regular)).monospacedDigit()
+                                    .foregroundStyle(on ? Theme.nowText : ((d?.profitCents ?? 0) < 0 && bets > 0 ? Theme.downText : Theme.muted))
+                                    .lineLimit(1).minimumScaleFactor(0.8)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        Text(rules.flatMap { Analytics.betCents(for: k, rules: $0) }.map(Format.stake) ?? "—")
+                            .font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
+                            .frame(width: 56, alignment: .trailing)
+                        Text(bets == 0 ? "—" : Format.money(d?.profitCents ?? 0))
+                            .font(.subheadline.weight(.bold)).monospacedDigit()
+                            .foregroundStyle(bets == 0 ? Theme.muted : Theme.moneyText(d?.profitCents ?? 0))
+                            .lineLimit(1).minimumScaleFactor(0.7)
+                            .frame(width: 66, alignment: .trailing)
+                        Text(adv == nil ? "—" : (adv!.ok ? "Yes" : "No"))
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(adv?.ok == true ? Theme.upText : Theme.ink.opacity(0.7))
+                            .padding(.horizontal, 8).padding(.vertical, 3)
+                            .background(adv?.ok == true ? Theme.upFill : Theme.soft, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            .frame(width: 52, alignment: .trailing)
+                    }
+                    .padding(.horizontal, 10).padding(.vertical, 7)
+                    .frame(minHeight: 44)
+                    .background(on ? Theme.nowFill : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(on ? Theme.nowRing : .clear, lineWidth: 2))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .combine)
+                .accessibilityHint(adv?.reason ?? "")
+            }
+            Text("Today is since midnight, after fees. Changes can't go live from :44 to :47.")
+                .font(.caption2).foregroundStyle(Theme.muted).padding(.horizontal, 10).padding(.top, 4)
+        }
+        .padding(.horizontal, 6).padding(.vertical, 10)
+        .background(Color.white, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+
+    // MARK: Compact hour strip
+
+    private var miniStrip: some View {
+        let m = mixNumbers
+        let nowHour = Analytics.calendar.component(.hour, from: model.nextBetTime ?? model.now)
+        let unit: CGFloat = 46 / CGFloat(max(m.days, 1))
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("When each type happens").font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
+                Spacer()
+                Text("last \(m.days) days").font(.footnote).foregroundStyle(Theme.muted)
+            }
+            HStack(alignment: .bottom, spacing: 3) {
+                ForEach(0..<24, id: \.self) { h in
+                    let c = h < m.byHour.count ? m.byHour[h] : [0, 0, 0]
+                    let none = max(0, m.days - c.reduce(0, +))
+                    VStack(spacing: 0) {
+                        Rectangle().fill(Theme.kindColor(.none)).frame(height: CGFloat(none) * unit)
+                        Rectangle().fill(Theme.kindColor(.other)).frame(height: CGFloat(c[2]) * unit)
+                        Rectangle().fill(Theme.kindColor(.band)).frame(height: CGFloat(c[1]) * unit)
+                        Rectangle().fill(Theme.kindColor(.nearCalm)).frame(height: CGFloat(c.count > 3 ? c[3] : 0) * unit)
+                        Rectangle().fill(Theme.kindColor(.calm)).frame(height: CGFloat(c[0]) * unit)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 5).stroke(h == nowHour ? Theme.nowRing : .clear, lineWidth: 2.5).padding(-3))
+                }
+            }
+            .frame(height: 48, alignment: .bottom)
+            .accessibilityLabel("Hour types by hour of day; this hour is outlined in yellow")
+            HStack {
+                Text("12 AM"); Spacer(); Text("6 AM"); Spacer(); Text("12 PM"); Spacer(); Text("6 PM"); Spacer(); Text("11 PM")
+            }
+            .font(.caption2).foregroundStyle(Theme.muted)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .background(Color.white, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
     private func hourLine(_ k: Analytics.HourKind) -> String {
@@ -208,41 +335,6 @@ struct OverviewView: View {
         .background(Color(red: 0.227, green: 0.165, blue: 0.071), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color(red: 0.420, green: 0.290, blue: 0.086), lineWidth: 1))
         .accessibilityElement(children: .combine)
-    }
-
-    /// "Can I raise it?": one plain Yes / No per hour type, with the reason, on the dark next-bet card.
-    private func raiseList(rules: Rules, kindNow: Analytics.HourKind?) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("CAN I RAISE IT?").font(.caption.weight(.semibold)).foregroundStyle(Color.white.opacity(0.6)).padding(.vertical, 8)
-            let kinds: [Analytics.HourKind] = rules.nearCalm == nil ? [.calm, .band, .other] : [.calm, .nearCalm, .band, .other]
-            ForEach(Array(kinds.enumerated()), id: \.offset) { i, k in
-                let adv = model.raiseAdvice(k)
-                let ok = adv?.ok ?? false
-                HStack(alignment: .top, spacing: 10) {
-                    Text(ok ? "Yes" : "No")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(ok ? Color(red: 0.608, green: 0.890, blue: 0.722) : Color(red: 1.0, green: 0.851, blue: 0.627))
-                        .padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(ok ? Color(red: 0.090, green: 0.220, blue: 0.149) : Color(red: 0.227, green: 0.165, blue: 0.071), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 4) {
-                            Text("\(k == .other ? "Other jumpy" : shortName(k)) · \(Analytics.betCents(for: k, rules: rules).map(Format.stake) ?? "—")")
-                                .font(.subheadline.weight(.semibold))
-                            if k == kindNow { Text("· this hour").font(.subheadline.weight(.semibold)).foregroundStyle(Color(red: 0.561, green: 0.839, blue: 0.675)) }
-                        }
-                        Text(adv?.reason ?? "—").font(.footnote).foregroundStyle(Color.white.opacity(0.72))
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .padding(.vertical, 10)
-                if i < kinds.count - 1 { Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1) }
-            }
-            Text("Changes can't go live from :44 to :47 while the bot is buying.")
-                .font(.caption).foregroundStyle(Color.white.opacity(0.5)).padding(.top, 6)
-        }
-        .padding(.horizontal, 14).padding(.bottom, 10)
-        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private func shortName(_ k: Analytics.HourKind) -> String {
@@ -473,7 +565,7 @@ struct OverviewView: View {
         let unit: CGFloat = 84 / CGFloat(max(days, 1))
         return VStack(alignment: .leading, spacing: 8) {
             Text("When each type happens").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-            Text("One column per hour of the day, Las Vegas time. The outlined column is now.")
+            Text("One column per hour of the day, Las Vegas time. The yellow column is this hour.")
                 .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             HStack(alignment: .bottom, spacing: 2) {
                 ForEach(0..<24, id: \.self) { h in
@@ -488,7 +580,7 @@ struct OverviewView: View {
                     }
                     .frame(maxWidth: .infinity)
                     .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(h == nowHour ? Theme.ink : .clear, lineWidth: 2).padding(-2))
+                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(h == nowHour ? Theme.nowRing : .clear, lineWidth: 2.5).padding(-2))
                 }
             }
             .frame(height: 88, alignment: .bottom)

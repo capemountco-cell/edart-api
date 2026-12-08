@@ -136,6 +136,10 @@ extension Theme {
     static let infoText = Color(red: 0.141, green: 0.322, blue: 0.651)
     static let sheetTop = Color(red: 0.141, green: 0.286, blue: 0.361)
     static let bigRadius: CGFloat = 24
+    /// Yellow means "this hour" and nothing else: the This hour card, its row and its column.
+    static let nowRing = Color(red: 1.0, green: 0.761, blue: 0.102)
+    static let nowFill = Color(red: 1.0, green: 0.965, blue: 0.839)
+    static let nowText = Color(red: 0.478, green: 0.353, blue: 0.0)
     /// Unselected tab colour (passes 4.5:1 on white).
     static let tabOff = Color(red: 0.420, green: 0.439, blue: 0.478)
 
@@ -144,7 +148,7 @@ extension Theme {
         switch k {
         case .calm: return Color(red: 0.169, green: 0.373, blue: 0.851)
         case .nearCalm: return Color(red: 0.498, green: 0.639, blue: 0.941)
-        case .band: return Color(red: 0.910, green: 0.627, blue: 0.251)
+        case .band: return Color(red: 0.784, green: 0.392, blue: 0.231)
         case .other: return Color(red: 0.420, green: 0.439, blue: 0.478)
         case .none: return Color(red: 0.890, green: 0.898, blue: 0.914)
         }
