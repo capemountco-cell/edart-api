@@ -135,6 +135,8 @@ extension Theme {
     static let infoText = Color(red: 0.141, green: 0.322, blue: 0.651)
     static let sheetTop = Color(red: 0.141, green: 0.286, blue: 0.361)
     static let bigRadius: CGFloat = 24
+    /// Unselected tab colour (passes 4.5:1 on white).
+    static let tabOff = Color(red: 0.420, green: 0.439, blue: 0.478)
 
     /// Green text for money won, red for lost, ink for zero.
     static func moneyText(_ cents: Double) -> Color {
@@ -204,34 +206,36 @@ enum AppTab: String, CaseIterable, Identifiable {
     }
 }
 
-/// Floating pill tab bar: the open tab is a black pill with its name, the others round grey buttons.
-struct PillTabBar: View {
+/// Docked bottom tab bar: four equal tabs, icon over label. The open tab only changes colour (ink and bold),
+/// so nothing grows, shrinks or moves when you switch.
+struct DockTabBar: View {
     @Binding var selection: AppTab
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 0) {
             ForEach(AppTab.allCases) { tab in
                 let on = tab == selection
                 Button {
-                    withAnimation(.snappy) { selection = tab }
+                    selection = tab
                 } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: tab.icon).font(.system(size: 18, weight: .semibold))
-                        if on { Text(tab.title).font(.callout.weight(.semibold)).lineLimit(1) }
+                    VStack(spacing: 4) {
+                        Image(systemName: tab.icon).font(.system(size: 20, weight: .semibold))
+                            .frame(height: 24)
+                        Text(tab.title).font(.caption2.weight(on ? .semibold : .medium)).lineLimit(1)
                     }
-                    .foregroundStyle(on ? Color.white : Theme.ink)
-                    .frame(maxWidth: on ? .infinity : 56, minHeight: 56)
-                    .background(on ? Theme.ink : Theme.soft, in: Capsule())
-                    .contentShape(Capsule())
+                    .foregroundStyle(on ? Theme.ink : Theme.tabOff)
+                    .frame(maxWidth: .infinity, minHeight: 52)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(tab.title)
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
-        .padding(8)
-        .background(.regularMaterial, in: Capsule())
-        .shadow(color: Theme.ink.opacity(0.10), radius: 12, y: 6)
+        .padding(.horizontal, 8)
+        .padding(.top, 6)
+        .background(Color.white.ignoresSafeArea(edges: .bottom))
+        .overlay(alignment: .top) { Rectangle().fill(Color.black.opacity(0.08)).frame(height: 0.5) }
     }
 }
 

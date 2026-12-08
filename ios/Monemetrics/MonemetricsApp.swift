@@ -22,20 +22,16 @@ struct RootView: View {
     @State private var tab: AppTab = .overview
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            Group {
-                switch tab {
-                case .overview: OverviewView(tab: $tab)
-                case .bets: BetsView()
-                case .charts: TodayView()
-                case .cashOut: CashOutView()
-                }
+        Group {
+            switch tab {
+            case .overview: OverviewView(tab: $tab)
+            case .bets: BetsView()
+            case .charts: TodayView()
+            case .cashOut: CashOutView()
             }
-            .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: 88) }
-            PillTabBar(selection: $tab)
-                .padding(.horizontal, 16)
-                .padding(.bottom, 8)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .safeAreaInset(edge: .bottom, spacing: 0) { DockTabBar(selection: $tab) }
         .background(Theme.ground.ignoresSafeArea())
     }
 }
