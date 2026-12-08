@@ -684,3 +684,9 @@ shard back up to $1 from the crypto shard when it falls under 50c). Tests added.
 - untilLoss.jumpyCents 5000 -> 12500 and new jumpyFixed: true, so the jumpy bet is $125 even above the 25% share and the $50 maxCents (hard cap $125, never more than the cash).
 - Unchanged: band (0.7-1.2%) $10, near-calm (0.55-0.7%) $62.50, calm $125, $1 comeback after a loss, $10 jumpy-chase cap, 40% safety stop, $5 floor.
 - Checked against the real account before going live: the next other-jumpy bet is $125.
+
+## 2026-12-08 23:04 UTC (3:04 PM PT): calm $200, near-calm $125 (owner)
+- The owner: "raise Calm to $200 and near calm to $125"; confirmed "Yes, both" after being told one losing $200 calm bet would wipe out most of the account and trip the safety stop.
+- untilLoss.calmFixed.cents 12500 -> 20000 (code hard cap $125 -> $200); untilLoss.nearCalm.cents 6250 -> 12500 (hard cap $100 -> $125). Never above the cash.
+- Unchanged: other jumpy $125, band $10, $1 comeback after a loss, $10 jumpy-chase cap, 40% safety stop, $5 floor.
+- Checked against the real account: near-calm $125 covered now; calm $200 covered once the 2:45 PM win (65.78 contracts) pays out.
