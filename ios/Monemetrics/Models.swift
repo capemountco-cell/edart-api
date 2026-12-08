@@ -22,6 +22,8 @@ struct Trade: Codable, Equatable, Hashable, Identifiable {
     var openedAt: Date
     var closedAt: Date
     var how: String
+    /// Ladder width % the bot saw when it bet this hour (money-maker trades logged in Supabase hourly_log), if known.
+    var widthPct: Double? = nil
 
     var id: String { "\(ticker)|\(openedAt.timeIntervalSince1970)" }
     var won: Bool { profitCents > 0 }
@@ -54,6 +56,8 @@ struct Rules: Codable, Equatable {
     var safetyStopPct: Double?
     /// Jumpy hours with a width in this band bet `cents` instead of `jumpyCents`.
     var jumpyBand: JumpyBand? = nil
+    /// Calm hours bet this fixed amount (cents) while set (the bot's calmFixed rule, still active).
+    var calmFixedCents: Double? = nil
 }
 
 struct Hour: Codable, Equatable {

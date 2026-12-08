@@ -115,6 +115,14 @@ final class AppModel {
     var runningYesterday: [Analytics.Point] { Analytics.runningYesterday(trades, now: now) }
     var runningWeek: [Analytics.Point] { Analytics.runningWeek(trades, now: now) }
     var dailyRates: [Analytics.DayRate] { Analytics.dailyRates(trades, series: series, now: now) }
+    var liveHourMix: Analytics.LiveHourMix? {
+        guard let f = feed else { return nil }
+        return Analytics.liveHourMix(f.trades, rules: f.rules, now: now)
+    }
+    var hourKindNow: Analytics.HourKind? {
+        guard let f = feed, let h = f.hour else { return nil }
+        return Analytics.hourKind(widthPct: h.widthPct, rules: f.rules)
+    }
 
     var cashOut: Analytics.CashOut {
         guard let f = feed else { return Analytics.CashOut(availableCents: 0, profit24hCents: 0, limit: .nothing) }

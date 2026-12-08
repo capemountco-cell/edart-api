@@ -4,6 +4,7 @@ import SwiftUI
 struct TodayView: View {
     @Environment(AppModel.self) private var model
     @State private var range: ChartRange = .today
+    @State private var mixLive = true
 
     enum ChartRange: String, CaseIterable, Identifiable {
         case today = "Today"
@@ -25,6 +26,7 @@ struct TodayView: View {
                     if model.feed != nil {
                         totalsCard
                         compareCard
+                        hourMixCard
                         runningCard
                         winRateCard
                         nextBetCard
@@ -167,6 +169,135 @@ struct TodayView: View {
     private func yesterdaySoFarLine(_ y: Analytics.Summary) -> String {
         "Yesterday by \(Format.time(model.now)): \(Format.money(y.profitCents)), \(Int(y.wins)) of \(Int(y.bets)) won. "
             + "Yesterday and the 7-day average are whole days."
+    }
+
+    // MARK: Hour mix
+
+    private var hourMixCard: some View {
+        let live = model.liveHourMix
+        let useLive = mixLive && (live?.bets ?? 0) > 0
+        let rows = useLive ? live!.rows : Analytics.hourMix
+        let byHour = useLive ? live!.byHour : Analytics.hourMixByHour
+        let days = useLive ? live!.days : Analytics.hourMixDays
+        let perDay = useLive ? live!.betsPerDay : Analytics.hourMixBetsPerDay
+        return Card(title: "Hour mix · a typical day") {
+            Picker("Period", selection: $mixLive) {
+                Text("Last 7 days").tag(true)
+                Text("31-day replay").tag(false)
+            }
+            .pickerStyle(.segmented)
+            if mixLive && !useLive {
+                Text("No logged bets yet in the last 7 days; showing the 31-day replay.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if let k = model.hourKindNow, let f = model.feed {
+                HStack(spacing: 8) {
+                    Circle().fill(Theme.hourKind(k)).frame(width: 10, height: 10)
+                    Text("This hour: \(k.title)").font(.subheadline.weight(.semibold))
+                    Spacer()
+                    if let b = Analytics.betCents(for: k, rules: f.rules) {
+                        Text("bet \(Format.stake(b))").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("24 hours").font(.subheadline.weight(.bold))
+                    Spacer()
+                    Text(String(format: "%.1f bets a day", perDay)).font(.caption).foregroundStyle(.secondary)
+                }
+                GeometryReader { geo in
+                    HStack(spacing: 2) {
+                        ForEach(rows) { r in
+                            Rectangle().fill(Theme.hourKind(r.kind))
+                                .frame(width: max(0, (geo.size.width - 6) * r.dayShare))
+                                .overlay {
+                                    if r.hoursPerDay >= 4 {
+                                        Text(String(format: "%.1fh", r.hoursPerDay)).font(.caption2.weight(.bold))
+                                            .foregroundStyle(r.kind == .none ? Color.primary : Color.white)
+                                    }
+                                }
+                        }
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                }
+                .frame(height: 28)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(rows.map { "\($0.kind.title) \(String(format: "%.1f", $0.hoursPerDay)) hours" }.joined(separator: ", "))
+            }
+            VStack(alignment: .leading, spacing: 14) {
+                ForEach(rows) { r in hourMixRow(r) }
+            }
+            Divider()
+            VStack(alignment: .leading, spacing: 6) {
+                Text("When each type happens").font(.subheadline.weight(.bold))
+                Text("Each column is one hour of the day, Las Vegas time").font(.caption).foregroundStyle(.secondary)
+                HStack(alignment: .bottom, spacing: 2) {
+                    ForEach(0..<24, id: \.self) { h in
+                        let c = byHour[h]
+                        let none = max(0, days - c[0] - c[1] - c[2])
+                        VStack(spacing: 0) {
+                            ForEach(Array(zip([none, c[2], c[1], c[0]], [Analytics.HourKind.none, .other, .band, .calm]).enumerated()), id: \.offset) { _, part in
+                                Rectangle().fill(Theme.hourKind(part.1)).frame(height: 96 * CGFloat(part.0) / CGFloat(max(days, 1)))
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
+                        .clipShape(RoundedRectangle(cornerRadius: 3))
+                    }
+                }
+                .frame(height: 96, alignment: .bottom)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Hour types by hour of day")
+                HStack {
+                    Text("12 AM"); Spacer(); Text("6 AM"); Spacer(); Text("12 PM"); Spacer(); Text("6 PM"); Spacer(); Text("11 PM")
+                }
+                .font(.caption2).foregroundStyle(.secondary)
+            }
+            Text(useLive ? "From \(live!.bets) logged money-maker bets in the last 7 days. Hours a day = bets of that type ÷ 7."
+                         : "31-day replay of the money-maker rule: 743 clock hours, 599 bets, after fees.")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func hourMixRow(_ r: Analytics.HourMixRow) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                HStack(spacing: 8) {
+                    RoundedRectangle(cornerRadius: 3).fill(Theme.hourKind(r.kind)).frame(width: 12, height: 12)
+                    Text(r.kind.title).font(.subheadline.weight(.semibold))
+                }
+                Spacer()
+                Text(String(format: "%.1f h", r.hoursPerDay)).font(.subheadline.weight(.bold).monospacedDigit())
+                    + Text(" · \(Format.pct(r.dayShare * 100)) of day").font(.subheadline).foregroundColor(.secondary)
+            }
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color(.systemGray6))
+                    Capsule().fill(Theme.hourKind(r.kind)).frame(width: geo.size.width * min(1, r.dayShare))
+                }
+            }
+            .frame(height: 12)
+            if r.kind == .none {
+                Text("No strike priced 90–95%, or no market that hour.").font(.caption).foregroundStyle(.secondary)
+            } else {
+                HStack(alignment: .top) {
+                    mixStat("Of bets", r.betShare.map { Format.pct($0 * 100) } ?? "—")
+                    mixStat("Won", r.winPct.map { String(format: "%.1f%%", $0) } ?? "—")
+                    mixStat("Per $1", r.centsPerDollar.map { String(format: "%+.1f¢", $0) } ?? "—",
+                            color: (r.centsPerDollar ?? 0) >= 0 ? Theme.win : Theme.loss)
+                    mixStat("Bet now", model.feed.flatMap { Analytics.betCents(for: r.kind, rules: $0.rules) }.map { Format.stake($0) } ?? "—")
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func mixStat(_ label: String, _ value: String, color: Color = .primary) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label).font(.caption2).foregroundStyle(.secondary)
+            Text(value).font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(color)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: Running profit

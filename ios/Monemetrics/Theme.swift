@@ -10,6 +10,14 @@ enum Theme {
     static let line = Color(red: 0.145, green: 0.388, blue: 0.922)
     /// The price-paid (break-even) line.
     static let breakEven = Color(red: 0.851, green: 0.467, blue: 0.024)
+    static func hourKind(_ k: Analytics.HourKind) -> Color {
+        switch k {
+        case .calm: return line
+        case .band: return breakEven
+        case .other: return Color(.systemGray)
+        case .none: return Color(.systemGray5)
+        }
+    }
     static let card = Color(.secondarySystemGroupedBackground)
     static let radius: CGFloat = 16
     static let pad: CGFloat = 16

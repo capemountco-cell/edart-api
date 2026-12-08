@@ -245,6 +245,60 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(Analytics.nextBet([], rules: r, balanceCents: 60000, widthPct: nil).cents, 100)
     }
 
+    // MARK: Hour mix
+
+    func testHourKindUsesLiveCutoffs() {
+        var r = rules
+        r.jumpyBand = .init(minWidthPct: 0.7, maxWidthPct: 1.2, cents: 500)
+        XCTAssertEqual(Analytics.hourKind(widthPct: 0.4, rules: r), .calm)
+        XCTAssertEqual(Analytics.hourKind(widthPct: 0.55, rules: r), .other)
+        XCTAssertEqual(Analytics.hourKind(widthPct: 0.7, rules: r), .band)
+        XCTAssertEqual(Analytics.hourKind(widthPct: 1.2, rules: r), .other)
+        XCTAssertEqual(Analytics.hourKind(widthPct: nil, rules: r), .other)
+        r.jumpyBand = nil
+        XCTAssertEqual(Analytics.hourKind(widthPct: 1.0, rules: r), .other)
+    }
+
+    func testReplayHourMixAddsUpToADay() {
+        XCTAssertEqual(Analytics.hourMix.reduce(0) { $0 + $1.hoursPerDay }, 24, accuracy: 0.05)
+        XCTAssertEqual(Analytics.hourMixByHour.count, 24)
+        XCTAssertEqual(Analytics.hourMixByHour.flatMap { $0 }.reduce(0, +), 599)
+    }
+
+    func testLiveHourMixCountsOneBetPerHour() {
+        var r = rules
+        r.jumpyBand = .init(minWidthPct: 0.7, maxWidthPct: 1.2, cents: 500)
+        let now = d("2026-12-08T00:30:00Z")
+        func t(_ opened: String, _ profit: Double, _ w: Double?, ticker: String) -> Trade {
+            var x = trade(opened, profit, ticker: ticker); x.widthPct = w; return x
+        }
+        let trades = [
+            t("2026-12-07T23:45:00Z", 35, 1.00, ticker: "KXBTCD-26DEC0719-T47899.99"),
+            t("2026-12-07T22:45:00Z", 100, 0.45, ticker: "KXBTCD-26DEC0718-T48099.99"),
+            t("2026-12-07T22:45:10Z", -100, 0.45, ticker: "KXBTCD-26DEC0718-T48099.99"), // retry, same hour
+            t("2026-12-07T21:45:00Z", -100, 1.40, ticker: "KXBTCD-26DEC0717-T47249.99"),
+            t("2026-12-07T20:45:00Z", 30, nil, ticker: "KXBTCD-26DEC0716-T47899.99"),    // width not logged
+            t("2026-11-25T20:45:00Z", 30, 0.30, ticker: "KXBTCD-26NOV2516-T47899.99"),   // too old
+        ]
+        let m = Analytics.liveHourMix(trades, rules: r, now: now)
+        XCTAssertEqual(m.bets, 3)
+        XCTAssertEqual(m.rows.first { $0.kind == .calm }?.hoursPerDay ?? 0, 1 / 7, accuracy: 0.001)
+        XCTAssertEqual(m.rows.first { $0.kind == .band }?.winPct, 100)
+        XCTAssertEqual(m.rows.first { $0.kind == .other }?.winPct, 0)
+        XCTAssertEqual(m.rows.first { $0.kind == .none }?.hoursPerDay ?? 0, 24 - 3 / 7.0, accuracy: 0.001)
+        XCTAssertEqual(m.byHour.flatMap { $0 }.reduce(0, +), 3)
+        // Las Vegas hour of the 3:45 PM bet (23:45Z) is 15.
+        XCTAssertEqual(m.byHour[15][1], 1)
+    }
+
+    func testCalmFixedBetsTheFixedAmount() {
+        var r = rules
+        r.calmFixedCents = 10000
+        XCTAssertEqual(Analytics.nextBet([], rules: r, balanceCents: 30000, widthPct: 0.3).cents, 10000)
+        XCTAssertEqual(Analytics.betCents(for: .calm, rules: r), 10000)
+        XCTAssertEqual(Analytics.betCents(for: .other, rules: r), 100)
+    }
+
     func testMoneyFormatting() {
         XCTAssertEqual(Format.money(92.52), "+$0.93")
         XCTAssertEqual(Format.money(-1053.54), "−$10.54")

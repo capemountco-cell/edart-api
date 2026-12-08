@@ -241,6 +241,107 @@ enum Analytics {
         }
     }
 
+    // MARK: Hour mix
+
+    enum HourKind: String, CaseIterable, Identifiable {
+        case calm, band, other, none
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .calm: return "Calm"
+            case .band: return "Jumpy 0.7–1.2%"
+            case .other: return "Other jumpy"
+            case .none: return "No bet"
+            }
+        }
+    }
+
+    /// Which kind of hour a ladder width makes, by the live rules: calm under calmMaxWidthPct, the jumpy band when the rules
+    /// have one, otherwise other jumpy. An unreadable width counts as other jumpy (the bot treats it as jumpy).
+    static func hourKind(widthPct: Double?, rules: Rules) -> HourKind {
+        guard let w = widthPct else { return .other }
+        if w < rules.calmMaxWidthPct { return .calm }
+        if let b = rules.jumpyBand, w >= b.minWidthPct, w < b.maxWidthPct { return .band }
+        return .other
+    }
+
+    /// One hour type over the 31-day replay of the money-maker rule (Nov 1 – Dec 2, 743 clock hours, 599 bets, after fees).
+    struct HourMixRow: Equatable, Identifiable {
+        var kind: HourKind
+        var hoursPerDay: Double
+        var betShare: Double?
+        var winPct: Double?
+        var centsPerDollar: Double?
+        var id: String { kind.rawValue }
+        var dayShare: Double { hoursPerDay / 24 }
+    }
+
+    static let hourMixDays = 31
+    static let hourMixBetsPerDay = 19.4
+    static let hourMix: [HourMixRow] = [
+        HourMixRow(kind: .calm, hoursPerDay: 9.5, betShare: 0.49, winPct: 97.3, centsPerDollar: 3.7),
+        HourMixRow(kind: .band, hoursPerDay: 4.5, betShare: 0.23, winPct: 93.5, centsPerDollar: -0.6),
+        HourMixRow(kind: .other, hoursPerDay: 5.3, betShare: 0.28, winPct: 89.7, centsPerDollar: -4.5),
+        HourMixRow(kind: .none, hoursPerDay: 4.7, betShare: nil, winPct: nil, centsPerDollar: nil),
+    ]
+
+    /// Bets per Las Vegas clock hour (0-23, the hour the bet is placed in) over the replay's 31 days: calm, band, other.
+    /// The rest of the 31 are hours with no bet. Hour 13 has none: Kalshi has no 2 PM PT close.
+    static let hourMixByHour: [[Int]] = [
+        [17, 4, 4], [10, 3, 7], [15, 1, 5], [22, 1, 4], [17, 3, 6], [10, 7, 13], [3, 17, 11], [4, 18, 9],
+        [6, 16, 8], [10, 10, 9], [14, 6, 6], [16, 4, 6], [15, 4, 5], [0, 0, 0], [18, 2, 7], [13, 4, 10],
+        [15, 7, 7], [9, 7, 10], [11, 11, 6], [16, 7, 7], [13, 3, 6], [16, 1, 6], [14, 1, 4], [11, 2, 9],
+    ]
+
+    /// The hour mix from live money-maker bets whose ladder width was logged (one bet per hourly close), over `days` days.
+    struct LiveHourMix: Equatable {
+        var rows: [HourMixRow]
+        var byHour: [[Int]]
+        var bets: Int
+        var days: Int
+        var betsPerDay: Double { Double(bets) / Double(max(days, 1)) }
+    }
+
+    static func liveHourMix(_ trades: [Trade], rules: Rules, now: Date, days: Int = 7) -> LiveHourMix {
+        let start = now.addingTimeInterval(-Double(days) * 86400)
+        var seen = Set<String>()
+        var count: [HourKind: Int] = [:], wins: [HourKind: Int] = [:], profit: [HourKind: Double] = [:], cost: [HourKind: Double] = [:]
+        var byHour = Array(repeating: [0, 0, 0], count: 24)
+        let cal = calendar
+        for t in trades.sorted(by: { $0.openedAt < $1.openedAt }) where isMoneyMaker(t, series: rules.series) && t.openedAt >= start {
+            guard let w = t.widthPct else { continue }
+            let event = t.ticker.components(separatedBy: "-T").first ?? t.ticker
+            let k = hourKind(widthPct: w, rules: rules)
+            profit[k, default: 0] += t.profitCents
+            cost[k, default: 0] += t.costCents
+            guard seen.insert(event).inserted else { continue }
+            count[k, default: 0] += 1
+            if t.won { wins[k, default: 0] += 1 }
+            let h = cal.component(.hour, from: t.openedAt)
+            if let i = [HourKind.calm, .band, .other].firstIndex(of: k) { byHour[h][i] += 1 }
+        }
+        let total = count.values.reduce(0, +)
+        let d = Double(max(days, 1))
+        var rows: [HourMixRow] = [HourKind.calm, .band, .other].map { k in
+            let n = count[k] ?? 0
+            return HourMixRow(kind: k, hoursPerDay: Double(n) / d, betShare: total > 0 ? Double(n) / Double(total) : nil,
+                              winPct: n > 0 ? Double(wins[k] ?? 0) / Double(n) * 100 : nil,
+                              centsPerDollar: (cost[k] ?? 0) > 0 ? (profit[k] ?? 0) / (cost[k] ?? 1) * 100 : nil)
+        }
+        rows.append(HourMixRow(kind: .none, hoursPerDay: max(0, 24 - Double(total) / d), betShare: nil, winPct: nil, centsPerDollar: nil))
+        return LiveHourMix(rows: rows, byHour: byHour, bets: total, days: days)
+    }
+
+    /// The bet the live rules place in each kind of hour at full size (before the comeback and jumpy-chase caps).
+    static func betCents(for kind: HourKind, rules: Rules) -> Double? {
+        switch kind {
+        case .calm: return rules.calmFixedCents ?? min(rules.maxCents, 5000)
+        case .band: return rules.jumpyBand?.cents ?? rules.jumpyCents
+        case .other: return rules.jumpyCents
+        case .none: return nil
+        }
+    }
+
     // MARK: Cash out
 
     struct CashOut: Equatable {
@@ -323,6 +424,9 @@ enum Analytics {
             }
             if widthPct == nil { why = "Width unreadable: treated as jumpy" }
             return NextBet(cents: min(share, jc, balanceCents.rounded(.down)), mood: .jumpy, reason: why)
+        }
+        if let fixed = rules.calmFixedCents {
+            return NextBet(cents: min(fixed, 10000, balanceCents.rounded(.down)), mood: .calm, reason: "Calm hour: fixed \(Format.stake(fixed)) bet")
         }
         var cap = min(rules.maxCents, 5000)
         var why = "Calm hour: \(Int(rules.fraction * 100))% share"
