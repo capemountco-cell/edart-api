@@ -162,6 +162,9 @@ struct OverviewView: View {
                     RoundedRectangle(cornerRadius: 3).fill(Theme.kindColor(k)).frame(width: 10, height: 10)
                     Text(hourLine(k)).font(.subheadline)
                 }
+                if let p = payoff(k), let c = p.row.centsPerDollar, c < 0 {
+                    lossWarning(k, period: p.period, row: p.row, cents: c)
+                }
             }
             if let w = model.comebackWins, let c = model.feed?.rules.comeback {
                 Text("After a loss: \(Format.stake(c.smallCents)) bets until \(c.wins) wins in a row (\(w) so far)")
@@ -178,6 +181,8 @@ struct OverviewView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 12).padding(.vertical, 10)
                         .background(on ? Color.white : Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .strokeBorder(on && losesMoney(k) ? Theme.kindColor(.band) : .clear, lineWidth: 2))
                     }
                 }
             }
@@ -201,6 +206,48 @@ struct OverviewView: View {
         }
     }
 
+    /// How a type pays per $1: the last 7 logged days when there are any, else the 31-day replay.
+    private func payoff(_ k: Analytics.HourKind) -> (row: Analytics.HourMixRow, period: String)? {
+        if let live = model.liveHourMix, live.bets > 0,
+           let r = live.rows.first(where: { $0.kind == k }), r.centsPerDollar != nil {
+            return (r, "Last \(live.days) days")
+        }
+        if let r = Analytics.hourMix.first(where: { $0.kind == k }), r.centsPerDollar != nil {
+            return (r, "In the 31-day replay")
+        }
+        return nil
+    }
+
+    private func losesMoney(_ k: Analytics.HourKind) -> Bool {
+        (payoff(k)?.row.centsPerDollar ?? 0) < 0
+    }
+
+    /// Orange strip on the next-bet card when the coming hour is a type that loses money.
+    private func lossWarning(_ k: Analytics.HourKind, period: String, row: Analytics.HourMixRow, cents: Double) -> some View {
+        let name = k == .other ? "Other jumpy" : shortName(k)
+        let won = row.winPct.map { " won \(Format.pct1($0)) and" } ?? ""
+        let stake = model.feed.flatMap { Analytics.betCents(for: k, rules: $0.rules) }.map { " The bet is held at \(Format.stake($0))." } ?? ""
+        return HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(Color(red: 0.961, green: 0.710, blue: 0.337))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("\(name) hour · this type loses money")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(Color(red: 1.0, green: 0.851, blue: 0.627))
+                Text("\(period), \(name.lowercased()) hours\(won) lost \(String(format: "%.1f", abs(cents)))¢ per $1 after fees.\(stake)")
+                    .font(.footnote)
+                    .foregroundStyle(Color(red: 0.922, green: 0.827, blue: 0.682))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(red: 0.227, green: 0.165, blue: 0.071), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color(red: 0.420, green: 0.290, blue: 0.086), lineWidth: 1))
+        .accessibilityElement(children: .combine)
+    }
+
     private func shortName(_ k: Analytics.HourKind) -> String {
         switch k {
         case .calm: return "Calm"
@@ -218,7 +265,7 @@ struct OverviewView: View {
             VStack(spacing: 0) {
                 ForEach(Array(rows.enumerated()), id: \.element.id) { i, d in
                     Button { tab = .bets } label: {
-                        KindRow(day: d, betCents: model.feed.flatMap { Analytics.betCents(for: d.kind, rules: $0.rules) })
+                        KindRow(day: d, betCents: model.feed.flatMap { Analytics.betCents(for: d.kind, rules: $0.rules) }, losesMoney: losesMoney(d.kind))
                     }
                     .buttonStyle(.plain)
                     if i < rows.count - 1 { Divider().padding(.leading, 44) }
@@ -288,33 +335,78 @@ struct OverviewView: View {
         .background(Theme.soft, in: Capsule())
     }
 
+    /// One row per hour type. A type that loses money over the period is tinted and says why it bets small.
     private func mixTable(_ rows: [Analytics.HourMixRow]) -> some View {
-        let cols: [GridItem] = [GridItem(.flexible(), alignment: .leading)] + [52, 56, 60, 44].map { GridItem(.fixed($0), alignment: .trailing) }
+        let losers = rows.filter { ($0.centsPerDollar ?? 0) < 0 }.count
         return VStack(alignment: .leading, spacing: 0) {
-            LazyVGrid(columns: cols, spacing: 0) {
-                ForEach(["Hour type", "Hours", "Won", "Per $1", "Bet"], id: \.self) { h in
-                    Text(h.uppercased()).font(.caption2.weight(.semibold)).foregroundStyle(Theme.muted).padding(.bottom, 8)
-                }
-                ForEach(rows) { r in
-                    HStack(spacing: 8) {
-                        RoundedRectangle(cornerRadius: 3).fill(Theme.kindColor(r.kind)).frame(width: 10, height: 10)
-                        Text(r.kind == .other ? "Other jumpy" : shortName(r.kind))
-                            .font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+            ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
+                let loses = (r.centsPerDollar ?? 0) < 0
+                if loses {
+                    VStack(alignment: .leading, spacing: 4) {
+                        mixRow(r, loses: true)
+                        Text(lossExplainer(r, only: losers == 1))
+                            .font(.footnote)
+                            .foregroundStyle(Color(red: 0.361, green: 0.267, blue: 0.133))
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.leading, 22)
                     }
-                    .padding(.vertical, 12)
-                    Text(String(format: "%.1fh", r.hoursPerDay))
-                    Text(r.winPct.map(Format.pct1) ?? "—")
-                    Text(r.centsPerDollar.map { ($0 >= 0 ? "+" : "−") + String(format: "%.1f¢", abs($0)) } ?? "—")
-                        .fontWeight(.semibold)
-                        .foregroundStyle(r.centsPerDollar.map { $0 >= 0 ? Theme.upText : Theme.downText } ?? Theme.muted)
-                    Text(model.feed.flatMap { Analytics.betCents(for: r.kind, rules: $0.rules) }.map(Format.stake) ?? "—")
+                    .padding(.horizontal, 8).padding(.top, 2).padding(.bottom, 12)
+                    .background(Color(red: 1.0, green: 0.965, blue: 0.918), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color(red: 0.953, green: 0.827, blue: 0.643), lineWidth: 1))
+                    .padding(.horizontal, -8).padding(.vertical, 6)
+                } else {
+                    mixRow(r, loses: false)
+                    if i < rows.count - 1, (rows[i + 1].centsPerDollar ?? 0) >= 0 { Divider() }
                 }
             }
-            .font(.subheadline.monospacedDigit())
-            .foregroundStyle(Theme.ink)
-            Text("Per $1 is the profit on each dollar bet, after fees. No bet means no strike priced 90–95% that hour.")
+            Text("Per $1 is the profit on each dollar bet, after fees. A type turns red when it loses money over the period shown.")
                 .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
         }
+    }
+
+    private func mixRow(_ r: Analytics.HourMixRow, loses: Bool) -> some View {
+        let stake = model.feed.flatMap { Analytics.betCents(for: r.kind, rules: $0.rules) }
+        let detail: String = r.kind == .none
+            ? String(format: "%.1fh a day · no strike at 90–95%%", r.hoursPerDay)
+            : String(format: "%.1fh a day", r.hoursPerDay) + (r.winPct.map { " · \(Format.pct1($0)) won" } ?? "")
+        return HStack(spacing: 12) {
+            RoundedRectangle(cornerRadius: 3).fill(Theme.kindColor(r.kind)).frame(width: 10, height: 10)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(r.kind == .other ? "Other jumpy" : shortName(r.kind))
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+                    if r.kind != .none, let stake {
+                        Tag(text: "Bet \(Format.stake(stake))", fg: Theme.ink.opacity(0.75), bg: Theme.soft)
+                    }
+                    if loses { Tag.losesMoney }
+                }
+                Text(detail).font(.footnote.monospacedDigit()).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.85)
+            }
+            Spacer(minLength: 8)
+            if let c = r.centsPerDollar {
+                VStack(alignment: .trailing, spacing: 1) {
+                    Text((c >= 0 ? "+" : "−") + String(format: "%.1f¢", abs(c)))
+                        .font(.body.weight(.bold).monospacedDigit())
+                        .foregroundStyle(c >= 0 ? Theme.upText : Theme.downText)
+                    Text("per $1").font(.caption2).foregroundStyle(Theme.muted)
+                }
+            } else {
+                Text("—").foregroundStyle(Theme.muted)
+            }
+        }
+        .padding(.vertical, 12)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func lossExplainer(_ r: Analytics.HourMixRow, only: Bool) -> String {
+        var s = only ? "The only hour type that loses money." : "This hour type loses money."
+        if let w = r.winPct, w < 100 {
+            s += " About 1 in \(Int((100 / (100 - w)).rounded())) of these bets loses, and each loss wipes out many wins."
+        }
+        if let stake = model.feed.flatMap({ Analytics.betCents(for: r.kind, rules: $0.rules) }) {
+            s += " That's why it bets \(Format.stake(stake))."
+        }
+        return s
     }
 
     private func byHourStrip(_ byHour: [[Int]], days: Int) -> some View {
@@ -370,12 +462,16 @@ struct OverviewView: View {
 struct KindRow: View {
     var day: Analytics.KindDay
     var betCents: Double?
+    var losesMoney: Bool = false
 
     var body: some View {
         HStack(spacing: 12) {
             RoundedRectangle(cornerRadius: 3).fill(Theme.kindColor(day.kind)).frame(width: 12, height: 12)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                HStack(spacing: 6) {
+                    Text(title).font(.body.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+                    if losesMoney { Tag.losesMoney }
+                }
                 Text(subtitle).font(.footnote).foregroundStyle(day.bets == 0 ? Theme.muted : (day.losses == 0 ? Theme.upText : Theme.downText))
                     .lineLimit(1).minimumScaleFactor(0.85)
             }
@@ -423,5 +519,24 @@ struct KindRow: View {
             }
             .accessibilityHidden(true)
         }
+    }
+}
+
+/// Small rounded label, e.g. "Bet $5" or "Loses money".
+struct Tag: View {
+    var text: String
+    var fg: Color
+    var bg: Color
+
+    static var losesMoney: Tag { Tag(text: "Loses money", fg: Theme.downText, bg: Theme.downFill) }
+
+    var body: some View {
+        Text(text)
+            .font(.caption2.weight(.bold))
+            .foregroundStyle(fg)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, 7).padding(.vertical, 3)
+            .background(bg, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
     }
 }
