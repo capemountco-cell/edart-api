@@ -338,6 +338,15 @@ export function jumpyCentsNow(cfg: HourlyFav, trades: { ticker: string; profitCe
   return lost ? banded : t.cents;
 }
 
+/** Dec 8 8:10 AM PT (the owner: "Make a bigger bet it should be 50% of calm as it's calm"): a jumpy hour whose ladder width
+ * is in [nearCalm.minWidthPct, nearCalm.maxWidthPct) (just above the calm cutoff) bets nearCalm.cents (hard cap $100),
+ * even above the share. The comeback ($1 after a loss) and the jumpy-chase cap still apply; null when not in that range. */
+export function nearCalmCents(cfg: HourlyFav, widthPct: number | null): number | null {
+  const n = cfg.untilLoss?.nearCalm;
+  if (!n || widthPct === null || widthPct < n.minWidthPct || widthPct >= n.maxWidthPct) return null;
+  return Math.min(n.cents, 10000);
+}
+
 /** The most one share bet may cost (cfg.untilLoss.maxCents, hard cap $50). Dec 6 12:40 PM PT (the owner: "0.4% to
  * 0.55% ... bets should be $100"): a calm hour whose ladder width is in [calmBand.minWidthPct, calmBand.maxWidthPct) may
  * cost up to calmBand.maxCents (hard cap $100). 31-day replay: width 0.4-0.55% lost 2.0% (+4.6c per $1, both halves). */
@@ -494,6 +503,11 @@ export async function hourlyFavStep(
     if (jc !== undefined && jumpy && betCents > jc) {
       betCents = Math.min(jc, Math.floor(ctx.balanceCents));
       mood += ", jumpy hour: low-confidence small bet";
+    }
+    const nc = nearCalmCents(cfg, widthPct);
+    if (nc !== null && jumpy && back === null) {
+      betCents = Math.min(nc, Math.floor(ctx.balanceCents));
+      mood += `, near-calm hour: fixed ${Math.round(betCents) / 100} dollar bet`;
     }
   }
   // Dec 6 5:35 PM PT (the owner: "no more than $10 in a jumpy hour right after Bitcoin jumped 0.5% or more toward our
