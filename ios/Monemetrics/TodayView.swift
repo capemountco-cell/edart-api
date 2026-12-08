@@ -36,8 +36,8 @@ struct TodayView: View {
                 .padding(.horizontal, Theme.pad)
                 .padding(.bottom, 24)
             }
-            .background(Color(.systemGroupedBackground))
-            .navigationTitle("Today")
+            .background(Theme.ground)
+            .navigationTitle("Charts")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     if let f = model.feed {

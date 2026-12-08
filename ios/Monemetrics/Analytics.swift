@@ -437,3 +437,58 @@ enum Analytics {
         return NextBet(cents: min(share, cap), mood: .calm, reason: why)
     }
 }
+
+// MARK: New look: today by hour type, periods, next bet time
+
+extension Analytics {
+    struct KindDay: Equatable, Identifiable {
+        var kind: HourKind
+        var bets: Int = 0
+        var wins: Int = 0
+        var profitCents: Double = 0
+        /// Profit of each bet, oldest first (for the little bar charts).
+        var profits: [Double] = []
+        var losses: Int { bets - wins }
+        var id: String { kind.rawValue }
+    }
+
+    /// Today's money-maker bets (closed since midnight) split into calm, band and other hours by the width the bot saw.
+    static func kindsToday(_ trades: [Trade], rules: Rules, now: Date) -> [KindDay] {
+        let start = startOfDay(now)
+        var out: [HourKind: KindDay] = [.calm: KindDay(kind: .calm), .band: KindDay(kind: .band), .other: KindDay(kind: .other)]
+        let mine = trades.filter { isMoneyMaker($0, series: rules.series) && $0.closedAt >= start }.sorted { $0.openedAt < $1.openedAt }
+        for t in mine {
+            var k = hourKind(widthPct: t.widthPct, rules: rules)
+            if k == .none { k = .other }
+            out[k, default: KindDay(kind: k)].bets += 1
+            if t.won { out[k, default: KindDay(kind: k)].wins += 1 }
+            out[k, default: KindDay(kind: k)].profitCents += t.profitCents
+            out[k, default: KindDay(kind: k)].profits.append(t.profitCents)
+        }
+        return [HourKind.calm, .band, .other].compactMap { out[$0] }
+    }
+
+    enum Period: String, CaseIterable, Identifiable {
+        case today = "Today", week = "7 days", all = "All"
+        var id: String { rawValue }
+    }
+
+    /// Money-maker summary for a period: today since midnight, the last 7 days including today, or everything in the feed.
+    static func periodTotals(_ trades: [Trade], series: String, period: Period, now: Date) -> Totals {
+        let today = startOfDay(now)
+        let start: Date
+        switch period {
+        case .today: start = today
+        case .week: start = calendar.date(byAdding: .day, value: -6, to: today) ?? today.addingTimeInterval(-6 * 86400)
+        case .all: start = .distantPast
+        }
+        return totals(trades, series: series, since: start)
+    }
+
+    /// When the next money-maker bet goes in: 15 minutes before the current hour's close, or the hour after if that passed.
+    static func nextBetTime(closeTime: Date, now: Date) -> Date {
+        var t = closeTime.addingTimeInterval(-15 * 60)
+        while t < now { t = t.addingTimeInterval(3600) }
+        return t
+    }
+}

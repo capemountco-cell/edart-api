@@ -115,3 +115,133 @@ struct StatusBanner: View {
             .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }
+
+// MARK: New look (Overview, Bets, Is it working?)
+
+extension Theme {
+    static let ink = Color(red: 0.055, green: 0.063, blue: 0.078)
+    static let ground = Color(red: 0.957, green: 0.961, blue: 0.969)
+    static let soft = Color(red: 0.933, green: 0.941, blue: 0.953)
+    static let muted = Color(red: 0.357, green: 0.376, blue: 0.420)
+    static let upFill = Color(red: 0.867, green: 0.953, blue: 0.898)
+    static let upText = Color(red: 0.090, green: 0.408, blue: 0.227)
+    static let upBar = Color(red: 0.561, green: 0.827, blue: 0.659)
+    static let downFill = Color(red: 0.984, green: 0.890, blue: 0.910)
+    static let downText = Color(red: 0.639, green: 0.071, blue: 0.227)
+    static let downBar = Color(red: 0.918, green: 0.639, blue: 0.698)
+    static let waitFill = Color(red: 0.984, green: 0.937, blue: 0.839)
+    static let waitText = Color(red: 0.478, green: 0.294, blue: 0.0)
+    static let infoFill = Color(red: 0.902, green: 0.933, blue: 0.984)
+    static let infoText = Color(red: 0.141, green: 0.322, blue: 0.651)
+    static let sheetTop = Color(red: 0.141, green: 0.286, blue: 0.361)
+    static let bigRadius: CGFloat = 24
+
+    /// Green text for money won, red for lost, ink for zero.
+    static func moneyText(_ cents: Double) -> Color {
+        cents.rounded() == 0 ? ink : (cents > 0 ? upText : downText)
+    }
+}
+
+/// A soft rounded label ("Yes", "18 won · 0 lost today").
+struct Chip: View {
+    enum Tone { case up, down, wait, info, plain }
+    var text: String
+    var tone: Tone
+    var arrow: Bool = false
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if arrow, tone == .up || tone == .down {
+                Image(systemName: tone == .up ? "arrowtriangle.up.fill" : "arrowtriangle.down.fill").font(.caption2)
+            }
+            Text(text)
+        }
+        .font(.subheadline.weight(.medium))
+        .padding(.horizontal, 12).padding(.vertical, 6)
+        .foregroundStyle(fg)
+        .background(bg, in: Capsule())
+    }
+
+    private var fg: Color {
+        switch tone {
+        case .up: return Theme.upText
+        case .down: return Theme.downText
+        case .wait: return Theme.waitText
+        case .info: return Theme.infoText
+        case .plain: return Theme.muted
+        }
+    }
+
+    private var bg: Color {
+        switch tone {
+        case .up: return Theme.upFill
+        case .down: return Theme.downFill
+        case .wait: return Theme.waitFill
+        case .info: return Theme.infoFill
+        case .plain: return Theme.soft
+        }
+    }
+}
+
+enum AppTab: String, CaseIterable, Identifiable {
+    case overview, bets, charts, cashOut
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .overview: return "Overview"
+        case .bets: return "Bets"
+        case .charts: return "Charts"
+        case .cashOut: return "Cash out"
+        }
+    }
+    var icon: String {
+        switch self {
+        case .overview: return "house.fill"
+        case .bets: return "square.grid.2x2.fill"
+        case .charts: return "chart.bar.fill"
+        case .cashOut: return "creditcard.fill"
+        }
+    }
+}
+
+/// Floating pill tab bar: the open tab is a black pill with its name, the others round grey buttons.
+struct PillTabBar: View {
+    @Binding var selection: AppTab
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(AppTab.allCases) { tab in
+                let on = tab == selection
+                Button {
+                    withAnimation(.snappy) { selection = tab }
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: tab.icon).font(.system(size: 18, weight: .semibold))
+                        if on { Text(tab.title).font(.callout.weight(.semibold)).lineLimit(1) }
+                    }
+                    .foregroundStyle(on ? Color.white : Theme.ink)
+                    .frame(maxWidth: on ? .infinity : 56, minHeight: 56)
+                    .background(on ? Theme.ink : Theme.soft, in: Capsule())
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(tab.title)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(8)
+        .background(.regularMaterial, in: Capsule())
+        .shadow(color: Theme.ink.opacity(0.10), radius: 12, y: 6)
+    }
+}
+
+/// White rounded card used across the new screens.
+struct SoftCard<Content: View>: View {
+    var content: Content
+    init(@ViewBuilder content: () -> Content) { self.content = content() }
+    var body: some View {
+        content
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.white, in: RoundedRectangle(cornerRadius: Theme.bigRadius, style: .continuous))
+    }
+}

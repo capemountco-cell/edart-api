@@ -9,7 +9,8 @@ struct MonemetricsApp: App {
         WindowGroup {
             RootView()
                 .environment(model)
-                .tint(Theme.win)
+                .tint(Theme.ink)
+                .preferredColorScheme(.light)
                 .task(id: phase) {
                     if phase == .active { await model.autoRefresh() }
                 }
@@ -18,11 +19,23 @@ struct MonemetricsApp: App {
 }
 
 struct RootView: View {
+    @State private var tab: AppTab = .overview
+
     var body: some View {
-        TabView {
-            TodayView().tabItem { Label("Today", systemImage: "chart.bar.fill") }
-            TradesView().tabItem { Label("Trades", systemImage: "list.bullet.rectangle") }
-            CashOutView().tabItem { Label("Cash out", systemImage: "dollarsign.circle.fill") }
+        ZStack(alignment: .bottom) {
+            Group {
+                switch tab {
+                case .overview: OverviewView(tab: $tab)
+                case .bets: BetsView()
+                case .charts: TodayView()
+                case .cashOut: CashOutView()
+                }
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: 88) }
+            PillTabBar(selection: $tab)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 8)
         }
+        .background(Theme.ground.ignoresSafeArea())
     }
 }

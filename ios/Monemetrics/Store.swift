@@ -158,3 +158,19 @@ final class AppModel {
         return cashOuts.filter { $0.date >= start }.reduce(0) { $0 + $1.amountCents }
     }
 }
+
+extension AppModel {
+    var kindsToday: [Analytics.KindDay] {
+        guard let f = feed else { return [] }
+        return Analytics.kindsToday(f.trades, rules: f.rules, now: now)
+    }
+    func periodTotals(_ p: Analytics.Period) -> Analytics.Totals { Analytics.periodTotals(trades, series: series, period: p, now: now) }
+    var nextBetTime: Date? {
+        guard let h = feed?.hour else { return nil }
+        return Analytics.nextBetTime(closeTime: h.closeTime, now: now)
+    }
+    var comebackWins: Int? {
+        guard let f = feed else { return nil }
+        return Analytics.comebackWins(f.trades, rules: f.rules)
+    }
+}
