@@ -162,6 +162,7 @@ struct OverviewView: View {
         let w = model.feed?.hour?.widthPct.map { " (width \(Format.pct2($0)))" } ?? ""
         switch k {
         case .calm: return "This hour is calm\(w)"
+        case .nearCalm: return "This hour is near-calm\(w)"
         case .band: return "This hour is a band hour\(w)"
         case .other, .none: return "This hour is jumpy\(w)"
         }
@@ -213,7 +214,8 @@ struct OverviewView: View {
     private func raiseList(rules: Rules, kindNow: Analytics.HourKind?) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("CAN I RAISE IT?").font(.caption.weight(.semibold)).foregroundStyle(Color.white.opacity(0.6)).padding(.vertical, 8)
-            ForEach(Array([Analytics.HourKind.calm, .band, .other].enumerated()), id: \.offset) { i, k in
+            let kinds: [Analytics.HourKind] = rules.nearCalm == nil ? [.calm, .band, .other] : [.calm, .nearCalm, .band, .other]
+            ForEach(Array(kinds.enumerated()), id: \.offset) { i, k in
                 let adv = model.raiseAdvice(k)
                 let ok = adv?.ok ?? false
                 HStack(alignment: .top, spacing: 10) {
@@ -234,7 +236,7 @@ struct OverviewView: View {
                     Spacer(minLength: 0)
                 }
                 .padding(.vertical, 10)
-                if i < 2 { Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1) }
+                if i < kinds.count - 1 { Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1) }
             }
             Text("Changes can't go live from :44 to :47 while the bot is buying.")
                 .font(.caption).foregroundStyle(Color.white.opacity(0.5)).padding(.top, 6)
@@ -246,6 +248,7 @@ struct OverviewView: View {
     private func shortName(_ k: Analytics.HourKind) -> String {
         switch k {
         case .calm: return "Calm"
+        case .nearCalm: return "Near-calm"
         case .band: return "Band"
         case .other: return "Other"
         case .none: return "No bet"
@@ -480,6 +483,7 @@ struct OverviewView: View {
                         Rectangle().fill(Theme.kindColor(.none)).frame(height: CGFloat(none) * unit)
                         Rectangle().fill(Theme.kindColor(.other)).frame(height: CGFloat(c[2]) * unit)
                         Rectangle().fill(Theme.kindColor(.band)).frame(height: CGFloat(c[1]) * unit)
+                        Rectangle().fill(Theme.kindColor(.nearCalm)).frame(height: CGFloat(c.count > 3 ? c[3] : 0) * unit)
                         Rectangle().fill(Theme.kindColor(.calm)).frame(height: CGFloat(c[0]) * unit)
                     }
                     .frame(maxWidth: .infinity)
@@ -497,7 +501,7 @@ struct OverviewView: View {
             }
             .font(.caption2).foregroundStyle(Theme.muted)
             HStack(spacing: 14) {
-                ForEach([Analytics.HourKind.calm, .band, .other, .none]) { k in
+                ForEach(model.feed?.rules.nearCalm == nil ? [Analytics.HourKind.calm, .band, .other, .none] : [.calm, .nearCalm, .band, .other, .none]) { k in
                     HStack(spacing: 6) {
                         RoundedRectangle(cornerRadius: 3).fill(Theme.kindColor(k)).frame(width: 10, height: 10)
                         Text(k == .other ? "Other jumpy" : shortName(k))
@@ -547,6 +551,7 @@ struct KindRow: View {
     private var title: String {
         switch day.kind {
         case .calm: return "Calm"
+        case .nearCalm: return "Near-calm"
         case .band: return "Band"
         case .other, .none: return "Other jumpy"
         }

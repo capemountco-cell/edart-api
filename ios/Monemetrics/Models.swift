@@ -44,6 +44,7 @@ struct Rules: Codable, Equatable {
     struct JumpyTest: Codable, Equatable { var since: Date; var cents: Double; var minWidthPct: Double? }
     struct CalmBand: Codable, Equatable { var minWidthPct: Double; var maxWidthPct: Double; var maxCents: Double }
     struct JumpyBand: Codable, Equatable { var minWidthPct: Double; var maxWidthPct: Double; var cents: Double }
+    struct NearCalm: Codable, Equatable { var minWidthPct: Double; var maxWidthPct: Double; var cents: Double }
 
     var series: String
     var calmMaxWidthPct: Double
@@ -58,6 +59,8 @@ struct Rules: Codable, Equatable {
     var jumpyBand: JumpyBand? = nil
     /// Calm hours bet this fixed amount (cents) while set (the bot's calmFixed rule, still active).
     var calmFixedCents: Double? = nil
+    /// Jumpy hours just above the calm cutoff bet this fixed amount (the bot's nearCalm rule, Dec 8).
+    var nearCalm: NearCalm? = nil
 }
 
 struct Hour: Codable, Equatable {

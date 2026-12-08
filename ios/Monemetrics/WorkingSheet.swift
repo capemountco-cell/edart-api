@@ -91,6 +91,9 @@ struct WorkingSheet: View {
         case .calm:
             title = "\(size.map(Format.stake) ?? "") calm bets"
             detail = d.bets == 0 ? "No calm hour yet today. In the 31-day replay calm hours won 97.3%." : "Calm hours, width under 0.55%"
+        case .nearCalm:
+            title = "\(size.map(Format.stake) ?? "") near-calm bets"
+            detail = "Just above calm, width 0.55–0.7%"
         case .band:
             title = "\(size.map(Format.stake) ?? "") band bets"
             detail = "Jumpy hours, width 0.7–1.2%"

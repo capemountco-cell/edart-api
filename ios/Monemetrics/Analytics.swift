@@ -244,11 +244,12 @@ enum Analytics {
     // MARK: Hour mix
 
     enum HourKind: String, CaseIterable, Identifiable {
-        case calm, band, other, none
+        case calm, nearCalm, band, other, none
         var id: String { rawValue }
         var title: String {
             switch self {
             case .calm: return "Calm"
+            case .nearCalm: return "Near-calm"
             case .band: return "Jumpy 0.7–1.2%"
             case .other: return "Other jumpy"
             case .none: return "No bet"
@@ -261,6 +262,7 @@ enum Analytics {
     static func hourKind(widthPct: Double?, rules: Rules) -> HourKind {
         guard let w = widthPct else { return .other }
         if w < rules.calmMaxWidthPct { return .calm }
+        if let n = rules.nearCalm, w >= n.minWidthPct, w < n.maxWidthPct { return .nearCalm }
         if let b = rules.jumpyBand, w >= b.minWidthPct, w < b.maxWidthPct { return .band }
         return .other
     }
@@ -306,7 +308,7 @@ enum Analytics {
         let start = now.addingTimeInterval(-Double(days) * 86400)
         var seen = Set<String>()
         var count: [HourKind: Int] = [:], wins: [HourKind: Int] = [:], profit: [HourKind: Double] = [:], cost: [HourKind: Double] = [:]
-        var byHour = Array(repeating: [0, 0, 0], count: 24)
+        var byHour = Array(repeating: [0, 0, 0, 0], count: 24)
         let cal = calendar
         for t in trades.sorted(by: { $0.openedAt < $1.openedAt }) where isMoneyMaker(t, series: rules.series) && t.openedAt >= start {
             guard let w = t.widthPct else { continue }
@@ -318,11 +320,11 @@ enum Analytics {
             count[k, default: 0] += 1
             if t.won { wins[k, default: 0] += 1 }
             let h = cal.component(.hour, from: t.openedAt)
-            if let i = [HourKind.calm, .band, .other].firstIndex(of: k) { byHour[h][i] += 1 }
+            if let i = [HourKind.calm, .band, .other, .nearCalm].firstIndex(of: k) { byHour[h][i] += 1 }
         }
         let total = count.values.reduce(0, +)
         let d = Double(max(days, 1))
-        var rows: [HourMixRow] = [HourKind.calm, .band, .other].map { k in
+        var rows: [HourMixRow] = (rules.nearCalm == nil ? [HourKind.calm, .band, .other] : [HourKind.calm, .nearCalm, .band, .other]).map { k in
             let n = count[k] ?? 0
             return HourMixRow(kind: k, hoursPerDay: Double(n) / d, betShare: total > 0 ? Double(n) / Double(total) : nil,
                               winPct: n > 0 ? Double(wins[k] ?? 0) / Double(n) * 100 : nil,
@@ -336,6 +338,7 @@ enum Analytics {
     static func betCents(for kind: HourKind, rules: Rules) -> Double? {
         switch kind {
         case .calm: return rules.calmFixedCents ?? min(rules.maxCents, 5000)
+        case .nearCalm: return rules.nearCalm?.cents
         case .band: return rules.jumpyBand?.cents ?? rules.jumpyCents
         case .other: return rules.jumpyCents
         case .none: return nil
@@ -405,6 +408,10 @@ enum Analytics {
                            reason: "After a loss: small bets until \(c.wins) wins in a row (\(w) of \(c.wins))")
         }
         let calm = widthPct.map { $0 < rules.calmMaxWidthPct } ?? false
+        if !calm, let n = rules.nearCalm, let w = widthPct, w >= n.minWidthPct, w < n.maxWidthPct {
+            return NextBet(cents: min(n.cents, 10000, balanceCents.rounded(.down)), mood: .jumpy,
+                           reason: "Near-calm hour (width \(Format.pct2(n.minWidthPct))–\(Format.pct2(n.maxWidthPct))): fixed \(Format.stake(n.cents)) bet")
+        }
         if !calm {
             var jc = rules.jumpyCents
             var why = "Jumpy hour"
@@ -460,6 +467,7 @@ extension Analytics {
     /// Money-maker bets closed since `start`, split into calm, band and other hours by the width the bot saw.
     static func kinds(_ trades: [Trade], rules: Rules, since start: Date) -> [KindDay] {
         var out: [HourKind: KindDay] = [.calm: KindDay(kind: .calm), .band: KindDay(kind: .band), .other: KindDay(kind: .other)]
+        if rules.nearCalm != nil { out[.nearCalm] = KindDay(kind: .nearCalm) }
         let mine = trades.filter { isMoneyMaker($0, series: rules.series) && $0.closedAt >= start }.sorted { $0.openedAt < $1.openedAt }
         for t in mine {
             var k = hourKind(widthPct: t.widthPct, rules: rules)
@@ -469,7 +477,7 @@ extension Analytics {
             out[k, default: KindDay(kind: k)].profitCents += t.profitCents
             out[k, default: KindDay(kind: k)].profits.append(t.profitCents)
         }
-        return [HourKind.calm, .band, .other].compactMap { out[$0] }
+        return [HourKind.calm, .nearCalm, .band, .other].compactMap { out[$0] }
     }
 
     /// The home screen's "How it's going" picker (Dec 8, the owner: today first, then 24 hours, then a week).

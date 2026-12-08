@@ -13,6 +13,7 @@ enum Theme {
     static func hourKind(_ k: Analytics.HourKind) -> Color {
         switch k {
         case .calm: return line
+        case .nearCalm: return Color(red: 0.498, green: 0.639, blue: 0.941)
         case .band: return breakEven
         case .other: return Color(.systemGray)
         case .none: return Color(.systemGray5)
@@ -142,6 +143,7 @@ extension Theme {
     static func kindColor(_ k: Analytics.HourKind) -> Color {
         switch k {
         case .calm: return Color(red: 0.169, green: 0.373, blue: 0.851)
+        case .nearCalm: return Color(red: 0.498, green: 0.639, blue: 0.941)
         case .band: return Color(red: 0.910, green: 0.627, blue: 0.251)
         case .other: return Color(red: 0.420, green: 0.439, blue: 0.478)
         case .none: return Color(red: 0.890, green: 0.898, blue: 0.914)

@@ -235,9 +235,10 @@ struct TodayView: View {
                 HStack(alignment: .bottom, spacing: 2) {
                     ForEach(0..<24, id: \.self) { h in
                         let c = byHour[h]
-                        let none = max(0, days - c[0] - c[1] - c[2])
+                        let none = max(0, days - c.reduce(0, +))
+                        let near = c.count > 3 ? c[3] : 0
                         VStack(spacing: 0) {
-                            ForEach(Array(zip([none, c[2], c[1], c[0]], [Analytics.HourKind.none, .other, .band, .calm]).enumerated()), id: \.offset) { _, part in
+                            ForEach(Array(zip([none, c[2], c[1], near, c[0]], [Analytics.HourKind.none, .other, .band, .nearCalm, .calm]).enumerated()), id: \.offset) { _, part in
                                 Rectangle().fill(Theme.hourKind(part.1)).frame(height: 96 * CGFloat(part.0) / CGFloat(max(days, 1)))
                             }
                         }

@@ -98,6 +98,7 @@ struct BetRow: View {
         } else if let k = kind {
             switch k {
             case .calm: Chip(text: "Calm", tone: .up)
+            case .nearCalm: Chip(text: "Near-calm", tone: .up)
             case .band: Chip(text: "Band", tone: .info)
             case .other, .none: Chip(text: "Jumpy", tone: .wait)
             }
