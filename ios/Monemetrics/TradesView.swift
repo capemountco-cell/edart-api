@@ -45,7 +45,9 @@ struct BetsView: View {
         }
         .scrollIndicators(.hidden)
         .background(Theme.ground)
-        .safeAreaInset(edge: .top, spacing: 0) { StatusBarBackdrop() }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            PinnedHeader(title: "Bets", subtitle: "Money-maker bets", live: model.lastError == nil, busy: model.isLoading)
+        }
         .refreshable { await model.refresh() }
     }
 

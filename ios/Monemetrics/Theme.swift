@@ -262,10 +262,48 @@ struct SoftCard<Content: View>: View {
 
 /// A zero-height strip at the top safe area whose background fills the status bar, so scrolled content never shows
 /// through behind the clock and battery.
-struct StatusBarBackdrop: View {
+/// Solid header pinned to the top of a screen: it fills the area behind the phone's clock and stays put while the
+/// content scrolls underneath, so the clock is always readable (Dec 8, the owner: "can't really see the time").
+struct PinnedHeader: View {
+    var title: String
+    var subtitle: String? = nil
+    var live: Bool = true
+    var busy: Bool = false
+
     var body: some View {
-        Color.clear
-            .frame(height: 0)
-            .background(Theme.ground.opacity(0.96), ignoresSafeAreaEdges: .top)
+        HStack(spacing: 10) {
+            Text("M")
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(.white)
+                .frame(width: 30, height: 30)
+                .background(Theme.ink, in: Circle())
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(title).font(.headline).foregroundStyle(Theme.ink)
+                if let subtitle {
+                    Text(subtitle).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+                }
+            }
+            Spacer(minLength: 8)
+            if busy {
+                ProgressView().frame(width: 28, height: 28)
+            } else {
+                HStack(spacing: 6) {
+                    Circle().fill(live ? Theme.win : Color.orange).frame(width: 6, height: 6)
+                    Text(live ? "Live" : "Offline")
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(live ? Theme.upText : Theme.waitText)
+                .padding(.horizontal, 10).padding(.vertical, 6)
+                .background(live ? Theme.upFill : Theme.waitFill, in: Capsule())
+            }
+        }
+        .padding(.horizontal, 20)
+        .frame(height: 52)
+        .frame(maxWidth: .infinity)
+        .background(Theme.ground, ignoresSafeAreaEdges: .top)
+        .overlay(alignment: .bottom) { Rectangle().fill(Color.black.opacity(0.08)).frame(height: 0.5) }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
     }
 }

@@ -11,7 +11,6 @@ struct OverviewView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                header
                 if let err = model.lastError {
                     StatusBanner(text: model.feed == nil ? err : "Showing saved data. \(err)").padding(.top, 12)
                 }
@@ -19,7 +18,7 @@ struct OverviewView: View {
                     ProgressView("Loading…").frame(maxWidth: .infinity, minHeight: 240)
                 }
                 if model.feed != nil {
-                    todayCard.padding(.top, 12)
+                    todayCard.padding(.top, 16)
                     nextBetCard.padding(.top, 12)
                     sectionTitle("Today by hour type").padding(.top, 28)
                     kindList.padding(.top, 10)
@@ -37,33 +36,11 @@ struct OverviewView: View {
         }
         .scrollIndicators(.hidden)
         .background(Theme.ground)
-        .safeAreaInset(edge: .top, spacing: 0) { StatusBarBackdrop() }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            PinnedHeader(title: "Overview", subtitle: statusLine, live: model.lastError == nil, busy: model.isLoading)
+        }
         .refreshable { await model.refresh() }
         .sheet(isPresented: $showWorking) { WorkingSheet() }
-    }
-
-    // MARK: Header
-
-    private var header: some View {
-        HStack(spacing: 12) {
-            Text("M")
-                .font(.headline)
-                .foregroundStyle(.white)
-                .frame(width: 40, height: 40)
-                .background(Theme.ink, in: Circle())
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 1) {
-                Text("Monemetrics").font(.headline).foregroundStyle(Theme.ink)
-                HStack(spacing: 6) {
-                    Circle().fill(model.lastError == nil ? Theme.win : Color.orange).frame(width: 7, height: 7)
-                    Text(statusLine).font(.footnote).foregroundStyle(Theme.muted)
-                }
-            }
-            Spacer()
-            if model.isLoading { ProgressView().frame(width: 44, height: 44) }
-        }
-        .frame(minHeight: 56)
-        .padding(.top, 8)
     }
 
     private var statusLine: String {
