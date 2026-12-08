@@ -465,11 +465,11 @@ export async function hourlyFavStep(
     betCents = Math.min(Math.floor(ctx.balanceCents * share), shareCapCents(cfg, widthPct));
     mood += `, ${Math.round(share * 100)}% until a loss`;
     // Dec 6 4:05 PM PT (the owner: "If it's a calm hour bet let's make all of those bets $100 ... Only until Monday ... rules
-    // still apply if we lose"): a calm hour bets calmFixed.cents (hard cap $100) until calmFixed.until; the comeback rule
+    // still apply if we lose"): a calm hour bets calmFixed.cents (hard cap $125 since Dec 8 5:15 AM PT) until calmFixed.until; the comeback rule
     // below still drops it to $1 after a loss, and the safety stop and floor still apply.
     const cf = cfg.untilLoss!.calmFixed;
     if (cf && !jumpy && cfg.calm && nowMs < Date.parse(cf.until)) {
-      betCents = Math.min(cf.cents, 10000, Math.floor(ctx.balanceCents));
+      betCents = Math.min(cf.cents, 12500, Math.floor(ctx.balanceCents));
       mood += `, calm hour: fixed ${Math.round(betCents / 100)} dollar bet`;
     }
     const small = streakCapCents(cfg, ctx.trades);
