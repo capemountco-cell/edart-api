@@ -690,3 +690,7 @@ shard back up to $1 from the crypto shard when it falls under 50c). Tests added.
 - untilLoss.calmFixed.cents 12500 -> 20000 (code hard cap $125 -> $200); untilLoss.nearCalm.cents 6250 -> 12500 (hard cap $100 -> $125). Never above the cash.
 - Unchanged: other jumpy $125, band $10, $1 comeback after a loss, $10 jumpy-chase cap, 40% safety stop, $5 floor.
 - Checked against the real account: near-calm $125 covered now; calm $200 covered once the 2:45 PM win (65.78 contracts) pays out.
+
+## 2026-12-08 23:06 UTC (3:06 PM PT): other jumpy back to $50 (owner)
+- The owner: "Then other jumpy let's go back to $50" (after calm $200 / near-calm $125).
+- untilLoss.jumpyCents 12500 -> 5000 (jumpyFixed stays on: a fixed $50 in other jumpy hours, never above the cash). Calm $200, near-calm $125, band $10, $1 comeback, chase cap, safety stop, floor unchanged.
