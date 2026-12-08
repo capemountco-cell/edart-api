@@ -344,7 +344,7 @@ export function jumpyCentsNow(cfg: HourlyFav, trades: { ticker: string; profitCe
 export function nearCalmCents(cfg: HourlyFav, widthPct: number | null): number | null {
   const n = cfg.untilLoss?.nearCalm;
   if (!n || widthPct === null || widthPct < n.minWidthPct || widthPct >= n.maxWidthPct) return null;
-  return Math.min(n.cents, 10000);
+  return Math.min(n.cents, 12500); // hard cap $125 (Dec 8 3:00 PM PT, owner)
 }
 
 /** The most one share bet may cost (cfg.untilLoss.maxCents, hard cap $50). Dec 6 12:40 PM PT (the owner: "0.4% to
@@ -478,7 +478,7 @@ export async function hourlyFavStep(
     // below still drops it to $1 after a loss, and the safety stop and floor still apply.
     const cf = cfg.untilLoss!.calmFixed;
     if (cf && !jumpy && cfg.calm && nowMs < Date.parse(cf.until)) {
-      betCents = Math.min(cf.cents, 12500, Math.floor(ctx.balanceCents));
+      betCents = Math.min(cf.cents, 20000, Math.floor(ctx.balanceCents)); // hard cap $200 (Dec 8 3:00 PM PT, owner)
       mood += `, calm hour: fixed ${Math.round(betCents / 100)} dollar bet`;
     }
     const small = streakCapCents(cfg, ctx.trades);
