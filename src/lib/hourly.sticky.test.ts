@@ -47,13 +47,13 @@ describe("jumpy band $5 at width 0.9-1.2% (Dec 7 4:05 AM PT)", () => {
   test("live rules carry the band", () => {
     expect(live.untilLoss?.jumpyBand).toEqual({ minWidthPct: 0.7, maxWidthPct: 1.2, cents: 1000 });
   });
-  test("band and outside: all $10, unreadable: $10 (Dec 8 5:10 AM PT, owner)", () => {
+  test("band $10, outside and unreadable: $50 (Dec 8 8:27 AM PT, owner)", () => {
     expect(jumpyCentsNow(live, lossAfterTest, 0.9)).toBe(1000);
     expect(jumpyCentsNow(live, lossAfterTest, 1.14)).toBe(1000);
-    expect(jumpyCentsNow(live, lossAfterTest, 1.2)).toBe(1000);
+    expect(jumpyCentsNow(live, lossAfterTest, 1.2)).toBe(5000);
     expect(jumpyCentsNow(live, lossAfterTest, 0.7)).toBe(1000); // band starts at 0.7%
-    expect(jumpyCentsNow(live, lossAfterTest, 0.69)).toBe(1000);
-    expect(jumpyCentsNow(live, lossAfterTest, null)).toBe(1000);
+    expect(jumpyCentsNow(live, lossAfterTest, 0.69)).toBe(5000);
+    expect(jumpyCentsNow(live, lossAfterTest, null)).toBe(5000);
   });
   test("bad band refused", () => {
     expect(hourlyFavConfig({ ...raw.hourlyFav, untilLoss: { ...raw.hourlyFav.untilLoss, jumpyBand: { minWidthPct: 1.2, maxWidthPct: 0.9, cents: 500 } } })).toBeNull();

@@ -675,3 +675,6 @@ shard back up to $1 from the crypto shard when it falls under 50c). Tests added.
 
 ## 2026-12-08 16:14 UTC (Dec 8 8:14 AM PT) — near-calm hours $62.50
 - New `hourlyFav.untilLoss.nearCalm` { minWidthPct 0.55, maxWidthPct 0.7, cents 6250 } (the owner: "Make a bigger bet it should be 50% of calm as it's calm"). Jumpy hours just above the calm cutoff now bet $62.50 (hard cap $100) instead of $10, even above the share. Comeback ($1 after a loss) and the jumpy-chase cap ($10 after a 0.5%+ move toward our side) still apply. Last 7 days: 13 such hours. Calm $125, band $10, other jumpy $10 unchanged. Safety stop and $5 floor unchanged.
+
+## 2026-12-08 16:29 UTC (Dec 8 8:29 AM PT) — other jumpy to $50
+- `hourlyFav.untilLoss.jumpyCents` 1000 → 5000 and its validator cap $10 → $50 (the owner chose $50 after the app's "Can I raise it?" showed other jumpy +4.7c per $1, 96.4% won over 7 days). Applies to jumpy hours outside band and near-calm (width 1.2%+ or unreadable). Band $10, near-calm $62.50, calm $125, comeback $1 unchanged; jumpy-chase still caps at $10 after a 0.5%+ move toward our side. Safety stop and $5 floor unchanged.
