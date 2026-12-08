@@ -678,3 +678,9 @@ shard back up to $1 from the crypto shard when it falls under 50c). Tests added.
 
 ## 2026-12-08 16:29 UTC (Dec 8 8:29 AM PT) — other jumpy to $50
 - `hourlyFav.untilLoss.jumpyCents` 1000 → 5000 and its validator cap $10 → $50 (the owner chose $50 after the app's "Can I raise it?" showed other jumpy +4.7c per $1, 96.4% won over 7 days). Applies to jumpy hours outside band and near-calm (width 1.2%+ or unreadable). Band $10, near-calm $62.50, calm $125, comeback $1 unchanged; jumpy-chase still caps at $10 after a 0.5%+ move toward our side. Safety stop and $5 floor unchanged.
+
+## 2026-12-08 22:58 UTC (2:58 PM PT): other jumpy hours $125, fixed (owner)
+- The owner: "Raise other jumpy to $125"; confirmed "Yes, $125" after being told one loss trips the 40% safety stop.
+- untilLoss.jumpyCents 5000 -> 12500 and new jumpyFixed: true, so the jumpy bet is $125 even above the 25% share and the $50 maxCents (hard cap $125, never more than the cash).
+- Unchanged: band (0.7-1.2%) $10, near-calm (0.55-0.7%) $62.50, calm $125, $1 comeback after a loss, $10 jumpy-chase cap, 40% safety stop, $5 floor.
+- Checked against the real account before going live: the next other-jumpy bet is $125.

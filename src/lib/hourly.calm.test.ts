@@ -103,7 +103,7 @@ describe("50% until a loss (Dec 4 6:50 AM PT, the user)", () => {
   const t = (openedAt: string, profitCents: number) => ({ ticker: "KXBTCD-26DEC0411-T51999.99", openedAt, profitCents });
   test("live rules: 25% (Dec 5, the user: \"So let's go to 25%\"), at most $15 a bet", () => {
     const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
-    expect(hourlyFavConfig(raw.hourlyFav)?.untilLoss).toEqual({ fraction: 0.25, since: "2026-12-04T14:50:00Z", keepAfterLoss: true, maxCents: 5000, comeback: { since: "2026-12-06T09:00:00Z", wins: 3, smallCents: 100 }, jumpyCents: 5000, jumpyTest: { since: "2026-12-06T19:55:00Z", cents: 7500, minWidthPct: 0.9 }, calmBand: { minWidthPct: 0.4, maxWidthPct: 0.55, maxCents: 10000 }, calmFixed: { cents: 12500, until: "2099-12-31T08:00:00Z" }, jumpyChase: { minMovePct: 0.5, maxCents: 1000 }, jumpyBand: { minWidthPct: 0.7, maxWidthPct: 1.2, cents: 1000 }, nearCalm: { minWidthPct: 0.55, maxWidthPct: 0.7, cents: 6250 } }); // Dec 5: $50 a bet, $1 after 10 wins in a Pacific day (the user)
+    expect(hourlyFavConfig(raw.hourlyFav)?.untilLoss).toEqual({ fraction: 0.25, since: "2026-12-04T14:50:00Z", keepAfterLoss: true, maxCents: 5000, comeback: { since: "2026-12-06T09:00:00Z", wins: 3, smallCents: 100 }, jumpyCents: 12500, jumpyFixed: true, jumpyTest: { since: "2026-12-06T19:55:00Z", cents: 7500, minWidthPct: 0.9 }, calmBand: { minWidthPct: 0.4, maxWidthPct: 0.55, maxCents: 10000 }, calmFixed: { cents: 12500, until: "2099-12-31T08:00:00Z" }, jumpyChase: { minMovePct: 0.5, maxCents: 1000 }, jumpyBand: { minWidthPct: 0.7, maxWidthPct: 1.2, cents: 1000 }, nearCalm: { minWidthPct: 0.55, maxWidthPct: 0.7, cents: 6250 } }); // Dec 5: $50 a bet, $1 after 10 wins in a Pacific day (the user)
   });
   test("50% while every money-maker trade since then won, off after the first loss", () => {
     const cfg = { ...base, untilLoss: { fraction: 0.5, since: "2026-12-04T14:50:00Z" } };
@@ -184,7 +184,10 @@ describe("comeback rule (Dec 6, the owner)", () => {
 describe("jumpy-hour confidence check (Dec 6, the owner)", () => {
   test("live rules: $1 in jumpy hours; bad values refused", () => {
     const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
-    expect(hourlyFavConfig(raw.hourlyFav)?.untilLoss?.jumpyCents).toBe(5000); // Dec 8 8:27 AM PT: $50 (owner)
+    expect(hourlyFavConfig(raw.hourlyFav)?.untilLoss?.jumpyCents).toBe(12500); // Dec 8 2:55 PM PT: $125, fixed (owner)
+    expect(hourlyFavConfig(raw.hourlyFav)?.untilLoss?.jumpyFixed).toBe(true);
+    expect(hourlyFavConfig({ ...raw.hourlyFav, untilLoss: { ...raw.hourlyFav.untilLoss, jumpyCents: 12501 } })).toBeNull();
+    expect(hourlyFavConfig({ ...raw.hourlyFav, untilLoss: { ...raw.hourlyFav.untilLoss, jumpyFixed: "yes" } })).toBeNull();
     expect(hourlyFavConfig({ ...raw.hourlyFav, untilLoss: { ...raw.hourlyFav.untilLoss, jumpyCents: 0 } })).toBeNull();
   });
 });
