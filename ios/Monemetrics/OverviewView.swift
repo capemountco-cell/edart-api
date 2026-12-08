@@ -37,6 +37,7 @@ struct OverviewView: View {
         }
         .scrollIndicators(.hidden)
         .background(Theme.ground)
+        .safeAreaInset(edge: .top, spacing: 0) { StatusBarBackdrop() }
         .refreshable { await model.refresh() }
         .sheet(isPresented: $showWorking) { WorkingSheet() }
     }
@@ -298,7 +299,7 @@ struct OverviewView: View {
                     HStack(spacing: 8) {
                         RoundedRectangle(cornerRadius: 3).fill(Theme.kindColor(r.kind)).frame(width: 10, height: 10)
                         Text(r.kind == .other ? "Other jumpy" : shortName(r.kind))
-                            .font(.subheadline.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.85)
+                            .font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
                     }
                     .padding(.vertical, 12)
                     Text(String(format: "%.1fh", r.hoursPerDay))
@@ -376,7 +377,7 @@ struct KindRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
                 Text(subtitle).font(.footnote).foregroundStyle(day.bets == 0 ? Theme.muted : (day.losses == 0 ? Theme.upText : Theme.downText))
-                    .lineLimit(2)
+                    .lineLimit(1).minimumScaleFactor(0.85)
             }
             Spacer(minLength: 8)
             bars.frame(width: 72, height: 28)
@@ -401,7 +402,7 @@ struct KindRow: View {
 
     private var subtitle: String {
         let size = betCents.map { " · \(Format.stake($0)) each" } ?? ""
-        if day.bets == 0 { return (day.kind == .calm ? "No calm hour yet" : "No bets yet") + size }
+        if day.bets == 0 { return "None yet\(size)" }
         if day.losses == 0 { return "\(day.wins) of \(day.bets) won\(size)" }
         return "\(day.losses) lost of \(day.bets)\(size)"
     }
@@ -411,12 +412,13 @@ struct KindRow: View {
             Color.clear
         } else {
             let top = max(day.profits.map { abs($0) }.max() ?? 1, 1)
+            // Thin fixed-width bars, newest on the right, so one bet is one bar, not a block.
             HStack(alignment: .bottom, spacing: 2) {
+                Spacer(minLength: 0)
                 ForEach(Array(day.profits.suffix(14).enumerated()), id: \.offset) { _, p in
                     RoundedRectangle(cornerRadius: 1.5, style: .continuous)
                         .fill(p > 0 ? Theme.upBar : Theme.downBar)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: max(3, 28 * abs(p) / top))
+                        .frame(width: 3, height: max(3, 28 * abs(p) / top))
                 }
             }
             .accessibilityHidden(true)

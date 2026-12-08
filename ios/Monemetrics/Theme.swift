@@ -259,3 +259,13 @@ struct SoftCard<Content: View>: View {
             .background(Color.white, in: RoundedRectangle(cornerRadius: Theme.bigRadius, style: .continuous))
     }
 }
+
+/// A zero-height strip at the top safe area whose background fills the status bar, so scrolled content never shows
+/// through behind the clock and battery.
+struct StatusBarBackdrop: View {
+    var body: some View {
+        Color.clear
+            .frame(height: 0)
+            .background(Theme.ground.opacity(0.96), ignoresSafeAreaEdges: .top)
+    }
+}

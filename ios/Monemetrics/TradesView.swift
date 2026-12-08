@@ -45,6 +45,7 @@ struct BetsView: View {
         }
         .scrollIndicators(.hidden)
         .background(Theme.ground)
+        .safeAreaInset(edge: .top, spacing: 0) { StatusBarBackdrop() }
         .refreshable { await model.refresh() }
     }
 
