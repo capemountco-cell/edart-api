@@ -121,12 +121,12 @@ struct TodayView: View {
 
     private var compareCard: some View {
         let c = model.comparison
-        let ahead = c.today.profitCents - c.yesterdaySoFar.profitCents
+        let profit = c.today.profitCents
         return Card(title: "How today compares") {
             VStack(alignment: .leading, spacing: 8) {
-                TrendChip(up: ahead >= 0,
-                          text: ahead.rounded() == 0 ? "Even with yesterday at this time"
-                              : "\(Format.money(abs(ahead), signed: false)) \(ahead > 0 ? "ahead of" : "behind") yesterday at this time")
+                TrendChip(up: profit >= 0,
+                          text: profit.rounded() == 0 ? "Even so far today"
+                              : "\(Format.money(abs(profit), signed: false)) \(profit > 0 ? "profit" : "lost") so far today")
                 if let t = c.today.winPct, let w = c.weekAverage.winPct {
                     let pts = (t - w).rounded()
                     TrendChip(up: pts >= 0,
