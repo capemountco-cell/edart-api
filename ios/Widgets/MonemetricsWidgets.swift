@@ -201,7 +201,7 @@ private struct BetActivityLock: View {
                 }
                 TapRow(snap: s, locked: Date() >= s.deadline)
                 HStack {
-                    Text(s.note ?? s.lastResultText ?? "Tap a size by \(Format.time(s.deadline))")
+                    Text(s.note ?? s.lastResultText ?? "Tap Raise by \(Format.time(s.deadline))")
                     Spacer()
                     Text("Goes through \(Format.time(s.betTime))")
                 }.font(.caption).foregroundStyle(W.faint)
@@ -270,7 +270,7 @@ struct BetLiveActivity: Widget {
                         switch phase {
                         case .deciding:
                             TapRow(snap: s, locked: Date() >= s.deadline)
-                            Text(s.note ?? "Tap a size by \(Format.time(s.deadline)) · goes through \(Format.time(s.betTime))")
+                            Text(s.note ?? "Tap Raise by \(Format.time(s.deadline)) · goes through \(Format.time(s.betTime))")
                                 .font(.caption).foregroundStyle(W.faint)
                         case .inPlay:
                             Text((s.placedText ?? "") + " · held to \(Format.time(s.resultTime))").font(.caption).foregroundStyle(W.faint)
