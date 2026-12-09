@@ -131,7 +131,10 @@ if act:
             _lad = hf.get("capLadder") or {}
             _ul = hf.get("untilLoss") or {}
             if _ul and t["openedAt"] >= _ul.get("since", ""):
-                _top = max([min(_ul.get("maxCents", 1000), 5000)] + [min(x, 10000) for x in ((_ul.get("calmBand") or {}).get("maxCents"), (_ul.get("calmFixed") or {}).get("cents")) if x])
+                # Dec 8 PT: calm $200 (cap 20000), near-calm and jumpy up to $125 (cap 12500), owner one-tap up to $200.
+                # The 3:45 PM $125 near-calm bet read as OVERSIZE against the old 10000c cap.
+                _top = max([min(_ul.get("maxCents", 1000), 5000), min(_ul.get("jumpyCents") or 0, 12500), 20000 if t["openedAt"] >= "2026-12-09T00:00" else 0]
+                           + [min(x, 20000 if k == "calmFixed" else 12500 if k == "nearCalm" else 10000) for k, x in (("calmBand", (_ul.get("calmBand") or {}).get("maxCents")), ("calmFixed", (_ul.get("calmFixed") or {}).get("cents")), ("nearCalm", (_ul.get("nearCalm") or {}).get("cents"))) if x])
                 if t.get("costCents", 0) > _top * 1.05:
                     bugs.append(f"OVERSIZE {tag}: cost {t['costCents']:.0f}c above the share-rule cap {_top}c")
             elif _lad.get("steps") and t["openedAt"] >= _lad.get("since", "") and t.get("costCents", 0) > max(_lad["steps"]) * 1.05:
