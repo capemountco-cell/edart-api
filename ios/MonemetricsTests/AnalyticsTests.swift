@@ -67,6 +67,8 @@ final class AnalyticsTests: XCTestCase {
          "rules":{"series":"KXBTCD","calmMaxWidthPct":0.55,"fraction":0.25,"maxCents":5000,"jumpyCents":5000},
          "hourChanges":[{"closeTime":"2026-12-09T21:00:00Z","forecastWidthPct":2.01,"betWidthPct":1.26,"near":false},
                         {"closeTime":"2026-12-09T20:00:00Z","forecastWidthPct":null,"betWidthPct":1.74,"near":false}],
+         "hour":{"eventTicker":"KXBTCD-26DEC0917","closeTime":"2026-12-10T01:00:00Z","widthPct":0.79},
+         "liveHour":{"eventTicker":"KXBTCD-26DEC0916","closeTime":"2026-12-10T00:00:00Z","widthPct":0.45},
          "problems":[]}
         """
         let f = try FeedDecoding.decoder().decode(Feed.self, from: Data(json.utf8))
@@ -77,6 +79,9 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(Analytics.HourKind.none.name, "Wild")
         let old = try FeedDecoding.decoder().decode(Feed.self, from: Data(json.replacingOccurrences(of: "\"hourChanges\"", with: "\"x\"").utf8))
         XCTAssertNil(old.hourChanges)
+        // After the :45 buy, `hour` is the next bet's hour; the in-play hour's narrowing reading comes as liveHour.
+        XCTAssertEqual(f.hour?.widthPct, 0.79)
+        XCTAssertEqual(f.liveHour?.widthPct, 0.45)
     }
 
     func testDecodesOneTapOnTradesAndInPlay() throws {

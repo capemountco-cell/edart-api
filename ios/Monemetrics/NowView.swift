@@ -194,7 +194,7 @@ struct NowView: View {
         out.append(JourneyStep(when: "\(Format.time(buy)) · bet placed", kind: bk,
                                note: (bw.map { "\(Format.pct2($0)) wide · " } ?? "") + Format.stake(p.costCents.rounded()) + price,
                                tag: "Decides the bet", style: .decides))
-        if let w = f.hour?.widthPct, abs(f.hour!.closeTime.timeIntervalSince(p.closeTime)) < 60 {
+        if let h = f.liveHour ?? f.hour, let w = h.widthPct, abs(h.closeTime.timeIntervalSince(p.closeTime)) < 60 {
             out.append(JourneyStep(when: "\(Format.time(model.now)) · live", kind: Analytics.hourKind(widthPct: w, rules: f.rules),
                                    note: "Every hour narrows near the end, so this doesn't change the bet.", tag: "After the buy", style: .after))
         }

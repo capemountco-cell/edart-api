@@ -62,15 +62,22 @@ async function json<T>(url: string): Promise<T | null> {
 
 async function hourNow() {
   const d = await json<{ markets?: Market[] }>(`${KALSHI}/markets?series_ticker=KXBTCD&status=open&limit=1000`);
-  // Dec 9 3:06 PM PT: just after the top of the hour Kalshi can still list the hour that just closed as open, and its
-  // settled ladder reads very narrow (0.35% "Calm", now Still); two minutes later the real next hour read 1.52%. Only hours that
-  // close more than a minute from now count.
-  const soon = Date.now() + 60e3;
-  const ms = (d?.markets ?? []).filter((m) => m.strike_type === "greater" && Date.parse(m.close_time) > soon);
-  if (!ms.length) return null;
-  const close = ms.map((m) => m.close_time).sort()[0]!;
-  const ev = ms.filter((m) => m.close_time === close);
-  return { eventTicker: ev[0]!.event_ticker, closeTime: close, widthPct: widthPct(ev) };
+  const all = (d?.markets ?? []).filter((m) => m.strike_type === "greater");
+  const pick = (ms: Market[]) => {
+    if (!ms.length) return null;
+    const close = ms.map((m) => m.close_time).sort()[0]!;
+    const ev = ms.filter((m) => m.close_time === close);
+    return { eventTicker: ev[0]!.event_ticker, closeTime: close, widthPct: widthPct(ev) };
+  };
+  const left = (m: Market) => Date.parse(m.close_time) - Date.now();
+  // The hour the NEXT bet is on: from :45 the bot has already bought this hour, and its ladder narrows toward the close
+  // (Dec 9 3:53 PM PT: a Choppy $1 hour read "Sweet spot $350 NOW" after the buy). So only hours more than 15 minutes
+  // from their close count; that also skips an hour Kalshi still lists just after it closed (Dec 9 3:06 PM PT: 0.35%
+  // "Calm" while the real hour read 1.52%).
+  const next = pick(all.filter((m) => left(m) > 15 * 60e3));
+  // The hour in play (bought at :45, closing within 15 minutes): only for the "after the buy" line.
+  const live = pick(all.filter((m) => left(m) > 30e3 && left(m) <= 15 * 60e3));
+  return { next, live };
 }
 
 type HourLog = { w: number | null; near: boolean; oneTap: number | null; raise: number | null; raiseBy: "auto" | "tap" | null; close: string | null };
@@ -310,7 +317,7 @@ async function pushAll(title: string, body: string): Promise<{ sent: number; fai
 
 // :30 (cron): remember the hour's width as the :30 alert saw it, to compare with the type at :45.
 async function jobForecast(): Promise<Response> {
-  const h = await hourNow();
+  const h = (await hourNow()).next;
   if (!h) return out({ ok: false, error: "no hour" });
   await rpc("save_hour_forecast", { p_close: h.closeTime, p_width: h.widthPct });
   return out({ ok: true, closeTime: h.closeTime, widthPct: h.widthPct });
@@ -381,7 +388,7 @@ Deno.serve(async (req) => {
   if (req.method === "POST") {
     try { return await setOverride(req); } catch (e) { return out({ error: String(e).slice(0, 200) }, 500); }
   }
-  const [act, health, hour, widths, override] = await Promise.all([
+  const [act, health, hours, widths, override] = await Promise.all([
     json<{ balanceCents?: number; history?: { trades?: Trade[] }; positions?: unknown[] }>(`${BOT}/api/kalshi/activity?historyDays=8`),
     json<{ rules?: Record<string, any> }>(`${BOT}/api/health`),
     hourNow(),
@@ -413,7 +420,8 @@ Deno.serve(async (req) => {
       nearCalm: u.nearCalm ? { minWidthPct: u.nearCalm.minWidthPct, maxWidthPct: u.nearCalm.maxWidthPct, cents: u.nearCalm.cents } : null,
       calmRaise: calmRaiseNow(u.calmRaise, act.history?.trades ?? [], widths, hf.series ?? "KXBTCD"),
     },
-    hour,
+    hour: hours.next,
+    liveHour: hours.live,
     hourChanges: await hourChanges(widths),
     inPlay: withOneTap(inPlay(act.positions ?? [], hf.series ?? "KXBTCD"), widths),
     override,

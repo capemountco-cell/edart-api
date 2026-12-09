@@ -18,6 +18,9 @@ struct Feed: Codable, Equatable {
     var problems: [String]?
     /// Each hour's ladder width at the :30 forecast and at the :45 buy, newest first (last 24 hours, from the server).
     var hourChanges: [HourChange]? = nil
+    /// The in-play hour's reading after the :45 buy (it narrows toward the close; it never decides a bet). `hour` is
+    /// always the hour of the NEXT bet.
+    var liveHour: Hour? = nil
 }
 
 /// One hour's type at the :30 forecast and at the :45 buy (widths; the app names the types).
@@ -199,5 +202,6 @@ extension Feed {
         oneTapReady = try? c.decodeIfPresent(Bool.self, forKey: .oneTapReady)
         problems = try? c.decodeIfPresent([String].self, forKey: .problems)
         hourChanges = (try? c.decodeIfPresent([Lossy<HourChange>].self, forKey: .hourChanges))?.compactMap(\.value)
+        liveHour = try? c.decodeIfPresent(Hour.self, forKey: .liveHour)
     }
 }
