@@ -69,7 +69,7 @@ async function hourNow() {
   return { eventTicker: ev[0]!.event_ticker, closeTime: close, widthPct: widthPct(ev) };
 }
 
-type HourLog = { w: number | null; near: boolean; oneTap: number | null; raise: number | null; raiseBy: "auto" | "tap" | null };
+type HourLog = { w: number | null; near: boolean; oneTap: number | null; raise: number | null; raiseBy: "auto" | "tap" | null; close: string | null };
 
 // The bot's hour log (public.hourly_log, filled once a minute from its own responses): the ladder width it saw when it
 // bet each hour. Read with the function's service role; the app only sees the width attached to each trade.
@@ -82,21 +82,53 @@ async function hourWidths(): Promise<Map<string, HourLog>> {
   if (!SB_URL || !SB_KEY) return out;
   try {
     const since = new Date(Date.now() - 9 * 86400e3).toISOString();
-    const r = await fetch(`${SB_URL}/rest/v1/hourly_log?select=event_ticker,width_pct,verdict&first_seen=gte.${since}`, { headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` }, signal: AbortSignal.timeout(10000) });
+    const r = await fetch(`${SB_URL}/rest/v1/hourly_log?select=event_ticker,width_pct,verdict,first_seen&first_seen=gte.${since}`, { headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` }, signal: AbortSignal.timeout(10000) });
     if (!r.ok) { problems.push(`hourly_log: HTTP ${r.status}`); return out; }
-    for (const row of (await r.json()) as { event_ticker: string; width_pct: number | null; verdict: string | null }[]) {
+    for (const row of (await r.json()) as { event_ticker: string; width_pct: number | null; verdict: string | null; first_seen: string }[]) {
       const v = row.verdict ?? "";
       const tap = /owner one-tap: ([0-9.]+) dollar bet/i.exec(v);
       // Dec 9 PM PT: "calm raise: 236.5 dollar bet" (automatic) or "calm raise (owner tap): ..." (the owner's Raise tap).
       const rz = /calm raise( \(owner tap\))?: ([0-9.]+) dollar bet/i.exec(v);
       const raise = rz ? Math.round(Number(rz[2]) * 100) : null;
       out.set(row.event_ticker, { w: typeof row.width_pct === "number" ? row.width_pct : null, near: /near-calm hour/i.test(v),
-        oneTap: tap ? Math.round(Number(tap[1]) * 100) : rz?.[1] ? raise : null, raise, raiseBy: rz ? (rz[1] ? "tap" : "auto") : null });
+        oneTap: tap ? Math.round(Number(tap[1]) * 100) : rz?.[1] ? raise : null, raise, raiseBy: rz ? (rz[1] ? "tap" : "auto") : null,
+        // The buy is at :45, so the hour it bets on closes at the next top of the hour.
+        close: /hourly favourite/i.test(v) ? topOfNextHour(row.first_seen) : null });
     }
   } catch (e) {
     problems.push(`hourly_log: ${String(e).slice(0, 120)}`);
   }
   return out;
+}
+
+function topOfNextHour(iso: string): string | null {
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return null;
+  const d = new Date(t); d.setUTCMinutes(0, 0, 0);
+  return new Date(d.getTime() + 3600e3).toISOString();
+}
+
+// Dec 9 PM PT (the owner: "show it without me watching"): each hour's type at the :30 forecast next to the type at the
+// :45 buy, for the last 24 hours, so the app can list the changes even when it was closed. Widths only; the app names them.
+async function hourChanges(widths: Map<string, HourLog>): Promise<{ closeTime: string; forecastWidthPct: number | null; betWidthPct: number | null; near: boolean }[]> {
+  const since = new Date(Date.now() - 24 * 3600e3).toISOString();
+  const byClose = new Map<string, { closeTime: string; forecastWidthPct: number | null; betWidthPct: number | null; near: boolean }>();
+  for (const h of widths.values()) {
+    if (!h.close || h.close < since) continue;
+    byClose.set(h.close, { closeTime: h.close, forecastWidthPct: null, betWidthPct: h.w, near: h.near });
+  }
+  try {
+    const f = await rpc<{ close_time: string; width_pct: number | null }[]>("list_hour_forecasts", { p_since: since });
+    for (const r of f ?? []) {
+      const k = new Date(r.close_time).toISOString();
+      const e = byClose.get(k) ?? { closeTime: k, forecastWidthPct: null, betWidthPct: null, near: false };
+      e.forecastWidthPct = typeof r.width_pct === "number" ? r.width_pct : null;
+      byClose.set(k, e);
+    }
+  } catch (e) {
+    problems.push(`forecasts: ${String(e).slice(0, 120)}`);
+  }
+  return [...byClose.values()].sort((a, b) => (a.closeTime < b.closeTime ? 1 : -1));
 }
 
 // The close of the next money-maker buy: the buy is at :45 for the hour closing at the next :00. Past :45 this hour's buy
@@ -307,8 +339,8 @@ async function jobResult(): Promise<Response> {
   const rate = (k: Kind) => `${KIND_RATE[k].toFixed(1)}%`;
   const changed = was !== null && was !== is;
   const title = changed
-    ? `${KIND_RATE[is] > KIND_RATE[was!] ? "Good" : "Bad"} change: ${KIND_NAME[was!]} → ${KIND_NAME[is]}`
-    : `${KIND_NAME[is]} held at :45`;
+    ? `${KIND_RATE[is] > KIND_RATE[was!] ? "Better" : "Worse"} · ${KIND_NAME[was!]} → ${KIND_NAME[is]}`
+    : `Held · ${KIND_NAME[is]} at :45`;
   let body: string;
   if (buy) {
     const cost = Math.round(Number(buy[5]) * Number(buy[4]));
@@ -378,6 +410,7 @@ Deno.serve(async (req) => {
       calmRaise: calmRaiseNow(u.calmRaise, act.history?.trades ?? [], widths, hf.series ?? "KXBTCD"),
     },
     hour,
+    hourChanges: await hourChanges(widths),
     inPlay: withOneTap(inPlay(act.positions ?? [], hf.series ?? "KXBTCD"), widths),
     override,
     oneTapReady: pinNow().length >= 6,

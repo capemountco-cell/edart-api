@@ -10,7 +10,7 @@ struct MonemetricsApp: App {
         WindowGroup {
             RootView()
                 .environment(model)
-                .tint(Theme.nowRing)
+                .tint(Theme.upText)
                 .preferredColorScheme(.dark)
                 .task(id: phase) {
                     if phase == .active { await model.autoRefresh() }

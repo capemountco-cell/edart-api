@@ -327,7 +327,7 @@ enum Analytics {
         let start = now.addingTimeInterval(-Double(days) * 86400)
         var seen = Set<String>()
         var count: [HourKind: Int] = [:], wins: [HourKind: Int] = [:], profit: [HourKind: Double] = [:], cost: [HourKind: Double] = [:]
-        var byHour = Array(repeating: [0, 0, 0, 0], count: 24)
+        var byHour = Array(repeating: [0, 0, 0, 0, 0], count: 24)
         let cal = calendar
         for t in trades.sorted(by: { $0.openedAt < $1.openedAt }) where isMoneyMaker(t, series: rules.series) && t.openedAt >= start {
             guard let w = t.widthPct else { continue }
@@ -339,7 +339,8 @@ enum Analytics {
             count[k, default: 0] += 1
             if t.won { wins[k, default: 0] += 1 }
             let h = cal.component(.hour, from: t.openedAt)
-            if let i = [HourKind.calm, .band, .other, .nearCalm].firstIndex(of: k == .calmBest ? .calm : k) { byHour[h][i] += 1 }
+            // Columns: calm, band, other, near-calm, best calm (Dec 9 PM PT: best calm gets its own colour in the strip).
+            if let i = [HourKind.calm, .band, .other, .nearCalm, .calmBest].firstIndex(of: k) { byHour[h][i] += 1 }
         }
         let total = count.values.reduce(0, +)
         let d = Double(max(days, 1))

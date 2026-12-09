@@ -61,6 +61,24 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertNil(f.hour)
     }
 
+    func testDecodesHourChangesAndNamesTypes() throws {
+        let json = """
+        {"generatedAt":"2026-12-09T21:00:00Z","balanceCents":50062,"floorCents":500,"openPositions":0,"trades":[],
+         "rules":{"series":"KXBTCD","calmMaxWidthPct":0.55,"fraction":0.25,"maxCents":5000,"jumpyCents":5000},
+         "hourChanges":[{"closeTime":"2026-12-09T21:00:00Z","forecastWidthPct":2.01,"betWidthPct":1.26,"near":false},
+                        {"closeTime":"2026-12-09T20:00:00Z","forecastWidthPct":null,"betWidthPct":1.74,"near":false}],
+         "problems":[]}
+        """
+        let f = try FeedDecoding.decoder().decode(Feed.self, from: Data(json.utf8))
+        XCTAssertEqual(f.hourChanges?.count, 2)
+        XCTAssertEqual(f.hourChanges?.first?.forecastWidthPct, 2.01)
+        XCTAssertNil(f.hourChanges?.last?.forecastWidthPct)
+        XCTAssertEqual(Analytics.HourKind.calmBest.name, "Best calm")
+        XCTAssertEqual(Analytics.HourKind.none.name, "Other jumpy")
+        let old = try FeedDecoding.decoder().decode(Feed.self, from: Data(json.replacingOccurrences(of: "\"hourChanges\"", with: "\"x\"").utf8))
+        XCTAssertNil(old.hourChanges)
+    }
+
     func testDecodesOneTapOnTradesAndInPlay() throws {
         let json = """
         {"generatedAt":"2026-12-09T15:50:00Z","balanceCents":60000,"floorCents":500,"openPositions":1,

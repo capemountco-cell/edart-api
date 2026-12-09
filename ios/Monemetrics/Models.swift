@@ -16,6 +16,17 @@ struct Feed: Codable, Equatable {
     /// True once the MONEMETRICS_PIN secret is set on the server.
     var oneTapReady: Bool?
     var problems: [String]?
+    /// Each hour's ladder width at the :30 forecast and at the :45 buy, newest first (last 24 hours, from the server).
+    var hourChanges: [HourChange]? = nil
+}
+
+/// One hour's type at the :30 forecast and at the :45 buy (widths; the app names the types).
+struct HourChange: Codable, Equatable, Hashable, Identifiable {
+    var closeTime: Date
+    var forecastWidthPct: Double?
+    var betWidthPct: Double?
+    var near: Bool?
+    var id: Date { closeTime }
 }
 
 struct InPlay: Codable, Equatable, Hashable {

@@ -125,14 +125,14 @@ extension Theme {
     static let text = Color(red: 0.953, green: 0.957, blue: 0.965)
     static let surface = Color(red: 0.086, green: 0.094, blue: 0.114)
     static let surface2 = Color(red: 0.149, green: 0.165, blue: 0.192)
-    static let ground = Color(red: 0.043, green: 0.047, blue: 0.059)
+    static let ground = Color.black
     static let soft = Color(red: 0.149, green: 0.165, blue: 0.192)
-    static let muted = Color(red: 0.612, green: 0.639, blue: 0.686)
+    static let muted = Color(red: 0.608, green: 0.631, blue: 0.651)
     static let upFill = Color(red: 0.071, green: 0.208, blue: 0.165)
-    static let upText = Color(red: 0.204, green: 0.827, blue: 0.600)
+    static let upText = Color(red: 0.239, green: 0.863, blue: 0.592)
     static let upBar = Color(red: 0.122, green: 0.478, blue: 0.341)
     static let downFill = Color(red: 0.227, green: 0.102, blue: 0.125)
-    static let downText = Color(red: 0.973, green: 0.443, blue: 0.443)
+    static let downText = Color(red: 0.941, green: 0.541, blue: 0.294)
     static let downBar = Color(red: 0.545, green: 0.227, blue: 0.271)
     static let waitFill = Color(red: 0.165, green: 0.137, blue: 0.071)
     static let waitText = Color(red: 1.0, green: 0.761, blue: 0.102)
@@ -150,14 +150,22 @@ extension Theme {
     /// One colour per hour type, used everywhere on the home screen.
     static func kindColor(_ k: Analytics.HourKind) -> Color {
         switch k {
-        case .calm: return Color(red: 0.169, green: 0.373, blue: 0.851)
-        case .calmBest: return Color(red: 0.302, green: 0.243, blue: 0.851)
-        case .nearCalm: return Color(red: 0.498, green: 0.639, blue: 0.941)
-        case .band: return Color(red: 0.784, green: 0.392, blue: 0.231)
-        case .other: return Color(red: 0.420, green: 0.439, blue: 0.478)
-        case .none: return Color(red: 0.165, green: 0.176, blue: 0.200)
+        case .calm: return Color(red: 0.231, green: 0.482, blue: 1.0)
+        case .calmBest: return Color(red: 0.608, green: 0.549, blue: 1.0)
+        case .nearCalm: return Color(red: 0.749, green: 0.827, blue: 1.0)
+        case .band: return Color(red: 0.941, green: 0.541, blue: 0.294)
+        case .other: return Color(red: 0.541, green: 0.565, blue: 0.600)
+        case .none: return Color(red: 0.227, green: 0.247, blue: 0.267)
         }
     }
+
+    /// Redesign (Dec 9 PM PT): hairline between rows, thick band between sections, light text, the money green.
+    static let hairline = Color(red: 0.118, green: 0.133, blue: 0.149)
+    static let band = Color(red: 0.051, green: 0.059, blue: 0.067)
+    static let raised = Color(red: 0.071, green: 0.078, blue: 0.086)
+    static let light = Color(red: 0.835, green: 0.851, blue: 0.867)
+    static let greenFill = Color(red: 0.059, green: 0.227, blue: 0.157)
+    static let tapBlue = Color(red: 0.498, green: 0.690, blue: 1.0)
 
     /// Green text for money won, red for lost, ink for zero.
     static func moneyText(_ cents: Double) -> Color {
@@ -229,9 +237,9 @@ enum AppTab: String, CaseIterable, Identifiable {
     }
     var icon: String {
         switch self {
-        case .overview: return "bolt.fill"
+        case .overview: return "chart.line.uptrend.xyaxis"
         case .bets: return "list.bullet"
-        case .cashOut: return "creditcard.fill"
+        case .cashOut: return "creditcard"
         }
     }
 }
@@ -253,7 +261,7 @@ struct DockTabBar: View {
                             .frame(height: 24)
                         Text(tab.title).font(.caption2.weight(on ? .semibold : .medium)).lineLimit(1)
                     }
-                    .foregroundStyle(on ? Theme.nowRing : Theme.tabOff)
+                    .foregroundStyle(on ? Theme.upText : Theme.tabOff)
                     .frame(maxWidth: .infinity, minHeight: 52)
                     .contentShape(Rectangle())
                 }
@@ -264,8 +272,8 @@ struct DockTabBar: View {
         }
         .padding(.horizontal, 8)
         .padding(.top, 6)
-        .background(Theme.surface.ignoresSafeArea(edges: .bottom))
-        .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.08)).frame(height: 0.5) }
+        .background(Color(red: 0.020, green: 0.024, blue: 0.027).ignoresSafeArea(edges: .bottom))
+        .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
     }
 }
 
