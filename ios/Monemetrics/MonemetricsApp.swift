@@ -24,8 +24,7 @@ struct RootView: View {
     var body: some View {
         Group {
             switch tab {
-            case .overview: NowView()
-            case .types: OverviewView(tab: $tab)
+            case .overview: NowView(tab: $tab)
             case .bets: BetsView()
             case .cashOut: CashOutView()
             }

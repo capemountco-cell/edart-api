@@ -7,8 +7,25 @@ struct OverviewView: View {
     @Binding var tab: AppTab
     @State private var showWorking = false
     @State private var range: Analytics.MixRange = .today
+    /// On the Now screen (Dec 8, owner): just the hour-type table and strip, no header or scroll of its own.
+    var embedded = false
+
+    init(tab: Binding<AppTab>, embedded: Bool = false) {
+        _tab = tab
+        self.embedded = embedded
+    }
 
     var body: some View {
+        if embedded {
+            if model.feed != nil {
+                VStack(spacing: 10) { typeTable; miniStrip }
+            }
+        } else {
+            fullScreen
+        }
+    }
+
+    private var fullScreen: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 if let err = model.lastError {

@@ -4,6 +4,7 @@ import SwiftUI
 /// Dark, one screen, built around the one decision made each hour.
 struct NowView: View {
     @Environment(AppModel.self) private var model
+    @Binding var tab: AppTab
 
     var body: some View {
         ScrollView {
@@ -17,6 +18,7 @@ struct NowView: View {
                 } else {
                     todayCard
                     hourCard
+                    OverviewView(tab: $tab, embedded: true)
                     lastBets
                 }
             }
