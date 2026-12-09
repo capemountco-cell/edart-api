@@ -149,7 +149,8 @@ extension AppModel {
     }
     func periodTotals(_ p: Analytics.Period) -> Analytics.Totals { Analytics.periodTotals(trades, series: series, period: p, now: now) }
     var nextBetTime: Date? {
-        guard let h = feed?.hour else { return nil }
+        // From :45 to :00 Kalshi may not have opened the next hour yet (no reading): the next bet is still at the next :45.
+        guard let h = feed?.hour else { return feed == nil ? nil : BetClock.betTime(after: now) }
         return Analytics.nextBetTime(closeTime: h.closeTime, now: now)
     }
     var comebackWins: Int? {

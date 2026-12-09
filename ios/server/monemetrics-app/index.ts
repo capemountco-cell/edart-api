@@ -74,7 +74,9 @@ async function hourNow() {
   // (Dec 9 3:53 PM PT: a Choppy $1 hour read "Sweet spot $350 NOW" after the buy). So only hours more than 15 minutes
   // from their close count; that also skips an hour Kalshi still lists just after it closed (Dec 9 3:06 PM PT: 0.35%
   // "Calm" while the real hour read 1.52%).
-  const next = pick(all.filter((m) => left(m) > 15 * 60e3));
+  // Kalshi opens the next hour's market around the top of the hour, so from :45 to :00 there may be none yet; then there
+  // is no next reading (null), never a later market (Dec 9 3:57 PM PT: the daily 2 PM-next-day market read 10.46%, "Wild").
+  const next = pick(all.filter((m) => left(m) > 15 * 60e3 && left(m) <= 75 * 60e3));
   // The hour in play (bought at :45, closing within 15 minutes): only for the "after the buy" line.
   const live = pick(all.filter((m) => left(m) > 30e3 && left(m) <= 15 * 60e3));
   return { next, live };
