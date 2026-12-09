@@ -248,11 +248,11 @@ enum Analytics {
         var id: String { rawValue }
         var title: String {
             switch self {
-            case .calm: return "Calm"
-            case .calmBest: return "Best calm"
-            case .nearCalm: return "Near-calm"
+            case .calm: return "Still"
+            case .calmBest: return "Sweet spot"
+            case .nearCalm: return "Mild"
             case .band: return "Jumpy 0.7–1.2%"
-            case .other: return "Other jumpy"
+            case .other: return "Wild"
             case .none: return "No bet"
             }
         }
@@ -435,7 +435,7 @@ enum Analytics {
         let calm = widthPct.map { $0 < rules.calmMaxWidthPct } ?? false
         if !calm, let n = rules.nearCalm, let w = widthPct, w >= n.minWidthPct, w < n.maxWidthPct {
             return NextBet(cents: min(n.cents, 10000, balanceCents.rounded(.down)), mood: .jumpy,
-                           reason: "Near-calm hour (width \(Format.pct2(n.minWidthPct))–\(Format.pct2(n.maxWidthPct))): fixed \(Format.stake(n.cents)) bet")
+                           reason: "Mild hour (width \(Format.pct2(n.minWidthPct))–\(Format.pct2(n.maxWidthPct))): fixed \(Format.stake(n.cents)) bet")
         }
         if !calm {
             var jc = rules.jumpyCents
@@ -448,27 +448,27 @@ enum Analytics {
             }
             if let j = rules.jumpyTest, jumpyTestActive(trades, rules: rules) {
                 if let minW = j.minWidthPct {
-                    if let w = widthPct, w >= minW { jc = j.cents; why = "Very jumpy hour (width \(Format.pct2(minW))+): test bet" }
+                    if let w = widthPct, w >= minW { jc = j.cents; why = "Wild hour (width \(Format.pct2(minW))+): test bet" }
                     else if !banded { why = "Jumpy hour under \(Format.pct2(minW)) width" }
                 } else {
                     jc = j.cents; why = "Jumpy hour: test bet"
                 }
             }
-            if widthPct == nil { why = "Width unreadable: treated as jumpy" }
+            if widthPct == nil { why = "Width unreadable: treated as Wild" }
             return NextBet(cents: min(share, jc, balanceCents.rounded(.down)), mood: .jumpy, reason: why)
         }
         if hourKind(widthPct: widthPct, rules: rules) == .calmBest, let r = rules.calmRaise,
            let c = betCents(for: .calmBest, rules: rules, balanceCents: balanceCents), c > (rules.calmFixedCents ?? 0) {
-            return NextBet(cents: c, mood: .calm, reason: "Best calm hour: raised to about \(Int((r.share() * 100).rounded()))% of the balance (trusted \(String(format: "%.1f", r.trustedPct))% won)")
+            return NextBet(cents: c, mood: .calm, reason: "Sweet spot hour: raised to about \(Int((r.share() * 100).rounded()))% of the balance (trusted \(String(format: "%.1f", r.trustedPct))% won)")
         }
         if let fixed = rules.calmFixedCents {
-            return NextBet(cents: min(fixed, 20000, balanceCents.rounded(.down)), mood: .calm, reason: "Calm hour: fixed \(Format.stake(fixed)) bet")
+            return NextBet(cents: min(fixed, 35000, balanceCents.rounded(.down)), mood: .calm, reason: "Still hour: fixed \(Format.stake(fixed)) bet")
         }
         var cap = min(rules.maxCents, 5000)
-        var why = "Calm hour: \(Int(rules.fraction * 100))% share"
+        var why = "Still hour: \(Int(rules.fraction * 100))% share"
         if let b = rules.calmBand, let w = widthPct, w >= b.minWidthPct, w < b.maxWidthPct {
             cap = min(b.maxCents, 10000)
-            why = "Calm hour (width \(Format.pct2(b.minWidthPct))–\(Format.pct2(b.maxWidthPct))): \(Int(rules.fraction * 100))% share"
+            why = "Still hour (width \(Format.pct2(b.minWidthPct))–\(Format.pct2(b.maxWidthPct))): \(Int(rules.fraction * 100))% share"
         }
         return NextBet(cents: min(share, cap), mood: .calm, reason: why)
     }

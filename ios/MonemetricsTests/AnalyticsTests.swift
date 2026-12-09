@@ -73,8 +73,8 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(f.hourChanges?.count, 2)
         XCTAssertEqual(f.hourChanges?.first?.forecastWidthPct, 2.01)
         XCTAssertNil(f.hourChanges?.last?.forecastWidthPct)
-        XCTAssertEqual(Analytics.HourKind.calmBest.name, "Best calm")
-        XCTAssertEqual(Analytics.HourKind.none.name, "Other jumpy")
+        XCTAssertEqual(Analytics.HourKind.calmBest.name, "Sweet spot")
+        XCTAssertEqual(Analytics.HourKind.none.name, "Wild")
         let old = try FeedDecoding.decoder().decode(Feed.self, from: Data(json.replacingOccurrences(of: "\"hourChanges\"", with: "\"x\"").utf8))
         XCTAssertNil(old.hourChanges)
     }

@@ -63,7 +63,7 @@ async function json<T>(url: string): Promise<T | null> {
 async function hourNow() {
   const d = await json<{ markets?: Market[] }>(`${KALSHI}/markets?series_ticker=KXBTCD&status=open&limit=1000`);
   // Dec 9 3:06 PM PT: just after the top of the hour Kalshi can still list the hour that just closed as open, and its
-  // settled ladder reads very narrow (0.35% "Calm"); two minutes later the real next hour read 1.52%. Only hours that
+  // settled ladder reads very narrow (0.35% "Still"); two minutes later the real next hour read 1.52%. Only hours that
   // close more than a minute from now count.
   const soon = Date.now() + 60e3;
   const ms = (d?.markets ?? []).filter((m) => m.strike_type === "greater" && Date.parse(m.close_time) > soon);
@@ -259,7 +259,7 @@ const apnsReady = () => !!(Deno.env.get("APNS_KEY_P8") && Deno.env.get("APNS_KEY
 type Kind = "calm" | "calmBest" | "nearCalm" | "band" | "other";
 // 31-day replay win rates (the app's Analytics.hourMix); a change to a higher rate is good, to a lower one bad.
 const KIND_RATE: Record<Kind, number> = { calmBest: 98.0, calm: 95.7, band: 93.5, other: 90.0, nearCalm: 89.4 };
-const KIND_NAME: Record<Kind, string> = { calmBest: "Best calm", calm: "Calm", nearCalm: "Near-calm", band: "Band", other: "Other jumpy" };
+const KIND_NAME: Record<Kind, string> = { calmBest: "Sweet spot", calm: "Still", nearCalm: "Mild", band: "Choppy", other: "Wild" };
 
 function kindOf(w: number | null, u: any, calmMax: number, near = false): Kind {
   if (w === null) return "other";
@@ -350,7 +350,7 @@ async function jobResult(): Promise<Response> {
     const cost = Math.round(Number(buy[5]) * Number(buy[4]));
     const raise = /calm raise \(owner tap\)/i.test(v) ? " · your Raise applied"
       : /calm raise:/i.test(v) ? " · auto raise"
-      : /owner raise tap ignored/i.test(v) ? " · your Raise ignored (not Calm)" : "";
+      : /owner raise tap ignored/i.test(v) ? " · your Raise ignored (not Still)" : "";
     const dollars = cost >= 1000 ? Math.round(cost / 100).toString() : (cost / 100).toFixed(2);
     body = `$${dollars} on ${buy[2]} $${Math.round(Number(buy[3])).toLocaleString("en-US")} at ${buy[4]}%${raise}. ${KIND_NAME[is]} wins ${rate(is)}${changed ? ` (${KIND_NAME[was!]} ${rate(was!)})` : ""}. Result at ${hour}.`;
   } else {

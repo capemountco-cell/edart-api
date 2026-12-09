@@ -77,11 +77,11 @@ struct BetSnapshot: Codable, Hashable {
         let next = Analytics.nextBet(f.trades, rules: f.rules, balanceCents: f.balanceCents, widthPct: width)
         let name: String
         switch k {
-        case .calm: name = "Calm"
-        case .calmBest: name = "Best calm"
-        case .nearCalm: name = "Near-calm"
-        case .band: name = "Band"
-        case .other: name = "Other jumpy"
+        case .calm: name = "Still"
+        case .calmBest: name = "Sweet spot"
+        case .nearCalm: name = "Mild"
+        case .band: name = "Choppy"
+        case .other: name = "Wild"
         case .none: name = "No bet"
         }
         var snap = BetSnapshot(betCents: next.cents, kind: name, canRaise: k == .calm || k == .calmBest, widthPct: width, deadline: dl, betTime: bet,
@@ -106,13 +106,13 @@ struct BetSnapshot: Codable, Hashable {
 
     /// The size expected to go through: the Raise size when tapped and the hour looks plain Calm now, else the rules' size
     /// (which already includes the automatic raise in best calm hours). The bot decides at :45 from the hour as it is then.
-    var effectiveCents: Double? { raiseTapped && kind == "Calm" ? (raiseCents ?? betCents) : betCents }
+    var effectiveCents: Double? { raiseTapped && kind == "Still" ? (raiseCents ?? betCents) : betCents }
 
-    /// The Raise button's text: what it would bet if the hour is Calm at :45.
-    var raiseButtonText: String { raiseCents.map { "Raise if Calm · \(Format.stake($0))" } ?? "Raise if Calm" }
+    /// The Raise button's text: what it would bet if the hour is Still at :45.
+    var raiseButtonText: String { raiseCents.map { "Raise if Still · \(Format.stake($0))" } ?? "Raise if Still" }
 
     /// The line under a tapped Raise.
-    var raiseSetText: String { "Raise set: only if the hour is Calm at :45" }
+    var raiseSetText: String { "Raise set: only if the hour is Still at :45" }
 
     var betText: String { effectiveCents.map { Format.stake($0) } ?? "—" }
 
