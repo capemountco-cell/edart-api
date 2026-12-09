@@ -244,11 +244,12 @@ enum Analytics {
     // MARK: Hour mix
 
     enum HourKind: String, CaseIterable, Identifiable {
-        case calm, nearCalm, band, other, none
+        case calm, calmBest, nearCalm, band, other, none
         var id: String { rawValue }
         var title: String {
             switch self {
             case .calm: return "Calm"
+            case .calmBest: return "Best calm"
             case .nearCalm: return "Near-calm"
             case .band: return "Jumpy 0.7–1.2%"
             case .other: return "Other jumpy"
@@ -261,7 +262,10 @@ enum Analytics {
     /// have one, otherwise other jumpy. An unreadable width counts as other jumpy (the bot treats it as jumpy).
     static func hourKind(widthPct: Double?, rules: Rules) -> HourKind {
         guard let w = widthPct else { return .other }
-        if w < rules.calmMaxWidthPct { return .calm }
+        if w < rules.calmMaxWidthPct {
+            if let r = rules.calmRaise, w >= r.minWidthPct, w < r.maxWidthPct { return .calmBest }
+            return .calm
+        }
         if let n = rules.nearCalm, w >= n.minWidthPct, w < n.maxWidthPct { return .nearCalm }
         if let b = rules.jumpyBand, w >= b.minWidthPct, w < b.maxWidthPct { return .band }
         return .other
@@ -280,12 +284,27 @@ enum Analytics {
 
     static let hourMixDays = 31
     static let hourMixBetsPerDay = 19.4
+    /// Calm split by width (under 0.4%: 94 bets; 0.4-0.55%: 201) and jumpy split into near-calm (0.55-0.7%: 141 bets),
+    /// band (0.7-1.2%: 139) and other (1.2%+: 20), as the Dec 6 width study counted them.
     static let hourMix: [HourMixRow] = [
-        HourMixRow(kind: .calm, hoursPerDay: 9.5, betShare: 0.49, winPct: 97.3, centsPerDollar: 3.7),
-        HourMixRow(kind: .band, hoursPerDay: 4.5, betShare: 0.23, winPct: 93.5, centsPerDollar: -0.6),
-        HourMixRow(kind: .other, hoursPerDay: 5.3, betShare: 0.28, winPct: 89.7, centsPerDollar: -4.5),
+        HourMixRow(kind: .calm, hoursPerDay: 3.0, betShare: 0.157, winPct: 95.7, centsPerDollar: 1.5),
+        HourMixRow(kind: .calmBest, hoursPerDay: 6.5, betShare: 0.336, winPct: 98.0, centsPerDollar: 4.6),
+        HourMixRow(kind: .nearCalm, hoursPerDay: 4.5, betShare: 0.235, winPct: 89.4, centsPerDollar: -4.8),
+        HourMixRow(kind: .band, hoursPerDay: 4.5, betShare: 0.232, winPct: 93.5, centsPerDollar: -0.6),
+        HourMixRow(kind: .other, hoursPerDay: 0.6, betShare: 0.033, winPct: 90.0, centsPerDollar: -4.1),
         HourMixRow(kind: .none, hoursPerDay: 4.7, betShare: nil, winPct: nil, centsPerDollar: nil),
     ]
+
+    /// The 31-day replay win rate of an hour type (%), shown next to each type.
+    static func replayWinPct(_ k: HourKind) -> Double? { hourMix.first { $0.kind == k }?.winPct }
+
+    /// The hour types the app lists, in order (calm types first), for the live rules.
+    static func listedKinds(_ rules: Rules?) -> [HourKind] {
+        var k: [HourKind] = [.calm]
+        if rules?.calmRaise != nil { k.append(.calmBest) }
+        if rules?.nearCalm != nil { k.append(.nearCalm) }
+        return k + [.band, .other]
+    }
 
     /// Bets per Las Vegas clock hour (0-23, the hour the bet is placed in) over the replay's 31 days: calm, band, other.
     /// The rest of the 31 are hours with no bet. Hour 13 has none: Kalshi has no 2 PM PT close.
@@ -320,11 +339,11 @@ enum Analytics {
             count[k, default: 0] += 1
             if t.won { wins[k, default: 0] += 1 }
             let h = cal.component(.hour, from: t.openedAt)
-            if let i = [HourKind.calm, .band, .other, .nearCalm].firstIndex(of: k) { byHour[h][i] += 1 }
+            if let i = [HourKind.calm, .band, .other, .nearCalm].firstIndex(of: k == .calmBest ? .calm : k) { byHour[h][i] += 1 }
         }
         let total = count.values.reduce(0, +)
         let d = Double(max(days, 1))
-        var rows: [HourMixRow] = (rules.nearCalm == nil ? [HourKind.calm, .band, .other] : [HourKind.calm, .nearCalm, .band, .other]).map { k in
+        var rows: [HourMixRow] = listedKinds(rules).map { k in
             let n = count[k] ?? 0
             return HourMixRow(kind: k, hoursPerDay: Double(n) / d, betShare: total > 0 ? Double(n) / Double(total) : nil,
                               winPct: n > 0 ? Double(wins[k] ?? 0) / Double(n) * 100 : nil,
@@ -335,9 +354,14 @@ enum Analytics {
     }
 
     /// The bet the live rules place in each kind of hour at full size (before the comeback and jumpy-chase caps).
-    static func betCents(for kind: HourKind, rules: Rules) -> Double? {
+    /// Best calm hours: the calm raise share of the balance at 93% when that is bigger (needs the balance).
+    static func betCents(for kind: HourKind, rules: Rules, balanceCents: Double? = nil) -> Double? {
         switch kind {
         case .calm: return rules.calmFixedCents ?? min(rules.maxCents, 5000)
+        case .calmBest:
+            let normal = rules.calmFixedCents ?? min(rules.maxCents, 5000)
+            guard let r = rules.calmRaise, let b = balanceCents else { return normal }
+            return max(normal, min((b * r.share()).rounded(.down), 100000, b.rounded(.down)))
         case .nearCalm: return rules.nearCalm?.cents
         case .band: return rules.jumpyBand?.cents ?? rules.jumpyCents
         case .other: return rules.jumpyCents
@@ -432,8 +456,12 @@ enum Analytics {
             if widthPct == nil { why = "Width unreadable: treated as jumpy" }
             return NextBet(cents: min(share, jc, balanceCents.rounded(.down)), mood: .jumpy, reason: why)
         }
+        if hourKind(widthPct: widthPct, rules: rules) == .calmBest, let r = rules.calmRaise,
+           let c = betCents(for: .calmBest, rules: rules, balanceCents: balanceCents), c > (rules.calmFixedCents ?? 0) {
+            return NextBet(cents: c, mood: .calm, reason: "Best calm hour: raised to about \(Int((r.share() * 100).rounded()))% of the balance (trusted \(String(format: "%.1f", r.trustedPct))% won)")
+        }
         if let fixed = rules.calmFixedCents {
-            return NextBet(cents: min(fixed, 10000, balanceCents.rounded(.down)), mood: .calm, reason: "Calm hour: fixed \(Format.stake(fixed)) bet")
+            return NextBet(cents: min(fixed, 20000, balanceCents.rounded(.down)), mood: .calm, reason: "Calm hour: fixed \(Format.stake(fixed)) bet")
         }
         var cap = min(rules.maxCents, 5000)
         var why = "Calm hour: \(Int(rules.fraction * 100))% share"
@@ -466,8 +494,8 @@ extension Analytics {
 
     /// Money-maker bets closed since `start`, split into calm, band and other hours by the width the bot saw.
     static func kinds(_ trades: [Trade], rules: Rules, since start: Date) -> [KindDay] {
-        var out: [HourKind: KindDay] = [.calm: KindDay(kind: .calm), .band: KindDay(kind: .band), .other: KindDay(kind: .other)]
-        if rules.nearCalm != nil { out[.nearCalm] = KindDay(kind: .nearCalm) }
+        var out: [HourKind: KindDay] = [:]
+        for k in listedKinds(rules) { out[k] = KindDay(kind: k) }
         let mine = trades.filter { isMoneyMaker($0, series: rules.series) && $0.closedAt >= start }.sorted { $0.openedAt < $1.openedAt }
         for t in mine {
             var k = hourKind(widthPct: t.widthPct, rules: rules)
@@ -477,7 +505,7 @@ extension Analytics {
             out[k, default: KindDay(kind: k)].profitCents += t.profitCents
             out[k, default: KindDay(kind: k)].profits.append(t.profitCents)
         }
-        return [HourKind.calm, .nearCalm, .band, .other].compactMap { out[$0] }
+        return listedKinds(rules).compactMap { out[$0] }
     }
 
     /// The home screen's "How it's going" picker (Dec 8, the owner: today first, then 24 hours, then a week).
@@ -488,23 +516,32 @@ extension Analytics {
 
     struct RaiseAdvice: Equatable {
         var ok: Bool
+        /// "Auto" (the bot raises by itself), "Tap" (raised only if the owner taps Raise) or "No".
+        var label: String
         var reason: String
     }
 
-    /// Plain answer to "can I raise this hour type's bet?": no when one loss at today's size is already a big share of
-    /// the account (it could trip the safety stop) or when the type lost money over the last 7 days; yes when it made money.
-    static func raiseAdvice(betCents: Double?, row: HourMixRow?, balanceCents: Double) -> RaiseAdvice {
-        if let b = betCents, balanceCents > 0, b / balanceCents >= 0.3 {
-            return RaiseAdvice(ok: false, reason: "Already big for the account. One loss could trip the safety stop and pause betting.")
+    /// Dec 9 PM PT (the owner: "raise only when the math supports it"): the same answer the bot acts on. A bet at ~93% needs
+    /// to win more than ~93% of the time to make money; the raise is sized on the win rate we can trust (the lower bound of
+    /// the replay plus live record), so only best calm hours raise by themselves, plain calm hours only on the owner's tap,
+    /// and near-calm, band and other jumpy never.
+    static func raiseAdvice(_ k: HourKind, rules: Rules) -> RaiseAdvice? {
+        let won = replayWinPct(k).map { String(format: "%.1f%% won over 31 days", $0) } ?? "Not enough bets"
+        switch k {
+        case .calmBest:
+            guard let r = rules.calmRaise else { return nil }
+            let share = r.share()
+            return share > 0
+                ? RaiseAdvice(ok: true, label: "Auto", reason: String(format: "Raised automatically: %d of %d won, trusted %.1f%%, so about %d%% of the balance at 93%%.", r.wins, r.bets, r.trustedPct, Int((share * 100).rounded())))
+                : RaiseAdvice(ok: false, label: "No", reason: String(format: "Trusted win rate %.1f%% is too low to raise at 93%%.", r.trustedPct))
+        case .calm:
+            guard rules.calmRaise != nil else { return nil }
+            return RaiseAdvice(ok: false, label: "Tap", reason: "\(won), but the rate we can trust is under the ~93% break-even. Raised only if you tap Raise.")
+        case .nearCalm, .band, .other:
+            return RaiseAdvice(ok: false, label: "No", reason: "\(won): under the ~93% break-even, so bigger bets lose more. Taps are ignored.")
+        case .none:
+            return nil
         }
-        guard let c = row?.centsPerDollar else {
-            return RaiseAdvice(ok: false, reason: "Not enough bets this week to tell.")
-        }
-        if c < 0 {
-            return RaiseAdvice(ok: false, reason: String(format: "Losing money this week (−%.1f¢ per $1). Bigger bets lose more.", abs(c)))
-        }
-        let won = row?.winPct.map { String(format: ", %.1f%% won", $0) } ?? ""
-        return RaiseAdvice(ok: true, reason: String(format: "Making money this week (+%.1f¢ per $1%@).", c, won))
     }
 
     enum Period: String, CaseIterable, Identifiable {

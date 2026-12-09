@@ -30,7 +30,8 @@ final class BetAlerts {
         for h in 0..<12 {
             let bet = snap.betTime.addingTimeInterval(Double(h) * 3600)
             let first = h == 0
-            for m in BetClock.alertMinutes {
+            // Once the server pushes the :45 result (good or bad type change), the local :44 "locked" alert is dropped.
+            for m in BetClock.alertMinutes where !(m == 44 && PushDelegate.serverPushOn) {
                 let fire = bet.addingTimeInterval(-Double(BetClock.betMinute - m) * 60)
                 guard fire > now else { continue }
                 let c = UNMutableNotificationContent()

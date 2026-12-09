@@ -338,13 +338,55 @@ export function jumpyCentsNow(cfg: HourlyFav, trades: { ticker: string; profitCe
   return lost ? banded : t.cents;
 }
 
-/** Dec 8 4:15 PM PT (the owner: "True one-tap: bot reads it"): the size the owner tapped in the app for the buy closing at
- * closeSec (set through the PIN-checked monemetrics-app function, passed by the Supabase timer). Replaces this hour's size
- * (hard cap $200, never above the cash); the $1 comeback after a loss, the safety stop and the floor still apply. */
-export function ownerOverrideCents(cfg: HourlyFav, closeSec: number, ov: { closeSec: number; cents: number } | null, trades: { ticker: string; profitCents: number; openedAt: string }[]): number | null {
-  if (!ov || ov.closeSec !== closeSec || !(ov.cents >= 100)) return null;
-  if (comebackSmallCents(cfg, trades) !== null) return null;
-  return Math.min(Math.round(ov.cents), 20000);
+/** Dec 9 PM PT: the most a calm raise may cost, whatever the share (the share and the cash still bind first). */
+export const CALM_RAISE_HARD_CAP_CENTS = 100000;
+
+/** Lower bound of a win rate from `wins` of `n` (Wilson score, z standard errors): the rate we can trust, not the best guess. */
+export function wilsonLow(wins: number, n: number, z: number): number {
+  if (n <= 0) return 0;
+  const p = wins / n, z2 = z * z;
+  return (p + z2 / (2 * n) - z * Math.sqrt((p * (1 - p)) / n + z2 / (4 * n * n))) / (1 + z2 / n);
+}
+
+/** Kelly share of the balance for a contract bought at priceCents that pays 100 when it wins with chance q (0 when no edge). */
+export function kellyShare(q: number, priceCents: number): number {
+  const p = priceCents / 100;
+  if (!(p > 0 && p < 1)) return 0;
+  return Math.max(0, (q - p) / (1 - p));
+}
+
+/** Live money-maker bets since calmRaise.since whose hour (by the bot's logged width, `widths` keyed by event ticker) was in
+ * the raise band; one result per hour (an hour's fills summed). */
+export function calmRaiseLive(cfg: HourlyFav, trades: { ticker: string; profitCents: number; openedAt: string }[], widths: Record<string, number> | null): { wins: number; bets: number } {
+  const cr = cfg.untilLoss?.calmRaise;
+  if (!cr || !widths) return { wins: 0, bets: 0 };
+  const byEvent = new Map<string, number>();
+  for (const t of trades) {
+    if (!t.ticker.startsWith(`${cfg.series}-`) || t.openedAt < cr.since) continue;
+    const ev = t.ticker.split("-T")[0]!;
+    const w = widths[ev];
+    if (typeof w !== "number" || w < cr.minWidthPct || w >= cr.maxWidthPct) continue;
+    byEvent.set(ev, (byEvent.get(ev) ?? 0) + t.profitCents);
+  }
+  let wins = 0;
+  for (const p of byEvent.values()) if (p > 0) wins++;
+  return { wins, bets: byEvent.size };
+}
+
+/** The calm-raise share at this price: Kelly on the trusted (lower-bound) win rate of the replay plus live record, capped at
+ * maxFraction. More live wins raise the trusted rate and the share; a loss lowers them. */
+export function calmRaiseShare(cfg: HourlyFav, priceCents: number, trades: { ticker: string; profitCents: number; openedAt: string }[], widths: Record<string, number> | null): { share: number; wins: number; bets: number; low: number } | null {
+  const cr = cfg.untilLoss?.calmRaise;
+  if (!cr) return null;
+  const live = calmRaiseLive(cfg, trades, widths);
+  const wins = cr.priorWins + live.wins, bets = cr.priorBets + live.bets;
+  const low = wilsonLow(wins, bets, cr.z);
+  return { share: Math.min(kellyShare(low, priceCents), cr.maxFraction, 0.6), wins, bets, low };
+}
+
+/** True when the owner tapped Raise in the app for the buy closing at closeSec (any one-tap row for that hour counts). */
+export function ownerRaiseTapped(closeSec: number, ov: { closeSec: number; cents: number } | null | undefined): boolean {
+  return !!ov && ov.closeSec === closeSec;
 }
 
 /** Dec 8 8:10 AM PT (the owner: "Make a bigger bet it should be 50% of calm as it's calm"): a jumpy hour whose ladder width
@@ -425,7 +467,7 @@ export function hourlyFavCap(cfg: HourlyFav, nowMs: number, trades: { ticker: st
 
 export async function hourlyFavStep(
   creds: KalshiCredentials, nowMs: number, cfg: HourlyFav | null,
-  ctx: { balanceCents: number; trades: { ticker: string; boughtAtCents: number; profitCents: number; openedAt: string; costCents?: number }[]; blocked: string | null; held: [string, { side: string; entryCents: number }][]; override?: { closeSec: number; cents: number } | null },
+  ctx: { balanceCents: number; trades: { ticker: string; boughtAtCents: number; profitCents: number; openedAt: string; costCents?: number }[]; blocked: string | null; held: [string, { side: string; entryCents: number }][]; override?: { closeSec: number; cents: number } | null; widths?: Record<string, number> | null },
 ): Promise<{ verdict: string; order?: Order; filled?: number } | null> {
   if (!cfg || nowMs >= Date.parse(cfg.until) + 15 * 60_000) return null;
   const closeSec = Math.ceil(nowMs / 3_600_000) * 3600;
@@ -541,10 +583,29 @@ export async function hourlyFavStep(
     betCents = Math.min(one, Math.floor(ctx.balanceCents));
     mood += ", one-off bet";
   }
-  const ov = ownerOverrideCents(cfg, closeSec, ctx.override ?? null, ctx.trades);
-  if (ov !== null) {
-    betCents = Math.min(ov, Math.floor(ctx.balanceCents));
-    mood += `, owner one-tap: ${Math.round(betCents) / 100} dollar bet`;
+  // Dec 9 PM PT (the owner: "raise only when the math supports it ... automatically raise the bet too ... the rest don't
+  // raise"): calm hours in the raise band bet the Kelly share on the trusted win rate (replay + live), never below the normal
+  // calm bet; a calm hour under the band is raised the same way only when the owner tapped Raise. Near-calm, band and other
+  // jumpy hours ignore the tap. The comeback ($1 after a loss), the safety stop and the floor still win.
+  const cr = cfg.untilLoss?.calmRaise;
+  const tapped = ownerRaiseTapped(closeSec, ctx.override);
+  if (cr && cfg.calm && !jumpy && widthPct !== null && comebackSmallCents(cfg, ctx.trades) === null) {
+    const inBand = widthPct >= cr.minWidthPct && widthPct < cr.maxWidthPct;
+    if (inBand || (tapped && widthPct < cr.minWidthPct)) {
+      const r = calmRaiseShare(cfg, price, ctx.trades, ctx.widths ?? null)!;
+      const raised = Math.min(Math.floor(ctx.balanceCents * r.share), CALM_RAISE_HARD_CAP_CENTS, Math.floor(ctx.balanceCents));
+      const how = inBand ? "calm raise" : "calm raise (owner tap)";
+      if (raised > betCents) {
+        betCents = raised;
+        mood += `, ${how}: ${Math.round(betCents) / 100} dollar bet (${Math.round(r.share * 100)}% of the balance; ${r.wins} of ${r.bets} won, trusted ${(r.low * 100).toFixed(1)}% at ${price}%)`;
+      } else {
+        mood += `, ${how}: the math share (${Math.round(r.share * 100)}% at ${price}%) is not above the normal bet`;
+      }
+    } else if (tapped) {
+      mood += ", owner raise tap ignored (only calm hours can be raised)";
+    }
+  } else if (tapped) {
+    mood += `, owner raise tap ignored (${comebackSmallCents(cfg, ctx.trades) !== null ? "comeback after a loss" : "only calm hours can be raised"})`;
   }
   const count = Math.floor((betCents / price) * 100) / 100;
   if (count < 0.01) return { verdict: "hourly favourite: bet too small" };

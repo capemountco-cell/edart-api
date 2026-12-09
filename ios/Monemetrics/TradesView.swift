@@ -77,9 +77,12 @@ struct BetRow: View {
                     Text(Format.time(trade.openedAt)).font(.body.weight(.semibold)).foregroundStyle(Theme.text)
                         .padding(.trailing, 2)
                     tag
-                    if isMoneyMaker && trade.isOneTap {
+                    if isMoneyMaker && trade.raiseBy == "auto" {
+                        Chip(text: "Auto raise", tone: .up, icon: "arrow.up.circle.fill")
+                            .accessibilityLabel("Raised automatically")
+                    } else if isMoneyMaker && trade.isOneTap {
                         Chip(text: OneTapBadge.text, tone: .tap, icon: OneTapBadge.icon)
-                            .accessibilityLabel("One-tap bet")
+                            .accessibilityLabel("Raised by your tap")
                     }
                 }
                 .lineLimit(1).minimumScaleFactor(0.8)
@@ -104,6 +107,7 @@ struct BetRow: View {
         } else if let k = kind {
             switch k {
             case .calm: Chip(text: "Calm", tone: .up)
+            case .calmBest: Chip(text: "Best calm", tone: .up)
             case .nearCalm: Chip(text: "Near-calm", tone: .up)
             case .band: Chip(text: "Band", tone: .info)
             case .other, .none: Chip(text: "Jumpy", tone: .wait)

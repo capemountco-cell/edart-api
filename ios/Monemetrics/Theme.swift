@@ -13,6 +13,7 @@ enum Theme {
     static func hourKind(_ k: Analytics.HourKind) -> Color {
         switch k {
         case .calm: return line
+        case .calmBest: return Color(red: 0.086, green: 0.216, blue: 0.620)
         case .nearCalm: return Color(red: 0.498, green: 0.639, blue: 0.941)
         case .band: return breakEven
         case .other: return Color(.systemGray)
@@ -150,6 +151,7 @@ extension Theme {
     static func kindColor(_ k: Analytics.HourKind) -> Color {
         switch k {
         case .calm: return Color(red: 0.169, green: 0.373, blue: 0.851)
+        case .calmBest: return Color(red: 0.302, green: 0.243, blue: 0.851)
         case .nearCalm: return Color(red: 0.498, green: 0.639, blue: 0.941)
         case .band: return Color(red: 0.784, green: 0.392, blue: 0.231)
         case .other: return Color(red: 0.420, green: 0.439, blue: 0.478)
@@ -167,7 +169,7 @@ extension Theme {
 /// The owner's one-tap size set this bet, not the hour-type rules.
 enum OneTapBadge {
     static let icon = "hand.tap.fill"
-    static let text = "One-tap"
+    static let text = "Raised"
 }
 
 struct Chip: View {

@@ -115,9 +115,10 @@ struct WorkingSheet: View {
     }
 
     private func title(_ d: Analytics.KindDay) -> String {
-        let size = model.feed.flatMap { Analytics.betCents(for: d.kind, rules: $0.rules) }.map { " · " + Format.stake($0) } ?? ""
+        let size = model.feed.flatMap { Analytics.betCents(for: d.kind, rules: $0.rules, balanceCents: $0.balanceCents) }.map { " · " + Format.stake($0) } ?? ""
         switch d.kind {
         case .calm: return "Calm" + size
+        case .calmBest: return "Best calm" + size
         case .nearCalm: return "Near-calm" + size
         case .band: return "Band" + size
         case .other, .none: return "Other jumpy" + size
@@ -125,7 +126,7 @@ struct WorkingSheet: View {
     }
 
     private func detail(_ d: Analytics.KindDay) -> String {
-        if d.bets == 0 { return d.kind == .calm ? "No calm hour yet · 97.3% in replay" : "No bets yet" }
+        if d.bets == 0 { return Analytics.replayWinPct(d.kind).map { String(format: "No bets yet · %.1f%% in replay", $0) } ?? "No bets yet" }
         return d.losses == 0 ? "\(d.wins) of \(d.bets) won" : "\(d.wins) of \(d.bets) won · \(d.losses) lost"
     }
 

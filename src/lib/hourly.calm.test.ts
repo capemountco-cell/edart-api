@@ -103,7 +103,7 @@ describe("50% until a loss (Dec 4 6:50 AM PT, the user)", () => {
   const t = (openedAt: string, profitCents: number) => ({ ticker: "KXBTCD-26DEC0411-T51999.99", openedAt, profitCents });
   test("live rules: 25% (Dec 5, the user: \"So let's go to 25%\"), at most $15 a bet", () => {
     const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
-    expect(hourlyFavConfig(raw.hourlyFav)?.untilLoss).toEqual({ fraction: 0.25, since: "2026-12-04T14:50:00Z", keepAfterLoss: true, maxCents: 5000, comeback: { since: "2026-12-06T09:00:00Z", wins: 3, smallCents: 100 }, jumpyCents: 5000, jumpyFixed: true, jumpyTest: { since: "2026-12-06T19:55:00Z", cents: 7500, minWidthPct: 0.9 }, calmBand: { minWidthPct: 0.4, maxWidthPct: 0.55, maxCents: 10000 }, calmFixed: { cents: 20000, until: "2099-12-31T08:00:00Z" }, jumpyChase: { minMovePct: 0.5, maxCents: 1000 }, jumpyBand: { minWidthPct: 0.7, maxWidthPct: 1.2, cents: 100 }, nearCalm: { minWidthPct: 0.55, maxWidthPct: 0.7, cents: 15000 } }); // Dec 5: $50 a bet, $1 after 10 wins in a Pacific day (the user)
+    expect(hourlyFavConfig(raw.hourlyFav)?.untilLoss).toEqual({ fraction: 0.25, since: "2026-12-04T14:50:00Z", keepAfterLoss: true, maxCents: 5000, comeback: { since: "2026-12-06T09:00:00Z", wins: 3, smallCents: 100 }, jumpyCents: 5000, jumpyFixed: true, jumpyTest: { since: "2026-12-06T19:55:00Z", cents: 7500, minWidthPct: 0.9 }, calmBand: { minWidthPct: 0.4, maxWidthPct: 0.55, maxCents: 10000 }, calmFixed: { cents: 20000, until: "2099-12-31T08:00:00Z" }, jumpyChase: { minMovePct: 0.5, maxCents: 1000 }, jumpyBand: { minWidthPct: 0.7, maxWidthPct: 1.2, cents: 100 }, nearCalm: { minWidthPct: 0.55, maxWidthPct: 0.7, cents: 15000 }, calmRaise: { minWidthPct: 0.4, maxWidthPct: 0.55, priorWins: 197, priorBets: 201, z: 1.282, maxFraction: 0.5, since: "2026-12-09T20:00:00Z" } }); // Dec 5: $50 a bet, $1 after 10 wins in a Pacific day (the user)
   });
   test("50% while every money-maker trade since then won, off after the first loss", () => {
     const cfg = { ...base, untilLoss: { fraction: 0.5, since: "2026-12-04T14:50:00Z" } };
@@ -290,19 +290,47 @@ describe("near-calm $62.50 (Dec 8 8:10 AM PT, owner: 50% of calm)", () => {
   });
 });
 
-import { ownerOverrideCents } from "./hourly";
-describe("owner one-tap override (Dec 8 4:15 PM PT)", () => {
+import { calmRaiseLive, calmRaiseShare, kellyShare, ownerRaiseTapped, wilsonLow } from "./hourly";
+describe("calm raise: Kelly on the trusted win rate (Dec 9 PM PT, owner)", () => {
   const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
   const live = hourlyFavConfig(raw.hourlyFav)!;
-  const won = [{ ticker: "KXBTCD-26DEC0815-T47899.99", profitCents: 50, openedAt: "2026-12-08T19:45:00Z" }];
-  it("uses the tapped size for its own hour only, capped at $200", () => {
-    expect(ownerOverrideCents(live, 1000, { closeSec: 1000, cents: 15000 }, won)).toBe(15000);
-    expect(ownerOverrideCents(live, 1000, { closeSec: 1000, cents: 99999 }, won)).toBe(20000);
-    expect(ownerOverrideCents(live, 1000, { closeSec: 4600, cents: 15000 }, won)).toBeNull();
-    expect(ownerOverrideCents(live, 1000, null, won)).toBeNull();
+  test("live rules carry the raise band and the replay record", () => {
+    expect(live.untilLoss?.calmRaise).toMatchObject({ minWidthPct: 0.4, maxWidthPct: 0.55, priorWins: 197, priorBets: 201 });
   });
-  it("never overrides the $1 comeback after a loss", () => {
-    const lost = [{ ticker: "KXBTCD-26DEC0815-T47899.99", profitCents: -1000, openedAt: "2026-12-08T19:45:00Z" }];
-    expect(ownerOverrideCents(live, 1000, { closeSec: 1000, cents: 15000 }, lost)).toBeNull();
+  test("trusted win rate and Kelly share", () => {
+    expect(wilsonLow(197, 201, 1.282)).toBeCloseTo(0.963, 3);
+    expect(kellyShare(0.963, 93)).toBeCloseTo(0.471, 2);
+    expect(kellyShare(0.92, 93)).toBe(0); // no edge: no raise
+    expect(kellyShare(0.99, 100)).toBe(0);
+  });
+  test("share at 93%: about 47% of the balance; dearer prices raise less", () => {
+    expect(calmRaiseShare(live, 93, [], null)!.share).toBeCloseTo(0.471, 2);
+    expect(calmRaiseShare(live, 95, [], null)!.share).toBeLessThan(0.3);
+    expect(calmRaiseShare(live, 90, [], null)!.share).toBe(live.untilLoss!.calmRaise!.maxFraction); // capped
+  });
+  test("live bets in the band since `since` move the record; one result per hour", () => {
+    const since = live.untilLoss!.calmRaise!.since;
+    const after = new Date(Date.parse(since) + 3600e3).toISOString();
+    const trades = [
+      { ticker: "KXBTCD-26DEC1001-T50000", profitCents: 900, openedAt: after },
+      { ticker: "KXBTCD-26DEC1001-T50000", profitCents: 100, openedAt: after },
+      { ticker: "KXBTCD-26DEC1002-T50000", profitCents: -20000, openedAt: after },
+      { ticker: "KXBTCD-26DEC1003-T50000", profitCents: 500, openedAt: after }, // width 0.3%: not in the band
+      { ticker: "KXBTCD-26DEC0101-T50000", profitCents: 500, openedAt: "2026-12-01T00:00:00Z" }, // before since
+    ];
+    const widths = { "KXBTCD-26DEC1001": 0.45, "KXBTCD-26DEC1002": 0.5, "KXBTCD-26DEC1003": 0.3, "KXBTCD-26DEC0101": 0.45 };
+    expect(calmRaiseLive(live, trades, widths)).toEqual({ wins: 1, bets: 2 });
+    expect(calmRaiseShare(live, 93, trades, widths)!.share).toBeLessThan(calmRaiseShare(live, 93, [], null)!.share); // a loss lowers it
+    expect(calmRaiseLive(live, trades, null)).toEqual({ wins: 0, bets: 0 });
+  });
+  test("a tap counts for its own hour only", () => {
+    expect(ownerRaiseTapped(1000, { closeSec: 1000, cents: 100 })).toBe(true);
+    expect(ownerRaiseTapped(1000, { closeSec: 4600, cents: 100 })).toBe(false);
+    expect(ownerRaiseTapped(1000, null)).toBe(false);
+  });
+  test("a bad raise rule is refused", () => {
+    const cr = raw.hourlyFav.untilLoss.calmRaise;
+    expect(hourlyFavConfig({ ...raw.hourlyFav, untilLoss: { ...raw.hourlyFav.untilLoss, calmRaise: { ...cr, maxFraction: 0.9 } } })).toBeNull();
+    expect(hourlyFavConfig({ ...raw.hourlyFav, untilLoss: { ...raw.hourlyFav.untilLoss, calmRaise: { ...cr, priorWins: 300 } } })).toBeNull();
   });
 });

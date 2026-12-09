@@ -392,12 +392,25 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(Analytics.nextBetTime(closeTime: close, now: d("2026-12-08T03:50:00Z")), d("2026-12-08T04:45:00Z"))
     }
 
-    func testRaiseAdvice() {
-        let win = Analytics.HourMixRow(kind: .other, hoursPerDay: 11.7, betShare: nil, winPct: 96.3, centsPerDollar: 4.4)
-        let lose = Analytics.HourMixRow(kind: .band, hoursPerDay: 7.1, betShare: nil, winPct: 84.0, centsPerDollar: -25.3)
-        XCTAssertTrue(Analytics.raiseAdvice(betCents: 1000, row: win, balanceCents: 27000).ok)
-        XCTAssertFalse(Analytics.raiseAdvice(betCents: 1000, row: lose, balanceCents: 27000).ok)
-        XCTAssertFalse(Analytics.raiseAdvice(betCents: 12500, row: win, balanceCents: 27000).ok) // a big share of the account
-        XCTAssertFalse(Analytics.raiseAdvice(betCents: 1000, row: nil, balanceCents: 27000).ok)
+    /// Dec 9 PM PT: raise advice follows the math the bot uses: best calm raises automatically, plain calm only on a tap,
+    /// near-calm, band and other jumpy never (whatever this week's live record says).
+    func testRaiseAdviceFollowsTheMath() {
+        var r = rules
+        r.calmRaise = Rules.CalmRaise(minWidthPct: 0.4, maxWidthPct: 0.55, wins: 197, bets: 201, liveWins: 0, liveBets: 0,
+                                      trustedPct: 96.3, shareAt: ["92": 0.5, "93": 0.471, "94": 0.38, "95": 0.26])
+        XCTAssertEqual(Analytics.raiseAdvice(.calmBest, rules: r)?.label, "Auto")
+        XCTAssertEqual(Analytics.raiseAdvice(.calm, rules: r)?.label, "Tap")
+        XCTAssertEqual(Analytics.raiseAdvice(.nearCalm, rules: r)?.label, "No")
+        XCTAssertEqual(Analytics.raiseAdvice(.band, rules: r)?.label, "No")
+        XCTAssertEqual(Analytics.raiseAdvice(.other, rules: r)?.label, "No")
+        XCTAssertEqual(Analytics.hourKind(widthPct: 0.45, rules: r), .calmBest)
+        XCTAssertEqual(Analytics.hourKind(widthPct: 0.3, rules: r), .calm)
+        XCTAssertEqual(Analytics.hourKind(widthPct: 0.55, rules: r), .other)
+        // Best calm bets the share of the balance when it beats the normal calm bet.
+        r.calmFixedCents = 20000
+        XCTAssertEqual(Analytics.betCents(for: .calmBest, rules: r, balanceCents: 50000), 23550)
+        XCTAssertEqual(Analytics.betCents(for: .calmBest, rules: r, balanceCents: 30000), 20000)
+        XCTAssertEqual(Analytics.listedKinds(r).first, .calm)
+        XCTAssertEqual(Analytics.listedKinds(r)[1], .calmBest)
     }
 }

@@ -20,6 +20,10 @@ targets:
       - path: Shared
     dependencies:
       - target: MonemetricsWidgets
+    entitlements:
+      path: Monemetrics/Monemetrics.entitlements
+      properties:
+        aps-environment: development
     info:
       path: Monemetrics/Info.plist
       properties:
