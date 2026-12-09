@@ -5,6 +5,7 @@ import SwiftUI
 struct NowView: View {
     @Environment(AppModel.self) private var model
     @Binding var tab: AppTab
+    @State private var showWorking = false
 
     var body: some View {
         ScrollView {
@@ -16,7 +17,9 @@ struct NowView: View {
                         ProgressView().tint(Theme.nowRing).frame(maxWidth: .infinity, minHeight: 240)
                     }
                 } else {
-                    todayCard
+                    Button { showWorking = true } label: { todayCard }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Opens Is it working?")
                     hourCard
                     OverviewView(tab: $tab, embedded: true)
                     lastBets
@@ -30,6 +33,7 @@ struct NowView: View {
         .background(Theme.ground)
         .safeAreaInset(edge: .top, spacing: 0) { header }
         .refreshable { await model.refresh() }
+        .sheet(isPresented: $showWorking) { WorkingSheet() }
     }
 
     // MARK: Header: name and a small live / retrying pill (no banner)
@@ -82,8 +86,9 @@ struct NowView: View {
         let bars = todayTrades
         let top = max(bars.map { abs($0.profitCents) }.max() ?? 1, 1)
         return VStack(alignment: .leading, spacing: 6) {
-            HStack {
+            HStack(spacing: 4) {
                 Text("Today")
+                Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
                 Spacer()
                 Text(t.moneyMakerBets == 0 ? "No bets yet" : "\(t.moneyMakerBets) bets · \(t.moneyMakerWins) won")
             }
