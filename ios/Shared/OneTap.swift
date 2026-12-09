@@ -25,7 +25,8 @@ enum OneTapPIN {
     }
 }
 
-/// Sends the owner's bet size for the next :45 buy to the server (POST {pin, cents}); cents 0 clears it.
+/// Sends the owner's Raise for the next :45 buy to the server (POST {pin, raise: true}); cents 0 clears it. Since Dec 9 PM PT a
+/// tap is a Raise request: the bot raises only calm hours, by the math (src/lib/hourly.ts calmRaiseShare).
 enum OneTapClient {
     struct Reply: Decodable { var ok: Bool?; var cents: Double?; var error: String? }
 
@@ -36,7 +37,7 @@ enum OneTapClient {
         req.setValue("Bearer \(AppConfig.anonKey)", forHTTPHeaderField: "Authorization")
         req.setValue(AppConfig.anonKey, forHTTPHeaderField: "apikey")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        let body: [String: Any] = cents > 0 ? ["pin": pin, "cents": cents] : ["pin": pin, "clear": true]
+        let body: [String: Any] = cents > 0 ? ["pin": pin, "raise": true] : ["pin": pin, "clear": true]
         req.httpBody = try? JSONSerialization.data(withJSONObject: body)
         do {
             let (data, _) = try await URLSession.shared.data(for: req)
@@ -54,8 +55,8 @@ enum OneTapClient {
 /// One tap on the Live Activity or widget: set this hour's bet to `cents` (0 = back to the normal size).
 /// A LiveActivityIntent runs in the app's process, so it can read the PIN from the app's Keychain.
 struct SetBetIntent: LiveActivityIntent {
-    static var title: LocalizedStringResource = "Set the next bet"
-    static var description = IntentDescription("Sets the size of the next money-maker bet (before :44).")
+    static var title: LocalizedStringResource = "Raise the next bet"
+    static var description = IntentDescription("Raises the next money-maker bet if the hour is Calm at :45 (before :44); 0 undoes it.")
 
     @Parameter(title: "Cents") var cents: Int
 
@@ -67,7 +68,7 @@ struct SetBetIntent: LiveActivityIntent {
         for activity in Activity<BetActivityAttributes>.activities {
             var snap = activity.content.state.snapshot
             switch result {
-            case .success(let c): snap.overrideCents = c; snap.note = c == nil ? "Back to the normal size" : "Set: \(Format.stake(c!)) this hour"
+            case .success(let c): snap.overrideCents = c; snap.note = c == nil ? "Raise undone" : snap.raiseSetText
             case .failure(let e): snap.note = e.localizedDescription
             }
             await activity.update(ActivityContent(state: .init(snapshot: snap), staleDate: snap.betTime))

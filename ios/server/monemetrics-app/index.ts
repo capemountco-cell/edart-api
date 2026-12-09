@@ -1,8 +1,10 @@
 // Supabase Edge Function "monemetrics-app": the data feed for the Monemetrics iOS app, plus the owner's one-tap bet size.
 // The app calls it with the project's public anon key; no Kalshi keys or other secrets ever reach the phone.
 // Sources: the bot's own activity and health endpoints (server side) and Kalshi's public market data (this hour's ladder width).
-// POST {pin, cents} sets the money-maker size for the next buy (monemetrics.bet_override, read by the Supabase timer and passed
-// to the bot); the PIN is the owner's own secret MONEMETRICS_PIN on this function, never in the app or the repo.
+// POST {pin, raise: true} asks the bot to raise the next buy (monemetrics.bet_override, read by the Supabase timer and passed
+// to the bot); {pin, clear: true} undoes it. Since Dec 9 PM PT a tap is a Raise request, not a size: the bot raises only calm
+// hours, by the Kelly share on the trusted win rate (src/lib/hourly.ts calmRaiseShare). The PIN is the owner's own secret
+// MONEMETRICS_PIN on this function, never in the app or the repo.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
 const BOT = "https://edart-api.lovable.app";
@@ -67,7 +69,7 @@ async function hourNow() {
   return { eventTicker: ev[0]!.event_ticker, closeTime: close, widthPct: widthPct(ev) };
 }
 
-type HourLog = { w: number | null; near: boolean; oneTap: number | null };
+type HourLog = { w: number | null; near: boolean; oneTap: number | null; raise: number | null; raiseBy: "auto" | "tap" | null };
 
 // The bot's hour log (public.hourly_log, filled once a minute from its own responses): the ladder width it saw when it
 // bet each hour. Read with the function's service role; the app only sees the width attached to each trade.
@@ -83,8 +85,13 @@ async function hourWidths(): Promise<Map<string, HourLog>> {
     const r = await fetch(`${SB_URL}/rest/v1/hourly_log?select=event_ticker,width_pct,verdict&first_seen=gte.${since}`, { headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` }, signal: AbortSignal.timeout(10000) });
     if (!r.ok) { problems.push(`hourly_log: HTTP ${r.status}`); return out; }
     for (const row of (await r.json()) as { event_ticker: string; width_pct: number | null; verdict: string | null }[]) {
-      const tap = /owner one-tap: ([0-9.]+) dollar bet/i.exec(row.verdict ?? "");
-      out.set(row.event_ticker, { w: typeof row.width_pct === "number" ? row.width_pct : null, near: /near-calm hour/i.test(row.verdict ?? ""), oneTap: tap ? Math.round(Number(tap[1]) * 100) : null });
+      const v = row.verdict ?? "";
+      const tap = /owner one-tap: ([0-9.]+) dollar bet/i.exec(v);
+      // Dec 9 PM PT: "calm raise: 236.5 dollar bet" (automatic) or "calm raise (owner tap): ..." (the owner's Raise tap).
+      const rz = /calm raise( \(owner tap\))?: ([0-9.]+) dollar bet/i.exec(v);
+      const raise = rz ? Math.round(Number(rz[2]) * 100) : null;
+      out.set(row.event_ticker, { w: typeof row.width_pct === "number" ? row.width_pct : null, near: /near-calm hour/i.test(v),
+        oneTap: tap ? Math.round(Number(tap[1]) * 100) : rz?.[1] ? raise : null, raise, raiseBy: rz ? (rz[1] ? "tap" : "auto") : null });
     }
   } catch (e) {
     problems.push(`hourly_log: ${String(e).slice(0, 120)}`);
@@ -117,12 +124,13 @@ function samePin(a: string, b: string): boolean {
 async function setOverride(req: Request): Promise<Response> {
   const PIN = pinNow();
   if (PIN.length < 6) return out({ error: "One-tap isn't set up yet: add a MONEMETRICS_PIN secret (6+ characters) to this function in Supabase." }, 503);
-  let b: { pin?: string; cents?: number; clear?: boolean };
+  let b: { pin?: string; cents?: number; clear?: boolean; raise?: boolean; pushToken?: string; sandbox?: boolean };
   try { b = await req.json(); } catch { return out({ error: "invalid json" }, 400); }
   if (typeof b.pin !== "string" || !samePin(b.pin, PIN)) {
     await new Promise((r) => setTimeout(r, 1500)); // slow down guessing
     return out({ error: "Wrong PIN" }, 401);
   }
+  if (b.pushToken !== undefined) return await registerPush(b);
   const now = new Date();
   const close = nextClose(now);
   const buyAt = new Date(close.getTime() - 15 * 60e3);
@@ -132,10 +140,10 @@ async function setOverride(req: Request): Promise<Response> {
     await rpc("clear_bet_override", { p_close: close.toISOString() });
     return out({ ok: true, closeTime: close.toISOString(), cents: null });
   }
-  const c = Math.round(Number(b.cents));
-  if (!Number.isFinite(c) || c < 100 || c > 20000) return out({ error: "Bet must be $1 to $200" }, 400);
-  await rpc("set_bet_override", { p_close: close.toISOString(), p_cents: c });
-  return out({ ok: true, closeTime: close.toISOString(), buyAt: buyAt.toISOString(), cents: c });
+  // Any tap (raise: true, or a size from an older app) is a Raise request; the stored cents are only a marker.
+  if (b.raise !== true && !Number.isFinite(Number(b.cents))) return out({ error: "Nothing to set" }, 400);
+  await rpc("set_bet_override", { p_close: close.toISOString(), p_cents: 100 });
+  return out({ ok: true, closeTime: close.toISOString(), buyAt: buyAt.toISOString(), raise: true, cents: 100 });
 }
 
 async function overrideNow(): Promise<{ closeTime: string; cents: number } | null> {
@@ -148,6 +156,32 @@ async function overrideNow(): Promise<{ closeTime: string; cents: number } | nul
     problems.push(`override: ${String(e).slice(0, 120)}`);
     return null;
   }
+}
+
+// Same math as the bot (src/lib/hourly.ts wilsonLow, kellyShare, calmRaiseLive): the trusted win rate of calm hours in the
+// raise band (31-day replay + live bets since `since`) and the share of the balance the bot bets there at a given price.
+function wilsonLow(wins: number, n: number, z: number): number {
+  if (n <= 0) return 0;
+  const p = wins / n, z2 = z * z;
+  return (p + z2 / (2 * n) - z * Math.sqrt((p * (1 - p)) / n + z2 / (4 * n * n))) / (1 + z2 / n);
+}
+function calmRaiseNow(cr: any, trades: Trade[], widths: Map<string, HourLog>, series: string) {
+  if (!cr) return null;
+  const byEvent = new Map<string, number>();
+  for (const t of trades) {
+    if (!t.ticker.startsWith(`${series}-`) || t.openedAt < cr.since) continue;
+    const ev = t.ticker.split("-T")[0]!;
+    const w = widths.get(ev)?.w;
+    if (typeof w !== "number" || w < cr.minWidthPct || w >= cr.maxWidthPct) continue;
+    byEvent.set(ev, (byEvent.get(ev) ?? 0) + t.profitCents);
+  }
+  let liveWins = 0;
+  for (const p of byEvent.values()) if (p > 0) liveWins++;
+  const wins = cr.priorWins + liveWins, bets = cr.priorBets + byEvent.size;
+  const low = wilsonLow(wins, bets, cr.z);
+  const share = (priceCents: number) => Math.min(Math.max(0, (low - priceCents / 100) / (1 - priceCents / 100)), cr.maxFraction, 0.6);
+  return { minWidthPct: cr.minWidthPct, maxWidthPct: cr.maxWidthPct, wins, bets, liveWins, liveBets: byEvent.size, trustedPct: low * 100,
+    shareAt: { "92": share(92), "93": share(93), "94": share(94), "95": share(95) } };
 }
 
 // The width the app sorts a trade by, kept inside the near-calm range when the bot called the hour near-calm.
@@ -176,13 +210,137 @@ function inPlay(positions: unknown[], series: string): { ticker: string; side: s
 }
 
 // The in-play bet carries the one-tap size when the owner's one-tap set it (hour log first, written within a minute of the buy).
-function withOneTap<T extends { ticker: string }>(p: T | null, widths: Map<string, HourLog>): (T & { oneTapCents: number | null }) | null {
-  return p ? { ...p, oneTapCents: widths.get(p.ticker.split("-T")[0])?.oneTap ?? null } : null;
+function withOneTap<T extends { ticker: string }>(p: T | null, widths: Map<string, HourLog>): (T & { oneTapCents: number | null; raiseCents: number | null; raiseBy: "auto" | "tap" | null }) | null {
+  const h = p ? widths.get(p.ticker.split("-T")[0]) : undefined;
+  return p ? { ...p, oneTapCents: h?.oneTap ?? null, raiseCents: h?.raise ?? null, raiseBy: h?.raiseBy ?? null } : null;
+}
+
+// ---- The :45 push (Dec 9 PM PT, the owner: the hour's type can change between the :30 forecast and the :45 buy; say so,
+// and whether the change is good or bad). Apple push needs four function secrets: APNS_KEY_P8 (the .p8 key's text),
+// APNS_KEY_ID, APNS_TEAM_ID, and MONEMETRICS_JOB_TOKEN (the same value as the vault secret monemetrics_job_token, sent by
+// the cron jobs). The phone registers its push token with the owner's PIN.
+const TOPIC = "com.monemetrics.app";
+const apnsReady = () => !!(Deno.env.get("APNS_KEY_P8") && Deno.env.get("APNS_KEY_ID") && Deno.env.get("APNS_TEAM_ID"));
+type Kind = "calm" | "calmBest" | "nearCalm" | "band" | "other";
+// 31-day replay win rates (the app's Analytics.hourMix); a change to a higher rate is good, to a lower one bad.
+const KIND_RATE: Record<Kind, number> = { calmBest: 98.0, calm: 95.7, band: 93.5, other: 90.0, nearCalm: 89.4 };
+const KIND_NAME: Record<Kind, string> = { calmBest: "Best calm", calm: "Calm", nearCalm: "Near-calm", band: "Band", other: "Other jumpy" };
+
+function kindOf(w: number | null, u: any, calmMax: number, near = false): Kind {
+  if (w === null) return "other";
+  if (w < calmMax) return u.calmRaise && w >= u.calmRaise.minWidthPct && w < u.calmRaise.maxWidthPct ? "calmBest" : "calm";
+  if (near || (u.nearCalm && w >= u.nearCalm.minWidthPct && w < u.nearCalm.maxWidthPct)) return "nearCalm";
+  if (u.jumpyBand && w >= u.jumpyBand.minWidthPct && w < u.jumpyBand.maxWidthPct) return "band";
+  return "other";
+}
+
+let jwtCache: { token: string; at: number } | null = null;
+function b64url(b: ArrayBuffer | string): string {
+  const bytes = typeof b === "string" ? new TextEncoder().encode(b) : new Uint8Array(b);
+  let bin = "";
+  for (const x of bytes) bin += String.fromCharCode(x);
+  return btoa(bin).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+}
+async function apnsJwt(): Promise<string> {
+  if (jwtCache && Date.now() - jwtCache.at < 40 * 60e3) return jwtCache.token;
+  const pem = (Deno.env.get("APNS_KEY_P8") ?? "").split("\n").filter((l: string) => !l.startsWith("-----")).join("").replace(/\s/g, "");
+  const der = Uint8Array.from(atob(pem), (c) => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey("pkcs8", der, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+  const head = b64url(JSON.stringify({ alg: "ES256", kid: Deno.env.get("APNS_KEY_ID") }));
+  const claims = b64url(JSON.stringify({ iss: Deno.env.get("APNS_TEAM_ID"), iat: Math.floor(Date.now() / 1000) }));
+  const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, new TextEncoder().encode(`${head}.${claims}`));
+  jwtCache = { token: `${head}.${claims}.${b64url(sig)}`, at: Date.now() };
+  return jwtCache.token;
+}
+
+async function pushAll(title: string, body: string): Promise<{ sent: number; failed: string[] }> {
+  const devices = await rpc<{ token: string; sandbox: boolean }[]>("list_push_devices", {});
+  const jwt = await apnsJwt();
+  let sent = 0;
+  const failed: string[] = [];
+  for (const d of devices ?? []) {
+    const host = d.sandbox ? "https://api.sandbox.push.apple.com" : "https://api.push.apple.com";
+    const r = await fetch(`${host}/3/device/${d.token}`, {
+      method: "POST", signal: AbortSignal.timeout(10000),
+      headers: { authorization: `bearer ${jwt}`, "apns-topic": TOPIC, "apns-push-type": "alert", "apns-priority": "10" },
+      body: JSON.stringify({ aps: { alert: { title, body }, sound: "default", "interruption-level": "time-sensitive" } }),
+    });
+    if (r.ok) { sent++; continue; }
+    const why = (await r.text()).slice(0, 80);
+    failed.push(`${r.status} ${why}`);
+    if (r.status === 410 || /BadDeviceToken|Unregistered/.test(why)) await rpc("remove_push_device", { p_token: d.token }).catch(() => {});
+  }
+  return { sent, failed };
+}
+
+// :30 (cron): remember the hour's width as the :30 alert saw it, to compare with the type at :45.
+async function jobForecast(): Promise<Response> {
+  const h = await hourNow();
+  if (!h) return out({ ok: false, error: "no hour" });
+  await rpc("save_hour_forecast", { p_close: h.closeTime, p_width: h.widthPct });
+  return out({ ok: true, closeTime: h.closeTime, widthPct: h.widthPct });
+}
+
+// :46 and :48 (cron): once per hour, push what went in at :45 and whether the type changed since :30 (good or bad).
+async function jobResult(): Promise<Response> {
+  if (!apnsReady()) return out({ ok: false, error: "APNS_KEY_P8, APNS_KEY_ID and APNS_TEAM_ID are not set" });
+  const close = new Date();
+  close.setUTCMinutes(0, 0, 0);
+  close.setTime(close.getTime() + 3600e3);
+  const since = new Date(close.getTime() - 16 * 60e3).toISOString();
+  const res = await fetch(`${SB_URL}/rest/v1/hourly_log?select=width_pct,price_cents,verdict,first_seen&first_seen=gte.${since}&order=first_seen.desc&limit=5`,
+    { headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` }, signal: AbortSignal.timeout(10000) });
+  const rows = (await res.json()) as { width_pct: number | null; price_cents: number | null; verdict: string | null }[];
+  const row = rows.find((r) => /hourly favourite/i.test(r.verdict ?? ""));
+  if (!row) return out({ ok: false, error: "no bot verdict for this hour yet" });
+  const first = await rpc<boolean>("mark_hour_pushed", { p_close: close.toISOString() });
+  if (!first) return out({ ok: true, skipped: "already pushed" });
+  const health = await json<{ rules?: Record<string, any> }>(`${BOT}/api/health`);
+  const hf = health?.rules?.hourlyFav ?? {};
+  const u = hf.untilLoss ?? {};
+  const calmMax = hf.calm?.maxWidthPct ?? 0.55;
+  const v = row.verdict ?? "";
+  const fw = await rpc<number | null>("get_hour_forecast", { p_close: close.toISOString() });
+  const was = typeof fw === "number" ? kindOf(fw, u, calmMax) : null;
+  const is = kindOf(row.width_pct, u, calmMax, /near-calm hour/i.test(v));
+  const hour = close.toLocaleTimeString("en-US", { timeZone: "America/Los_Angeles", hour: "numeric", minute: "2-digit" });
+  const buy = /BUY (YES|NO) \((above|below) ([0-9.]+)\).* at ([0-9]+)%, ([0-9.]+) contracts/.exec(v);
+  const rate = (k: Kind) => `${KIND_RATE[k].toFixed(1)}%`;
+  const changed = was !== null && was !== is;
+  const title = changed
+    ? `${KIND_RATE[is] > KIND_RATE[was!] ? "Good" : "Bad"} change: ${KIND_NAME[was!]} → ${KIND_NAME[is]}`
+    : `${KIND_NAME[is]} held at :45`;
+  let body: string;
+  if (buy) {
+    const cost = Math.round(Number(buy[5]) * Number(buy[4]));
+    const raise = /calm raise \(owner tap\)/i.test(v) ? " · your Raise applied"
+      : /calm raise:/i.test(v) ? " · auto raise"
+      : /owner raise tap ignored/i.test(v) ? " · your Raise ignored (not Calm)" : "";
+    const dollars = cost >= 1000 ? Math.round(cost / 100).toString() : (cost / 100).toFixed(2);
+    body = `$${dollars} on ${buy[2]} $${Math.round(Number(buy[3])).toLocaleString("en-US")} at ${buy[4]}%${raise}. ${KIND_NAME[is]} wins ${rate(is)}${changed ? ` (${KIND_NAME[was!]} ${rate(was!)})` : ""}. Result at ${hour}.`;
+  } else {
+    body = `No bet this hour (${v.replace(/^hourly favourite: /i, "").slice(0, 90)}).`;
+  }
+  const r = await pushAll(title, body);
+  return out({ ok: true, title, body, ...r });
+}
+
+async function registerPush(b: { pushToken?: string; sandbox?: boolean }): Promise<Response> {
+  if (typeof b.pushToken !== "string" || !/^[0-9a-f]{64,200}$/i.test(b.pushToken)) return out({ error: "bad push token" }, 400);
+  await rpc("register_push_device", { p_token: b.pushToken.toLowerCase(), p_sandbox: b.sandbox === true });
+  return out({ ok: true, push: apnsReady() });
 }
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   problems.length = 0;
+  const job = new URL(req.url).searchParams.get("job");
+  if (job) {
+    const want = (Deno.env.get("MONEMETRICS_JOB_TOKEN") ?? "").trim();
+    if (want.length < 32 || !samePin(req.headers.get("x-job-token") ?? "", want)) return out({ error: "forbidden" }, 403);
+    try { return job === "forecast" ? await jobForecast() : job === "result" ? await jobResult() : out({ error: "unknown job" }, 400); }
+    catch (e) { return out({ error: String(e).slice(0, 200) }, 500); }
+  }
   if (req.method === "POST") {
     try { return await setOverride(req); } catch (e) { return out({ error: String(e).slice(0, 200) }, 500); }
   }
@@ -202,7 +360,7 @@ Deno.serve(async (req) => {
     balanceCents: act.balanceCents ?? 0,
     floorCents: r.balanceFloor?.cents ?? 500,
     openPositions: (act.positions ?? []).length,
-    trades: (act.history?.trades ?? []).map((t) => ({ ticker: t.ticker, side: t.side, contracts: t.contracts, boughtAtCents: t.boughtAtCents, costCents: t.costCents, profitCents: t.profitCents, openedAt: t.openedAt, closedAt: t.closedAt, how: t.how, widthPct: tradeWidth(widths.get(t.ticker.split("-T")[0]), u.nearCalm), oneTapCents: widths.get(t.ticker.split("-T")[0])?.oneTap ?? null })),
+    trades: (act.history?.trades ?? []).map((t) => ({ ticker: t.ticker, side: t.side, contracts: t.contracts, boughtAtCents: t.boughtAtCents, costCents: t.costCents, profitCents: t.profitCents, openedAt: t.openedAt, closedAt: t.closedAt, how: t.how, widthPct: tradeWidth(widths.get(t.ticker.split("-T")[0]), u.nearCalm), oneTapCents: widths.get(t.ticker.split("-T")[0])?.oneTap ?? null, raiseCents: widths.get(t.ticker.split("-T")[0])?.raise ?? null, raiseBy: widths.get(t.ticker.split("-T")[0])?.raiseBy ?? null })),
     rules: {
       series: hf.series ?? "KXBTCD",
       calmMaxWidthPct: hf.calm?.maxWidthPct ?? 0.55,
@@ -216,11 +374,13 @@ Deno.serve(async (req) => {
       calmFixedCents: u.calmFixed && Date.parse(u.calmFixed.until) > Date.now() ? u.calmFixed.cents : null,
       jumpyBand: u.jumpyBand ? { minWidthPct: u.jumpyBand.minWidthPct, maxWidthPct: u.jumpyBand.maxWidthPct, cents: u.jumpyBand.cents } : null,
       nearCalm: u.nearCalm ? { minWidthPct: u.nearCalm.minWidthPct, maxWidthPct: u.nearCalm.maxWidthPct, cents: u.nearCalm.cents } : null,
+      calmRaise: calmRaiseNow(u.calmRaise, act.history?.trades ?? [], widths, hf.series ?? "KXBTCD"),
     },
     hour,
     inPlay: withOneTap(inPlay(act.positions ?? [], hf.series ?? "KXBTCD"), widths),
     override,
     oneTapReady: pinNow().length >= 6,
+    pushReady: apnsReady(),
     problems,
   });
 });

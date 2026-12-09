@@ -713,3 +713,22 @@ shard back up to $1 from the crypto shard when it falls under 50c). Tests added.
 - The owner: "Band should be $1 not $10". rules.json hourlyFav.untilLoss.jumpyBand.cents 1000 -> 100 (jumpy hours with ladder
   width 0.7-1.2%). Band hours lost money all week (today 10 bets, 2 lost, about -$30 at $10 a bet).
 - Unchanged: calm $200, near-calm $150, other jumpy $50, $1 comeback after a loss, owner one-tap, 40% safety stop, $5 floor.
+
+## Dec 9 PM PT: calm raise by the math, automatic and by tap; taps are Raise requests (owner)
+
+- The owner: one-tap should not be a fixed size ("Keep $50" is redundant; Undo only after a tap); sizes "quantitative based
+  on confidence/probability", growing with the balance, "raise only when the math supports it", "automatically raise the bet
+  too", "the rest don't raise". Chose "Math-based" over $300 in both calm types.
+- Why (Dec 4 width study, 31-day replay, ~93c per $1, break-even ~93% won): calm 0.4-0.55% won 98.0% of 201 (trusted lower
+  bound 96.3%, z 1.282); calm under 0.4% 95.7% of 94 (lower bound 92.2%: no edge); near-calm 89.4% of 141; band 93-94% of
+  139 (lower bound ~89%); other 90% of 20. Streaks don't predict (runs test z +0.71; 94.9% won after 8+ wins).
+- rules.json hourlyFav.untilLoss.calmRaise { minWidthPct 0.4, maxWidthPct 0.55, priorWins 197, priorBets 201, z 1.282,
+  maxFraction 0.5, since 2026-12-09T20:00Z }. hourlyFavStep: a calm hour with width 0.4-0.55% bets balance x Kelly(lower
+  bound of the replay + live record, price), capped at 50% (code cap 60%, $1,000), never below the normal $200 calm bet.
+  At 93c and about $500: about 47% (~$236). Dearer prices raise less (95c: ~26%). Live bets in the band since `since` (hour
+  widths passed by the Supabase timer from hourly_log as hourWidths) move the record: wins raise the share, a loss lowers it.
+- Owner tap (monemetrics.bet_override, any row for the hour) is now a Raise request, not a size: in a calm hour under 0.4% it
+  raises to the same share; near-calm, band and other jumpy ignore it (verdict "owner raise tap ignored"). ownerOverrideCents
+  removed. The $1 comeback after a loss still wins; the 40% safety stop and the $5 floor are unchanged.
+- Note: at about $500 a lost $200+ calm bet is 40%+ of the account and trips the safety stop (already true of the $200 calm).
+- Unchanged: calm under 0.4% $200, near-calm $150, band $1, other jumpy $50.

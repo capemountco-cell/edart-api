@@ -37,8 +37,11 @@ struct BetSnapshot: Codable, Hashable {
     var deadline: Date
     var betTime: Date
     var streak: Int?
-    /// The owner's one-tap size for this buy, if set.
+    /// Set when the owner tapped Raise for this buy (the stored value is only a marker since Dec 9 PM PT, not a size).
     var overrideCents: Double? = nil
+    /// What a Raise tap would bet if the hour is plain Calm at :45 (balance x the calm raise share at 93%), when the bot has
+    /// a calm raise. Best calm hours are raised without a tap; near-calm, band and other jumpy hours ignore the tap.
+    var raiseCents: Double? = nil
     /// A short line after a tap ("Set: $200 this hour", "Wrong PIN").
     var note: String? = nil
     /// The bet bought at :45 that is waiting for its top-of-hour result (from the feed), if any.
@@ -75,31 +78,41 @@ struct BetSnapshot: Codable, Hashable {
         let name: String
         switch k {
         case .calm: name = "Calm"
+        case .calmBest: name = "Best calm"
         case .nearCalm: name = "Near-calm"
         case .band: name = "Band"
         case .other: name = "Other jumpy"
         case .none: name = "No bet"
         }
-        var snap = BetSnapshot(betCents: next.cents, kind: name, canRaise: k != .band, widthPct: width, deadline: dl, betTime: bet,
+        var snap = BetSnapshot(betCents: next.cents, kind: name, canRaise: k == .calm || k == .calmBest, widthPct: width, deadline: dl, betTime: bet,
                                streak: Analytics.streak(f.trades, series: f.rules.series))
         if let o = f.override, abs(o.closeTime.timeIntervalSince(bet.addingTimeInterval(15 * 60))) < 60 { snap.overrideCents = o.cents }
+        if let r = f.rules.calmRaise, r.share() > 0, next.mood != .comeback {
+            let normal = f.rules.calmFixedCents ?? 0
+            let c = min((f.balanceCents * r.share()).rounded(.down), 100000, f.balanceCents.rounded(.down))
+            if c > normal { snap.raiseCents = c }
+        }
         if let p = f.inPlay, p.closeTime > now { snap.placed = p }
         if let t = f.trades.filter({ $0.ticker.hasPrefix(f.rules.series + "-") }).max(by: { $0.closedAt < $1.closedAt }),
            now.timeIntervalSince(t.closedAt) < 20 * 60 { snap.lastResultCents = t.profitCents }
         return snap
     }
 
-    /// True when the owner's one-tap sets (or set) this hour's size instead of the hour-type rules.
-    var isOneTap: Bool { placed.map { $0.oneTapCents != nil } ?? (overrideCents != nil) }
+    /// True when the owner tapped Raise for this hour (or the bet in play was raised by the owner's tap).
+    var isOneTap: Bool { placed.map { $0.raiseBy == "tap" || ($0.oneTapCents != nil && $0.raiseBy == nil) } ?? raiseTapped }
 
-    /// The size that will go through: the one-tap size if set, else the rules' size.
-    var effectiveCents: Double? { overrideCents ?? betCents }
+    /// True when the owner tapped Raise for the next buy.
+    var raiseTapped: Bool { overrideCents != nil }
 
-    /// One-tap choices shown on the Live Activity and widget: bigger sizes than the rules' bet.
-    var raiseChoices: [Int] {
-        let base = Int(betCents ?? 0)
-        return [5000, 12500, 20000].filter { $0 > base }.suffix(2).map { $0 }
-    }
+    /// The size expected to go through: the Raise size when tapped and the hour looks plain Calm now, else the rules' size
+    /// (which already includes the automatic raise in best calm hours). The bot decides at :45 from the hour as it is then.
+    var effectiveCents: Double? { raiseTapped && kind == "Calm" ? (raiseCents ?? betCents) : betCents }
+
+    /// The Raise button's text: what it would bet if the hour is Calm at :45.
+    var raiseButtonText: String { raiseCents.map { "Raise if Calm · \(Format.stake($0))" } ?? "Raise if Calm" }
+
+    /// The line under a tapped Raise.
+    var raiseSetText: String { "Raise set: only if the hour is Calm at :45" }
 
     var betText: String { effectiveCents.map { Format.stake($0) } ?? "—" }
 
@@ -163,8 +176,10 @@ enum BetPhase {
 
     func detail(_ s: BetSnapshot) -> String {
         switch self {
-        case .deciding: return s.overrideCents != nil ? "One-tap" : s.kind
-        case .inPlay, .settled: return s.placed?.oneTapCents != nil ? "One-tap · " + (s.placedText ?? "") : (s.placedText ?? "")
+        case .deciding: return s.raiseTapped ? "Raise set · " + s.kind : s.kind
+        case .inPlay, .settled:
+            let tag = s.isOneTap ? "Raised by tap · " : (s.placed?.raiseBy == "auto" ? "Auto raise · " : "")
+            return tag + (s.placedText ?? "")
         case .locked: return "at \(Format.time(s.betTime))"
         }
     }

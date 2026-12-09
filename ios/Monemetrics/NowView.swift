@@ -133,8 +133,10 @@ struct NowView: View {
                     .foregroundStyle(inPlay ? Color(red: 0.02, green: 0.18, blue: 0.11) : Color(red: 0.169, green: 0.129, blue: 0.0))
                     .padding(.horizontal, 8).padding(.vertical, 4)
                     .background(accent, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                if inPlay ? s.placed?.oneTapCents != nil : s.overrideCents != nil {
-                    Chip(text: OneTapBadge.text, tone: .tap, icon: OneTapBadge.icon)
+                if s.isOneTap {
+                    Chip(text: inPlay ? "Raised by tap" : "Raise set", tone: .tap, icon: OneTapBadge.icon)
+                } else if inPlay && s.placed?.raiseBy == "auto" {
+                    Chip(text: "Auto raise", tone: .up, icon: "arrow.up.circle.fill")
                 }
                 Spacer()
                 Text(inPlay ? "Bought \(Format.time(s.resultTime.addingTimeInterval(-900)))" : "Bet at \(Format.time(s.betTime))")
@@ -151,7 +153,7 @@ struct NowView: View {
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(inPlay ? (s.placedText ?? "") : s.kind + (s.widthPct.map { " · " + Format.pct2($0) } ?? ""))
                         .font(.footnote).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
-                    Text(inPlay ? Format.stake(((s.placed?.costCents ?? 0) / 100).rounded() * 100) : (s.overrideCents == nil ? "~" : "") + s.betText)
+                    Text(inPlay ? Format.stake(((s.placed?.costCents ?? 0) / 100).rounded() * 100) : "~" + s.betText)
                         .font(.system(size: 36, weight: .bold, design: .rounded)).monospacedDigit()
                         .foregroundStyle(Theme.text)
                 }
@@ -185,8 +187,8 @@ struct NowView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 6) {
                             Text("\(Format.time(t.openedAt)) · \(kindName(t))")
-                            if t.isOneTap {
-                                Label(OneTapBadge.text, systemImage: OneTapBadge.icon)
+                            if t.isOneTap || t.isRaised {
+                                Label(t.raiseBy == "auto" ? "Auto raise" : OneTapBadge.text, systemImage: t.raiseBy == "auto" ? "arrow.up.circle.fill" : OneTapBadge.icon)
                                     .font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
                             }
                         }
@@ -210,6 +212,7 @@ struct NowView: View {
         guard let r = model.feed?.rules else { return "" }
         switch Analytics.hourKind(widthPct: t.widthPct, rules: r) {
         case .calm: return "Calm"
+        case .calmBest: return "Best calm"
         case .nearCalm: return "Near-calm"
         case .band: return "Band"
         case .other, .none: return "Other jumpy"

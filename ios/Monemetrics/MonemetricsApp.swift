@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct MonemetricsApp: App {
+    @UIApplicationDelegateAdaptor(PushDelegate.self) private var push
     @State private var model = AppModel()
     @Environment(\.scenePhase) private var phase
 

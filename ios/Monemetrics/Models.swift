@@ -28,6 +28,9 @@ struct InPlay: Codable, Equatable, Hashable {
     var closeTime: Date
     /// The owner's one-tap size (cents) when the one-tap set this bet, from the bot's own log; nil when the rules sized it.
     var oneTapCents: Double? = nil
+    /// The calm raise size (cents) when the bot raised this bet, and who raised it: "auto" (the math) or "tap" (the owner).
+    var raiseCents: Double? = nil
+    var raiseBy: String? = nil
 }
 
 struct BetOverride: Codable, Equatable {
@@ -49,8 +52,12 @@ struct Trade: Codable, Equatable, Hashable, Identifiable {
     var widthPct: Double? = nil
     /// The owner's one-tap size (cents) when the one-tap set this bet, from the bot's own log; nil when the rules sized it.
     var oneTapCents: Double? = nil
+    /// The calm raise size (cents) when the bot raised this bet, and who raised it: "auto" (the math) or "tap" (the owner).
+    var raiseCents: Double? = nil
+    var raiseBy: String? = nil
 
     var isOneTap: Bool { oneTapCents != nil }
+    var isRaised: Bool { raiseCents != nil }
 
     var id: String { "\(ticker)|\(openedAt.timeIntervalSince1970)" }
     var won: Bool { profitCents > 0 }
@@ -72,6 +79,20 @@ struct Rules: Codable, Equatable {
     struct CalmBand: Codable, Equatable { var minWidthPct: Double; var maxWidthPct: Double; var maxCents: Double }
     struct JumpyBand: Codable, Equatable { var minWidthPct: Double; var maxWidthPct: Double; var cents: Double }
     struct NearCalm: Codable, Equatable { var minWidthPct: Double; var maxWidthPct: Double; var cents: Double }
+    /// The bot's calm raise (Dec 9 PM PT): calm hours with a width in [minWidthPct, maxWidthPct) bet the Kelly share on the
+    /// trusted win rate (31-day replay + live bets); `shareAt` is that share of the balance at buy prices 92-95%.
+    struct CalmRaise: Codable, Equatable {
+        var minWidthPct: Double
+        var maxWidthPct: Double
+        var wins: Int
+        var bets: Int
+        var liveWins: Int
+        var liveBets: Int
+        var trustedPct: Double
+        var shareAt: [String: Double]
+        /// The share of the balance at a buy price (the bets usually cost 92-95%; 93% when unknown).
+        func share(atPrice p: Int = 93) -> Double { shareAt[String(min(max(p, 92), 95))] ?? 0 }
+    }
 
     var series: String
     var calmMaxWidthPct: Double
@@ -88,6 +109,8 @@ struct Rules: Codable, Equatable {
     var calmFixedCents: Double? = nil
     /// Jumpy hours just above the calm cutoff bet this fixed amount (the bot's nearCalm rule, Dec 8).
     var nearCalm: NearCalm? = nil
+    /// The calm raise, when the bot has one.
+    var calmRaise: CalmRaise? = nil
 }
 
 struct Hour: Codable, Equatable {

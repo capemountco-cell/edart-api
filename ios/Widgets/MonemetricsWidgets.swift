@@ -51,30 +51,29 @@ struct BetProvider: TimelineProvider {
 
 // MARK: Pieces
 
-/// One-tap size buttons (run SetBetIntent in the app's process; the server takes taps until :44).
+/// One Raise button (runs SetBetIntent in the app's process; the server takes taps until :44). Undo shows only after a tap.
 private struct TapRow: View {
     var snap: BetSnapshot
     var locked: Bool
     var body: some View {
         if locked {
             Text("Locked: goes through at \(Format.time(snap.betTime))").font(.caption).foregroundStyle(W.faint)
-        } else {
+        } else if snap.raiseTapped {
             HStack(spacing: 6) {
-                ForEach(snap.raiseChoices, id: \.self) { c in
-                    Button(intent: SetBetIntent(cents: c)) {
-                        Text(Format.stake(Double(c))).font(.subheadline.weight(.bold)).frame(maxWidth: .infinity, minHeight: 34)
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(snap.overrideCents == Double(c) ? W.onYellow : .white)
-                    .background(snap.overrideCents == Double(c) ? W.yellow : W.card, in: RoundedRectangle(cornerRadius: 9))
-                }
+                Text(snap.raiseSetText).font(.caption.weight(.semibold)).foregroundStyle(W.yellow)
+                    .lineLimit(2).minimumScaleFactor(0.8).frame(maxWidth: .infinity, alignment: .leading)
                 Button(intent: SetBetIntent(cents: 0)) {
-                    Text(snap.overrideCents == nil ? "Keep \(Format.stake(snap.betCents ?? 0))" : "Undo").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 34)
+                    Text("Undo").font(.subheadline.weight(.semibold)).frame(minWidth: 70, minHeight: 34)
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(.white)
+                .buttonStyle(.plain).foregroundStyle(.white)
                 .background(W.card, in: RoundedRectangle(cornerRadius: 9))
             }
+        } else {
+            Button(intent: SetBetIntent(cents: 1)) {
+                Text(snap.raiseButtonText).font(.subheadline.weight(.bold)).frame(maxWidth: .infinity, minHeight: 34)
+            }
+            .buttonStyle(.plain).foregroundStyle(.white)
+            .background(W.card, in: RoundedRectangle(cornerRadius: 9))
         }
     }
 }
@@ -82,7 +81,7 @@ private struct TapRow: View {
 /// "One-tap": the owner's one-tap set this hour's size, not the hour-type rules.
 private struct OneTapMark: View {
     var body: some View {
-        Label("One-tap", systemImage: "hand.tap.fill")
+        Label("Raised", systemImage: "hand.tap.fill")
             .font(.caption2.weight(.bold)).foregroundStyle(.white)
             .padding(.horizontal, 6).padding(.vertical, 3)
             .background(Color.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
@@ -249,7 +248,7 @@ struct BetLiveActivity: Widget {
                     VStack(alignment: .leading) {
                         HStack(spacing: 3) {
                             if s.isOneTap && live { Image(systemName: "hand.tap.fill") }
-                            Text(s.isOneTap && live ? "One-tap" : phase == .deciding ? s.kind : phase == .locked ? "Locked" : "In play")
+                            Text(s.isOneTap && live ? "Raised" : phase == .deciding ? s.kind : phase == .locked ? "Locked" : "In play")
                         }.font(.caption).foregroundStyle(W.faint)
                         Text(live ? size : "Done").font(.title3.weight(.heavy))
                     }

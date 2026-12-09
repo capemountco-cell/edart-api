@@ -57,6 +57,9 @@ const Body = z.object({
   approve: z.object({ ticker: z.string(), outcome: z.enum(["yes", "no"]), action: z.enum(["buy", "sell"]) }).optional(),
   /** The owner's one-tap money-maker size for the hour closing at closeSec (Supabase timer only; read from monemetrics.bet_override). */
   betOverride: z.object({ closeSec: z.number().int().min(0), cents: z.number().int().min(100).max(20000) }).optional(),
+  /** Recent money-maker hours' ladder widths by event ticker (Supabase timer only, around :45; from public.hourly_log): lets the
+   * calm raise count live wins in its width band. */
+  hourWidths: z.record(z.string().max(40), z.number().min(0).max(100)).optional(),
 });
 
 function safeEqual(a: string, b: string) {
@@ -233,7 +236,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
             ? Promise.all(cfAll.map((c) => closeFavStep(creds, now, c, { blocked, held: [...held0], trades: ledger.trades }).catch((e: unknown) => ["close favourite error: " + message(e)]))).then((r) => { const f = r.flatMap((x) => x ?? []); return f.length ? f : null; })
             : Promise.resolve(null);
           const favP = fromRunner
-            ? recentTrades(creds, RULES.drawdownStop?.days ?? 7).catch(() => [] as Trade[]).then((recent) => hourlyFavStep(creds, now, FAV, { balanceCents: balance, trades: mergeTrades(recent, ledger.trades), blocked, held: [...held0], override: fromRunner ? body.betOverride ?? null : null })).catch((e: unknown) => ({ verdict: `hourly favourite error: ${message(e)}` }))
+            ? recentTrades(creds, RULES.drawdownStop?.days ?? 7).catch(() => [] as Trade[]).then((recent) => hourlyFavStep(creds, now, FAV, { balanceCents: balance, trades: mergeTrades(recent, ledger.trades), blocked, held: [...held0], override: fromRunner ? body.betOverride ?? null : null, widths: fromRunner ? body.hourWidths ?? null : null })).catch((e: unknown) => ({ verdict: `hourly favourite error: ${message(e)}` }))
             : Promise.resolve(null);
           // Loss-cut grace timers survive between steps (each step may run on a fresh server instance).
           const timerKeys = [...held].flatMap(([t, p]) => { const k = `${t}|${p.side}|${p.contracts}|${Math.round(p.entryCents * 100)}`; return [k, `${k}|held`]; });

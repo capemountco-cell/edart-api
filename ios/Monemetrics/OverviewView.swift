@@ -162,11 +162,11 @@ struct OverviewView: View {
                     Text(hourLine(k)).font(.subheadline).lineLimit(1).minimumScaleFactor(0.85)
                     Spacer(minLength: 4)
                     if let adv {
-                        Text(adv.ok ? "Can raise" : "Don't raise")
+                        Text(adv.label == "Auto" ? "Raised automatically" : (adv.label == "Tap" ? "Raise only if you tap" : "Don't raise"))
                             .font(.caption.weight(.bold))
-                            .foregroundStyle(adv.ok ? Color(red: 0.498, green: 0.878, blue: 0.651) : Color(red: 1.0, green: 0.851, blue: 0.627))
+                            .foregroundStyle(adv.label != "No" ? Color(red: 0.498, green: 0.878, blue: 0.651) : Color(red: 1.0, green: 0.851, blue: 0.627))
                             .padding(.horizontal, 8).padding(.vertical, 3)
-                            .background(adv.ok ? Color(red: 0.090, green: 0.239, blue: 0.153) : Color(red: 0.227, green: 0.165, blue: 0.071), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            .background(adv.label != "No" ? Color(red: 0.090, green: 0.239, blue: 0.153) : Color(red: 0.227, green: 0.165, blue: 0.071), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                     }
                 }
                 .padding(.horizontal, 10).padding(.vertical, 8)
@@ -192,7 +192,7 @@ struct OverviewView: View {
 
     private var typeTable: some View {
         let rules = model.feed?.rules
-        let kinds: [Analytics.HourKind] = rules?.nearCalm == nil ? [.calm, .band, .other] : [.calm, .nearCalm, .band, .other]
+        let kinds = Analytics.listedKinds(rules)
         let today = model.kindsToday
         let now = model.hourKindNow.map { $0 == .none ? Analytics.HourKind.other : $0 }
         return VStack(alignment: .leading, spacing: 2) {
@@ -209,7 +209,10 @@ struct OverviewView: View {
                 let on = k == now
                 let adv = model.raiseAdvice(k)
                 let bets = d?.bets ?? 0
-                let detail = bets == 0 ? "No bets yet" : ((d?.losses ?? 0) == 0 ? "\(d?.wins ?? 0) of \(bets) won" : "\(bets) bets · \(d?.losses ?? 0) lost")
+                // Dec 9 PM PT (the owner): each type shows its win rate (31-day replay) first, then today.
+                let rate = Analytics.replayWinPct(k).map { String(format: "%.1f%% win rate", $0) }
+                let todayText = bets == 0 ? nil : ((d?.losses ?? 0) == 0 ? "\(d?.wins ?? 0) of \(bets) today" : "\(bets) today · \(d?.losses ?? 0) lost")
+                let detail = [rate, todayText].compactMap { $0 }.joined(separator: " · ")
                 Button { tab = .bets } label: {
                     HStack(spacing: 6) {
                         HStack(spacing: 8) {
@@ -223,7 +226,7 @@ struct OverviewView: View {
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        Text(rules.flatMap { Analytics.betCents(for: k, rules: $0) }.map(Format.stake) ?? "—")
+                        Text(rules.flatMap { Analytics.betCents(for: k, rules: $0, balanceCents: model.feed?.balanceCents) }.map(Format.stake) ?? "—")
                             .font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.text)
                             .frame(width: 56, alignment: .trailing)
                         Text(bets == 0 ? "—" : Format.money(d?.profitCents ?? 0))
@@ -231,7 +234,7 @@ struct OverviewView: View {
                             .foregroundStyle(bets == 0 ? Theme.muted : Theme.moneyText(d?.profitCents ?? 0))
                             .lineLimit(1).minimumScaleFactor(0.7)
                             .frame(width: 66, alignment: .trailing)
-                        Text(adv == nil ? "—" : (adv!.ok ? "Yes" : "No"))
+                        Text(adv?.label ?? "—")
                             .font(.caption.weight(.bold))
                             .foregroundStyle(adv?.ok == true ? Theme.upText : Theme.text.opacity(0.7))
                             .padding(.horizontal, 8).padding(.vertical, 3)
@@ -298,6 +301,7 @@ struct OverviewView: View {
         let w = model.feed?.hour?.widthPct.map { " (width \(Format.pct2($0)))" } ?? ""
         switch k {
         case .calm: return "This hour is calm\(w)"
+        case .calmBest: return "This hour is best calm\(w)"
         case .nearCalm: return "This hour is near-calm\(w)"
         case .band: return "This hour is a band hour\(w)"
         case .other, .none: return "This hour is jumpy\(w)"
@@ -324,7 +328,7 @@ struct OverviewView: View {
     private func lossWarning(_ k: Analytics.HourKind, period: String, row: Analytics.HourMixRow, cents: Double) -> some View {
         let name = k == .other ? "Other jumpy" : shortName(k)
         let won = row.winPct.map { " won \(Format.pct1($0)) and" } ?? ""
-        let stake = model.feed.flatMap { Analytics.betCents(for: k, rules: $0.rules) }.map { " The bet is held at \(Format.stake($0))." } ?? ""
+        let stake = model.feed.flatMap { Analytics.betCents(for: k, rules: $0.rules, balanceCents: $0.balanceCents) }.map { " The bet is held at \(Format.stake($0))." } ?? ""
         return HStack(alignment: .top, spacing: 10) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .foregroundStyle(Color(red: 0.961, green: 0.710, blue: 0.337))
@@ -349,6 +353,7 @@ struct OverviewView: View {
     private func shortName(_ k: Analytics.HourKind) -> String {
         switch k {
         case .calm: return "Calm"
+        case .calmBest: return "Best calm"
         case .nearCalm: return "Near-calm"
         case .band: return "Band"
         case .other: return "Other"
@@ -364,7 +369,7 @@ struct OverviewView: View {
             VStack(spacing: 0) {
                 ForEach(Array(rows.enumerated()), id: \.element.id) { i, d in
                     Button { tab = .bets } label: {
-                        KindRow(day: d, betCents: model.feed.flatMap { Analytics.betCents(for: d.kind, rules: $0.rules) }, losesMoney: losesMoney(d.kind))
+                        KindRow(day: d, betCents: model.feed.flatMap { Analytics.betCents(for: d.kind, rules: $0.rules, balanceCents: $0.balanceCents) }, losesMoney: losesMoney(d.kind))
                     }
                     .buttonStyle(.plain)
                     if i < rows.count - 1 { Divider().padding(.leading, 44) }
@@ -430,7 +435,7 @@ struct OverviewView: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(days.enumerated()), id: \.element.id) { i, d in
                 let loses = d.bets > 0 && d.profitCents < 0
-                let stake = model.feed.flatMap { Analytics.betCents(for: d.kind, rules: $0.rules) }
+                let stake = model.feed.flatMap { Analytics.betCents(for: d.kind, rules: $0.rules, balanceCents: $0.balanceCents) }
                 let name = d.kind == .other ? "Other jumpy" : shortName(d.kind)
                 let detail = d.bets == 0 ? "No bets yet" : (d.losses == 0 ? "\(d.wins) of \(d.bets) won" : "\(d.bets) bet\(d.bets == 1 ? "" : "s") · \(d.losses) lost")
                 VStack(alignment: .leading, spacing: 4) {
@@ -524,7 +529,7 @@ struct OverviewView: View {
     }
 
     private func mixRow(_ r: Analytics.HourMixRow, loses: Bool) -> some View {
-        let stake = model.feed.flatMap { Analytics.betCents(for: r.kind, rules: $0.rules) }
+        let stake = model.feed.flatMap { Analytics.betCents(for: r.kind, rules: $0.rules, balanceCents: $0.balanceCents) }
         let detail: String = r.kind == .none
             ? String(format: "%.1fh a day · no strike at 90–95%%", r.hoursPerDay)
             : String(format: "%.1fh a day", r.hoursPerDay) + (r.winPct.map { " · \(Format.pct1($0)) won" } ?? "")
@@ -563,7 +568,7 @@ struct OverviewView: View {
         if let w = r.winPct, w < 100 {
             s += " About 1 in \(Int((100 / (100 - w)).rounded())) of these bets loses, and each loss wipes out many wins."
         }
-        if let stake = model.feed.flatMap({ Analytics.betCents(for: r.kind, rules: $0.rules) }) {
+        if let stake = model.feed.flatMap({ Analytics.betCents(for: r.kind, rules: $0.rules, balanceCents: $0.balanceCents) }) {
             s += " That's why it bets \(Format.stake(stake))."
         }
         return s
@@ -602,7 +607,7 @@ struct OverviewView: View {
             }
             .font(.caption2).foregroundStyle(Theme.muted)
             HStack(spacing: 14) {
-                ForEach(model.feed?.rules.nearCalm == nil ? [Analytics.HourKind.calm, .band, .other, .none] : [.calm, .nearCalm, .band, .other, .none]) { k in
+                ForEach(Analytics.listedKinds(model.feed?.rules) + [.none]) { k in
                     HStack(spacing: 6) {
                         RoundedRectangle(cornerRadius: 3).fill(Theme.kindColor(k)).frame(width: 10, height: 10)
                         Text(k == .other ? "Other jumpy" : shortName(k))
@@ -652,6 +657,7 @@ struct KindRow: View {
     private var title: String {
         switch day.kind {
         case .calm: return "Calm"
+        case .calmBest: return "Best calm"
         case .nearCalm: return "Near-calm"
         case .band: return "Band"
         case .other, .none: return "Other jumpy"
@@ -725,21 +731,28 @@ struct OneTapRow: View {
             } else if Date() >= snap.deadline {
                 Text("Locked: the \(Format.time(snap.betTime)) bet goes through at \(snap.betText)").font(.footnote).foregroundStyle(Color.white.opacity(0.72))
             } else {
-                Text("ONE TAP · THIS BET ONLY").font(.caption.weight(.semibold)).foregroundStyle(Color.white.opacity(0.6))
-                HStack(spacing: 8) {
-                    ForEach(snap.raiseChoices, id: \.self) { c in
-                        Button { Task { await send(c) } } label: {
-                            Text(Format.stake(Double(c))).font(.subheadline.weight(.bold)).frame(maxWidth: .infinity, minHeight: 44)
-                                .foregroundStyle(snap.overrideCents == Double(c) ? Theme.ink : .white)
-                                .background(snap.overrideCents == Double(c) ? Theme.nowRing : Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                // Dec 9 PM PT (the owner): one Raise button; Undo only after a tap. Best calm hours raise by themselves.
+                Text("RAISE · THIS BET ONLY").font(.caption.weight(.semibold)).foregroundStyle(Color.white.opacity(0.6))
+                Group {
+                    if snap.raiseTapped {
+                        HStack(spacing: 8) {
+                            Text(snap.raiseSetText).font(.footnote.weight(.semibold)).foregroundStyle(Theme.nowRing)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Button { Task { await send(0) } } label: {
+                                Text("Undo").font(.subheadline.weight(.semibold)).frame(minWidth: 80, minHeight: 44)
+                                    .foregroundStyle(.white).background(Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    } else {
+                        Button { Task { await send(1) } } label: {
+                            Text(snap.raiseButtonText).font(.subheadline.weight(.bold)).frame(maxWidth: .infinity, minHeight: 44)
+                                .foregroundStyle(.white).background(Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         }
                         .buttonStyle(.plain)
+                        Text("Best calm hours raise automatically. Near-calm, Band and Other jumpy never raise.")
+                            .font(.caption).foregroundStyle(Color.white.opacity(0.6))
                     }
-                    Button { Task { await send(0) } } label: {
-                        Text(snap.overrideCents == nil ? "Keep" : "Undo").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44)
-                            .foregroundStyle(.white).background(Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
                 }
                 .disabled(busy)
             }
@@ -758,7 +771,10 @@ struct OneTapRow: View {
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { showPin = false } }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Save") { OneTapPIN.set(pin.trimmingCharacters(in: .whitespaces)); hasPin = OneTapPIN.get() != nil; pin = ""; showPin = false }
+                        Button("Save") {
+                            OneTapPIN.set(pin.trimmingCharacters(in: .whitespaces)); hasPin = OneTapPIN.get() != nil; pin = ""; showPin = false
+                            UIApplication.shared.registerForRemoteNotifications() // registers the :45 push with the new PIN
+                        }
                             .disabled(pin.count < 6)
                     }
                 }
@@ -771,7 +787,7 @@ struct OneTapRow: View {
         busy = true
         defer { busy = false }
         switch await OneTapClient.send(cents: cents) {
-        case .success(let c): note = c.map { "Set: \(Format.stake($0)) for the \(Format.time(snap.betTime)) bet" } ?? "Back to the normal size"
+        case .success(let c): note = c == nil ? "Raise undone: the \(Format.time(snap.betTime)) bet follows the hour" : "Raise set for the \(Format.time(snap.betTime)) bet: only if the hour is Calm at :45"
         case .failure(let e):
             note = e.localizedDescription
             if note == "Wrong PIN" { OneTapPIN.set(nil); hasPin = false }
