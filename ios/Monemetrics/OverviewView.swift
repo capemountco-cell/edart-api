@@ -721,42 +721,45 @@ struct OneTapRow: View {
     @State private var note: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             if !hasPin {
                 Button { showPin = true } label: {
-                    Text("Set up one-tap raise").font(.subheadline.weight(.bold)).frame(maxWidth: .infinity, minHeight: 44)
-                        .foregroundStyle(Theme.text).background(Theme.nowRing, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    Text("Set up one-tap raise").font(.body.weight(.bold)).frame(maxWidth: .infinity, minHeight: 52)
+                        .foregroundStyle(.black).background(Theme.upText, in: Capsule())
                 }
                 .buttonStyle(.plain)
             } else if Date() >= snap.deadline {
-                Text("Locked: the \(Format.time(snap.betTime)) bet goes through at \(snap.betText)").font(.footnote).foregroundStyle(Color.white.opacity(0.72))
+                Text("Locked: the \(Format.time(snap.betTime)) bet goes through at \(snap.betText)").font(.footnote).foregroundStyle(Theme.muted)
             } else {
                 // Dec 9 PM PT (the owner): one Raise button; Undo only after a tap. Best calm hours raise by themselves.
-                Text("RAISE · THIS BET ONLY").font(.caption.weight(.semibold)).foregroundStyle(Color.white.opacity(0.6))
                 Group {
                     if snap.raiseTapped {
                         HStack(spacing: 8) {
-                            Text(snap.raiseSetText).font(.footnote.weight(.semibold)).foregroundStyle(Theme.nowRing)
+                            Label(snap.raiseSetText, systemImage: "checkmark.circle.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.upText)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             Button { Task { await send(0) } } label: {
-                                Text("Undo").font(.subheadline.weight(.semibold)).frame(minWidth: 80, minHeight: 44)
-                                    .foregroundStyle(.white).background(Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                Text("Undo").font(.body.weight(.semibold)).frame(minWidth: 88, minHeight: 48)
+                                    .foregroundStyle(Theme.text).background(Theme.raised, in: Capsule())
+                                    .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 1))
                             }
                             .buttonStyle(.plain)
                         }
                     } else {
                         Button { Task { await send(1) } } label: {
-                            Text(snap.raiseButtonText).font(.subheadline.weight(.bold)).frame(maxWidth: .infinity, minHeight: 44)
-                                .foregroundStyle(.white).background(Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            Text("Raise if Calm at \(Format.time(snap.betTime))").font(.body.weight(.bold)).frame(maxWidth: .infinity, minHeight: 52)
+                                .foregroundStyle(Theme.upText)
+                                .overlay(Capsule().strokeBorder(Theme.upText, lineWidth: 1.5))
+                                .contentShape(Capsule())
                         }
                         .buttonStyle(.plain)
-                        Text("Best calm hours raise automatically. Near-calm, Band and Other jumpy never raise.")
-                            .font(.caption).foregroundStyle(Color.white.opacity(0.6))
+                        .accessibilityHint("Only counts if the hour is Calm at \(Format.time(snap.betTime)). Best calm hours raise on their own.")
+                        Text("The type is decided at \(Format.time(snap.betTime)). A raise applies only if the hour is Calm then; Best calm hours raise on their own.")
+                            .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 .disabled(busy)
             }
-            if let note { Text(note).font(.footnote).foregroundStyle(Color.white.opacity(0.8)) }
+            if let note { Text(note).font(.footnote).foregroundStyle(Theme.light) }
         }
         .sheet(isPresented: $showPin) {
             NavigationStack {

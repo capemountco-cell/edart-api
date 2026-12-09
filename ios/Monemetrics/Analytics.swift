@@ -287,11 +287,11 @@ enum Analytics {
     /// Calm split by width (under 0.4%: 94 bets; 0.4-0.55%: 201) and jumpy split into near-calm (0.55-0.7%: 141 bets),
     /// band (0.7-1.2%: 139) and other (1.2%+: 20), as the Dec 6 width study counted them.
     static let hourMix: [HourMixRow] = [
-        HourMixRow(kind: .calm, hoursPerDay: 3.0, betShare: 0.157, winPct: 95.7, centsPerDollar: 1.5),
+        HourMixRow(kind: .calm, hoursPerDay: 3.1, betShare: 0.157, winPct: 95.7, centsPerDollar: 1.5),
         HourMixRow(kind: .calmBest, hoursPerDay: 6.5, betShare: 0.336, winPct: 98.0, centsPerDollar: 4.6),
         HourMixRow(kind: .nearCalm, hoursPerDay: 4.5, betShare: 0.235, winPct: 89.4, centsPerDollar: -4.8),
         HourMixRow(kind: .band, hoursPerDay: 4.5, betShare: 0.232, winPct: 93.5, centsPerDollar: -0.6),
-        HourMixRow(kind: .other, hoursPerDay: 0.6, betShare: 0.033, winPct: 90.0, centsPerDollar: -4.1),
+        HourMixRow(kind: .other, hoursPerDay: 0.7, betShare: 0.033, winPct: 90.0, centsPerDollar: -4.1),
         HourMixRow(kind: .none, hoursPerDay: 4.7, betShare: nil, winPct: nil, centsPerDollar: nil),
     ]
 
@@ -327,7 +327,7 @@ enum Analytics {
         let start = now.addingTimeInterval(-Double(days) * 86400)
         var seen = Set<String>()
         var count: [HourKind: Int] = [:], wins: [HourKind: Int] = [:], profit: [HourKind: Double] = [:], cost: [HourKind: Double] = [:]
-        var byHour = Array(repeating: [0, 0, 0, 0], count: 24)
+        var byHour = Array(repeating: [0, 0, 0, 0, 0], count: 24)
         let cal = calendar
         for t in trades.sorted(by: { $0.openedAt < $1.openedAt }) where isMoneyMaker(t, series: rules.series) && t.openedAt >= start {
             guard let w = t.widthPct else { continue }
@@ -339,7 +339,8 @@ enum Analytics {
             count[k, default: 0] += 1
             if t.won { wins[k, default: 0] += 1 }
             let h = cal.component(.hour, from: t.openedAt)
-            if let i = [HourKind.calm, .band, .other, .nearCalm].firstIndex(of: k == .calmBest ? .calm : k) { byHour[h][i] += 1 }
+            // Columns: calm, band, other, near-calm, best calm (Dec 9 PM PT: best calm gets its own colour in the strip).
+            if let i = [HourKind.calm, .band, .other, .nearCalm, .calmBest].firstIndex(of: k) { byHour[h][i] += 1 }
         }
         let total = count.values.reduce(0, +)
         let d = Double(max(days, 1))
