@@ -707,3 +707,9 @@ shard back up to $1 from the crypto shard when it falls under 50c). Tests added.
   validator raised to 15000.
 - Unchanged: calm $200, band $10, other jumpy $50, jumpy-chase $10 cap, $1 comeback after a loss, owner one-tap,
   40% safety stop, $5 floor.
+
+## Dec 8 11:46 PM PT: band hours $10 -> $1 (owner)
+
+- The owner: "Band should be $1 not $10". rules.json hourlyFav.untilLoss.jumpyBand.cents 1000 -> 100 (jumpy hours with ladder
+  width 0.7-1.2%). Band hours lost money all week (today 10 bets, 2 lost, about -$30 at $10 a bet).
+- Unchanged: calm $200, near-calm $150, other jumpy $50, $1 comeback after a loss, owner one-tap, 40% safety stop, $5 floor.
