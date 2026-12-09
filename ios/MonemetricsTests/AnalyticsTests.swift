@@ -79,7 +79,7 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(f.inPlay?.oneTapCents, 12500)
         var snap = BetSnapshot.make(feed: f, now: d("2026-12-09T15:50:00Z"))
         XCTAssertTrue(snap.isOneTap)
-        XCTAssertTrue(BetPhase(snap, stale: false).detail(snap).hasPrefix("One-tap"))
+        XCTAssertTrue(BetPhase(snap, stale: false).detail(snap).hasPrefix("Raised by tap"))
         snap.placed?.oneTapCents = nil
         XCTAssertFalse(snap.isOneTap)
     }

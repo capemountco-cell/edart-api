@@ -287,11 +287,11 @@ enum Analytics {
     /// Calm split by width (under 0.4%: 94 bets; 0.4-0.55%: 201) and jumpy split into near-calm (0.55-0.7%: 141 bets),
     /// band (0.7-1.2%: 139) and other (1.2%+: 20), as the Dec 6 width study counted them.
     static let hourMix: [HourMixRow] = [
-        HourMixRow(kind: .calm, hoursPerDay: 3.0, betShare: 0.157, winPct: 95.7, centsPerDollar: 1.5),
+        HourMixRow(kind: .calm, hoursPerDay: 3.1, betShare: 0.157, winPct: 95.7, centsPerDollar: 1.5),
         HourMixRow(kind: .calmBest, hoursPerDay: 6.5, betShare: 0.336, winPct: 98.0, centsPerDollar: 4.6),
         HourMixRow(kind: .nearCalm, hoursPerDay: 4.5, betShare: 0.235, winPct: 89.4, centsPerDollar: -4.8),
         HourMixRow(kind: .band, hoursPerDay: 4.5, betShare: 0.232, winPct: 93.5, centsPerDollar: -0.6),
-        HourMixRow(kind: .other, hoursPerDay: 0.6, betShare: 0.033, winPct: 90.0, centsPerDollar: -4.1),
+        HourMixRow(kind: .other, hoursPerDay: 0.7, betShare: 0.033, winPct: 90.0, centsPerDollar: -4.1),
         HourMixRow(kind: .none, hoursPerDay: 4.7, betShare: nil, winPct: nil, centsPerDollar: nil),
     ]
 
