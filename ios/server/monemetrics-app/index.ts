@@ -139,6 +139,24 @@ async function overrideNow(): Promise<{ closeTime: string; cents: number } | nul
   }
 }
 
+// The money-maker bet that is open right now (bought at :45, settles at the top of the hour), from the bot's Kalshi
+// positions: the app shows it on the Live Activity until the result is in, instead of a finished countdown.
+function inPlay(positions: unknown[], series: string): { ticker: string; side: string; strike: number | null; contracts: number; costCents: number; priceCents: number | null; closeTime: string } | null {
+  // Only between the :45 buy and the close; a position still listed after :00 is last hour's, waiting to settle.
+  if (new Date().getUTCMinutes() < 45) return null;
+  for (const raw of positions as { ticker?: string; position_fp?: string | number; position?: number; market_exposure_dollars?: string | number }[]) {
+    if (!raw?.ticker?.startsWith(`${series}-`)) continue;
+    const n = Number(raw.position_fp ?? raw.position ?? 0);
+    if (!Number.isFinite(n) || n === 0) continue;
+    const cost = Math.round(Number(raw.market_exposure_dollars ?? 0) * 100);
+    const m = /-T([0-9.]+)$/.exec(raw.ticker);
+    const top = new Date(); top.setUTCMinutes(0, 0, 0);
+    return { ticker: raw.ticker, side: n > 0 ? "above" : "below", strike: m ? Math.round(Number(m[1])) : null, contracts: Math.abs(n), costCents: cost,
+      priceCents: cost > 0 ? Math.round(cost / Math.abs(n)) : null, closeTime: new Date(top.getTime() + 3600e3).toISOString() };
+  }
+  return null;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   problems.length = 0;
@@ -177,6 +195,7 @@ Deno.serve(async (req) => {
       nearCalm: u.nearCalm ? { minWidthPct: u.nearCalm.minWidthPct, maxWidthPct: u.nearCalm.maxWidthPct, cents: u.nearCalm.cents } : null,
     },
     hour,
+    inPlay: inPlay(act.positions ?? [], hf.series ?? "KXBTCD"),
     override,
     oneTapReady: PIN.length >= 6,
     problems,
