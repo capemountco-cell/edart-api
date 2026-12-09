@@ -1,6 +1,8 @@
-// Supabase Edge Function "monemetrics-app": the read-only data feed for the Monemetrics iOS app.
+// Supabase Edge Function "monemetrics-app": the data feed for the Monemetrics iOS app, plus the owner's one-tap bet size.
 // The app calls it with the project's public anon key; no Kalshi keys or other secrets ever reach the phone.
 // Sources: the bot's own activity and health endpoints (server side) and Kalshi's public market data (this hour's ladder width).
+// POST {pin, cents} sets the money-maker size for the next buy (monemetrics.bet_override, read by the Supabase timer and passed
+// to the bot); the PIN is the owner's own secret MONEMETRICS_PIN on this function, never in the app or the repo.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
 const BOT = "https://edart-api.lovable.app";
@@ -8,7 +10,11 @@ const KALSHI = "https://api.elections.kalshi.com/trade-api/v2";
 const UA = { "User-Agent": "monemetrics-app/1.0" };
 // The bot's read-only diagnostics token (same value as the bot's EDART_DIAG_TOKEN), kept as a Supabase function secret.
 const DIAG = Deno.env.get("EDART_DIAG_TOKEN") ?? "";
+const PIN = Deno.env.get("MONEMETRICS_PIN") ?? "";
+const SB_URL = Deno.env.get("SUPABASE_URL") ?? "";
+const SB_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, apikey, content-type" };
+const out = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" } });
 
 type Trade = { ticker: string; coin?: string; side: string; contracts: number; boughtAtCents: number; soldAtCents?: number; costCents: number; proceedsCents?: number; feesCents?: number; profitCents: number; openedAt: string; closedAt: string; how: string; tier?: string };
 type Market = { event_ticker: string; close_time: string; floor_strike?: number; strike_type?: string; yes_bid_dollars?: string; yes_ask_dollars?: string };
@@ -63,12 +69,11 @@ async function hourNow() {
 // The bot's hour log (public.hourly_log, filled once a minute from its own responses): the ladder width it saw when it
 // bet each hour. Read with the function's service role; the app only sees the width attached to each trade.
 async function hourWidths(): Promise<Map<string, number>> {
-  const url = Deno.env.get("SUPABASE_URL"), key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   const out = new Map<string, number>();
-  if (!url || !key) return out;
+  if (!SB_URL || !SB_KEY) return out;
   try {
     const since = new Date(Date.now() - 9 * 86400e3).toISOString();
-    const r = await fetch(`${url}/rest/v1/hourly_log?select=event_ticker,width_pct&first_seen=gte.${since}`, { headers: { apikey: key, Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(10000) });
+    const r = await fetch(`${SB_URL}/rest/v1/hourly_log?select=event_ticker,width_pct&first_seen=gte.${since}`, { headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` }, signal: AbortSignal.timeout(10000) });
     if (!r.ok) { problems.push(`hourly_log: HTTP ${r.status}`); return out; }
     for (const row of (await r.json()) as { event_ticker: string; width_pct: number | null }[]) if (typeof row.width_pct === "number") out.set(row.event_ticker, row.width_pct);
   } catch (e) {
@@ -77,20 +82,81 @@ async function hourWidths(): Promise<Map<string, number>> {
   return out;
 }
 
+// The close of the next money-maker buy: the buy is at :45 for the hour closing at the next :00. Past :45 this hour's buy
+// is done, so the next one closes an hour later.
+function nextClose(now = new Date()): Date {
+  const top = new Date(now); top.setUTCMinutes(0, 0, 0);
+  const add = now.getUTCMinutes() < 45 ? 1 : 2;
+  return new Date(top.getTime() + add * 3600e3);
+}
+
+async function rpc<T>(name: string, args: Record<string, unknown>): Promise<T> {
+  const r = await fetch(`${SB_URL}/rest/v1/rpc/${name}`, { method: "POST", headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}`, "Content-Type": "application/json" }, body: JSON.stringify(args), signal: AbortSignal.timeout(10000) });
+  if (!r.ok) throw new Error(`${name}: HTTP ${r.status} ${(await r.text()).slice(0, 120)}`);
+  const t = await r.text();
+  return (t ? JSON.parse(t) : null) as T;
+}
+
+function samePin(a: string, b: string): boolean {
+  const x = new TextEncoder().encode(a), y = new TextEncoder().encode(b);
+  let d = x.length ^ y.length;
+  for (let i = 0; i < Math.max(x.length, y.length); i++) d |= (x[i] ?? 0) ^ (y[i] ?? 0);
+  return d === 0;
+}
+
+async function setOverride(req: Request): Promise<Response> {
+  if (PIN.length < 6) return out({ error: "One-tap isn't set up yet: add a MONEMETRICS_PIN secret (6+ characters) to this function in Supabase." }, 503);
+  let b: { pin?: string; cents?: number; clear?: boolean };
+  try { b = await req.json(); } catch { return out({ error: "invalid json" }, 400); }
+  if (typeof b.pin !== "string" || !samePin(b.pin, PIN)) {
+    await new Promise((r) => setTimeout(r, 1500)); // slow down guessing
+    return out({ error: "Wrong PIN" }, 401);
+  }
+  const now = new Date();
+  const close = nextClose(now);
+  const buyAt = new Date(close.getTime() - 15 * 60e3);
+  // The bot buys from :45:00; changes for this hour stop at :44:00 so the timer passes them in time.
+  if (buyAt.getTime() - now.getTime() < 60e3) return out({ error: "Too late for this hour: the bot is buying now. Try again after :46 for the next hour." }, 409);
+  if (b.clear) {
+    await rpc("clear_bet_override", { p_close: close.toISOString() });
+    return out({ ok: true, closeTime: close.toISOString(), cents: null });
+  }
+  const c = Math.round(Number(b.cents));
+  if (!Number.isFinite(c) || c < 100 || c > 20000) return out({ error: "Bet must be $1 to $200" }, 400);
+  await rpc("set_bet_override", { p_close: close.toISOString(), p_cents: c });
+  return out({ ok: true, closeTime: close.toISOString(), buyAt: buyAt.toISOString(), cents: c });
+}
+
+async function overrideNow(): Promise<{ closeTime: string; cents: number } | null> {
+  if (!SB_URL || !SB_KEY) return null;
+  const close = nextClose();
+  try {
+    const c = await rpc<number | null>("get_bet_override", { p_close: close.toISOString() });
+    return typeof c === "number" ? { closeTime: close.toISOString(), cents: c } : null;
+  } catch (e) {
+    problems.push(`override: ${String(e).slice(0, 120)}`);
+    return null;
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   problems.length = 0;
-  const [act, health, hour, widths] = await Promise.all([
+  if (req.method === "POST") {
+    try { return await setOverride(req); } catch (e) { return out({ error: String(e).slice(0, 200) }, 500); }
+  }
+  const [act, health, hour, widths, override] = await Promise.all([
     json<{ balanceCents?: number; history?: { trades?: Trade[] }; positions?: unknown[] }>(`${BOT}/api/kalshi/activity?historyDays=8`),
     json<{ rules?: Record<string, any> }>(`${BOT}/api/health`),
     hourNow(),
     hourWidths(),
+    overrideNow(),
   ]);
-  if (!act) return new Response(JSON.stringify({ error: DIAG ? "bot activity unavailable" : "EDART_DIAG_TOKEN is not set on this function", problems }), { status: 502, headers: { ...cors, "Content-Type": "application/json" } });
+  if (!act) return out({ error: DIAG ? "bot activity unavailable" : "EDART_DIAG_TOKEN is not set on this function", problems }, 502);
   const r = health?.rules ?? {};
   const hf = r.hourlyFav ?? {};
   const u = hf.untilLoss ?? {};
-  const body = {
+  return out({
     generatedAt: new Date().toISOString(),
     balanceCents: act.balanceCents ?? 0,
     floorCents: r.balanceFloor?.cents ?? 500,
@@ -108,9 +174,11 @@ Deno.serve(async (req) => {
       safetyStopPct: r.drawdownStop?.pct ?? r.drawdownStop?.fraction ?? null,
       calmFixedCents: u.calmFixed && Date.parse(u.calmFixed.until) > Date.now() ? u.calmFixed.cents : null,
       jumpyBand: u.jumpyBand ? { minWidthPct: u.jumpyBand.minWidthPct, maxWidthPct: u.jumpyBand.maxWidthPct, cents: u.jumpyBand.cents } : null,
+      nearCalm: u.nearCalm ? { minWidthPct: u.nearCalm.minWidthPct, maxWidthPct: u.nearCalm.maxWidthPct, cents: u.nearCalm.cents } : null,
     },
     hour,
+    override,
+    oneTapReady: PIN.length >= 6,
     problems,
-  };
-  return new Response(JSON.stringify(body), { headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" } });
+  });
 });

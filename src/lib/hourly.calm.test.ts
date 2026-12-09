@@ -289,3 +289,20 @@ describe("near-calm $62.50 (Dec 8 8:10 AM PT, owner: 50% of calm)", () => {
     expect(hourlyFavConfig({ ...raw.hourlyFav, untilLoss: { ...raw.hourlyFav.untilLoss, nearCalm: { minWidthPct: 0.55, maxWidthPct: 0.7, cents: 12501 } } })).toBeNull();
   });
 });
+
+import { ownerOverrideCents } from "./hourly";
+describe("owner one-tap override (Dec 8 4:15 PM PT)", () => {
+  const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
+  const live = hourlyFavConfig(raw.hourlyFav)!;
+  const won = [{ ticker: "KXBTCD-26DEC0815-T47899.99", profitCents: 50, openedAt: "2026-12-08T19:45:00Z" }];
+  it("uses the tapped size for its own hour only, capped at $200", () => {
+    expect(ownerOverrideCents(live, 1000, { closeSec: 1000, cents: 15000 }, won)).toBe(15000);
+    expect(ownerOverrideCents(live, 1000, { closeSec: 1000, cents: 99999 }, won)).toBe(20000);
+    expect(ownerOverrideCents(live, 1000, { closeSec: 4600, cents: 15000 }, won)).toBeNull();
+    expect(ownerOverrideCents(live, 1000, null, won)).toBeNull();
+  });
+  it("never overrides the $1 comeback after a loss", () => {
+    const lost = [{ ticker: "KXBTCD-26DEC0815-T47899.99", profitCents: -1000, openedAt: "2026-12-08T19:45:00Z" }];
+    expect(ownerOverrideCents(live, 1000, { closeSec: 1000, cents: 15000 }, lost)).toBeNull();
+  });
+});

@@ -694,3 +694,8 @@ shard back up to $1 from the crypto shard when it falls under 50c). Tests added.
 ## 2026-12-08 23:06 UTC (3:06 PM PT): other jumpy back to $50 (owner)
 - The owner: "Then other jumpy let's go back to $50" (after calm $200 / near-calm $125).
 - untilLoss.jumpyCents 12500 -> 5000 (jumpyFixed stays on: a fixed $50 in other jumpy hours, never above the cash). Calm $200, near-calm $125, band $10, $1 comeback, chase cap, safety stop, floor unchanged.
+
+## 2026-12-09 00:20 UTC (4:20 PM PT Dec 8): one-tap bet size from the app (owner)
+- The owner: "Needs to be interactive so I can one tap send" -> chose "True one-tap: bot reads it".
+- New monemetrics.bet_override (one row per hour close, $1-$200), written only by the monemetrics-app edge function after a PIN check (owner's own MONEMETRICS_PIN secret), read by monemetrics.tick() and passed to the bot as betOverride (runner token only).
+- hourlyFavStep: ownerOverrideCents replaces that hour's size (hard cap $200, never above cash). The $1 comeback after a loss, the 40% safety stop and the $5 floor still win. Changes for an hour close at :44.

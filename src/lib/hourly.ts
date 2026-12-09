@@ -338,6 +338,15 @@ export function jumpyCentsNow(cfg: HourlyFav, trades: { ticker: string; profitCe
   return lost ? banded : t.cents;
 }
 
+/** Dec 8 4:15 PM PT (the owner: "True one-tap: bot reads it"): the size the owner tapped in the app for the buy closing at
+ * closeSec (set through the PIN-checked monemetrics-app function, passed by the Supabase timer). Replaces this hour's size
+ * (hard cap $200, never above the cash); the $1 comeback after a loss, the safety stop and the floor still apply. */
+export function ownerOverrideCents(cfg: HourlyFav, closeSec: number, ov: { closeSec: number; cents: number } | null, trades: { ticker: string; profitCents: number; openedAt: string }[]): number | null {
+  if (!ov || ov.closeSec !== closeSec || !(ov.cents >= 100)) return null;
+  if (comebackSmallCents(cfg, trades) !== null) return null;
+  return Math.min(Math.round(ov.cents), 20000);
+}
+
 /** Dec 8 8:10 AM PT (the owner: "Make a bigger bet it should be 50% of calm as it's calm"): a jumpy hour whose ladder width
  * is in [nearCalm.minWidthPct, nearCalm.maxWidthPct) (just above the calm cutoff) bets nearCalm.cents (hard cap $100),
  * even above the share. The comeback ($1 after a loss) and the jumpy-chase cap still apply; null when not in that range. */
@@ -416,7 +425,7 @@ export function hourlyFavCap(cfg: HourlyFav, nowMs: number, trades: { ticker: st
 
 export async function hourlyFavStep(
   creds: KalshiCredentials, nowMs: number, cfg: HourlyFav | null,
-  ctx: { balanceCents: number; trades: { ticker: string; boughtAtCents: number; profitCents: number; openedAt: string; costCents?: number }[]; blocked: string | null; held: [string, { side: string; entryCents: number }][] },
+  ctx: { balanceCents: number; trades: { ticker: string; boughtAtCents: number; profitCents: number; openedAt: string; costCents?: number }[]; blocked: string | null; held: [string, { side: string; entryCents: number }][]; override?: { closeSec: number; cents: number } | null },
 ): Promise<{ verdict: string; order?: Order; filled?: number } | null> {
   if (!cfg || nowMs >= Date.parse(cfg.until) + 15 * 60_000) return null;
   const closeSec = Math.ceil(nowMs / 3_600_000) * 3600;
@@ -531,6 +540,11 @@ export async function hourlyFavStep(
   if (one !== null) {
     betCents = Math.min(one, Math.floor(ctx.balanceCents));
     mood += ", one-off bet";
+  }
+  const ov = ownerOverrideCents(cfg, closeSec, ctx.override ?? null, ctx.trades);
+  if (ov !== null) {
+    betCents = Math.min(ov, Math.floor(ctx.balanceCents));
+    mood += `, owner one-tap: ${Math.round(betCents) / 100} dollar bet`;
   }
   const count = Math.floor((betCents / price) * 100) / 100;
   if (count < 0.01) return { verdict: "hourly favourite: bet too small" };
