@@ -61,6 +61,29 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertNil(f.hour)
     }
 
+    func testDecodesOneTapOnTradesAndInPlay() throws {
+        let json = """
+        {"generatedAt":"2026-12-09T15:50:00Z","balanceCents":60000,"floorCents":500,"openPositions":1,
+         "trades":[{"ticker":"KXBTCD-26DEC0908-T49099.99","side":"yes","contracts":215.05,"boughtAtCents":93,"costCents":20098,
+         "profitCents":1407,"openedAt":"2026-12-09T12:45:14Z","closedAt":"2026-12-09T13:00:05Z","how":"settled-won","widthPct":1.13,"oneTapCents":20000},
+         {"ticker":"KXBTCD-26DEC0909-T49399.99","side":"yes","contracts":1.08,"boughtAtCents":92,"costCents":100,
+         "profitCents":8,"openedAt":"2026-12-09T13:45:15Z","closedAt":"2026-12-09T14:00:05Z","how":"settled-won","widthPct":1.05,"oneTapCents":null}],
+         "rules":{"series":"KXBTCD","calmMaxWidthPct":0.55,"fraction":0.25,"maxCents":5000,"jumpyCents":5000},
+         "inPlay":{"ticker":"KXBTCD-26DEC0911-T50999.99","side":"below","strike":51000,"contracts":134.4,"costCents":12552,
+         "priceCents":93,"closeTime":"2026-12-09T16:00:00Z","oneTapCents":12500},"problems":[]}
+        """
+        let f = try FeedDecoding.decoder().decode(Feed.self, from: Data(json.utf8))
+        XCTAssertTrue(f.trades[0].isOneTap)
+        XCTAssertEqual(f.trades[0].oneTapCents, 20000)
+        XCTAssertFalse(f.trades[1].isOneTap)
+        XCTAssertEqual(f.inPlay?.oneTapCents, 12500)
+        var snap = BetSnapshot.make(feed: f, now: d("2026-12-09T15:50:00Z"))
+        XCTAssertTrue(snap.isOneTap)
+        XCTAssertTrue(BetPhase(snap, stale: false).detail(snap).hasPrefix("One-tap"))
+        snap.placed?.oneTapCents = nil
+        XCTAssertFalse(snap.isOneTap)
+    }
+
     // MARK: Totals and buckets
 
     func testTodayStartsAtLasVegasMidnight() {

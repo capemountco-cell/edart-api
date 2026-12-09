@@ -79,6 +79,16 @@ private struct TapRow: View {
     }
 }
 
+/// "One-tap": the owner's one-tap set this hour's size, not the hour-type rules.
+private struct OneTapMark: View {
+    var body: some View {
+        Label("One-tap", systemImage: "hand.tap.fill")
+            .font(.caption2.weight(.bold)).foregroundStyle(.white)
+            .padding(.horizontal, 6).padding(.vertical, 3)
+            .background(Color.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+    }
+}
+
 private struct ThisHourTag: View {
     var text: String
     var body: some View {
@@ -172,6 +182,7 @@ private struct BetActivityLock: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 ThisHourTag(text: phase.tag(s))
+                if s.isOneTap && phase != .settled { OneTapMark() }
                 Spacer()
                 if let w = s.streak { Text("\(w) wins in a row").font(.caption).foregroundStyle(W.faint) }
             }
@@ -236,7 +247,10 @@ struct BetLiveActivity: Widget {
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     VStack(alignment: .leading) {
-                        Text(phase == .deciding ? s.kind : phase == .locked ? "Locked" : "In play").font(.caption).foregroundStyle(W.faint)
+                        HStack(spacing: 3) {
+                            if s.isOneTap && live { Image(systemName: "hand.tap.fill") }
+                            Text(s.isOneTap && live ? "One-tap" : phase == .deciding ? s.kind : phase == .locked ? "Locked" : "In play")
+                        }.font(.caption).foregroundStyle(W.faint)
                         Text(live ? size : "Done").font(.title3.weight(.heavy))
                     }
                 }
@@ -267,7 +281,10 @@ struct BetLiveActivity: Widget {
                     }
                 }
             } compactLeading: {
-                Text(live ? size : "✓").font(.caption.weight(.bold))
+                HStack(spacing: 2) {
+                    if s.isOneTap && live { Image(systemName: "hand.tap.fill").foregroundStyle(W.yellow) }
+                    Text(live ? size : "✓")
+                }.font(.caption.weight(.bold))
             } compactTrailing: {
                 if live {
                     Text(timerInterval: Date()...max(end, Date()), countsDown: true)

@@ -26,6 +26,8 @@ struct InPlay: Codable, Equatable, Hashable {
     var costCents: Double
     var priceCents: Double?
     var closeTime: Date
+    /// The owner's one-tap size (cents) when the one-tap set this bet, from the bot's own log; nil when the rules sized it.
+    var oneTapCents: Double? = nil
 }
 
 struct BetOverride: Codable, Equatable {
@@ -45,6 +47,10 @@ struct Trade: Codable, Equatable, Hashable, Identifiable {
     var how: String
     /// Ladder width % the bot saw when it bet this hour (money-maker trades logged in Supabase hourly_log), if known.
     var widthPct: Double? = nil
+    /// The owner's one-tap size (cents) when the one-tap set this bet, from the bot's own log; nil when the rules sized it.
+    var oneTapCents: Double? = nil
+
+    var isOneTap: Bool { oneTapCents != nil }
 
     var id: String { "\(ticker)|\(openedAt.timeIntervalSince1970)" }
     var won: Bool { profitCents > 0 }

@@ -73,10 +73,16 @@ struct BetRow: View {
         HStack(spacing: 14) {
             Circle().fill(trade.won ? Theme.win : Theme.loss).frame(width: 8, height: 8).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 8) {
+                HStack(spacing: 6) {
                     Text(Format.time(trade.openedAt)).font(.body.weight(.semibold)).foregroundStyle(Theme.text)
+                        .padding(.trailing, 2)
                     tag
+                    if isMoneyMaker && trade.isOneTap {
+                        Chip(text: OneTapBadge.text, tone: .tap, icon: OneTapBadge.icon)
+                            .accessibilityLabel("One-tap bet")
+                    }
                 }
+                .lineLimit(1).minimumScaleFactor(0.8)
                 Text(subtitle).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
             }
             Spacer(minLength: 8)
