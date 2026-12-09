@@ -11,9 +11,21 @@ struct Feed: Codable, Equatable {
     var hour: Hour?
     /// The owner's one-tap size for the next buy, if set (monemetrics.bet_override).
     var override: BetOverride?
+    /// The money-maker bet bought at :45 and waiting for the top-of-hour result, if any.
+    var inPlay: InPlay?
     /// True once the MONEMETRICS_PIN secret is set on the server.
     var oneTapReady: Bool?
     var problems: [String]?
+}
+
+struct InPlay: Codable, Equatable, Hashable {
+    var ticker: String
+    var side: String
+    var strike: Double?
+    var contracts: Double
+    var costCents: Double
+    var priceCents: Double?
+    var closeTime: Date
 }
 
 struct BetOverride: Codable, Equatable {

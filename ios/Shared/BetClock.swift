@@ -41,6 +41,26 @@ struct BetSnapshot: Codable, Hashable {
     var overrideCents: Double? = nil
     /// A short line after a tap ("Set: $200 this hour", "Wrong PIN").
     var note: String? = nil
+    /// The bet bought at :45 that is waiting for its top-of-hour result (from the feed), if any.
+    var placed: InPlay? = nil
+    /// The last money-maker result, when it closed in the last 20 minutes.
+    var lastResultCents: Double? = nil
+
+    /// When the bet for this hour settles: the open bet's close, else 15 minutes after the :45 buy.
+    var resultTime: Date { placed?.closeTime ?? betTime.addingTimeInterval(15 * 60) }
+
+    /// "Won $7.48" / "Lost $125.00" for the last result, if recent.
+    var lastResultText: String? {
+        lastResultCents.map { $0 >= 0 ? "Last bet won \(Format.stake($0))" : "Last bet lost \(Format.stake(-$0))" }
+    }
+
+    /// "$125 on above $47,300 at 94%" for the open bet.
+    var placedText: String? {
+        guard let p = placed else { return nil }
+        let strike = p.strike.map { " $" + Int($0).formatted() } ?? ""
+        let price = p.priceCents.map { " at \(Int($0))%" } ?? ""
+        return "\(p.side)\(strike)\(price)"
+    }
 
     static func make(feed: Feed?, now: Date) -> BetSnapshot {
         let bet = BetClock.betTime(after: now)
@@ -60,6 +80,9 @@ struct BetSnapshot: Codable, Hashable {
         var snap = BetSnapshot(betCents: next.cents, kind: name, canRaise: k != .band, widthPct: width, deadline: dl, betTime: bet,
                                streak: Analytics.streak(f.trades, series: f.rules.series))
         if let o = f.override, abs(o.closeTime.timeIntervalSince(bet.addingTimeInterval(15 * 60))) < 60 { snap.overrideCents = o.cents }
+        if let p = f.inPlay, p.closeTime > now { snap.placed = p }
+        if let t = f.trades.filter({ $0.ticker.hasPrefix(f.rules.series + "-") }).max(by: { $0.closedAt < $1.closedAt }),
+           now.timeIntervalSince(t.closedAt) < 20 * 60 { snap.lastResultCents = t.profitCents }
         return snap
     }
 
