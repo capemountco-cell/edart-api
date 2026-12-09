@@ -10,7 +10,8 @@ const KALSHI = "https://api.elections.kalshi.com/trade-api/v2";
 const UA = { "User-Agent": "monemetrics-app/1.0" };
 // The bot's read-only diagnostics token (same value as the bot's EDART_DIAG_TOKEN), kept as a Supabase function secret.
 const DIAG = Deno.env.get("EDART_DIAG_TOKEN") ?? "";
-const PIN = Deno.env.get("MONEMETRICS_PIN") ?? "";
+// Read on each request so a secret added in the dashboard works without a redeploy.
+const pinNow = () => (Deno.env.get("MONEMETRICS_PIN") ?? "").trim();
 const SB_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SB_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, apikey, content-type" };
@@ -107,6 +108,7 @@ function samePin(a: string, b: string): boolean {
 }
 
 async function setOverride(req: Request): Promise<Response> {
+  const PIN = pinNow();
   if (PIN.length < 6) return out({ error: "One-tap isn't set up yet: add a MONEMETRICS_PIN secret (6+ characters) to this function in Supabase." }, 503);
   let b: { pin?: string; cents?: number; clear?: boolean };
   try { b = await req.json(); } catch { return out({ error: "invalid json" }, 400); }
@@ -206,7 +208,7 @@ Deno.serve(async (req) => {
     hour,
     inPlay: inPlay(act.positions ?? [], hf.series ?? "KXBTCD"),
     override,
-    oneTapReady: PIN.length >= 6,
+    oneTapReady: pinNow().length >= 6,
     problems,
   });
 });
