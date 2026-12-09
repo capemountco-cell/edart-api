@@ -17,18 +17,18 @@ struct SlideToRaise: View {
     var body: some View {
         GeometryReader { geo in
             let travel = max(1, geo.size.width - knob - pad * 2)
-            let progress = min(1, offset / travel)
+            let progress: Double = Double(min(1, offset / travel))
             ZStack(alignment: .leading) {
-                Capsule().fill(Theme.upText.opacity(0.18 * progress))
+                Capsule().fill(Theme.upText.opacity(0.18 * progress) as Color)
                 Capsule().strokeBorder(Theme.upText, lineWidth: 1.5)
                 Text(title)
-                    .font(.body.weight(.bold)).foregroundStyle(Theme.upText)
+                    .font(Font.body.weight(.bold)).foregroundStyle(Theme.upText)
                     .lineLimit(1).minimumScaleFactor(0.75)
                     .padding(.leading, knob + pad * 2).padding(.trailing, 16)
                     .frame(maxWidth: .infinity)
                     .opacity(1 - progress * 0.8)
                 Circle().fill(Theme.upText)
-                    .overlay(Image(systemName: "chevron.right.2").font(.body.weight(.bold)).foregroundStyle(.black))
+                    .overlay(Image(systemName: "chevron.right.2").font(Font.body.weight(.bold)).foregroundStyle(.black))
                     .frame(width: knob, height: knob)
                     .padding(.leading, pad)
                     .offset(x: offset)
