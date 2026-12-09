@@ -22,13 +22,6 @@ struct OverviewView: View {
                     thisHourCard.padding(.top, 10)
                     typeTable.padding(.top, 10)
                     miniStrip.padding(.top, 10)
-                    HStack(alignment: .firstTextBaseline) {
-                        sectionTitle("More detail")
-                        Spacer()
-                        Text(rangeSubtitle).font(.footnote).foregroundStyle(Theme.muted)
-                    }
-                    .padding(.top, 28)
-                    typicalDayCard.padding(.top, 10)
                 }
             }
             .padding(.horizontal, 16)
