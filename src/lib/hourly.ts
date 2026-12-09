@@ -529,7 +529,7 @@ export async function hourlyFavStep(
     // below still drops it to $1 after a loss, and the safety stop and floor still apply.
     const cf = cfg.untilLoss!.calmFixed;
     if (cf && !jumpy && cfg.calm && nowMs < Date.parse(cf.until)) {
-      betCents = Math.min(cf.cents, 20000, Math.floor(ctx.balanceCents)); // hard cap $200 (Dec 8 3:00 PM PT, owner)
+      betCents = Math.min(cf.cents, 35000, Math.floor(ctx.balanceCents)); // hard cap $350 (Dec 9 3:10 PM PT, owner; was $200)
       mood += `, calm hour: fixed ${Math.round(betCents / 100)} dollar bet`;
     }
     const small = streakCapCents(cfg, ctx.trades);
