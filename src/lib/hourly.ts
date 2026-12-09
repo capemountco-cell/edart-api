@@ -353,7 +353,7 @@ export function ownerOverrideCents(cfg: HourlyFav, closeSec: number, ov: { close
 export function nearCalmCents(cfg: HourlyFav, widthPct: number | null): number | null {
   const n = cfg.untilLoss?.nearCalm;
   if (!n || widthPct === null || widthPct < n.minWidthPct || widthPct >= n.maxWidthPct) return null;
-  return Math.min(n.cents, 12500); // hard cap $125 (Dec 8 3:00 PM PT, owner)
+  return Math.min(n.cents, 15000); // hard cap $150 (Dec 8 5:05 PM PT, owner)
 }
 
 /** The most one share bet may cost (cfg.untilLoss.maxCents, hard cap $50). Dec 6 12:40 PM PT (the owner: "0.4% to
