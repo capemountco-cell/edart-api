@@ -699,3 +699,11 @@ shard back up to $1 from the crypto shard when it falls under 50c). Tests added.
 - The owner: "Needs to be interactive so I can one tap send" -> chose "True one-tap: bot reads it".
 - New monemetrics.bet_override (one row per hour close, $1-$200), written only by the monemetrics-app edge function after a PIN check (owner's own MONEMETRICS_PIN secret), read by monemetrics.tick() and passed to the bot as betOverride (runner token only).
 - hourlyFavStep: ownerOverrideCents replaces that hour's size (hard cap $200, never above cash). The $1 comeback after a loss, the 40% safety stop and the $5 floor still win. Changes for an hour close at :44.
+
+## Dec 8 5:05 PM PT: near-calm hours $125 -> $150 (owner)
+
+- The owner asked for $200 near-calm bets; after the warning that one $200 loss would very likely trip the 40% safety
+  stop, chose $150. rules.json hourlyFav.untilLoss.nearCalm.cents 12500 -> 15000; nearCalmCents hard cap and the
+  validator raised to 15000.
+- Unchanged: calm $200, band $10, other jumpy $50, jumpy-chase $10 cap, $1 comeback after a loss, owner one-tap,
+  40% safety stop, $5 floor.
