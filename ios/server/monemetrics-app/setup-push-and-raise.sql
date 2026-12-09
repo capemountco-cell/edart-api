@@ -99,7 +99,7 @@ $$;
 revoke all on function public.check_job_token(text) from public, anon, authenticated;
 grant execute on function public.check_job_token(text) to service_role;
 
--- 4. The cron jobs: :30 saves the forecast; :46 and :48 push the result (the second is a retry; one push per hour).
+-- 4. Done Dec 9 ~1 PM PT (function v16 deployed, anon key in the vault, both jobs active). The cron jobs: :30 saves the forecast; :46 and :48 push the result (the second is a retry; one push per hour).
 --    The anon key is the public one the app already uses.
 select cron.schedule('monemetrics-push-forecast', '30 * * * *', $$
   select net.http_post(url := 'https://owmjaetntlnugtaelvkr.supabase.co/functions/v1/monemetrics-app?job=forecast',
