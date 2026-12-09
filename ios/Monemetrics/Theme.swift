@@ -13,6 +13,7 @@ enum Theme {
     static func hourKind(_ k: Analytics.HourKind) -> Color {
         switch k {
         case .calm: return line
+        case .nearCalm: return Color(red: 0.498, green: 0.639, blue: 0.941)
         case .band: return breakEven
         case .other: return Color(.systemGray)
         case .none: return Color(.systemGray5)
@@ -107,11 +108,220 @@ struct StatTile: View {
 struct StatusBanner: View {
     var text: String
     var body: some View {
-        Label(text, systemImage: "exclamationmark.triangle.fill")
-            .font(.footnote)
-            .foregroundStyle(.orange)
-            .padding(12)
+        Label(text.localizedCaseInsensitiveContains("format") ? "Couldn't read the latest update · pull to retry" : text, systemImage: "arrow.clockwise")
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Theme.nowRing)
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .background(Theme.nowFill, in: Capsule())
+    }
+}
+
+// MARK: New look (Overview, Bets, Is it working?)
+
+extension Theme {
+    static let ink = Color(red: 0.055, green: 0.063, blue: 0.078)
+    /// Dark theme (Dec 8): text, cards and raised controls.
+    static let text = Color(red: 0.953, green: 0.957, blue: 0.965)
+    static let surface = Color(red: 0.086, green: 0.094, blue: 0.114)
+    static let surface2 = Color(red: 0.149, green: 0.165, blue: 0.192)
+    static let ground = Color(red: 0.043, green: 0.047, blue: 0.059)
+    static let soft = Color(red: 0.149, green: 0.165, blue: 0.192)
+    static let muted = Color(red: 0.612, green: 0.639, blue: 0.686)
+    static let upFill = Color(red: 0.071, green: 0.208, blue: 0.165)
+    static let upText = Color(red: 0.204, green: 0.827, blue: 0.600)
+    static let upBar = Color(red: 0.122, green: 0.478, blue: 0.341)
+    static let downFill = Color(red: 0.227, green: 0.102, blue: 0.125)
+    static let downText = Color(red: 0.973, green: 0.443, blue: 0.443)
+    static let downBar = Color(red: 0.545, green: 0.227, blue: 0.271)
+    static let waitFill = Color(red: 0.165, green: 0.137, blue: 0.071)
+    static let waitText = Color(red: 1.0, green: 0.761, blue: 0.102)
+    static let infoFill = Color(red: 0.090, green: 0.137, blue: 0.220)
+    static let infoText = Color(red: 0.576, green: 0.706, blue: 0.961)
+    static let sheetTop = Color(red: 0.141, green: 0.286, blue: 0.361)
+    static let bigRadius: CGFloat = 24
+    /// Yellow means "this hour" and nothing else: the This hour card, its row and its column.
+    static let nowRing = Color(red: 1.0, green: 0.761, blue: 0.102)
+    static let nowFill = Color(red: 0.165, green: 0.137, blue: 0.071)
+    static let nowText = Color(red: 1.0, green: 0.761, blue: 0.102)
+    /// Unselected tab colour (passes 4.5:1 on white).
+    static let tabOff = Color(red: 0.612, green: 0.639, blue: 0.686)
+
+    /// One colour per hour type, used everywhere on the home screen.
+    static func kindColor(_ k: Analytics.HourKind) -> Color {
+        switch k {
+        case .calm: return Color(red: 0.169, green: 0.373, blue: 0.851)
+        case .nearCalm: return Color(red: 0.498, green: 0.639, blue: 0.941)
+        case .band: return Color(red: 0.784, green: 0.392, blue: 0.231)
+        case .other: return Color(red: 0.420, green: 0.439, blue: 0.478)
+        case .none: return Color(red: 0.165, green: 0.176, blue: 0.200)
+        }
+    }
+
+    /// Green text for money won, red for lost, ink for zero.
+    static func moneyText(_ cents: Double) -> Color {
+        cents.rounded() == 0 ? text : (cents > 0 ? upText : downText)
+    }
+}
+
+/// A soft rounded label ("Yes", "18 won · 0 lost today").
+/// The owner's one-tap size set this bet, not the hour-type rules.
+enum OneTapBadge {
+    static let icon = "hand.tap.fill"
+    static let text = "One-tap"
+}
+
+struct Chip: View {
+    enum Tone { case up, down, wait, info, plain, tap }
+    var text: String
+    var tone: Tone
+    var arrow: Bool = false
+    /// An SF Symbol shown before the text.
+    var icon: String? = nil
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if arrow, tone == .up || tone == .down {
+                Image(systemName: tone == .up ? "arrowtriangle.up.fill" : "arrowtriangle.down.fill").font(.caption2)
+            }
+            if let icon { Image(systemName: icon).font(.caption2).accessibilityHidden(true) }
+            Text(text)
+        }
+        .font(.subheadline.weight(.medium))
+        .padding(.horizontal, 12).padding(.vertical, 6)
+        .foregroundStyle(fg)
+        .background(bg, in: Capsule())
+    }
+
+    private var fg: Color {
+        switch tone {
+        case .up: return Theme.upText
+        case .down: return Theme.downText
+        case .wait: return Theme.waitText
+        case .info: return Theme.infoText
+        case .plain: return Theme.muted
+        case .tap: return Theme.text
+        }
+    }
+
+    private var bg: Color {
+        switch tone {
+        case .up: return Theme.upFill
+        case .down: return Theme.downFill
+        case .wait: return Theme.waitFill
+        case .info: return Theme.infoFill
+        case .plain: return Theme.soft
+        case .tap: return Color.white.opacity(0.14)
+        }
+    }
+}
+
+enum AppTab: String, CaseIterable, Identifiable {
+    case overview, bets, cashOut
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .overview: return "Now"
+        case .bets: return "History"
+        case .cashOut: return "Cash out"
+        }
+    }
+    var icon: String {
+        switch self {
+        case .overview: return "bolt.fill"
+        case .bets: return "list.bullet"
+        case .cashOut: return "creditcard.fill"
+        }
+    }
+}
+
+/// Docked bottom tab bar: three equal tabs, icon over label. The open tab only changes colour (ink and bold),
+/// so nothing grows, shrinks or moves when you switch.
+struct DockTabBar: View {
+    @Binding var selection: AppTab
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(AppTab.allCases) { tab in
+                let on = tab == selection
+                Button {
+                    selection = tab
+                } label: {
+                    VStack(spacing: 4) {
+                        Image(systemName: tab.icon).font(.system(size: 20, weight: .semibold))
+                            .frame(height: 24)
+                        Text(tab.title).font(.caption2.weight(on ? .semibold : .medium)).lineLimit(1)
+                    }
+                    .foregroundStyle(on ? Theme.nowRing : Theme.tabOff)
+                    .frame(maxWidth: .infinity, minHeight: 52)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(tab.title)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.top, 6)
+        .background(Theme.surface.ignoresSafeArea(edges: .bottom))
+        .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.08)).frame(height: 0.5) }
+    }
+}
+
+/// White rounded card used across the new screens.
+struct SoftCard<Content: View>: View {
+    var content: Content
+    init(@ViewBuilder content: () -> Content) { self.content = content() }
+    var body: some View {
+        content
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.bigRadius, style: .continuous))
+    }
+}
+
+/// A zero-height strip at the top safe area whose background fills the status bar, so scrolled content never shows
+/// through behind the clock and battery.
+/// Solid header pinned to the top of a screen: it fills the area behind the phone's clock and stays put while the
+/// content scrolls underneath, so the clock is always readable (Dec 8, the owner: "can't really see the time").
+struct PinnedHeader: View {
+    var title: String
+    var subtitle: String? = nil
+    var live: Bool = true
+    var busy: Bool = false
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text("M")
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(Theme.text)
+                .frame(width: 30, height: 30)
+                .background(Theme.nowRing, in: Circle())
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(title).font(.headline).foregroundStyle(Theme.text)
+                if let subtitle {
+                    Text(subtitle).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+                }
+            }
+            Spacer(minLength: 8)
+            if busy {
+                ProgressView().frame(width: 28, height: 28)
+            } else {
+                HStack(spacing: 6) {
+                    Circle().fill(live ? Theme.win : Color.orange).frame(width: 6, height: 6)
+                    Text(live ? "Live" : "Offline")
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(live ? Theme.upText : Theme.waitText)
+                .padding(.horizontal, 10).padding(.vertical, 6)
+                .background(live ? Theme.upFill : Theme.waitFill, in: Capsule())
+            }
+        }
+        .padding(.horizontal, 20)
+        .frame(height: 52)
+        .frame(maxWidth: .infinity)
+        .background(Theme.ground, ignoresSafeAreaEdges: .top)
+        .overlay(alignment: .bottom) { Rectangle().fill(Color.white.opacity(0.08)).frame(height: 0.5) }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
     }
 }

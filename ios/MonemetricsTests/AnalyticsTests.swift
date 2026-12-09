@@ -61,6 +61,29 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertNil(f.hour)
     }
 
+    func testDecodesOneTapOnTradesAndInPlay() throws {
+        let json = """
+        {"generatedAt":"2026-12-09T15:50:00Z","balanceCents":60000,"floorCents":500,"openPositions":1,
+         "trades":[{"ticker":"KXBTCD-26DEC0908-T49099.99","side":"yes","contracts":215.05,"boughtAtCents":93,"costCents":20098,
+         "profitCents":1407,"openedAt":"2026-12-09T12:45:14Z","closedAt":"2026-12-09T13:00:05Z","how":"settled-won","widthPct":1.13,"oneTapCents":20000},
+         {"ticker":"KXBTCD-26DEC0909-T49399.99","side":"yes","contracts":1.08,"boughtAtCents":92,"costCents":100,
+         "profitCents":8,"openedAt":"2026-12-09T13:45:15Z","closedAt":"2026-12-09T14:00:05Z","how":"settled-won","widthPct":1.05,"oneTapCents":null}],
+         "rules":{"series":"KXBTCD","calmMaxWidthPct":0.55,"fraction":0.25,"maxCents":5000,"jumpyCents":5000},
+         "inPlay":{"ticker":"KXBTCD-26DEC0911-T50999.99","side":"below","strike":51000,"contracts":134.4,"costCents":12552,
+         "priceCents":93,"closeTime":"2026-12-09T16:00:00Z","oneTapCents":12500},"problems":[]}
+        """
+        let f = try FeedDecoding.decoder().decode(Feed.self, from: Data(json.utf8))
+        XCTAssertTrue(f.trades[0].isOneTap)
+        XCTAssertEqual(f.trades[0].oneTapCents, 20000)
+        XCTAssertFalse(f.trades[1].isOneTap)
+        XCTAssertEqual(f.inPlay?.oneTapCents, 12500)
+        var snap = BetSnapshot.make(feed: f, now: d("2026-12-09T15:50:00Z"))
+        XCTAssertTrue(snap.isOneTap)
+        XCTAssertTrue(BetPhase(snap, stale: false).detail(snap).hasPrefix("One-tap"))
+        snap.placed?.oneTapCents = nil
+        XCTAssertFalse(snap.isOneTap)
+    }
+
     // MARK: Totals and buckets
 
     func testTodayStartsAtLasVegasMidnight() {
@@ -313,5 +336,68 @@ final class AnalyticsTests: XCTestCase {
     func testTimesAreLasVegas() {
         XCTAssertEqual(Format.time(d("2026-12-06T20:45:00Z")), "12:45 PM")
         XCTAssertEqual(Format.time(d("2026-12-06T09:45:00Z")), "1:45 AM")
+    }
+
+    // MARK: New look
+
+    private func widthTrade(_ opened: String, _ profit: Double, width: Double?) -> Trade {
+        var t = trade(opened, profit)
+        t.widthPct = width
+        return t
+    }
+
+    func testKindsTodaySplitsByWidthAndSkipsYesterday() {
+        var r = rules
+        r.jumpyBand = .init(minWidthPct: 0.7, maxWidthPct: 1.2, cents: 500)
+        let now = d("2026-12-08T03:30:00Z") // 7:30 PM Dec 7 in Las Vegas
+        let ts = [
+            widthTrade("2026-12-07T07:30:00Z", 10, width: 0.4),   // closes 11:46 PM Dec 6: yesterday
+            widthTrade("2026-12-07T08:45:00Z", 5, width: 1.04),   // band
+            widthTrade("2026-12-07T09:45:00Z", 9, width: 1.9),    // other
+            widthTrade("2026-12-07T10:45:00Z", -100, width: 0.9), // band, lost
+            widthTrade("2026-12-07T11:45:00Z", 30, width: 0.5),   // calm
+            widthTrade("2026-12-07T12:45:00Z", 4, width: nil),    // unknown -> other
+            trade("2026-12-07T13:45:00Z", 7, ticker: "KXETH15M-26DEC071345-45"), // research: left out
+        ]
+        let k = Analytics.kindsToday(ts, rules: r, now: now)
+        XCTAssertEqual(k.map(\.kind), [.calm, .band, .other])
+        XCTAssertEqual(k[0].bets, 1); XCTAssertEqual(k[0].profitCents, 30)
+        XCTAssertEqual(k[1].bets, 2); XCTAssertEqual(k[1].wins, 1); XCTAssertEqual(k[1].losses, 1)
+        XCTAssertEqual(k[1].profits, [5, -100])
+        XCTAssertEqual(k[2].bets, 2); XCTAssertEqual(k[2].profitCents, 13)
+    }
+
+    func testKindsTodayEmptyStillListsAllThree() {
+        let k = Analytics.kindsToday([], rules: rules, now: d("2026-12-08T03:30:00Z"))
+        XCTAssertEqual(k.map(\.bets), [0, 0, 0])
+    }
+
+    func testPeriodTotalsCountOnlyMoneyMaker() {
+        let now = d("2026-12-08T03:30:00Z")
+        let ts = [
+            trade("2026-12-07T09:45:00Z", 20),
+            trade("2026-12-07T10:45:00Z", 7, ticker: "KXETH15M-26DEC071045-45"),
+            trade("2026-12-03T10:45:00Z", 50),  // 4 days ago: in 7 days
+            trade("2026-11-25T10:45:00Z", -40), // 12 days ago: only in All
+        ]
+        XCTAssertEqual(Analytics.periodTotals(ts, series: "KXBTCD", period: .today, now: now).moneyMakerCents, 20)
+        XCTAssertEqual(Analytics.periodTotals(ts, series: "KXBTCD", period: .week, now: now).moneyMakerCents, 70)
+        XCTAssertEqual(Analytics.periodTotals(ts, series: "KXBTCD", period: .all, now: now).moneyMakerCents, 30)
+        XCTAssertEqual(Analytics.periodTotals(ts, series: "KXBTCD", period: .all, now: now).moneyMakerBets, 3)
+    }
+
+    func testNextBetTimeRollsToNextHourOncePassed() {
+        let close = d("2026-12-08T04:00:00Z")
+        XCTAssertEqual(Analytics.nextBetTime(closeTime: close, now: d("2026-12-08T03:30:00Z")), d("2026-12-08T03:45:00Z"))
+        XCTAssertEqual(Analytics.nextBetTime(closeTime: close, now: d("2026-12-08T03:50:00Z")), d("2026-12-08T04:45:00Z"))
+    }
+
+    func testRaiseAdvice() {
+        let win = Analytics.HourMixRow(kind: .other, hoursPerDay: 11.7, betShare: nil, winPct: 96.3, centsPerDollar: 4.4)
+        let lose = Analytics.HourMixRow(kind: .band, hoursPerDay: 7.1, betShare: nil, winPct: 84.0, centsPerDollar: -25.3)
+        XCTAssertTrue(Analytics.raiseAdvice(betCents: 1000, row: win, balanceCents: 27000).ok)
+        XCTAssertFalse(Analytics.raiseAdvice(betCents: 1000, row: lose, balanceCents: 27000).ok)
+        XCTAssertFalse(Analytics.raiseAdvice(betCents: 12500, row: win, balanceCents: 27000).ok) // a big share of the account
+        XCTAssertFalse(Analytics.raiseAdvice(betCents: 1000, row: nil, balanceCents: 27000).ok)
     }
 }

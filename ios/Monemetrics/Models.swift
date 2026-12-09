@@ -9,7 +9,30 @@ struct Feed: Codable, Equatable {
     var trades: [Trade]
     var rules: Rules
     var hour: Hour?
+    /// The owner's one-tap size for the next buy, if set (monemetrics.bet_override).
+    var override: BetOverride?
+    /// The money-maker bet bought at :45 and waiting for the top-of-hour result, if any.
+    var inPlay: InPlay?
+    /// True once the MONEMETRICS_PIN secret is set on the server.
+    var oneTapReady: Bool?
     var problems: [String]?
+}
+
+struct InPlay: Codable, Equatable, Hashable {
+    var ticker: String
+    var side: String
+    var strike: Double?
+    var contracts: Double
+    var costCents: Double
+    var priceCents: Double?
+    var closeTime: Date
+    /// The owner's one-tap size (cents) when the one-tap set this bet, from the bot's own log; nil when the rules sized it.
+    var oneTapCents: Double? = nil
+}
+
+struct BetOverride: Codable, Equatable {
+    var closeTime: Date
+    var cents: Double
 }
 
 struct Trade: Codable, Equatable, Hashable, Identifiable {
@@ -24,6 +47,10 @@ struct Trade: Codable, Equatable, Hashable, Identifiable {
     var how: String
     /// Ladder width % the bot saw when it bet this hour (money-maker trades logged in Supabase hourly_log), if known.
     var widthPct: Double? = nil
+    /// The owner's one-tap size (cents) when the one-tap set this bet, from the bot's own log; nil when the rules sized it.
+    var oneTapCents: Double? = nil
+
+    var isOneTap: Bool { oneTapCents != nil }
 
     var id: String { "\(ticker)|\(openedAt.timeIntervalSince1970)" }
     var won: Bool { profitCents > 0 }
@@ -44,6 +71,7 @@ struct Rules: Codable, Equatable {
     struct JumpyTest: Codable, Equatable { var since: Date; var cents: Double; var minWidthPct: Double? }
     struct CalmBand: Codable, Equatable { var minWidthPct: Double; var maxWidthPct: Double; var maxCents: Double }
     struct JumpyBand: Codable, Equatable { var minWidthPct: Double; var maxWidthPct: Double; var cents: Double }
+    struct NearCalm: Codable, Equatable { var minWidthPct: Double; var maxWidthPct: Double; var cents: Double }
 
     var series: String
     var calmMaxWidthPct: Double
@@ -58,6 +86,8 @@ struct Rules: Codable, Equatable {
     var jumpyBand: JumpyBand? = nil
     /// Calm hours bet this fixed amount (cents) while set (the bot's calmFixed rule, still active).
     var calmFixedCents: Double? = nil
+    /// Jumpy hours just above the calm cutoff bet this fixed amount (the bot's nearCalm rule, Dec 8).
+    var nearCalm: NearCalm? = nil
 }
 
 struct Hour: Codable, Equatable {
@@ -110,5 +140,29 @@ enum FeedDecoding {
         let e = JSONEncoder()
         e.dateEncodingStrategy = .iso8601
         return e
+    }
+}
+
+/// One bad trade or optional block in the feed no longer blanks the whole app: it is skipped (Dec 8 5:09 PM PT,
+/// "The data couldn't be read because it isn't in the correct format" during a deploy).
+private struct Lossy<T: Decodable>: Decodable {
+    let value: T?
+    init(from decoder: Decoder) throws { value = try? T(from: decoder) }
+}
+
+extension Feed {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        generatedAt = try c.decode(Date.self, forKey: .generatedAt)
+        balanceCents = try c.decode(Double.self, forKey: .balanceCents)
+        floorCents = (try? c.decode(Double.self, forKey: .floorCents)) ?? 500
+        openPositions = (try? c.decode(Int.self, forKey: .openPositions)) ?? 0
+        trades = ((try? c.decode([Lossy<Trade>].self, forKey: .trades)) ?? []).compactMap(\.value)
+        rules = try c.decode(Rules.self, forKey: .rules)
+        hour = try? c.decodeIfPresent(Hour.self, forKey: .hour)
+        override = try? c.decodeIfPresent(BetOverride.self, forKey: .override)
+        inPlay = try? c.decodeIfPresent(InPlay.self, forKey: .inPlay)
+        oneTapReady = try? c.decodeIfPresent(Bool.self, forKey: .oneTapReady)
+        problems = try? c.decodeIfPresent([String].self, forKey: .problems)
     }
 }

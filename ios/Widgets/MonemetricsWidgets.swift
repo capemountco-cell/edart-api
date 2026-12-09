@@ -1,0 +1,315 @@
+import ActivityKit
+import SwiftUI
+import WidgetKit
+
+private enum W {
+    static let ink = Color(red: 0.055, green: 0.063, blue: 0.078)
+    static let yellow = Color(red: 1.0, green: 0.761, blue: 0.102)
+    static let onYellow = Color(red: 0.169, green: 0.129, blue: 0.0)
+    static let faint = Color.white.opacity(0.72)
+    static let card = Color(red: 0.137, green: 0.153, blue: 0.184)
+}
+
+// MARK: Widget timeline
+
+struct BetEntry: TimelineEntry {
+    var date: Date
+    var snap: BetSnapshot
+    /// Past the snapshot's stale point (the :44 lock, or the open bet's close): same meaning as the Live Activity's isStale.
+    var stale: Bool
+}
+
+struct BetProvider: TimelineProvider {
+    func placeholder(in context: Context) -> BetEntry {
+        let now = Date()
+        return BetEntry(date: now, snap: BetSnapshot.make(feed: nil, now: now), stale: false)
+    }
+
+    func getSnapshot(in context: Context, completion: @escaping (BetEntry) -> Void) {
+        Task { completion(await entries(now: Date()).list.first ?? placeholder(in: context)) }
+    }
+
+    func getTimeline(in context: Context, completion: @escaping (Timeline<BetEntry>) -> Void) {
+        Task {
+            let r = await entries(now: Date())
+            completion(Timeline(entries: r.list, policy: .after(r.refresh)))
+        }
+    }
+
+    /// One entry now and one at the stale point (lock, or result), then a fresh fetch 90 s after the buy or the close,
+    /// so the widget picks up the bet that went in, then its result and the next hour, in step with the Live Activity.
+    private func entries(now: Date) async -> (list: [BetEntry], refresh: Date) {
+        let feed = try? await FeedClient().fetch()
+        let snap = BetSnapshot.make(feed: feed, now: now)
+        let staleAt = snap.staleDate
+        var list = [BetEntry(date: now, snap: snap, stale: now >= staleAt)]
+        if staleAt > now { list.append(BetEntry(date: staleAt, snap: snap, stale: true)) }
+        let event = (snap.placed?.closeTime ?? snap.betTime).addingTimeInterval(90)
+        return (list, min(event > now ? event : now.addingTimeInterval(300), now.addingTimeInterval(1800)))
+    }
+}
+
+// MARK: Pieces
+
+/// One-tap size buttons (run SetBetIntent in the app's process; the server takes taps until :44).
+private struct TapRow: View {
+    var snap: BetSnapshot
+    var locked: Bool
+    var body: some View {
+        if locked {
+            Text("Locked: goes through at \(Format.time(snap.betTime))").font(.caption).foregroundStyle(W.faint)
+        } else {
+            HStack(spacing: 6) {
+                ForEach(snap.raiseChoices, id: \.self) { c in
+                    Button(intent: SetBetIntent(cents: c)) {
+                        Text(Format.stake(Double(c))).font(.subheadline.weight(.bold)).frame(maxWidth: .infinity, minHeight: 34)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(snap.overrideCents == Double(c) ? W.onYellow : .white)
+                    .background(snap.overrideCents == Double(c) ? W.yellow : W.card, in: RoundedRectangle(cornerRadius: 9))
+                }
+                Button(intent: SetBetIntent(cents: 0)) {
+                    Text(snap.overrideCents == nil ? "Keep \(Format.stake(snap.betCents ?? 0))" : "Undo").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 34)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.white)
+                .background(W.card, in: RoundedRectangle(cornerRadius: 9))
+            }
+        }
+    }
+}
+
+/// "One-tap": the owner's one-tap set this hour's size, not the hour-type rules.
+private struct OneTapMark: View {
+    var body: some View {
+        Label("One-tap", systemImage: "hand.tap.fill")
+            .font(.caption2.weight(.bold)).foregroundStyle(.white)
+            .padding(.horizontal, 6).padding(.vertical, 3)
+            .background(Color.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+    }
+}
+
+private struct ThisHourTag: View {
+    var text: String
+    var body: some View {
+        Text(text).font(.system(size: 10, weight: .heavy)).foregroundStyle(W.onYellow)
+            .padding(.horizontal, 6).padding(.vertical, 2)
+            .background(W.yellow, in: RoundedRectangle(cornerRadius: 5))
+    }
+}
+
+struct BetWidgetView: View {
+    @Environment(\.widgetFamily) private var family
+    var entry: BetEntry
+
+    var body: some View {
+        let s = entry.snap
+        let phase = BetPhase(s, stale: entry.stale)
+        switch family {
+        case .systemMedium:
+            BetActivityLock(s: s, stale: entry.stale)
+                .widgetURL(URL(string: "monemetrics://overview"))
+                .containerBackground(W.ink, for: .widget)
+        case .accessoryCircular:
+            VStack(spacing: 0) {
+                PhaseTimer(s: s, phase: phase, size: 14)
+                Text(phase.sizeText(s)).font(.system(size: 10, weight: .semibold))
+            }
+            .containerBackground(.fill.tertiary, for: .widget)
+        case .accessoryRectangular:
+            VStack(alignment: .leading, spacing: 1) {
+                Text(phase.tag(s)).font(.caption2)
+                Text(phase.sizeText(s)).font(.headline)
+                HStack(spacing: 4) {
+                    Text(phase.timerLabel)
+                    PhaseTimer(s: s, phase: phase, size: 12)
+                }.font(.caption2)
+            }
+            .containerBackground(.fill.tertiary, for: .widget)
+        case .accessoryInline:
+            Text("\(phase.sizeText(s)) · \(phase.tag(s))")
+                .containerBackground(.fill.tertiary, for: .widget)
+        default:
+            VStack(alignment: .leading) {
+                ThisHourTag(text: phase.tag(s))
+                Spacer(minLength: 4)
+                PhaseTimer(s: s, phase: phase, size: 30)
+                Text(phase.timerLabel).font(.caption2).foregroundStyle(W.faint)
+                Spacer(minLength: 4)
+                HStack(alignment: .firstTextBaseline) {
+                    Text(phase.detail(s)).font(.caption).foregroundStyle(W.faint).lineLimit(1)
+                    Spacer()
+                    Text(phase.sizeText(s)).font(.system(size: 18, weight: .heavy).monospacedDigit()).foregroundStyle(.white)
+                }
+            }
+            .widgetURL(URL(string: "monemetrics://overview"))
+            .containerBackground(W.ink, for: .widget)
+        }
+    }
+}
+
+/// The phase's countdown (to :44 while deciding, to the result while in play), or a word once nothing is counting.
+private struct PhaseTimer: View {
+    var s: BetSnapshot
+    var phase: BetPhase
+    var size: CGFloat
+    var body: some View {
+        if let end = phase.timerEnd(s) {
+            Text(timerInterval: Date()...max(end, Date()), countsDown: true)
+                .font(.system(size: size, weight: .heavy).monospacedDigit()).foregroundStyle(W.yellow)
+        } else {
+            Text(phase == .locked ? "Locked" : "Done").font(.system(size: size * 0.8, weight: .heavy)).foregroundStyle(W.faint)
+        }
+    }
+}
+
+struct NextBetWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "NextBet", provider: BetProvider()) { BetWidgetView(entry: $0) }
+            .configurationDisplayName("Next bet")
+            .description("Countdown to :40, the last moment to change the next bet, with its size and hour type.")
+            .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline])
+    }
+}
+
+// MARK: Live Activity
+
+private struct BetActivityLock: View {
+    var s: BetSnapshot
+    var stale: Bool
+    var body: some View {
+        let phase = BetPhase(s, stale: stale)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                ThisHourTag(text: phase.tag(s))
+                if s.isOneTap && phase != .settled { OneTapMark() }
+                Spacer()
+                if let w = s.streak { Text("\(w) wins in a row").font(.caption).foregroundStyle(W.faint) }
+            }
+            switch phase {
+            case .deciding:
+                HStack(alignment: .bottom) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Time left to change it").font(.caption).foregroundStyle(W.faint)
+                        Text(timerInterval: Date()...max(s.deadline, Date()), countsDown: true)
+                            .font(.system(size: 30, weight: .heavy).monospacedDigit()).foregroundStyle(W.yellow)
+                    }
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text(s.kind + (s.widthPct.map { String(format: " · %.2f%%", $0) } ?? "")).font(.caption).foregroundStyle(W.faint)
+                        Text(s.betText).font(.system(size: 28, weight: .heavy).monospacedDigit()).foregroundStyle(.white)
+                    }
+                }
+                TapRow(snap: s, locked: Date() >= s.deadline)
+                HStack {
+                    Text(s.note ?? s.lastResultText ?? "Tap a size by \(Format.time(s.deadline))")
+                    Spacer()
+                    Text("Goes through \(Format.time(s.betTime))")
+                }.font(.caption).foregroundStyle(W.faint)
+            case .inPlay:
+                HStack(alignment: .bottom) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Result in").font(.caption).foregroundStyle(W.faint)
+                        Text(timerInterval: Date()...max(s.resultTime, Date()), countsDown: true)
+                            .font(.system(size: 30, weight: .heavy).monospacedDigit()).foregroundStyle(W.yellow)
+                    }
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text(s.placedText ?? "").font(.caption).foregroundStyle(W.faint)
+                        Text(Format.stake(((s.placed?.costCents ?? 0) / 100).rounded() * 100)).font(.system(size: 28, weight: .heavy).monospacedDigit()).foregroundStyle(.white)
+                    }
+                }
+                Text("Bought at \(Format.time(s.resultTime.addingTimeInterval(-15 * 60))) · held to \(Format.time(s.resultTime))").font(.caption).foregroundStyle(W.faint)
+            case .locked:
+                Text("The \(Format.time(s.betTime)) bet is locked in").font(.headline).foregroundStyle(.white)
+                Text("Result at \(Format.time(s.resultTime)). The size is set by the hour at \(Format.time(s.betTime)); open the app to see it.").font(.caption).foregroundStyle(W.faint)
+            case .settled:
+                Text("The \(Format.time(s.resultTime)) result is in").font(.headline).foregroundStyle(.white)
+                Text("Open the app to see it and start the next hour's countdown.").font(.caption).foregroundStyle(W.faint)
+            }
+        }
+        .padding(14)
+    }
+}
+
+struct BetLiveActivity: Widget {
+    var body: some WidgetConfiguration {
+        ActivityConfiguration(for: BetActivityAttributes.self) { ctx in
+            BetActivityLock(s: ctx.state.snapshot, stale: ctx.isStale || Date() >= ctx.state.snapshot.staleDate)
+                .activityBackgroundTint(W.ink)
+                .activitySystemActionForegroundColor(W.yellow)
+        } dynamicIsland: { ctx in
+            let s = ctx.state.snapshot
+            let phase = BetPhase(s, stale: ctx.isStale || Date() >= s.staleDate)
+            let end = phase == .deciding ? s.deadline : s.resultTime
+            let live = phase == .deciding || phase == .inPlay
+            let size = phase == .inPlay ? Format.stake(((s.placed?.costCents ?? 0) / 100).rounded() * 100) : s.betText
+            return DynamicIsland {
+                DynamicIslandExpandedRegion(.leading) {
+                    VStack(alignment: .leading) {
+                        HStack(spacing: 3) {
+                            if s.isOneTap && live { Image(systemName: "hand.tap.fill") }
+                            Text(s.isOneTap && live ? "One-tap" : phase == .deciding ? s.kind : phase == .locked ? "Locked" : "In play")
+                        }.font(.caption).foregroundStyle(W.faint)
+                        Text(live ? size : "Done").font(.title3.weight(.heavy))
+                    }
+                }
+                DynamicIslandExpandedRegion(.trailing) {
+                    VStack(alignment: .trailing) {
+                        Text(phase == .deciding ? "to change" : "result").font(.caption).foregroundStyle(W.faint)
+                        if live {
+                            Text(timerInterval: Date()...max(end, Date()), countsDown: true)
+                                .font(.title3.weight(.heavy).monospacedDigit()).foregroundStyle(W.yellow)
+                                .frame(maxWidth: 80, alignment: .trailing)
+                        } else {
+                            Text(Format.time(s.resultTime)).font(.title3.weight(.heavy)).foregroundStyle(W.yellow)
+                        }
+                    }
+                }
+                DynamicIslandExpandedRegion(.bottom) {
+                    VStack(spacing: 6) {
+                        switch phase {
+                        case .deciding:
+                            TapRow(snap: s, locked: Date() >= s.deadline)
+                            Text(s.note ?? "Tap a size by \(Format.time(s.deadline)) · goes through \(Format.time(s.betTime))")
+                                .font(.caption).foregroundStyle(W.faint)
+                        case .inPlay:
+                            Text((s.placedText ?? "") + " · held to \(Format.time(s.resultTime))").font(.caption).foregroundStyle(W.faint)
+                        case .locked, .settled:
+                            Text("Open the app for the result").font(.caption).foregroundStyle(W.faint)
+                        }
+                    }
+                }
+            } compactLeading: {
+                HStack(spacing: 2) {
+                    if s.isOneTap && live { Image(systemName: "hand.tap.fill").foregroundStyle(W.yellow) }
+                    Text(live ? size : "✓")
+                }.font(.caption.weight(.bold))
+            } compactTrailing: {
+                if live {
+                    Text(timerInterval: Date()...max(end, Date()), countsDown: true)
+                        .font(.caption.weight(.bold).monospacedDigit()).foregroundStyle(W.yellow)
+                        .frame(maxWidth: 44)
+                } else {
+                    Text(Format.hourLabel(s.resultTime)).font(.caption.weight(.bold)).foregroundStyle(W.yellow)
+                }
+            } minimal: {
+                if live {
+                    Text(timerInterval: Date()...max(end, Date()), countsDown: true, showsHours: false)
+                        .font(.caption2.weight(.bold).monospacedDigit()).foregroundStyle(W.yellow)
+                } else {
+                    Text("✓").font(.caption2.weight(.bold)).foregroundStyle(W.yellow)
+                }
+            }
+            .keylineTint(W.yellow)
+        }
+    }
+}
+
+@main
+struct MonemetricsWidgets: WidgetBundle {
+    var body: some Widget {
+        NextBetWidget()
+        BetLiveActivity()
+    }
+}

@@ -10,7 +10,8 @@ const KALSHI = "https://api.elections.kalshi.com/trade-api/v2";
 const UA = { "User-Agent": "monemetrics-app/1.0" };
 // The bot's read-only diagnostics token (same value as the bot's EDART_DIAG_TOKEN), kept as a Supabase function secret.
 const DIAG = Deno.env.get("EDART_DIAG_TOKEN") ?? "";
-const PIN = Deno.env.get("MONEMETRICS_PIN") ?? "";
+// Read on each request so a secret added in the dashboard works without a redeploy.
+const pinNow = () => (Deno.env.get("MONEMETRICS_PIN") ?? "").trim();
 const SB_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SB_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, apikey, content-type" };
@@ -66,18 +67,25 @@ async function hourNow() {
   return { eventTicker: ev[0]!.event_ticker, closeTime: close, widthPct: widthPct(ev) };
 }
 
+type HourLog = { w: number | null; near: boolean; oneTap: number | null };
+
 // The bot's hour log (public.hourly_log, filled once a minute from its own responses): the ladder width it saw when it
 // bet each hour. Read with the function's service role; the app only sees the width attached to each trade.
 // near: the bot itself called the hour near-calm (its verdict). The log keeps the width to 2 decimals, so a 0.6996% hour
 // reads 0.70% and would land in Band on the app (Dec 8 4:45 PM PT: a $125 near-calm win shown as Band).
-async function hourWidths(): Promise<Map<string, { w: number; near: boolean }>> {
-  const out = new Map<string, { w: number; near: boolean }>();
+// oneTap: the owner's one-tap size (cents) when it set this hour's bet, read from the bot's own verdict ("owner one-tap:
+// 200 dollar bet"). Dec 9 4:45 AM PT: a $200 one-tap bet in a Band hour showed only as Band, next to Band's $1.
+async function hourWidths(): Promise<Map<string, HourLog>> {
+  const out = new Map<string, HourLog>();
   if (!SB_URL || !SB_KEY) return out;
   try {
     const since = new Date(Date.now() - 9 * 86400e3).toISOString();
     const r = await fetch(`${SB_URL}/rest/v1/hourly_log?select=event_ticker,width_pct,verdict&first_seen=gte.${since}`, { headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` }, signal: AbortSignal.timeout(10000) });
     if (!r.ok) { problems.push(`hourly_log: HTTP ${r.status}`); return out; }
-    for (const row of (await r.json()) as { event_ticker: string; width_pct: number | null; verdict: string | null }[]) if (typeof row.width_pct === "number") out.set(row.event_ticker, { w: row.width_pct, near: /near-calm hour/i.test(row.verdict ?? "") });
+    for (const row of (await r.json()) as { event_ticker: string; width_pct: number | null; verdict: string | null }[]) {
+      const tap = /owner one-tap: ([0-9.]+) dollar bet/i.exec(row.verdict ?? "");
+      out.set(row.event_ticker, { w: typeof row.width_pct === "number" ? row.width_pct : null, near: /near-calm hour/i.test(row.verdict ?? ""), oneTap: tap ? Math.round(Number(tap[1]) * 100) : null });
+    }
   } catch (e) {
     problems.push(`hourly_log: ${String(e).slice(0, 120)}`);
   }
@@ -107,6 +115,7 @@ function samePin(a: string, b: string): boolean {
 }
 
 async function setOverride(req: Request): Promise<Response> {
+  const PIN = pinNow();
   if (PIN.length < 6) return out({ error: "One-tap isn't set up yet: add a MONEMETRICS_PIN secret (6+ characters) to this function in Supabase." }, 503);
   let b: { pin?: string; cents?: number; clear?: boolean };
   try { b = await req.json(); } catch { return out({ error: "invalid json" }, 400); }
@@ -142,8 +151,8 @@ async function overrideNow(): Promise<{ closeTime: string; cents: number } | nul
 }
 
 // The width the app sorts a trade by, kept inside the near-calm range when the bot called the hour near-calm.
-function tradeWidth(h: { w: number; near: boolean } | undefined, n?: { minWidthPct: number; maxWidthPct: number }): number | null {
-  if (!h) return null;
+function tradeWidth(h: HourLog | undefined, n?: { minWidthPct: number; maxWidthPct: number }): number | null {
+  if (!h || h.w === null) return null;
   if (h.near && n) return Math.min(Math.max(h.w, n.minWidthPct), n.maxWidthPct - 0.001);
   return h.w;
 }
@@ -164,6 +173,11 @@ function inPlay(positions: unknown[], series: string): { ticker: string; side: s
       priceCents: cost > 0 ? Math.round(cost / Math.abs(n)) : null, closeTime: new Date(top.getTime() + 3600e3).toISOString() };
   }
   return null;
+}
+
+// The in-play bet carries the one-tap size when the owner's one-tap set it (hour log first, written within a minute of the buy).
+function withOneTap<T extends { ticker: string }>(p: T | null, widths: Map<string, HourLog>): (T & { oneTapCents: number | null }) | null {
+  return p ? { ...p, oneTapCents: widths.get(p.ticker.split("-T")[0])?.oneTap ?? null } : null;
 }
 
 Deno.serve(async (req) => {
@@ -188,7 +202,7 @@ Deno.serve(async (req) => {
     balanceCents: act.balanceCents ?? 0,
     floorCents: r.balanceFloor?.cents ?? 500,
     openPositions: (act.positions ?? []).length,
-    trades: (act.history?.trades ?? []).map((t) => ({ ticker: t.ticker, side: t.side, contracts: t.contracts, boughtAtCents: t.boughtAtCents, costCents: t.costCents, profitCents: t.profitCents, openedAt: t.openedAt, closedAt: t.closedAt, how: t.how, widthPct: tradeWidth(widths.get(t.ticker.split("-T")[0]), u.nearCalm) })),
+    trades: (act.history?.trades ?? []).map((t) => ({ ticker: t.ticker, side: t.side, contracts: t.contracts, boughtAtCents: t.boughtAtCents, costCents: t.costCents, profitCents: t.profitCents, openedAt: t.openedAt, closedAt: t.closedAt, how: t.how, widthPct: tradeWidth(widths.get(t.ticker.split("-T")[0]), u.nearCalm), oneTapCents: widths.get(t.ticker.split("-T")[0])?.oneTap ?? null })),
     rules: {
       series: hf.series ?? "KXBTCD",
       calmMaxWidthPct: hf.calm?.maxWidthPct ?? 0.55,
@@ -204,9 +218,9 @@ Deno.serve(async (req) => {
       nearCalm: u.nearCalm ? { minWidthPct: u.nearCalm.minWidthPct, maxWidthPct: u.nearCalm.maxWidthPct, cents: u.nearCalm.cents } : null,
     },
     hour,
-    inPlay: inPlay(act.positions ?? [], hf.series ?? "KXBTCD"),
+    inPlay: withOneTap(inPlay(act.positions ?? [], hf.series ?? "KXBTCD"), widths),
     override,
-    oneTapReady: PIN.length >= 6,
+    oneTapReady: pinNow().length >= 6,
     problems,
   });
 });

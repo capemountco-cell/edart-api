@@ -2,38 +2,6 @@ import Foundation
 import Observation
 import UIKit
 
-enum AppConfig {
-    /// Supabase edge function that serves the bot's data. The anon key is Supabase's public client key (safe to ship);
-    /// all private keys (Kalshi, the bot's diagnostics token) stay on the server.
-    static let feedURL = URL(string: "https://owmjaetntlnugtaelvkr.supabase.co/functions/v1/monemetrics-app")!
-    static let anonKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im93bWphZXRudGxudWd0YWVsdmtyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ0MDEyMjcsImV4cCI6MjEwOTk3NzIyN30.kTSvV_Y8KbizdTVPid5mQhkbblzNGY6CpcIDwduZkrI"
-    /// Kalshi doesn't let apps withdraw on your behalf, so Cash out opens Kalshi with the amount copied.
-    static let kalshiWithdrawURL = URL(string: "https://kalshi.com/portfolio")!
-    static let refreshSeconds: UInt64 = 60
-}
-
-struct FeedClient {
-    var session: URLSession = .shared
-
-    struct ServerError: LocalizedError {
-        var message: String
-        var errorDescription: String? { message }
-    }
-
-    func fetch() async throws -> Feed {
-        var req = URLRequest(url: AppConfig.feedURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 45)
-        req.setValue("Bearer \(AppConfig.anonKey)", forHTTPHeaderField: "Authorization")
-        req.setValue(AppConfig.anonKey, forHTTPHeaderField: "apikey")
-        let (data, resp) = try await session.data(for: req)
-        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-        guard code == 200 else {
-            let msg = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
-            throw ServerError(message: msg ?? "Server answered \(code)")
-        }
-        return try FeedDecoding.decoder().decode(Feed.self, from: data)
-    }
-}
-
 /// Small JSON file store in Application Support.
 struct DiskStore {
     var directory: URL
@@ -86,6 +54,7 @@ final class AppModel {
             feed = f
             lastError = nil
             disk.save(f, "feed.json")
+            BetAlerts.shared.update(feed: f)
         } catch {
             lastError = error.localizedDescription
         }
@@ -156,5 +125,36 @@ final class AppModel {
     var cashedOut24h: Double {
         let start = now.addingTimeInterval(-86400)
         return cashOuts.filter { $0.date >= start }.reduce(0) { $0 + $1.amountCents }
+    }
+}
+
+extension AppModel {
+    var kindsToday: [Analytics.KindDay] {
+        guard let f = feed else { return [] }
+        return Analytics.kindsToday(f.trades, rules: f.rules, now: now)
+    }
+    func kinds(_ r: Analytics.MixRange) -> [Analytics.KindDay] {
+        guard let f = feed else { return [] }
+        let start: Date
+        switch r {
+        case .today: start = Analytics.startOfDay(now)
+        case .day: start = now.addingTimeInterval(-86400)
+        case .week: start = now.addingTimeInterval(-7 * 86400)
+        }
+        return Analytics.kinds(f.trades, rules: f.rules, since: start)
+    }
+    func raiseAdvice(_ k: Analytics.HourKind) -> Analytics.RaiseAdvice? {
+        guard let f = feed else { return nil }
+        return Analytics.raiseAdvice(betCents: Analytics.betCents(for: k, rules: f.rules),
+                                     row: liveHourMix?.rows.first(where: { $0.kind == k }), balanceCents: f.balanceCents)
+    }
+    func periodTotals(_ p: Analytics.Period) -> Analytics.Totals { Analytics.periodTotals(trades, series: series, period: p, now: now) }
+    var nextBetTime: Date? {
+        guard let h = feed?.hour else { return nil }
+        return Analytics.nextBetTime(closeTime: h.closeTime, now: now)
+    }
+    var comebackWins: Int? {
+        guard let f = feed else { return nil }
+        return Analytics.comebackWins(f.trades, rules: f.rules)
     }
 }

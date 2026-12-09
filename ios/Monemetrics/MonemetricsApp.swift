@@ -9,7 +9,8 @@ struct MonemetricsApp: App {
         WindowGroup {
             RootView()
                 .environment(model)
-                .tint(Theme.win)
+                .tint(Theme.nowRing)
+                .preferredColorScheme(.dark)
                 .task(id: phase) {
                     if phase == .active { await model.autoRefresh() }
                 }
@@ -18,11 +19,18 @@ struct MonemetricsApp: App {
 }
 
 struct RootView: View {
+    @State private var tab: AppTab = .overview
+
     var body: some View {
-        TabView {
-            TodayView().tabItem { Label("Today", systemImage: "chart.bar.fill") }
-            TradesView().tabItem { Label("Trades", systemImage: "list.bullet.rectangle") }
-            CashOutView().tabItem { Label("Cash out", systemImage: "dollarsign.circle.fill") }
+        Group {
+            switch tab {
+            case .overview: NowView(tab: $tab)
+            case .bets: BetsView()
+            case .cashOut: CashOutView()
+            }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .safeAreaInset(edge: .bottom, spacing: 0) { DockTabBar(selection: $tab) }
+        .background(Theme.ground.ignoresSafeArea())
     }
 }
