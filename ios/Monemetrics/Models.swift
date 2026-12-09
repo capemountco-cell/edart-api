@@ -198,5 +198,6 @@ extension Feed {
         inPlay = try? c.decodeIfPresent(InPlay.self, forKey: .inPlay)
         oneTapReady = try? c.decodeIfPresent(Bool.self, forKey: .oneTapReady)
         problems = try? c.decodeIfPresent([String].self, forKey: .problems)
+        hourChanges = (try? c.decodeIfPresent([Lossy<HourChange>].self, forKey: .hourChanges))?.compactMap(\.value)
     }
 }
