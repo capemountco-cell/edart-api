@@ -108,12 +108,11 @@ struct StatTile: View {
 struct StatusBanner: View {
     var text: String
     var body: some View {
-        Label(text, systemImage: "exclamationmark.triangle.fill")
-            .font(.footnote)
-            .foregroundStyle(.orange)
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        Label(text.localizedCaseInsensitiveContains("format") ? "Couldn't read the latest update · pull to retry" : text, systemImage: "arrow.clockwise")
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Theme.nowRing)
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .background(Theme.nowFill, in: Capsule())
     }
 }
 
@@ -121,27 +120,31 @@ struct StatusBanner: View {
 
 extension Theme {
     static let ink = Color(red: 0.055, green: 0.063, blue: 0.078)
-    static let ground = Color(red: 0.957, green: 0.961, blue: 0.969)
-    static let soft = Color(red: 0.933, green: 0.941, blue: 0.953)
-    static let muted = Color(red: 0.357, green: 0.376, blue: 0.420)
-    static let upFill = Color(red: 0.867, green: 0.953, blue: 0.898)
-    static let upText = Color(red: 0.090, green: 0.408, blue: 0.227)
-    static let upBar = Color(red: 0.561, green: 0.827, blue: 0.659)
-    static let downFill = Color(red: 0.984, green: 0.890, blue: 0.910)
-    static let downText = Color(red: 0.639, green: 0.071, blue: 0.227)
-    static let downBar = Color(red: 0.918, green: 0.639, blue: 0.698)
-    static let waitFill = Color(red: 0.984, green: 0.937, blue: 0.839)
-    static let waitText = Color(red: 0.478, green: 0.294, blue: 0.0)
-    static let infoFill = Color(red: 0.902, green: 0.933, blue: 0.984)
-    static let infoText = Color(red: 0.141, green: 0.322, blue: 0.651)
+    /// Dark theme (Dec 8): text, cards and raised controls.
+    static let text = Color(red: 0.953, green: 0.957, blue: 0.965)
+    static let surface = Color(red: 0.086, green: 0.094, blue: 0.114)
+    static let surface2 = Color(red: 0.149, green: 0.165, blue: 0.192)
+    static let ground = Color(red: 0.043, green: 0.047, blue: 0.059)
+    static let soft = Color(red: 0.149, green: 0.165, blue: 0.192)
+    static let muted = Color(red: 0.612, green: 0.639, blue: 0.686)
+    static let upFill = Color(red: 0.071, green: 0.208, blue: 0.165)
+    static let upText = Color(red: 0.204, green: 0.827, blue: 0.600)
+    static let upBar = Color(red: 0.122, green: 0.478, blue: 0.341)
+    static let downFill = Color(red: 0.227, green: 0.102, blue: 0.125)
+    static let downText = Color(red: 0.973, green: 0.443, blue: 0.443)
+    static let downBar = Color(red: 0.545, green: 0.227, blue: 0.271)
+    static let waitFill = Color(red: 0.165, green: 0.137, blue: 0.071)
+    static let waitText = Color(red: 1.0, green: 0.761, blue: 0.102)
+    static let infoFill = Color(red: 0.090, green: 0.137, blue: 0.220)
+    static let infoText = Color(red: 0.576, green: 0.706, blue: 0.961)
     static let sheetTop = Color(red: 0.141, green: 0.286, blue: 0.361)
     static let bigRadius: CGFloat = 24
     /// Yellow means "this hour" and nothing else: the This hour card, its row and its column.
     static let nowRing = Color(red: 1.0, green: 0.761, blue: 0.102)
-    static let nowFill = Color(red: 1.0, green: 0.965, blue: 0.839)
-    static let nowText = Color(red: 0.478, green: 0.353, blue: 0.0)
+    static let nowFill = Color(red: 0.165, green: 0.137, blue: 0.071)
+    static let nowText = Color(red: 1.0, green: 0.761, blue: 0.102)
     /// Unselected tab colour (passes 4.5:1 on white).
-    static let tabOff = Color(red: 0.420, green: 0.439, blue: 0.478)
+    static let tabOff = Color(red: 0.612, green: 0.639, blue: 0.686)
 
     /// One colour per hour type, used everywhere on the home screen.
     static func kindColor(_ k: Analytics.HourKind) -> Color {
@@ -150,13 +153,13 @@ extension Theme {
         case .nearCalm: return Color(red: 0.498, green: 0.639, blue: 0.941)
         case .band: return Color(red: 0.784, green: 0.392, blue: 0.231)
         case .other: return Color(red: 0.420, green: 0.439, blue: 0.478)
-        case .none: return Color(red: 0.890, green: 0.898, blue: 0.914)
+        case .none: return Color(red: 0.165, green: 0.176, blue: 0.200)
         }
     }
 
     /// Green text for money won, red for lost, ink for zero.
     static func moneyText(_ cents: Double) -> Color {
-        cents.rounded() == 0 ? ink : (cents > 0 ? upText : downText)
+        cents.rounded() == 0 ? text : (cents > 0 ? upText : downText)
     }
 }
 
@@ -202,21 +205,21 @@ struct Chip: View {
 }
 
 enum AppTab: String, CaseIterable, Identifiable {
-    case overview, bets, charts, cashOut
+    case overview, types, bets, cashOut
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .overview: return "Overview"
-        case .bets: return "Bets"
-        case .charts: return "Charts"
+        case .overview: return "Now"
+        case .types: return "Hour types"
+        case .bets: return "History"
         case .cashOut: return "Cash out"
         }
     }
     var icon: String {
         switch self {
-        case .overview: return "house.fill"
-        case .bets: return "square.grid.2x2.fill"
-        case .charts: return "chart.bar.fill"
+        case .overview: return "bolt.fill"
+        case .types: return "square.grid.2x2.fill"
+        case .bets: return "list.bullet"
         case .cashOut: return "creditcard.fill"
         }
     }
@@ -239,7 +242,7 @@ struct DockTabBar: View {
                             .frame(height: 24)
                         Text(tab.title).font(.caption2.weight(on ? .semibold : .medium)).lineLimit(1)
                     }
-                    .foregroundStyle(on ? Theme.ink : Theme.tabOff)
+                    .foregroundStyle(on ? Theme.nowRing : Theme.tabOff)
                     .frame(maxWidth: .infinity, minHeight: 52)
                     .contentShape(Rectangle())
                 }
@@ -250,8 +253,8 @@ struct DockTabBar: View {
         }
         .padding(.horizontal, 8)
         .padding(.top, 6)
-        .background(Color.white.ignoresSafeArea(edges: .bottom))
-        .overlay(alignment: .top) { Rectangle().fill(Color.black.opacity(0.08)).frame(height: 0.5) }
+        .background(Theme.surface.ignoresSafeArea(edges: .bottom))
+        .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.08)).frame(height: 0.5) }
     }
 }
 
@@ -262,7 +265,7 @@ struct SoftCard<Content: View>: View {
     var body: some View {
         content
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.white, in: RoundedRectangle(cornerRadius: Theme.bigRadius, style: .continuous))
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.bigRadius, style: .continuous))
     }
 }
 
@@ -280,12 +283,12 @@ struct PinnedHeader: View {
         HStack(spacing: 10) {
             Text("M")
                 .font(.subheadline.weight(.bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(Theme.text)
                 .frame(width: 30, height: 30)
-                .background(Theme.ink, in: Circle())
+                .background(Theme.nowRing, in: Circle())
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
-                Text(title).font(.headline).foregroundStyle(Theme.ink)
+                Text(title).font(.headline).foregroundStyle(Theme.text)
                 if let subtitle {
                     Text(subtitle).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
                 }
@@ -308,7 +311,7 @@ struct PinnedHeader: View {
         .frame(height: 52)
         .frame(maxWidth: .infinity)
         .background(Theme.ground, ignoresSafeAreaEdges: .top)
-        .overlay(alignment: .bottom) { Rectangle().fill(Color.black.opacity(0.08)).frame(height: 0.5) }
+        .overlay(alignment: .bottom) { Rectangle().fill(Color.white.opacity(0.08)).frame(height: 0.5) }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
     }

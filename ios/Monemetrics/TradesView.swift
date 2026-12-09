@@ -55,7 +55,7 @@ struct BetsView: View {
         let p = trades.reduce(0) { $0 + $1.profitCents }
         let isToday = Analytics.calendar.isDate(day, inSameDayAs: model.now)
         return HStack {
-            Text(isToday ? "Today" : Format.day(day)).font(.headline).foregroundStyle(Theme.ink)
+            Text(isToday ? "Today" : Format.day(day)).font(.headline).foregroundStyle(Theme.text)
             Spacer()
             Text(Format.money(p)).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.moneyText(p))
         }
@@ -74,7 +74,7 @@ struct BetRow: View {
             Circle().fill(trade.won ? Theme.win : Theme.loss).frame(width: 8, height: 8).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 8) {
-                    Text(Format.time(trade.openedAt)).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                    Text(Format.time(trade.openedAt)).font(.body.weight(.semibold)).foregroundStyle(Theme.text)
                     tag
                 }
                 Text(subtitle).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)

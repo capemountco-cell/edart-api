@@ -31,7 +31,7 @@ struct WorkingSheet: View {
                 VStack(alignment: .leading, spacing: 14) {
                     Text("Is it working?")
                         .font(.system(size: 32, weight: .bold))
-                        .foregroundStyle(Theme.ink)
+                        .foregroundStyle(Theme.text)
                         .padding(.horizontal, 8).padding(.bottom, 4)
                     pickingCard
                     ForEach(model.kindsToday) { kindCard($0) }
@@ -42,7 +42,7 @@ struct WorkingSheet: View {
                 .padding(.top, 28)
                 .padding(.bottom, 40)
             }
-            .background(Color.white)
+            .background(Theme.surface)
             .clipShape(UnevenRoundedRectangle(topLeadingRadius: 32, topTrailingRadius: 32, style: .continuous))
         }
         .background(Theme.sheetTop.ignoresSafeArea())
@@ -64,7 +64,7 @@ struct WorkingSheet: View {
         return QuestionCard(title: "Picking the winner", verdict: verdict.0, tone: verdict.1,
                             detail: "Favourite at 90–95%, held to the close",
                             value: "\(t.moneyMakerWins) of \(t.moneyMakerBets) today",
-                            valueColor: lost == 0 && t.moneyMakerBets > 0 ? Theme.upText : Theme.ink) {
+                            valueColor: lost == 0 && t.moneyMakerBets > 0 ? Theme.upText : Theme.text) {
             if !results.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 3) {
@@ -104,7 +104,7 @@ struct WorkingSheet: View {
         let verdict: (String, Chip.Tone) = d.bets == 0 ? ("Waiting", .wait) : (d.losses == 0 ? ("Yes", .up) : ("\(d.losses) lost", .down))
         return QuestionCard(title: title.trimmingCharacters(in: .whitespaces), verdict: verdict.0, tone: verdict.1, detail: detail,
                             value: d.bets == 0 ? "0 bets" : "\(d.wins) of \(d.bets) won · \(Format.money(d.profitCents))",
-                            valueColor: Theme.ink) { EmptyView() }
+                            valueColor: Theme.text) { EmptyView() }
     }
 
     private var comebackCard: some View {
@@ -113,7 +113,7 @@ struct WorkingSheet: View {
         return QuestionCard(title: "Comeback mode", verdict: w == nil ? "Off" : "On", tone: w == nil ? .plain : .wait,
                             detail: c.map { "After a loss, bets drop to \(Format.stake($0.smallCents)) until \($0.wins) wins in a row" } ?? "Not set",
                             value: w.map { "\($0) of \(c?.wins ?? 3) wins back" } ?? "\(model.streak) wins in a row",
-                            valueColor: Theme.ink) { EmptyView() }
+                            valueColor: Theme.text) { EmptyView() }
     }
 
     private var researchCard: some View {
@@ -121,7 +121,7 @@ struct WorkingSheet: View {
         return QuestionCard(title: "Research tests", verdict: "1¢ tests", tone: .info,
                             detail: "Small test bets, kept apart from the money-maker",
                             value: t.researchBets == 0 ? "0 trades today" : "\(t.researchBets) trades · \(Format.money(t.researchCents))",
-                            valueColor: Theme.ink) { EmptyView() }
+                            valueColor: Theme.text) { EmptyView() }
     }
 
     /// Today's money-maker results, oldest first.
@@ -147,7 +147,7 @@ struct QuestionCard<Extra: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .top, spacing: 12) {
-                Text(title).font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
+                Text(title).font(.title3.weight(.semibold)).foregroundStyle(Theme.text)
                 Spacer(minLength: 8)
                 Chip(text: verdict, tone: tone)
             }

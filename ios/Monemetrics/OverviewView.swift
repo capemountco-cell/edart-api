@@ -6,6 +6,7 @@ struct OverviewView: View {
     @Environment(AppModel.self) private var model
     @Binding var tab: AppTab
     @State private var showWorking = false
+    @State private var showCharts = false
     @State private var range: Analytics.MixRange = .today
 
     var body: some View {
@@ -18,10 +19,16 @@ struct OverviewView: View {
                     ProgressView("Loading…").frame(maxWidth: .infinity, minHeight: 240)
                 }
                 if model.feed != nil {
-                    todayCard.padding(.top, 12)
-                    thisHourCard.padding(.top, 10)
-                    typeTable.padding(.top, 10)
+                    typeTable.padding(.top, 12)
                     miniStrip.padding(.top, 10)
+                    Button { showCharts = true } label: {
+                        Label("Charts", systemImage: "chart.bar.fill").font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                            .foregroundStyle(Theme.text)
+                            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.top, 10)
                 }
             }
             .padding(.horizontal, 16)
@@ -30,10 +37,11 @@ struct OverviewView: View {
         .scrollIndicators(.hidden)
         .background(Theme.ground)
         .safeAreaInset(edge: .top, spacing: 0) {
-            PinnedHeader(title: "Overview", subtitle: statusLine, live: model.lastError == nil, busy: model.isLoading)
+            PinnedHeader(title: "Hour types", subtitle: statusLine, live: model.lastError == nil, busy: model.isLoading)
         }
         .refreshable { await model.refresh() }
         .sheet(isPresented: $showWorking) { WorkingSheet() }
+        .sheet(isPresented: $showCharts) { TodayView().preferredColorScheme(.dark) }
     }
 
     private var statusLine: String {
@@ -67,7 +75,7 @@ struct OverviewView: View {
                 dayChart.frame(width: 112)
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
-            .background(Color.white, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityHint("Opens Is it working?")
@@ -200,7 +208,7 @@ struct OverviewView: View {
                         HStack(spacing: 8) {
                             RoundedRectangle(cornerRadius: 3).fill(Theme.kindColor(k)).frame(width: 10, height: 10)
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(typeName(k)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+                                Text(typeName(k)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text).lineLimit(1)
                                 Text(on ? "Now · \(detail)" : detail)
                                     .font(.caption.weight(on ? .semibold : .regular)).monospacedDigit()
                                     .foregroundStyle(on ? Theme.nowText : ((d?.profitCents ?? 0) < 0 && bets > 0 ? Theme.downText : Theme.muted))
@@ -209,7 +217,7 @@ struct OverviewView: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         Text(rules.flatMap { Analytics.betCents(for: k, rules: $0) }.map(Format.stake) ?? "—")
-                            .font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.ink)
+                            .font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.text)
                             .frame(width: 56, alignment: .trailing)
                         Text(bets == 0 ? "—" : Format.money(d?.profitCents ?? 0))
                             .font(.subheadline.weight(.bold)).monospacedDigit()
@@ -218,7 +226,7 @@ struct OverviewView: View {
                             .frame(width: 66, alignment: .trailing)
                         Text(adv == nil ? "—" : (adv!.ok ? "Yes" : "No"))
                             .font(.caption.weight(.bold))
-                            .foregroundStyle(adv?.ok == true ? Theme.upText : Theme.ink.opacity(0.7))
+                            .foregroundStyle(adv?.ok == true ? Theme.upText : Theme.text.opacity(0.7))
                             .padding(.horizontal, 8).padding(.vertical, 3)
                             .background(adv?.ok == true ? Theme.upFill : Theme.soft, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                             .frame(width: 52, alignment: .trailing)
@@ -237,7 +245,7 @@ struct OverviewView: View {
                 .font(.caption2).foregroundStyle(Theme.muted).padding(.horizontal, 10).padding(.top, 4)
         }
         .padding(.horizontal, 6).padding(.vertical, 10)
-        .background(Color.white, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
     // MARK: Compact hour strip
@@ -248,7 +256,7 @@ struct OverviewView: View {
         let unit: CGFloat = 46 / CGFloat(max(m.days, 1))
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("When each type happens").font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink)
+                Text("When each type happens").font(.footnote.weight(.semibold)).foregroundStyle(Theme.text)
                 Spacer()
                 Text("last \(m.days) days").font(.footnote).foregroundStyle(Theme.muted)
             }
@@ -276,7 +284,7 @@ struct OverviewView: View {
             .font(.caption2).foregroundStyle(Theme.muted)
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
-        .background(Color.white, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
     private func hourLine(_ k: Analytics.HourKind) -> String {
@@ -423,7 +431,7 @@ struct OverviewView: View {
                         RoundedRectangle(cornerRadius: 3).fill(Theme.kindColor(d.kind)).frame(width: 10, height: 10)
                         VStack(alignment: .leading, spacing: 3) {
                             HStack(spacing: 6) {
-                                Text(name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                                Text(name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
                                     .lineLimit(1).fixedSize().layoutPriority(1)
                                 if let stake { Text("· \(Format.stake(stake)) each").font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1) }
                             }
@@ -465,9 +473,9 @@ struct OverviewView: View {
                 Button { withAnimation(.snappy) { range = r } } label: {
                     Text(r.rawValue)
                         .font(.subheadline.weight(on ? .semibold : .medium))
-                        .foregroundStyle(Theme.ink)
+                        .foregroundStyle(Theme.text)
                         .frame(maxWidth: .infinity, minHeight: 36)
-                        .background(on ? Color.white : Color.clear, in: Capsule())
+                        .background(on ? Theme.surface2 : Color.clear, in: Capsule())
                         .shadow(color: on ? Theme.ink.opacity(0.08) : .clear, radius: 2, y: 1)
                         .contentShape(Capsule())
                 }
@@ -518,10 +526,10 @@ struct OverviewView: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(r.kind == .other ? "Other jumpy" : shortName(r.kind))
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text).lineLimit(1)
                         .fixedSize().layoutPriority(1)
                     if r.kind != .none, let stake {
-                        Tag(text: "Bet \(Format.stake(stake))", fg: Theme.ink.opacity(0.75), bg: Theme.soft)
+                        Tag(text: "Bet \(Format.stake(stake))", fg: Theme.text.opacity(0.75), bg: Theme.soft)
                     }
                     if loses { Tag(text: "Losing money", fg: Theme.downText, bg: Theme.downFill) }
                 }
@@ -558,7 +566,7 @@ struct OverviewView: View {
         let nowHour = Analytics.calendar.component(.hour, from: model.now)
         let unit: CGFloat = 84 / CGFloat(max(days, 1))
         return VStack(alignment: .leading, spacing: 8) {
-            Text("When each type happens").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+            Text("When each type happens").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
             Text("One column per hour of the day, Las Vegas time. The yellow column is this hour.")
                 .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             HStack(alignment: .bottom, spacing: 2) {
@@ -599,7 +607,7 @@ struct OverviewView: View {
     }
 
     private func sectionTitle(_ s: String) -> some View {
-        Text(s).font(.title3.weight(.semibold)).foregroundStyle(Theme.ink).padding(.horizontal, 4)
+        Text(s).font(.title3.weight(.semibold)).foregroundStyle(Theme.text).padding(.horizontal, 4)
             .accessibilityAddTraits(.isHeader)
     }
 }
@@ -615,7 +623,7 @@ struct KindRow: View {
             RoundedRectangle(cornerRadius: 3).fill(Theme.kindColor(day.kind)).frame(width: 12, height: 12)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(title).font(.body.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+                    Text(title).font(.body.weight(.semibold)).foregroundStyle(Theme.text).lineLimit(1)
                     if losesMoney { Tag.losesMoney }
                 }
                 Text(subtitle).font(.footnote).foregroundStyle(day.bets == 0 ? Theme.muted : (day.losses == 0 ? Theme.upText : Theme.downText))
@@ -704,7 +712,7 @@ struct OneTapRow: View {
             if !hasPin {
                 Button { showPin = true } label: {
                     Text("Set up one-tap raise").font(.subheadline.weight(.bold)).frame(maxWidth: .infinity, minHeight: 44)
-                        .foregroundStyle(Theme.ink).background(Theme.nowRing, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .foregroundStyle(Theme.text).background(Theme.nowRing, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
                 .buttonStyle(.plain)
             } else if Date() >= snap.deadline {

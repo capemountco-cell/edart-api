@@ -136,3 +136,27 @@ enum FeedDecoding {
         return e
     }
 }
+
+/// One bad trade or optional block in the feed no longer blanks the whole app: it is skipped (Dec 8 5:09 PM PT,
+/// "The data couldn't be read because it isn't in the correct format" during a deploy).
+private struct Lossy<T: Decodable>: Decodable {
+    let value: T?
+    init(from decoder: Decoder) throws { value = try? T(from: decoder) }
+}
+
+extension Feed {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        generatedAt = try c.decode(Date.self, forKey: .generatedAt)
+        balanceCents = try c.decode(Double.self, forKey: .balanceCents)
+        floorCents = (try? c.decode(Double.self, forKey: .floorCents)) ?? 500
+        openPositions = (try? c.decode(Int.self, forKey: .openPositions)) ?? 0
+        trades = ((try? c.decode([Lossy<Trade>].self, forKey: .trades)) ?? []).compactMap(\.value)
+        rules = try c.decode(Rules.self, forKey: .rules)
+        hour = try? c.decodeIfPresent(Hour.self, forKey: .hour)
+        override = try? c.decodeIfPresent(BetOverride.self, forKey: .override)
+        inPlay = try? c.decodeIfPresent(InPlay.self, forKey: .inPlay)
+        oneTapReady = try? c.decodeIfPresent(Bool.self, forKey: .oneTapReady)
+        problems = try? c.decodeIfPresent([String].self, forKey: .problems)
+    }
+}

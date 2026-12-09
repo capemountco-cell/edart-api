@@ -9,8 +9,8 @@ struct MonemetricsApp: App {
         WindowGroup {
             RootView()
                 .environment(model)
-                .tint(Theme.ink)
-                .preferredColorScheme(.light)
+                .tint(Theme.nowRing)
+                .preferredColorScheme(.dark)
                 .task(id: phase) {
                     if phase == .active { await model.autoRefresh() }
                 }
@@ -24,9 +24,9 @@ struct RootView: View {
     var body: some View {
         Group {
             switch tab {
-            case .overview: OverviewView(tab: $tab)
+            case .overview: NowView()
+            case .types: OverviewView(tab: $tab)
             case .bets: BetsView()
-            case .charts: TodayView()
             case .cashOut: CashOutView()
             }
         }
