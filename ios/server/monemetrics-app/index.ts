@@ -63,7 +63,7 @@ async function json<T>(url: string): Promise<T | null> {
 async function hourNow() {
   const d = await json<{ markets?: Market[] }>(`${KALSHI}/markets?series_ticker=KXBTCD&status=open&limit=1000`);
   // Dec 9 3:06 PM PT: just after the top of the hour Kalshi can still list the hour that just closed as open, and its
-  // settled ladder reads very narrow (0.35% "Still"); two minutes later the real next hour read 1.52%. Only hours that
+  // settled ladder reads very narrow (0.35% "Calm", now Still); two minutes later the real next hour read 1.52%. Only hours that
   // close more than a minute from now count.
   const soon = Date.now() + 60e3;
   const ms = (d?.markets ?? []).filter((m) => m.strike_type === "greater" && Date.parse(m.close_time) > soon);
