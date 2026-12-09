@@ -724,7 +724,7 @@ struct OneTapRow: View {
         VStack(alignment: .leading, spacing: 10) {
             if !hasPin {
                 Button { showPin = true } label: {
-                    Text("Set up one-tap raise").font(.body.weight(.bold)).frame(maxWidth: .infinity, minHeight: 52)
+                    Text("Set up raise").font(.body.weight(.bold)).frame(maxWidth: .infinity, minHeight: 52)
                         .foregroundStyle(.black).background(Theme.upText, in: Capsule())
                 }
                 .buttonStyle(.plain)
@@ -745,14 +745,9 @@ struct OneTapRow: View {
                             .buttonStyle(.plain)
                         }
                     } else {
-                        Button { Task { await send(1) } } label: {
-                            Text("Raise if Still at \(Format.time(snap.betTime))").font(.body.weight(.bold)).frame(maxWidth: .infinity, minHeight: 52)
-                                .foregroundStyle(Theme.upText)
-                                .overlay(Capsule().strokeBorder(Theme.upText, lineWidth: 1.5))
-                                .contentShape(Capsule())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityHint("Only counts if the hour is Still at \(Format.time(snap.betTime)). Sweet spot hours raise on their own.")
+                        SlideToRaise(title: "Slide to raise if Still at \(Format.time(snap.betTime))",
+                                     hint: "Only counts if the hour is Still at \(Format.time(snap.betTime)). Sweet spot hours raise on their own.",
+                                     disabled: busy) { Task { await send(1) } }
                         Text("The type is decided at \(Format.time(snap.betTime)). A raise applies only if the hour is Still then; Sweet spot hours raise on their own.")
                             .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     }
@@ -770,7 +765,7 @@ struct OneTapRow: View {
                         Text("The same PIN you saved as MONEMETRICS_PIN in Supabase (Edge Functions › Secrets). It stays on this phone.")
                     }
                 }
-                .navigationTitle("One-tap PIN")
+                .navigationTitle("Raise PIN")
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { showPin = false } }
                     ToolbarItem(placement: .confirmationAction) {

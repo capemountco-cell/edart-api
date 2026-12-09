@@ -51,7 +51,7 @@ struct BetProvider: TimelineProvider {
 
 // MARK: Pieces
 
-/// One Raise button (runs SetBetIntent in the app's process; the server takes taps until :44). Undo shows only after a tap.
+/// Opens the app's slide-to-raise (the server takes raises until :44). Undo shows only after a raise.
 private struct TapRow: View {
     var snap: BetSnapshot
     var locked: Bool
@@ -69,10 +69,13 @@ private struct TapRow: View {
                 .background(W.card, in: RoundedRectangle(cornerRadius: 9))
             }
         } else {
-            Button(intent: SetBetIntent(cents: 1)) {
-                Text(snap.raiseButtonText).font(.subheadline.weight(.bold)).frame(maxWidth: .infinity, minHeight: 34)
+            // Dec 9 PM PT (the owner: "slide to raise so accidental taps won't trigger it"): a widget can't take a slide,
+            // so this only opens the app at the slider; it never raises by itself.
+            Link(destination: URL(string: "monemetrics://raise")!) {
+                Label("Slide to raise in the app", systemImage: "chevron.right.2").font(.subheadline.weight(.bold))
+                    .frame(maxWidth: .infinity, minHeight: 34)
             }
-            .buttonStyle(.plain).foregroundStyle(.white)
+            .foregroundStyle(.white)
             .background(W.card, in: RoundedRectangle(cornerRadius: 9))
         }
     }
@@ -201,7 +204,7 @@ private struct BetActivityLock: View {
                 }
                 TapRow(snap: s, locked: Date() >= s.deadline)
                 HStack {
-                    Text(s.note ?? s.lastResultText ?? "Tap Raise by \(Format.time(s.deadline))")
+                    Text(s.note ?? s.lastResultText ?? "Slide to raise by \(Format.time(s.deadline))")
                     Spacer()
                     Text("Goes through \(Format.time(s.betTime))")
                 }.font(.caption).foregroundStyle(W.faint)
@@ -270,7 +273,7 @@ struct BetLiveActivity: Widget {
                         switch phase {
                         case .deciding:
                             TapRow(snap: s, locked: Date() >= s.deadline)
-                            Text(s.note ?? "Tap Raise by \(Format.time(s.deadline)) · goes through \(Format.time(s.betTime))")
+                            Text(s.note ?? "Slide to raise by \(Format.time(s.deadline)) · goes through \(Format.time(s.betTime))")
                                 .font(.caption).foregroundStyle(W.faint)
                         case .inPlay:
                             Text((s.placedText ?? "") + " · held to \(Format.time(s.resultTime))").font(.caption).foregroundStyle(W.faint)

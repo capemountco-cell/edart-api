@@ -33,5 +33,7 @@ struct RootView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .safeAreaInset(edge: .bottom, spacing: 0) { DockTabBar(selection: $tab) }
         .background(Theme.ground.ignoresSafeArea())
+        // The widget's "Slide to raise" link (monemetrics://raise) and its other links open on Now, where the slider is.
+        .onOpenURL { _ in tab = .overview }
     }
 }

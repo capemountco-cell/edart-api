@@ -46,7 +46,7 @@ final class BetAlerts {
                     c.body = [first ? snap.kind : nil, size].compactMap { $0 }.joined(separator: " · ") + (first ? " now. Size follows the hour at :45." : "Open to see the hour.")
                 case 40:
                     c.title = "4 min left to change \(betTime)"
-                    c.body = "Tap a size on the lock screen."
+                    c.body = "Slide to raise in the app."
                 default:
                     c.title = "\(betTime) bet locked"
                     c.body = "Result at \(result)."
