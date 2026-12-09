@@ -103,7 +103,7 @@ describe("50% until a loss (Dec 4 6:50 AM PT, the user)", () => {
   const t = (openedAt: string, profitCents: number) => ({ ticker: "KXBTCD-26DEC0411-T51999.99", openedAt, profitCents });
   test("live rules: 25% (Dec 5, the user: \"So let's go to 25%\"), at most $15 a bet", () => {
     const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
-    expect(hourlyFavConfig(raw.hourlyFav)?.untilLoss).toEqual({ fraction: 0.25, since: "2026-12-04T14:50:00Z", keepAfterLoss: true, maxCents: 5000, comeback: { since: "2026-12-06T09:00:00Z", wins: 3, smallCents: 100 }, jumpyCents: 5000, jumpyFixed: true, jumpyTest: { since: "2026-12-06T19:55:00Z", cents: 7500, minWidthPct: 0.9 }, calmBand: { minWidthPct: 0.4, maxWidthPct: 0.55, maxCents: 10000 }, calmFixed: { cents: 20000, until: "2099-12-31T08:00:00Z" }, jumpyChase: { minMovePct: 0.5, maxCents: 1000 }, jumpyBand: { minWidthPct: 0.7, maxWidthPct: 1.2, cents: 1000 }, nearCalm: { minWidthPct: 0.55, maxWidthPct: 0.7, cents: 12500 } }); // Dec 5: $50 a bet, $1 after 10 wins in a Pacific day (the user)
+    expect(hourlyFavConfig(raw.hourlyFav)?.untilLoss).toEqual({ fraction: 0.25, since: "2026-12-04T14:50:00Z", keepAfterLoss: true, maxCents: 5000, comeback: { since: "2026-12-06T09:00:00Z", wins: 3, smallCents: 100 }, jumpyCents: 5000, jumpyFixed: true, jumpyTest: { since: "2026-12-06T19:55:00Z", cents: 7500, minWidthPct: 0.9 }, calmBand: { minWidthPct: 0.4, maxWidthPct: 0.55, maxCents: 10000 }, calmFixed: { cents: 20000, until: "2099-12-31T08:00:00Z" }, jumpyChase: { minMovePct: 0.5, maxCents: 1000 }, jumpyBand: { minWidthPct: 0.7, maxWidthPct: 1.2, cents: 1000 }, nearCalm: { minWidthPct: 0.55, maxWidthPct: 0.7, cents: 15000 } }); // Dec 5: $50 a bet, $1 after 10 wins in a Pacific day (the user)
   });
   test("50% while every money-maker trade since then won, off after the first loss", () => {
     const cfg = { ...base, untilLoss: { fraction: 0.5, since: "2026-12-04T14:50:00Z" } };
@@ -278,15 +278,15 @@ describe("near-calm $62.50 (Dec 8 8:10 AM PT, owner: 50% of calm)", () => {
   const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
   const live = hourlyFavConfig(raw.hourlyFav)!;
   test("0.55-0.7% bets $62.50, others not", () => {
-    expect(nearCalmCents(live, 0.55)).toBe(12500); // Dec 8 3:00 PM PT: $125 (owner)
-    expect(nearCalmCents(live, 0.69)).toBe(12500);
+    expect(nearCalmCents(live, 0.55)).toBe(15000); // Dec 8 5:05 PM PT: $150 (owner)
+    expect(nearCalmCents(live, 0.69)).toBe(15000);
     expect(nearCalmCents(live, 0.7)).toBeNull();
     expect(nearCalmCents(live, 0.54)).toBeNull();
     expect(nearCalmCents(live, null)).toBeNull();
   });
   test("bad near-calm refused", () => {
     expect(hourlyFavConfig({ ...raw.hourlyFav, untilLoss: { ...raw.hourlyFav.untilLoss, nearCalm: { minWidthPct: 0.7, maxWidthPct: 0.55, cents: 6250 } } })).toBeNull();
-    expect(hourlyFavConfig({ ...raw.hourlyFav, untilLoss: { ...raw.hourlyFav.untilLoss, nearCalm: { minWidthPct: 0.55, maxWidthPct: 0.7, cents: 12501 } } })).toBeNull();
+    expect(hourlyFavConfig({ ...raw.hourlyFav, untilLoss: { ...raw.hourlyFav.untilLoss, nearCalm: { minWidthPct: 0.55, maxWidthPct: 0.7, cents: 15001 } } })).toBeNull();
   });
 });
 
