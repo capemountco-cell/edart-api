@@ -338,6 +338,24 @@ export function jumpyCentsNow(cfg: HourlyFav, trades: { ticker: string; profitCe
   return lost ? banded : t.cents;
 }
 
+/** Dec 8 4:15 PM PT (the owner: "True one-tap: bot reads it"): the size the owner tapped in the app for the buy closing at
+ * closeSec (set through the PIN-checked monemetrics-app function, passed by the Supabase timer). Replaces this hour's size
+ * (hard cap $200, never above the cash); the $1 comeback after a loss, the safety stop and the floor still apply. */
+export function ownerOverrideCents(cfg: HourlyFav, closeSec: number, ov: { closeSec: number; cents: number } | null, trades: { ticker: string; profitCents: number; openedAt: string }[]): number | null {
+  if (!ov || ov.closeSec !== closeSec || !(ov.cents >= 100)) return null;
+  if (comebackSmallCents(cfg, trades) !== null) return null;
+  return Math.min(Math.round(ov.cents), 20000);
+}
+
+/** Dec 8 8:10 AM PT (the owner: "Make a bigger bet it should be 50% of calm as it's calm"): a jumpy hour whose ladder width
+ * is in [nearCalm.minWidthPct, nearCalm.maxWidthPct) (just above the calm cutoff) bets nearCalm.cents (hard cap $100),
+ * even above the share. The comeback ($1 after a loss) and the jumpy-chase cap still apply; null when not in that range. */
+export function nearCalmCents(cfg: HourlyFav, widthPct: number | null): number | null {
+  const n = cfg.untilLoss?.nearCalm;
+  if (!n || widthPct === null || widthPct < n.minWidthPct || widthPct >= n.maxWidthPct) return null;
+  return Math.min(n.cents, 12500); // hard cap $125 (Dec 8 3:00 PM PT, owner)
+}
+
 /** The most one share bet may cost (cfg.untilLoss.maxCents, hard cap $50). Dec 6 12:40 PM PT (the owner: "0.4% to
  * 0.55% ... bets should be $100"): a calm hour whose ladder width is in [calmBand.minWidthPct, calmBand.maxWidthPct) may
  * cost up to calmBand.maxCents (hard cap $100). 31-day replay: width 0.4-0.55% lost 2.0% (+4.6c per $1, both halves). */
@@ -407,7 +425,7 @@ export function hourlyFavCap(cfg: HourlyFav, nowMs: number, trades: { ticker: st
 
 export async function hourlyFavStep(
   creds: KalshiCredentials, nowMs: number, cfg: HourlyFav | null,
-  ctx: { balanceCents: number; trades: { ticker: string; boughtAtCents: number; profitCents: number; openedAt: string; costCents?: number }[]; blocked: string | null; held: [string, { side: string; entryCents: number }][] },
+  ctx: { balanceCents: number; trades: { ticker: string; boughtAtCents: number; profitCents: number; openedAt: string; costCents?: number }[]; blocked: string | null; held: [string, { side: string; entryCents: number }][]; override?: { closeSec: number; cents: number } | null },
 ): Promise<{ verdict: string; order?: Order; filled?: number } | null> {
   if (!cfg || nowMs >= Date.parse(cfg.until) + 15 * 60_000) return null;
   const closeSec = Math.ceil(nowMs / 3_600_000) * 3600;
@@ -465,11 +483,11 @@ export async function hourlyFavStep(
     betCents = Math.min(Math.floor(ctx.balanceCents * share), shareCapCents(cfg, widthPct));
     mood += `, ${Math.round(share * 100)}% until a loss`;
     // Dec 6 4:05 PM PT (the owner: "If it's a calm hour bet let's make all of those bets $100 ... Only until Monday ... rules
-    // still apply if we lose"): a calm hour bets calmFixed.cents (hard cap $100) until calmFixed.until; the comeback rule
+    // still apply if we lose"): a calm hour bets calmFixed.cents (hard cap $125 since Dec 8 5:15 AM PT) until calmFixed.until; the comeback rule
     // below still drops it to $1 after a loss, and the safety stop and floor still apply.
     const cf = cfg.untilLoss!.calmFixed;
     if (cf && !jumpy && cfg.calm && nowMs < Date.parse(cf.until)) {
-      betCents = Math.min(cf.cents, 10000, Math.floor(ctx.balanceCents));
+      betCents = Math.min(cf.cents, 20000, Math.floor(ctx.balanceCents)); // hard cap $200 (Dec 8 3:00 PM PT, owner)
       mood += `, calm hour: fixed ${Math.round(betCents / 100)} dollar bet`;
     }
     const small = streakCapCents(cfg, ctx.trades);
@@ -494,6 +512,17 @@ export async function hourlyFavStep(
     if (jc !== undefined && jumpy && betCents > jc) {
       betCents = Math.min(jc, Math.floor(ctx.balanceCents));
       mood += ", jumpy hour: low-confidence small bet";
+    } else if (jc !== undefined && jumpy && back === null && cfg.untilLoss?.jumpyFixed && betCents < jc) {
+      // Dec 8 2:55 PM PT (the owner: "Raise other jumpy to $125"): with jumpyFixed, the jumpy bet is jumpyCents even above
+      // the share (hard cap $125). Band hours keep jumpyBand.cents, near-calm hours nearCalm.cents (below); the comeback
+      // ($1 after a loss) and the jumpy-chase cap still apply.
+      betCents = Math.min(jc, 12500, Math.floor(ctx.balanceCents));
+      mood += `, jumpy hour: fixed ${Math.round(betCents) / 100} dollar bet`;
+    }
+    const nc = nearCalmCents(cfg, widthPct);
+    if (nc !== null && jumpy && back === null) {
+      betCents = Math.min(nc, Math.floor(ctx.balanceCents));
+      mood += `, near-calm hour: fixed ${Math.round(betCents) / 100} dollar bet`;
     }
   }
   // Dec 6 5:35 PM PT (the owner: "no more than $10 in a jumpy hour right after Bitcoin jumped 0.5% or more toward our
@@ -511,6 +540,11 @@ export async function hourlyFavStep(
   if (one !== null) {
     betCents = Math.min(one, Math.floor(ctx.balanceCents));
     mood += ", one-off bet";
+  }
+  const ov = ownerOverrideCents(cfg, closeSec, ctx.override ?? null, ctx.trades);
+  if (ov !== null) {
+    betCents = Math.min(ov, Math.floor(ctx.balanceCents));
+    mood += `, owner one-tap: ${Math.round(betCents) / 100} dollar bet`;
   }
   const count = Math.floor((betCents / price) * 100) / 100;
   if (count < 0.01) return { verdict: "hourly favourite: bet too small" };

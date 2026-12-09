@@ -663,3 +663,39 @@ shard back up to $1 from the crypto shard when it falls under 50c). Tests added.
 - 2026-12-07 3:28 PM PT: **money-maker: calm hours $100, band back to $5** (the owner, after the 31-day hour-mix study: "move them not to $1 but $5 and let's make calm $100 not $50"). hourlyFav.untilLoss.calmFixed.until 2026-12-07T08:00Z -> 2099-12-31T08:00Z (cents 10000): every calm hour (width under 0.55%) bets a fixed $100 (code hard cap $100) instead of the 25% share / $50 cap. jumpyBand.cents 2500 -> 500: jumpy hours at width 0.7-1.2% bet $5. Other jumpy hours stay $1. After a money-maker loss the comeback rule still drops every bet to $1 until 3 wins in a row; the $10 jumpy-chase cap, 40% safety stop and $5 floor unchanged. Replay basis: calm 97.3% won (+3.7c per $1), band 93.5% (-0.6c), other jumpy 89.7% (-4.5c). Stays until the owner changes it.
 - 2026-12-08 05:56 UTC: **changed by hand (owner asked: "Let's bet $25 for band ... I just want to test", chose "until the first band loss")** hourlyFav.untilLoss.jumpyBand.test {since 2026-12-08T06:00Z, cents 2500}: band hours (ladder width 0.7-1.2%) bet $25 instead of $5 until the first money-maker loss opened since 10:00 PM PT Dec 7, then back to $5. Any money-maker loss ends it (the bot cannot tell past band hours apart; after any loss the comeback bets $1 anyway). The jumpy-chase cap ($10 after a 0.5%+ last-hour move toward our side) and the comeback still apply. Calm $100 and other jumpy $1 unchanged. Checked against the account: the 25% share allows $25.
 - 2026-12-08 07:22 UTC: **changed by hand (owner asked: "Instead of $1 let's make it $5 and instead of $5 let's make it $25")** hourlyFav.untilLoss.jumpyCents 100 → 500 (other jumpy hours $5) and jumpyBand.cents 500 → 2500 (band hours, width 0.7-1.2%, $25, now permanent; the until-first-loss test entry removed). Calm $100 unchanged; after a loss the comeback still bets $1 until 3 wins in a row; the jumpy-chase cap ($10 after a 0.5%+ last-hour move toward our side) still applies. Checked against the account: the 25% share allows $25.
+
+## 2026-12-08 08:56 UTC (Dec 8 12:56 AM PT) — band back to $5
+- `hourlyFav.untilLoss.jumpyBand.cents` 2500 → 500 (the owner: "put band back to $5"), after the 12:45 AM band bet went against us. Calm $100, other jumpy $5, comeback $1 unchanged. Safety stop and $5 floor unchanged.
+
+## 2026-12-08 13:12 UTC (Dec 8 5:12 AM PT) — jumpy and band to $10
+- `hourlyFav.untilLoss.jumpyCents` 500 → 1000 and `jumpyBand.cents` 500 → 1000 (the owner: "Band should be $10 and jumpy $10"). jumpyChase cap stays $10, comeback $1, calm $100 unchanged (owner also asked for calm $150; held pending a check: the code caps calm at $100 and a $150 calm loss would trip the 40% safety stop). Safety stop and $5 floor unchanged.
+
+## 2026-12-08 13:14 UTC (Dec 8 5:14 AM PT) — calm to $125
+- `hourlyFav.untilLoss.calmFixed.cents` 10000 → 12500, and the calm hard cap in hourly.ts and the validator raised from $100 to $125 (the owner asked for $150, then chose $125 after being told a $150 calm loss is about 54% of the account and would trip the 40% safety stop). Jumpy/band $10, comeback $1 unchanged. Safety stop and $5 floor unchanged.
+
+## 2026-12-08 16:14 UTC (Dec 8 8:14 AM PT) — near-calm hours $62.50
+- New `hourlyFav.untilLoss.nearCalm` { minWidthPct 0.55, maxWidthPct 0.7, cents 6250 } (the owner: "Make a bigger bet it should be 50% of calm as it's calm"). Jumpy hours just above the calm cutoff now bet $62.50 (hard cap $100) instead of $10, even above the share. Comeback ($1 after a loss) and the jumpy-chase cap ($10 after a 0.5%+ move toward our side) still apply. Last 7 days: 13 such hours. Calm $125, band $10, other jumpy $10 unchanged. Safety stop and $5 floor unchanged.
+
+## 2026-12-08 16:29 UTC (Dec 8 8:29 AM PT) — other jumpy to $50
+- `hourlyFav.untilLoss.jumpyCents` 1000 → 5000 and its validator cap $10 → $50 (the owner chose $50 after the app's "Can I raise it?" showed other jumpy +4.7c per $1, 96.4% won over 7 days). Applies to jumpy hours outside band and near-calm (width 1.2%+ or unreadable). Band $10, near-calm $62.50, calm $125, comeback $1 unchanged; jumpy-chase still caps at $10 after a 0.5%+ move toward our side. Safety stop and $5 floor unchanged.
+
+## 2026-12-08 22:58 UTC (2:58 PM PT): other jumpy hours $125, fixed (owner)
+- The owner: "Raise other jumpy to $125"; confirmed "Yes, $125" after being told one loss trips the 40% safety stop.
+- untilLoss.jumpyCents 5000 -> 12500 and new jumpyFixed: true, so the jumpy bet is $125 even above the 25% share and the $50 maxCents (hard cap $125, never more than the cash).
+- Unchanged: band (0.7-1.2%) $10, near-calm (0.55-0.7%) $62.50, calm $125, $1 comeback after a loss, $10 jumpy-chase cap, 40% safety stop, $5 floor.
+- Checked against the real account before going live: the next other-jumpy bet is $125.
+
+## 2026-12-08 23:04 UTC (3:04 PM PT): calm $200, near-calm $125 (owner)
+- The owner: "raise Calm to $200 and near calm to $125"; confirmed "Yes, both" after being told one losing $200 calm bet would wipe out most of the account and trip the safety stop.
+- untilLoss.calmFixed.cents 12500 -> 20000 (code hard cap $125 -> $200); untilLoss.nearCalm.cents 6250 -> 12500 (hard cap $100 -> $125). Never above the cash.
+- Unchanged: other jumpy $125, band $10, $1 comeback after a loss, $10 jumpy-chase cap, 40% safety stop, $5 floor.
+- Checked against the real account: near-calm $125 covered now; calm $200 covered once the 2:45 PM win (65.78 contracts) pays out.
+
+## 2026-12-08 23:06 UTC (3:06 PM PT): other jumpy back to $50 (owner)
+- The owner: "Then other jumpy let's go back to $50" (after calm $200 / near-calm $125).
+- untilLoss.jumpyCents 12500 -> 5000 (jumpyFixed stays on: a fixed $50 in other jumpy hours, never above the cash). Calm $200, near-calm $125, band $10, $1 comeback, chase cap, safety stop, floor unchanged.
+
+## 2026-12-09 00:20 UTC (4:20 PM PT Dec 8): one-tap bet size from the app (owner)
+- The owner: "Needs to be interactive so I can one tap send" -> chose "True one-tap: bot reads it".
+- New monemetrics.bet_override (one row per hour close, $1-$200), written only by the monemetrics-app edge function after a PIN check (owner's own MONEMETRICS_PIN secret), read by monemetrics.tick() and passed to the bot as betOverride (runner token only).
+- hourlyFavStep: ownerOverrideCents replaces that hour's size (hard cap $200, never above cash). The $1 comeback after a loss, the 40% safety stop and the $5 floor still win. Changes for an hour close at :44.
