@@ -6,7 +6,6 @@ struct OverviewView: View {
     @Environment(AppModel.self) private var model
     @Binding var tab: AppTab
     @State private var showWorking = false
-    @State private var showCharts = false
     @State private var range: Analytics.MixRange = .today
 
     var body: some View {
@@ -21,14 +20,6 @@ struct OverviewView: View {
                 if model.feed != nil {
                     typeTable.padding(.top, 12)
                     miniStrip.padding(.top, 10)
-                    Button { showCharts = true } label: {
-                        Label("Charts", systemImage: "chart.bar.fill").font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity, minHeight: 48)
-                            .foregroundStyle(Theme.text)
-                            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.top, 10)
                 }
             }
             .padding(.horizontal, 16)
@@ -41,7 +32,6 @@ struct OverviewView: View {
         }
         .refreshable { await model.refresh() }
         .sheet(isPresented: $showWorking) { WorkingSheet() }
-        .sheet(isPresented: $showCharts) { TodayView().preferredColorScheme(.dark) }
     }
 
     private var statusLine: String {
