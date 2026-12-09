@@ -163,7 +163,7 @@
     "cents": 500
   },
   "drawdownStop": {
-    "fraction": 0.4,
+    "fraction": 0.6,
     "days": 7,
     "since": "2026-12-04T22:40:00Z"
   },

@@ -21,5 +21,6 @@ One-time setup:
    service (APNs), Continue, Register, Download the .p8 file (only downloadable once). Note the Key ID and your Team ID
    (top right of the developer site).
 2. Supabase › Edge Functions › Secrets: add APNS_KEY_P8 (paste the whole .p8 file text), APNS_KEY_ID, APNS_TEAM_ID.
+   (The timed jobs and the database side are already set up.)
 3. In Xcode, the Monemetrics target › Signing & Capabilities shows Push Notifications (from Monemetrics.entitlements). Run
    the app once on the phone with the one-tap PIN saved: it registers for push.

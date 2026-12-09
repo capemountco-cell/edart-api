@@ -732,3 +732,10 @@ shard back up to $1 from the crypto shard when it falls under 50c). Tests added.
   removed. The $1 comeback after a loss still wins; the 40% safety stop and the $5 floor are unchanged.
 - Note: at about $500 a lost $200+ calm bet is 40%+ of the account and trips the safety stop (already true of the $200 calm).
 - Unchanged: calm under 0.4% $200, near-calm $150, band $1, other jumpy $50.
+
+## Dec 9 ~12:15 PM PT: safety stop 40% -> 60% (owner)
+
+- The owner: "it should be 60% we need room to grow. This balance and compound swiftly". rules.json drawdownStop.fraction
+  0.4 -> 0.6 (no new buys once trading is 60% below its best point in 7 days, counted since Dec 4 2:40 PM PT).
+- With the calm raise (~47% of about $500 at 93c), one lost raised bet no longer stops betting; after a loss the $1 comeback
+  keeps the next bets small. The $5 floor is unchanged.

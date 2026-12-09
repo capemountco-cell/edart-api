@@ -216,9 +216,8 @@ function withOneTap<T extends { ticker: string }>(p: T | null, widths: Map<strin
 }
 
 // ---- The :45 push (Dec 9 PM PT, the owner: the hour's type can change between the :30 forecast and the :45 buy; say so,
-// and whether the change is good or bad). Apple push needs four function secrets: APNS_KEY_P8 (the .p8 key's text),
-// APNS_KEY_ID, APNS_TEAM_ID, and MONEMETRICS_JOB_TOKEN (the same value as the vault secret monemetrics_job_token, sent by
-// the cron jobs). The phone registers its push token with the owner's PIN.
+// and whether the change is good or bad). Apple push needs three function secrets: APNS_KEY_P8 (the .p8 key's text),
+// APNS_KEY_ID and APNS_TEAM_ID. The cron jobs authenticate with the vault secret monemetrics_job_token (check_job_token). The phone registers its push token with the owner's PIN.
 const TOPIC = "com.monemetrics.app";
 const apnsReady = () => !!(Deno.env.get("APNS_KEY_P8") && Deno.env.get("APNS_KEY_ID") && Deno.env.get("APNS_TEAM_ID"));
 type Kind = "calm" | "calmBest" | "nearCalm" | "band" | "other";
@@ -336,8 +335,10 @@ Deno.serve(async (req) => {
   problems.length = 0;
   const job = new URL(req.url).searchParams.get("job");
   if (job) {
-    const want = (Deno.env.get("MONEMETRICS_JOB_TOKEN") ?? "").trim();
-    if (want.length < 32 || !samePin(req.headers.get("x-job-token") ?? "", want)) return out({ error: "forbidden" }, 403);
+    // The cron jobs send the vault secret monemetrics_job_token; the database checks it (no function secret to set by hand).
+    const given = req.headers.get("x-job-token") ?? "";
+    const ok = given.length >= 32 && await rpc<boolean>("check_job_token", { p_token: given }).catch(() => false);
+    if (!ok) return out({ error: "forbidden" }, 403);
     try { return job === "forecast" ? await jobForecast() : job === "result" ? await jobResult() : out({ error: "unknown job" }, 400); }
     catch (e) { return out({ error: String(e).slice(0, 200) }, 500); }
   }
