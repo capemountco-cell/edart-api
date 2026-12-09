@@ -3,8 +3,8 @@ import Foundation
 import UserNotifications
 import WidgetKit
 
-/// Hourly decision alerts on the phone itself (no push server): local notifications at :30, :38 and :40, the Live Activity
-/// countdown to :40, and a widget refresh whenever the app has fresh data.
+/// Hourly decision alerts on the phone itself (no push server): local notifications at :30, :40 and :44, the Live Activity
+/// countdown to :44 with one-tap sizes, and a widget refresh whenever the app has fresh data.
 @MainActor
 final class BetAlerts {
     static let shared = BetAlerts()
@@ -38,16 +38,16 @@ final class BetAlerts {
                 switch m {
                 case 30:
                     c.title = first ? "\(snap.kind) hour · \(snap.betText) bet at \(betTime)" : "Next bet at \(betTime)"
-                    c.body = first ? "10 min left to change it\(snap.canRaise == false ? " · this type loses money" : ""). Open to raise or keep." : "10 min left to change it. Open to see the hour type and size."
-                case 38:
-                    c.title = "2 min left to change the \(betTime) bet"
-                    c.body = first ? "\(snap.kind) · \(snap.betText). Tell Claude now if you want it bigger." : "Open to see the size."
+                    c.body = first ? "14 min left to change it\(snap.canRaise == false ? " · this type loses money" : ""). Tap a size on the Live Activity to raise it." : "14 min left to change it. Open to see the hour type and size."
+                case 40:
+                    c.title = "4 min left to change the \(betTime) bet"
+                    c.body = first ? "\(snap.kind) · \(snap.betText). Tap a size now if you want it bigger." : "Open to see the size."
                 default:
                     c.title = "Locked: the \(betTime) bet goes through as is"
                     c.body = first ? "\(snap.kind) · \(snap.betText)." : "Result after the hour."
                 }
-                c.sound = m == 38 ? .default : nil
-                c.interruptionLevel = m == 38 ? .timeSensitive : .active
+                c.sound = m == 40 ? .default : nil
+                c.interruptionLevel = m == 40 ? .timeSensitive : .active
                 let comps = cal.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
                 let req = UNNotificationRequest(identifier: "bet-\(h)-\(m)", content: c, trigger: UNCalendarNotificationTrigger(dateMatching: comps, repeats: false))
                 try? await center.add(req)

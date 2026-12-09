@@ -160,6 +160,7 @@ struct OverviewView: View {
                     lossWarning(k, period: p.period, row: p.row, cents: c)
                 }
             }
+            OneTapRow(snap: BetSnapshot.make(feed: model.feed, now: model.now)) { await model.refresh() }
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 14).padding(.vertical, 12)
@@ -684,5 +685,82 @@ struct Tag: View {
             .fixedSize()
             .padding(.horizontal, 7).padding(.vertical, 3)
             .background(bg, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+    }
+}
+
+
+/// One-tap sizes in the This hour card: set the next bet's size before :44 (same server call as the Live Activity buttons).
+struct OneTapRow: View {
+    var snap: BetSnapshot
+    var refresh: () async -> Void
+    @State private var hasPin = OneTapPIN.get() != nil
+    @State private var showPin = false
+    @State private var pin = ""
+    @State private var busy = false
+    @State private var note: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if !hasPin {
+                Button { showPin = true } label: {
+                    Text("Set up one-tap raise").font(.subheadline.weight(.bold)).frame(maxWidth: .infinity, minHeight: 44)
+                        .foregroundStyle(Theme.ink).background(Theme.nowRing, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            } else if Date() >= snap.deadline {
+                Text("Locked: the \(Format.time(snap.betTime)) bet goes through at \(snap.betText)").font(.footnote).foregroundStyle(Color.white.opacity(0.72))
+            } else {
+                Text("ONE TAP · THIS BET ONLY").font(.caption.weight(.semibold)).foregroundStyle(Color.white.opacity(0.6))
+                HStack(spacing: 8) {
+                    ForEach(snap.raiseChoices, id: \.self) { c in
+                        Button { Task { await send(c) } } label: {
+                            Text(Format.stake(Double(c))).font(.subheadline.weight(.bold)).frame(maxWidth: .infinity, minHeight: 44)
+                                .foregroundStyle(snap.overrideCents == Double(c) ? Theme.ink : .white)
+                                .background(snap.overrideCents == Double(c) ? Theme.nowRing : Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    Button { Task { await send(0) } } label: {
+                        Text(snap.overrideCents == nil ? "Keep" : "Undo").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44)
+                            .foregroundStyle(.white).background(Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                }
+                .disabled(busy)
+            }
+            if let note { Text(note).font(.footnote).foregroundStyle(Color.white.opacity(0.8)) }
+        }
+        .sheet(isPresented: $showPin) {
+            NavigationStack {
+                Form {
+                    Section {
+                        SecureField("PIN", text: $pin).textContentType(.password)
+                    } footer: {
+                        Text("The same PIN you saved as MONEMETRICS_PIN in Supabase (Edge Functions › Secrets). It stays on this phone.")
+                    }
+                }
+                .navigationTitle("One-tap PIN")
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { showPin = false } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Save") { OneTapPIN.set(pin.trimmingCharacters(in: .whitespaces)); hasPin = OneTapPIN.get() != nil; pin = ""; showPin = false }
+                            .disabled(pin.count < 6)
+                    }
+                }
+            }
+            .presentationDetents([.medium])
+        }
+    }
+
+    private func send(_ cents: Int) async {
+        busy = true
+        defer { busy = false }
+        switch await OneTapClient.send(cents: cents) {
+        case .success(let c): note = c.map { "Set: \(Format.stake($0)) for the \(Format.time(snap.betTime)) bet" } ?? "Back to the normal size"
+        case .failure(let e):
+            note = e.localizedDescription
+            if note == "Wrong PIN" { OneTapPIN.set(nil); hasPin = false }
+        }
+        await refresh()
     }
 }

@@ -9,7 +9,16 @@ struct Feed: Codable, Equatable {
     var trades: [Trade]
     var rules: Rules
     var hour: Hour?
+    /// The owner's one-tap size for the next buy, if set (monemetrics.bet_override).
+    var override: BetOverride?
+    /// True once the MONEMETRICS_PIN secret is set on the server.
+    var oneTapReady: Bool?
     var problems: [String]?
+}
+
+struct BetOverride: Codable, Equatable {
+    var closeTime: Date
+    var cents: Double
 }
 
 struct Trade: Codable, Equatable, Hashable, Identifiable {

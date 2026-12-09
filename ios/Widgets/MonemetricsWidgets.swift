@@ -67,6 +67,34 @@ private struct Countdown: View {
     }
 }
 
+/// One-tap size buttons (run SetBetIntent in the app's process; the server takes taps until :44).
+private struct TapRow: View {
+    var snap: BetSnapshot
+    var locked: Bool
+    var body: some View {
+        if locked {
+            Text("Locked: goes through at \(Format.time(snap.betTime))").font(.caption).foregroundStyle(W.faint)
+        } else {
+            HStack(spacing: 6) {
+                ForEach(snap.raiseChoices, id: \.self) { c in
+                    Button(intent: SetBetIntent(cents: c)) {
+                        Text(Format.stake(Double(c))).font(.subheadline.weight(.bold)).frame(maxWidth: .infinity, minHeight: 34)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(snap.overrideCents == Double(c) ? W.onYellow : .white)
+                    .background(snap.overrideCents == Double(c) ? W.yellow : W.card, in: RoundedRectangle(cornerRadius: 9))
+                }
+                Button(intent: SetBetIntent(cents: 0)) {
+                    Text(snap.overrideCents == nil ? "Keep \(Format.stake(snap.betCents ?? 0))" : "Undo").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 34)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.white)
+                .background(W.card, in: RoundedRectangle(cornerRadius: 9))
+            }
+        }
+    }
+}
+
 private struct ThisHourTag: View {
     var text: String
     var body: some View {
@@ -111,7 +139,7 @@ struct BetWidgetView: View {
                 HStack(alignment: .bottom) {
                     VStack(alignment: .leading, spacing: 2) {
                         Countdown(snap: entry.snap, locked: entry.locked, size: 34)
-                        Text(entry.locked ? "too late for this hour" : "left to change · tell Claude by \(Format.time(entry.snap.deadline))")
+                        Text(entry.locked ? "too late for this hour" : "left to change · tap by \(Format.time(entry.snap.deadline))")
                             .font(.caption).foregroundStyle(W.faint)
                     }
                     Spacer()
@@ -120,6 +148,7 @@ struct BetWidgetView: View {
                         Text(entry.snap.betText).font(.system(size: 26, weight: .heavy).monospacedDigit()).foregroundStyle(.white)
                     }
                 }
+                TapRow(snap: entry.snap, locked: entry.locked)
             }
             .widgetURL(URL(string: "monemetrics://overview"))
             .containerBackground(W.ink, for: .widget)
@@ -167,7 +196,7 @@ struct BetLiveActivity: Widget {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Time left to change it").font(.caption).foregroundStyle(W.faint)
                         Text(timerInterval: Date()...max(s.deadline, Date()), countsDown: true)
-                            .font(.system(size: 40, weight: .heavy).monospacedDigit()).foregroundStyle(W.yellow)
+                            .font(.system(size: 30, weight: .heavy).monospacedDigit()).foregroundStyle(W.yellow)
                     }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 2) {
@@ -175,10 +204,11 @@ struct BetLiveActivity: Widget {
                         Text(s.betText).font(.system(size: 28, weight: .heavy).monospacedDigit()).foregroundStyle(.white)
                     }
                 }
+                TapRow(snap: s, locked: Date() >= s.deadline)
                 HStack {
-                    Text("Tell Claude by \(Format.time(s.deadline))")
+                    Text(s.note ?? "Tap a size by \(Format.time(s.deadline))")
                     Spacer()
-                    Text("Bet goes through \(Format.time(s.betTime))")
+                    Text("Goes through \(Format.time(s.betTime))")
                 }.font(.caption).foregroundStyle(W.faint)
             }
             .padding(14)
@@ -202,8 +232,11 @@ struct BetLiveActivity: Widget {
                     }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    Text("Bet goes through \(Format.time(s.betTime)) · tell Claude by \(Format.time(s.deadline))")
-                        .font(.caption).foregroundStyle(W.faint)
+                    VStack(spacing: 6) {
+                        TapRow(snap: s, locked: Date() >= s.deadline)
+                        Text(s.note ?? "Tap a size by \(Format.time(s.deadline)) · goes through \(Format.time(s.betTime))")
+                            .font(.caption).foregroundStyle(W.faint)
+                    }
                 }
             } compactLeading: {
                 Text(s.betText).font(.caption.weight(.bold))
