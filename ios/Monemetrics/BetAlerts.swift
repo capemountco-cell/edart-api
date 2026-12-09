@@ -35,16 +35,20 @@ final class BetAlerts {
                 guard fire > now else { continue }
                 let c = UNMutableNotificationContent()
                 let betTime = Format.time(bet)
+                // Short enough not to be cut off on the lock screen (about 30 characters for the title). The size is only
+                // a forecast: these are scheduled ahead, and the bot sets the size from the hour as it is at :45.
+                let size = first && snap.betCents != nil ? "~\(snap.betText)" : nil
+                let result = Format.time(bet.addingTimeInterval(15 * 60))
                 switch m {
                 case 30:
-                    c.title = first ? "\(snap.kind) hour · \(snap.betText) bet at \(betTime)" : "Next bet at \(betTime)"
-                    c.body = first ? "14 min left to change it\(snap.canRaise == false ? " · this type loses money" : ""). Tap a size on the Live Activity to raise it." : "14 min left to change it. Open to see the hour type and size."
+                    c.title = "\(betTime) bet · 14 min to change"
+                    c.body = [first ? snap.kind : nil, size].compactMap { $0 }.joined(separator: " · ") + (first ? " now. Size follows the hour at :45." : "Open to see the hour.")
                 case 40:
-                    c.title = "4 min left to change the \(betTime) bet"
-                    c.body = first ? "\(snap.kind) · \(snap.betText). Tap a size now if you want it bigger." : "Open to see the size."
+                    c.title = "4 min left to change \(betTime)"
+                    c.body = "Tap a size on the lock screen."
                 default:
-                    c.title = "Locked: the \(betTime) bet goes through as is"
-                    c.body = first ? "\(snap.kind) · \(snap.betText)." : "Result after the hour."
+                    c.title = "\(betTime) bet locked"
+                    c.body = "Result at \(result)."
                 }
                 c.sound = m == 40 ? .default : nil
                 c.interruptionLevel = m == 40 ? .timeSensitive : .active
