@@ -91,10 +91,13 @@ begin
 end;
 $function$;
 
--- 3. After the merge and the redeploy: a job token shared by the cron jobs (vault) and the function (secret
---    MONEMETRICS_JOB_TOKEN, same value). Read it once with: select decrypted_secret from vault.decrypted_secrets where
---    name = 'monemetrics_job_token';  then add it as the function secret.
-select vault.create_secret(encode(gen_random_bytes(32), 'hex'), 'monemetrics_job_token');
+-- 3. Done Dec 9: the vault secret monemetrics_job_token (random) and public.check_job_token(p_token) (service role only),
+--    which the function calls to check the cron jobs' x-job-token header. No function secret to set by hand.
+create or replace function public.check_job_token(p_token text) returns boolean language sql stable security definer set search_path to '' as $$
+  select exists (select 1 from vault.decrypted_secrets where name = 'monemetrics_job_token' and decrypted_secret = p_token and length(p_token) >= 32);
+$$;
+revoke all on function public.check_job_token(text) from public, anon, authenticated;
+grant execute on function public.check_job_token(text) to service_role;
 
 -- 4. The cron jobs: :30 saves the forecast; :46 and :48 push the result (the second is a retry; one push per hour).
 --    The anon key is the public one the app already uses.
