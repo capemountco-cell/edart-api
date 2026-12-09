@@ -56,7 +56,7 @@ enum OneTapClient {
 /// A LiveActivityIntent runs in the app's process, so it can read the PIN from the app's Keychain.
 struct SetBetIntent: LiveActivityIntent {
     static var title: LocalizedStringResource = "Raise the next bet"
-    static var description = IntentDescription("Raises the next money-maker bet if the hour is Calm at :45 (before :44); 0 undoes it.")
+    static var description = IntentDescription("Raises the next money-maker bet if the hour is Still at :45 (before :44); 0 undoes it.")
 
     @Parameter(title: "Cents") var cents: Int
 

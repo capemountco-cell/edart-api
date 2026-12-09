@@ -117,11 +117,11 @@ struct WorkingSheet: View {
     private func title(_ d: Analytics.KindDay) -> String {
         let size = model.feed.flatMap { Analytics.betCents(for: d.kind, rules: $0.rules, balanceCents: $0.balanceCents) }.map { " · " + Format.stake($0) } ?? ""
         switch d.kind {
-        case .calm: return "Calm" + size
-        case .calmBest: return "Best calm" + size
-        case .nearCalm: return "Near-calm" + size
-        case .band: return "Band" + size
-        case .other, .none: return "Other jumpy" + size
+        case .calm: return "Still" + size
+        case .calmBest: return "Sweet spot" + size
+        case .nearCalm: return "Mild" + size
+        case .band: return "Choppy" + size
+        case .other, .none: return "Wild" + size
         }
     }
 

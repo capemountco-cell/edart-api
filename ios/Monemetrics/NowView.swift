@@ -281,11 +281,11 @@ extension Analytics.HourKind {
     /// The name shown everywhere in the redesign (no-bet hours read as Other jumpy).
     var name: String {
         switch self {
-        case .calm: return "Calm"
-        case .calmBest: return "Best calm"
-        case .nearCalm: return "Near-calm"
-        case .band: return "Band"
-        case .other, .none: return "Other jumpy"
+        case .calm: return "Still"
+        case .calmBest: return "Sweet spot"
+        case .nearCalm: return "Mild"
+        case .band: return "Choppy"
+        case .other, .none: return "Wild"
         }
     }
 
@@ -517,7 +517,7 @@ struct HourTypesSection: View {
             HStack(alignment: .firstTextBaseline) {
                 SectionTitle(text: "Hour types")
                 Spacer()
-                Text("calmest first").font(.footnote).foregroundStyle(Theme.muted)
+                Text("best first").font(.footnote).foregroundStyle(Theme.muted)
             }
             ForEach(kinds, id: \.self) { k in
                 row(k, day: today.first { $0.kind == k }, rules: rules, on: k == now)

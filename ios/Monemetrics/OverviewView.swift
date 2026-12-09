@@ -186,7 +186,7 @@ struct OverviewView: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func typeName(_ k: Analytics.HourKind) -> String { k == .other ? "Other jumpy" : shortName(k) }
+    private func typeName(_ k: Analytics.HourKind) -> String { k == .other ? "Wild" : shortName(k) }
 
     // MARK: One table: bet size, today, can I raise it
 
@@ -302,8 +302,8 @@ struct OverviewView: View {
         switch k {
         case .calm: return "This hour is calm\(w)"
         case .calmBest: return "This hour is best calm\(w)"
-        case .nearCalm: return "This hour is near-calm\(w)"
-        case .band: return "This hour is a band hour\(w)"
+        case .nearCalm: return "This hour is Mild\(w)"
+        case .band: return "This hour is Choppy\(w)"
         case .other, .none: return "This hour is jumpy\(w)"
         }
     }
@@ -326,7 +326,7 @@ struct OverviewView: View {
 
     /// Orange strip on the next-bet card when the coming hour is a type that loses money.
     private func lossWarning(_ k: Analytics.HourKind, period: String, row: Analytics.HourMixRow, cents: Double) -> some View {
-        let name = k == .other ? "Other jumpy" : shortName(k)
+        let name = k == .other ? "Wild" : shortName(k)
         let won = row.winPct.map { " won \(Format.pct1($0)) and" } ?? ""
         let stake = model.feed.flatMap { Analytics.betCents(for: k, rules: $0.rules, balanceCents: $0.balanceCents) }.map { " The bet is held at \(Format.stake($0))." } ?? ""
         return HStack(alignment: .top, spacing: 10) {
@@ -352,10 +352,10 @@ struct OverviewView: View {
 
     private func shortName(_ k: Analytics.HourKind) -> String {
         switch k {
-        case .calm: return "Calm"
-        case .calmBest: return "Best calm"
-        case .nearCalm: return "Near-calm"
-        case .band: return "Band"
+        case .calm: return "Still"
+        case .calmBest: return "Sweet spot"
+        case .nearCalm: return "Mild"
+        case .band: return "Choppy"
         case .other: return "Other"
         case .none: return "No bet"
         }
@@ -436,7 +436,7 @@ struct OverviewView: View {
             ForEach(Array(days.enumerated()), id: \.element.id) { i, d in
                 let loses = d.bets > 0 && d.profitCents < 0
                 let stake = model.feed.flatMap { Analytics.betCents(for: d.kind, rules: $0.rules, balanceCents: $0.balanceCents) }
-                let name = d.kind == .other ? "Other jumpy" : shortName(d.kind)
+                let name = d.kind == .other ? "Wild" : shortName(d.kind)
                 let detail = d.bets == 0 ? "No bets yet" : (d.losses == 0 ? "\(d.wins) of \(d.bets) won" : "\(d.bets) bet\(d.bets == 1 ? "" : "s") · \(d.losses) lost")
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 12) {
@@ -537,7 +537,7 @@ struct OverviewView: View {
             RoundedRectangle(cornerRadius: 3).fill(Theme.kindColor(r.kind)).frame(width: 10, height: 10)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
-                    Text(r.kind == .other ? "Other jumpy" : shortName(r.kind))
+                    Text(r.kind == .other ? "Wild" : shortName(r.kind))
                         .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text).lineLimit(1)
                         .fixedSize().layoutPriority(1)
                     if r.kind != .none, let stake {
@@ -610,7 +610,7 @@ struct OverviewView: View {
                 ForEach(Analytics.listedKinds(model.feed?.rules) + [.none]) { k in
                     HStack(spacing: 6) {
                         RoundedRectangle(cornerRadius: 3).fill(Theme.kindColor(k)).frame(width: 10, height: 10)
-                        Text(k == .other ? "Other jumpy" : shortName(k))
+                        Text(k == .other ? "Wild" : shortName(k))
                     }
                 }
             }
@@ -656,11 +656,11 @@ struct KindRow: View {
 
     private var title: String {
         switch day.kind {
-        case .calm: return "Calm"
-        case .calmBest: return "Best calm"
-        case .nearCalm: return "Near-calm"
-        case .band: return "Band"
-        case .other, .none: return "Other jumpy"
+        case .calm: return "Still"
+        case .calmBest: return "Sweet spot"
+        case .nearCalm: return "Mild"
+        case .band: return "Choppy"
+        case .other, .none: return "Wild"
         }
     }
 
@@ -724,7 +724,7 @@ struct OneTapRow: View {
         VStack(alignment: .leading, spacing: 10) {
             if !hasPin {
                 Button { showPin = true } label: {
-                    Text("Set up one-tap raise").font(.body.weight(.bold)).frame(maxWidth: .infinity, minHeight: 52)
+                    Text("Set up raise").font(.body.weight(.bold)).frame(maxWidth: .infinity, minHeight: 52)
                         .foregroundStyle(.black).background(Theme.upText, in: Capsule())
                 }
                 .buttonStyle(.plain)
@@ -745,15 +745,10 @@ struct OneTapRow: View {
                             .buttonStyle(.plain)
                         }
                     } else {
-                        Button { Task { await send(1) } } label: {
-                            Text("Raise if Calm at \(Format.time(snap.betTime))").font(.body.weight(.bold)).frame(maxWidth: .infinity, minHeight: 52)
-                                .foregroundStyle(Theme.upText)
-                                .overlay(Capsule().strokeBorder(Theme.upText, lineWidth: 1.5))
-                                .contentShape(Capsule())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityHint("Only counts if the hour is Calm at \(Format.time(snap.betTime)). Best calm hours raise on their own.")
-                        Text("The type is decided at \(Format.time(snap.betTime)). A raise applies only if the hour is Calm then; Best calm hours raise on their own.")
+                        SlideToRaise(title: "Slide to raise if Still at \(Format.time(snap.betTime))",
+                                     hint: "Only counts if the hour is Still at \(Format.time(snap.betTime)). Sweet spot hours raise on their own.",
+                                     disabled: busy) { Task { await send(1) } }
+                        Text("The type is decided at \(Format.time(snap.betTime)). A raise applies only if the hour is Still then; Sweet spot hours raise on their own.")
                             .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -770,7 +765,7 @@ struct OneTapRow: View {
                         Text("The same PIN you saved as MONEMETRICS_PIN in Supabase (Edge Functions › Secrets). It stays on this phone.")
                     }
                 }
-                .navigationTitle("One-tap PIN")
+                .navigationTitle("Raise PIN")
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { showPin = false } }
                     ToolbarItem(placement: .confirmationAction) {
@@ -790,7 +785,7 @@ struct OneTapRow: View {
         busy = true
         defer { busy = false }
         switch await OneTapClient.send(cents: cents) {
-        case .success(let c): note = c == nil ? "Raise undone: the \(Format.time(snap.betTime)) bet follows the hour" : "Raise set for the \(Format.time(snap.betTime)) bet: only if the hour is Calm at :45"
+        case .success(let c): note = c == nil ? "Raise undone: the \(Format.time(snap.betTime)) bet follows the hour" : "Raise set for the \(Format.time(snap.betTime)) bet: only if the hour is Still at :45"
         case .failure(let e):
             note = e.localizedDescription
             if note == "Wrong PIN" { OneTapPIN.set(nil); hasPin = false }
