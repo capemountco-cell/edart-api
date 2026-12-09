@@ -68,14 +68,16 @@ async function hourNow() {
 
 // The bot's hour log (public.hourly_log, filled once a minute from its own responses): the ladder width it saw when it
 // bet each hour. Read with the function's service role; the app only sees the width attached to each trade.
-async function hourWidths(): Promise<Map<string, number>> {
-  const out = new Map<string, number>();
+// near: the bot itself called the hour near-calm (its verdict). The log keeps the width to 2 decimals, so a 0.6996% hour
+// reads 0.70% and would land in Band on the app (Dec 8 4:45 PM PT: a $125 near-calm win shown as Band).
+async function hourWidths(): Promise<Map<string, { w: number; near: boolean }>> {
+  const out = new Map<string, { w: number; near: boolean }>();
   if (!SB_URL || !SB_KEY) return out;
   try {
     const since = new Date(Date.now() - 9 * 86400e3).toISOString();
-    const r = await fetch(`${SB_URL}/rest/v1/hourly_log?select=event_ticker,width_pct&first_seen=gte.${since}`, { headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` }, signal: AbortSignal.timeout(10000) });
+    const r = await fetch(`${SB_URL}/rest/v1/hourly_log?select=event_ticker,width_pct,verdict&first_seen=gte.${since}`, { headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` }, signal: AbortSignal.timeout(10000) });
     if (!r.ok) { problems.push(`hourly_log: HTTP ${r.status}`); return out; }
-    for (const row of (await r.json()) as { event_ticker: string; width_pct: number | null }[]) if (typeof row.width_pct === "number") out.set(row.event_ticker, row.width_pct);
+    for (const row of (await r.json()) as { event_ticker: string; width_pct: number | null; verdict: string | null }[]) if (typeof row.width_pct === "number") out.set(row.event_ticker, { w: row.width_pct, near: /near-calm hour/i.test(row.verdict ?? "") });
   } catch (e) {
     problems.push(`hourly_log: ${String(e).slice(0, 120)}`);
   }
@@ -139,6 +141,13 @@ async function overrideNow(): Promise<{ closeTime: string; cents: number } | nul
   }
 }
 
+// The width the app sorts a trade by, kept inside the near-calm range when the bot called the hour near-calm.
+function tradeWidth(h: { w: number; near: boolean } | undefined, n?: { minWidthPct: number; maxWidthPct: number }): number | null {
+  if (!h) return null;
+  if (h.near && n) return Math.min(Math.max(h.w, n.minWidthPct), n.maxWidthPct - 0.001);
+  return h.w;
+}
+
 // The money-maker bet that is open right now (bought at :45, settles at the top of the hour), from the bot's Kalshi
 // positions: the app shows it on the Live Activity until the result is in, instead of a finished countdown.
 function inPlay(positions: unknown[], series: string): { ticker: string; side: string; strike: number | null; contracts: number; costCents: number; priceCents: number | null; closeTime: string } | null {
@@ -179,7 +188,7 @@ Deno.serve(async (req) => {
     balanceCents: act.balanceCents ?? 0,
     floorCents: r.balanceFloor?.cents ?? 500,
     openPositions: (act.positions ?? []).length,
-    trades: (act.history?.trades ?? []).map((t) => ({ ticker: t.ticker, side: t.side, contracts: t.contracts, boughtAtCents: t.boughtAtCents, costCents: t.costCents, profitCents: t.profitCents, openedAt: t.openedAt, closedAt: t.closedAt, how: t.how, widthPct: widths.get(t.ticker.split("-T")[0]) ?? null })),
+    trades: (act.history?.trades ?? []).map((t) => ({ ticker: t.ticker, side: t.side, contracts: t.contracts, boughtAtCents: t.boughtAtCents, costCents: t.costCents, profitCents: t.profitCents, openedAt: t.openedAt, closedAt: t.closedAt, how: t.how, widthPct: tradeWidth(widths.get(t.ticker.split("-T")[0]), u.nearCalm) })),
     rules: {
       series: hf.series ?? "KXBTCD",
       calmMaxWidthPct: hf.calm?.maxWidthPct ?? 0.55,
