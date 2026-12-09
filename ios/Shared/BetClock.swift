@@ -89,6 +89,9 @@ struct BetSnapshot: Codable, Hashable {
         return snap
     }
 
+    /// True when the owner's one-tap sets (or set) this hour's size instead of the hour-type rules.
+    var isOneTap: Bool { placed.map { $0.oneTapCents != nil } ?? (overrideCents != nil) }
+
     /// The size that will go through: the one-tap size if set, else the rules' size.
     var effectiveCents: Double? { overrideCents ?? betCents }
 
@@ -160,8 +163,8 @@ enum BetPhase {
 
     func detail(_ s: BetSnapshot) -> String {
         switch self {
-        case .deciding: return s.kind
-        case .inPlay, .settled: return s.placedText ?? ""
+        case .deciding: return s.overrideCents != nil ? "One-tap" : s.kind
+        case .inPlay, .settled: return s.placed?.oneTapCents != nil ? "One-tap · " + (s.placedText ?? "") : (s.placedText ?? "")
         case .locked: return "at \(Format.time(s.betTime))"
         }
     }

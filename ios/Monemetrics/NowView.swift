@@ -133,6 +133,9 @@ struct NowView: View {
                     .foregroundStyle(inPlay ? Color(red: 0.02, green: 0.18, blue: 0.11) : Color(red: 0.169, green: 0.129, blue: 0.0))
                     .padding(.horizontal, 8).padding(.vertical, 4)
                     .background(accent, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                if inPlay ? s.placed?.oneTapCents != nil : s.overrideCents != nil {
+                    Chip(text: OneTapBadge.text, tone: .tap, icon: OneTapBadge.icon)
+                }
                 Spacer()
                 Text(inPlay ? "Bought \(Format.time(s.resultTime.addingTimeInterval(-900)))" : "Bet at \(Format.time(s.betTime))")
                     .font(.footnote).foregroundStyle(Theme.muted)
@@ -180,7 +183,14 @@ struct NowView: View {
             ForEach(Array(list.enumerated()), id: \.element.id) { i, t in
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("\(Format.time(t.openedAt)) · \(kindName(t))").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
+                        HStack(spacing: 6) {
+                            Text("\(Format.time(t.openedAt)) · \(kindName(t))")
+                            if t.isOneTap {
+                                Label(OneTapBadge.text, systemImage: OneTapBadge.icon)
+                                    .font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+                            }
+                        }
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
                         Text(detail(t)).font(.caption).foregroundStyle(Theme.muted)
                     }
                     Spacer()

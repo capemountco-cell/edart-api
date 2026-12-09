@@ -164,17 +164,26 @@ extension Theme {
 }
 
 /// A soft rounded label ("Yes", "18 won · 0 lost today").
+/// The owner's one-tap size set this bet, not the hour-type rules.
+enum OneTapBadge {
+    static let icon = "hand.tap.fill"
+    static let text = "One-tap"
+}
+
 struct Chip: View {
-    enum Tone { case up, down, wait, info, plain }
+    enum Tone { case up, down, wait, info, plain, tap }
     var text: String
     var tone: Tone
     var arrow: Bool = false
+    /// An SF Symbol shown before the text.
+    var icon: String? = nil
 
     var body: some View {
         HStack(spacing: 6) {
             if arrow, tone == .up || tone == .down {
                 Image(systemName: tone == .up ? "arrowtriangle.up.fill" : "arrowtriangle.down.fill").font(.caption2)
             }
+            if let icon { Image(systemName: icon).font(.caption2).accessibilityHidden(true) }
             Text(text)
         }
         .font(.subheadline.weight(.medium))
@@ -190,6 +199,7 @@ struct Chip: View {
         case .wait: return Theme.waitText
         case .info: return Theme.infoText
         case .plain: return Theme.muted
+        case .tap: return Theme.text
         }
     }
 
@@ -200,6 +210,7 @@ struct Chip: View {
         case .wait: return Theme.waitFill
         case .info: return Theme.infoFill
         case .plain: return Theme.soft
+        case .tap: return Color.white.opacity(0.14)
         }
     }
 }
