@@ -570,7 +570,6 @@ struct HourTypesSection: View {
                 }
             }
             .padding(.horizontal, 12).padding(.vertical, 14)
-            .background(on ? Theme.nowFill : .clear, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(on ? Theme.nowRing : .clear, lineWidth: 1.5))
             .padding(.horizontal, -12)
             .contentShape(Rectangle())
