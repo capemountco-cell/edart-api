@@ -46,6 +46,9 @@ struct BetSnapshot: Codable, Hashable {
     /// The last money-maker result, when it closed in the last 20 minutes.
     var lastResultCents: Double? = nil
 
+    /// When the card stops being true as is: the :44 lock while deciding, the open bet's close while in play.
+    var staleDate: Date { placed?.closeTime ?? deadline }
+
     /// When the bet for this hour settles: the open bet's close, else 15 minutes after the :45 buy.
     var resultTime: Date { placed?.closeTime ?? betTime.addingTimeInterval(15 * 60) }
 
@@ -107,4 +110,59 @@ struct BetActivityAttributes: ActivityAttributes {
         var snapshot: BetSnapshot
     }
     var name: String = "Next bet"
+}
+
+/// The four steps of an hour, shared by the widgets and the Live Activity so they always agree.
+enum BetPhase {
+    case deciding  // before :44: countdown and one-tap sizes
+    case locked    // :44 until the app or widget fetches the bet that went in
+    case inPlay    // the bet the bot bought, counting down to the result
+    case settled   // past the close: the result is in
+
+    init(_ s: BetSnapshot, stale: Bool) {
+        if s.placed != nil { self = stale ? .settled : .inPlay } else { self = stale ? .locked : .deciding }
+    }
+
+    func tag(_ s: BetSnapshot) -> String {
+        let hour = Format.hourLabel(s.resultTime.addingTimeInterval(-15 * 60))
+        switch self {
+        case .deciding: return "THIS HOUR · \(hour)"
+        case .locked: return "LOCKED · \(hour)"
+        case .inPlay: return "IN PLAY · \(hour)"
+        case .settled: return "RESULT · \(hour)"
+        }
+    }
+
+    func timerEnd(_ s: BetSnapshot) -> Date? {
+        switch self {
+        case .deciding: return s.deadline
+        case .inPlay: return s.resultTime
+        case .locked, .settled: return nil
+        }
+    }
+
+    var timerLabel: String {
+        switch self {
+        case .deciding: return "left to change"
+        case .inPlay: return "to the result"
+        case .locked: return "result at the hour"
+        case .settled: return "open for the result"
+        }
+    }
+
+    func sizeText(_ s: BetSnapshot) -> String {
+        switch self {
+        case .inPlay, .settled: return s.placed.map { Format.stake(($0.costCents / 100).rounded() * 100) } ?? "—"
+        case .deciding: return s.betText
+        case .locked: return "Set"
+        }
+    }
+
+    func detail(_ s: BetSnapshot) -> String {
+        switch self {
+        case .deciding: return s.kind
+        case .inPlay, .settled: return s.placedText ?? ""
+        case .locked: return "at \(Format.time(s.betTime))"
+        }
+    }
 }

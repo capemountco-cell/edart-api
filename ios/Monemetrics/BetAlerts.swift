@@ -64,7 +64,7 @@ final class BetAlerts {
     private func updateActivity(_ snap: BetSnapshot, now: Date) {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         let state = BetActivityAttributes.ContentState(snapshot: snap)
-        let content = ActivityContent(state: state, staleDate: snap.placed?.closeTime ?? snap.betTime)
+        let content = ActivityContent(state: state, staleDate: snap.staleDate)
         let current = Activity<BetActivityAttributes>.activities
         if let a = current.first {
             Task { await a.update(content) }
