@@ -145,6 +145,8 @@ struct Rules: Codable, Equatable {
     var fraction: Double
     var maxCents: Double
     var jumpyCents: Double
+    /// Wild's base bet when the until-loss raise doesn't apply (an unreadable width bets this; Dec 10: $50).
+    var jumpyBaseCents: Double? = nil
     var comeback: Comeback?
     var jumpyTest: JumpyTest?
     var calmBand: CalmBand?

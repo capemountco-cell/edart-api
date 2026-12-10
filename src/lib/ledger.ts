@@ -346,15 +346,23 @@ export function drawdownFrom(trades: Pick<Trade, "profitCents" | "closedAt">[], 
 
 const DRAWDOWN_TTL_MS = 60_000;
 let drawdownCache: { at: number; days: number; trades: Trade[] } | null = null;
+// Dec 10 (audit): the hourly rule now asks for more days than the safety stop; one fetch of the longest window serves both,
+// so the two callers don't refetch each other's window every tick.
+let drawdownWidest = { days: 0, at: 0 };
 
 /** The last `days` days of closed trades for the safety stop (read at most once a minute). */
 export async function recentTrades(creds: KalshiCredentials, days: number, nowMs = Date.now()): Promise<Trade[]> {
-  if (drawdownCache && drawdownCache.days === days && nowMs - drawdownCache.at < DRAWDOWN_TTL_MS) return drawdownCache.trades;
+  if (nowMs - drawdownWidest.at > 10 * 60_000) drawdownWidest = { days: 0, at: nowMs };
+  if (days > drawdownWidest.days) drawdownWidest = { days, at: nowMs };
   const sinceMs = nowMs - days * 86_400_000;
-  const { fills, settlements } = await ownRecords(creds, Math.floor(sinceMs / 1000) - 86_400, 60);
-  const trades = tradesFrom(fills, settlements).filter((t) => Date.parse(t.closedAt) >= sinceMs);
-  drawdownCache = { at: nowMs, days, trades };
-  return trades;
+  const keep = (ts: Trade[]) => ts.filter((t) => Date.parse(t.closedAt) >= sinceMs);
+  if (drawdownCache && drawdownCache.days >= days && nowMs - drawdownCache.at < DRAWDOWN_TTL_MS) return keep(drawdownCache.trades);
+  const fetchDays = Math.max(days, drawdownWidest.days);
+  const fromMs = nowMs - fetchDays * 86_400_000;
+  const { fills, settlements } = await ownRecords(creds, Math.floor(fromMs / 1000) - 86_400, 60);
+  const trades = tradesFrom(fills, settlements).filter((t) => Date.parse(t.closedAt) >= fromMs);
+  drawdownCache = { at: nowMs, days: fetchDays, trades };
+  return keep(trades);
 }
 
 // --- History: closed trades over many days ---------------------------------

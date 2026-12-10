@@ -507,6 +507,7 @@ Deno.serve(async (req) => {
       maxCents: u.maxCents ?? 5000,
       // Wild: wildTest.cents (Dec 10 7 AM PT: $100) until the first Wild loss since wildTest.since, then jumpyCents.
       jumpyCents: untilLossCents(u.jumpyCents ?? 100, u.wildTest, allTrades, widths, u.jumpyBand?.maxWidthPct ?? 1.2, Infinity, hf.series ?? "KXBTCD"),
+      jumpyBaseCents: u.jumpyCents ?? 100,
       comeback: u.comeback ? { since: u.comeback.since, wins: u.comeback.wins, smallCents: u.comeback.smallCents } : null,
       jumpyTest: u.jumpyTest ? { since: u.jumpyTest.since, cents: u.jumpyTest.cents, minWidthPct: u.jumpyTest.minWidthPct ?? null } : null,
       calmBand: u.calmBand ? { minWidthPct: u.calmBand.minWidthPct, maxWidthPct: u.calmBand.maxWidthPct, maxCents: u.calmBand.maxCents } : null,

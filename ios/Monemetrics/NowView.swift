@@ -214,12 +214,29 @@ struct NowView: View {
         guard let f = model.feed else { return [] }
         let start = Analytics.startOfDay(model.now)
         let trades = f.trades.filter { $0.ticker.hasPrefix(f.rules.series + "-") }
-        return (f.hourChanges ?? []).filter { $0.closeTime > start && $0.closeTime.addingTimeInterval(-15 * 60) <= model.now }.map { c -> TodayBetRow in
+        // Dec 10 (audit): a trade whose hour the server didn't log (no :45 verdict, no :30 forecast) still gets a row, so no
+        // bet is ever missing from the list.
+        var changes = (f.hourChanges ?? []).filter { $0.closeTime > start && $0.closeTime.addingTimeInterval(-15 * 60) <= model.now }
+        for t in trades where t.closedAt > start {
+            let close = Self.closeOf(t.openedAt)
+            if close > start, !changes.contains(where: { abs($0.closeTime.timeIntervalSince(close)) < 60 }) {
+                changes.append(HourChange(closeTime: close, forecastWidthPct: nil, betWidthPct: t.widthPct, near: nil, decided: true, why: nil))
+            }
+        }
+        changes.sort { $0.closeTime > $1.closeTime }
+        return changes.map { c -> TodayBetRow in
             let buy = c.closeTime.addingTimeInterval(-15 * 60)
             let at30 = c.forecastWidthPct.map { Analytics.hourKind(widthPct: $0, rules: f.rules) }
             var kind: Analytics.HourKind? = c.betWidthPct.map { Analytics.hourKind(widthPct: $0, rules: f.rules) }
             if c.near == true, kind == .band { kind = .nearCalm }
-            let t = trades.first { $0.openedAt >= c.closeTime.addingTimeInterval(-20 * 60) && $0.openedAt < c.closeTime }
+            // Every fill of the hour, summed: a retry can fill in parts, and each part is its own trade.
+            let hour = trades.filter { $0.openedAt >= c.closeTime.addingTimeInterval(-20 * 60) && $0.openedAt < c.closeTime }
+            let t = hour.first.map { first -> Trade in
+                var all = first
+                all.costCents = hour.reduce(0) { $0 + $1.costCents }
+                all.profitCents = hour.reduce(0) { $0 + $1.profitCents }
+                return all
+            }
             if kind == nil, let t { kind = Analytics.hourKind(widthPct: t.widthPct, rules: f.rules) }
             let was = at30.flatMap { a in kind.flatMap { $0 == a ? nil : "was \(a.name) at :30" } }
             let usual = { (cents: Double) -> String in
@@ -247,6 +264,12 @@ struct NowView: View {
             }
             return row
         }
+    }
+
+    /// The top of the hour a :45 buy bets on (a buy at 6:45:46 closes at 7:00).
+    static func closeOf(_ opened: Date) -> Date {
+        let c = Analytics.calendar.dateComponents([.year, .month, .day, .hour], from: opened)
+        return (Analytics.calendar.date(from: c) ?? opened).addingTimeInterval(3600)
     }
 
     private var daySummary: String? {
