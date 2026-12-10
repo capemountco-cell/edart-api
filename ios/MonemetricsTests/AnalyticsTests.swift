@@ -229,6 +229,17 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(mix.map(\.count), [4, 3])
     }
 
+    func testChoppyRangeNearAStep() {
+        var r = rules
+        r.jumpyBand = .init(minWidthPct: 0.7, maxWidthPct: 1.2, cents: 30000, low: .init(maxWidthPct: 0.8, cents: 100), wide: .init(minWidthPct: 1.0, cents: 25000))
+        XCTAssertEqual(BetSnapshot.bandRange(widthPct: 1.03, cents: 25000, rules: r), "$250–$300")
+        XCTAssertEqual(BetSnapshot.bandRange(widthPct: 0.95, cents: 30000, rules: r), "$250–$300")
+        XCTAssertEqual(BetSnapshot.bandRange(widthPct: 0.83, cents: 30000, rules: r), "$1–$300")
+        XCTAssertNil(BetSnapshot.bandRange(widthPct: 0.9, cents: 30000, rules: r))      // not near a step
+        XCTAssertNil(BetSnapshot.bandRange(widthPct: 1.03, cents: 1000, rules: r))      // a $10 cap set the size
+        XCTAssertNil(BetSnapshot.bandRange(widthPct: 1.15, cents: 25000, rules: r))     // the band's top edge is Wild, not a Choppy step
+    }
+
     func testHeatmapSquareReadout() {
         let r = WhenStrip.readout(kind: .other, label: "Wild", hour: 6, n: 5, days: 7)
         XCTAssertEqual(r.title, "Wild at 6 AM")
