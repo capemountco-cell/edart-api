@@ -616,19 +616,42 @@ struct WhenStrip: View {
                 Spacer()
                 Text(useLive ? "\(days) days" : "31-day replay").font(.footnote).foregroundStyle(Theme.muted)
             }
+            // Next bet card, option A (Dec 10): the countdown, the likely type, a 7-day split bar and what each type bets.
             if let n = next {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("NEXT BET · \(Self.hourName(nowHour))").font(.footnote.weight(.semibold)).foregroundStyle(Theme.nowText)
-                    HStack(spacing: 10) {
-                        RoundedRectangle(cornerRadius: 4).fill(n.kind == .none ? Self.noBetLight : Theme.kindColor(n.kind)).frame(width: 14, height: 14)
-                        Text(n.main).font(.title3.weight(.bold)).foregroundStyle(Theme.text)
+                let mix = Self.mix(rows: rows, hour: nowHour)
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("NEXT BET · \(Self.hourName(nowHour))").font(.footnote.weight(.bold)).foregroundStyle(Theme.nowText)
+                        Spacer()
+                        if let t = model.nextBetTime {
+                            Text(Self.countdown(to: t, now: model.now)).font(.footnote.weight(.semibold)).foregroundStyle(Theme.light).monospacedDigit()
+                        }
                     }
-                    Text(n.detail).font(.subheadline).foregroundStyle(Theme.light).fixedSize(horizontal: false, vertical: true)
+                    Text("Likely \(n.kind == .none ? "no bet" : n.kind.name)").font(.title2.weight(.bold)).foregroundStyle(Theme.text)
+                    HStack(spacing: 3) {
+                        ForEach(Array(mix.flatMap { m in Array(repeating: m.kind, count: m.count) }.enumerated()), id: \.offset) { _, k in
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .fill(k == .none ? Self.noBetLight : Theme.kindColor(k))
+                                .frame(height: 14).frame(maxWidth: .infinity)
+                        }
+                    }
+                    .accessibilityHidden(true)
+                    Self.mixText(mix, days: days)
+                    .font(.subheadline)
+                    .fixedSize(horizontal: false, vertical: true)
+                    if let rules = model.feed?.rules {
+                        let line = Self.betLine(kinds: mix.map(\.kind), rules: rules, balanceCents: model.feed?.balanceCents)
+                        if !line.isEmpty {
+                            Rectangle().fill(Theme.nowRing.opacity(0.18)).frame(height: 1)
+                            Text(line).font(.subheadline).foregroundStyle(Theme.light).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(14)
-                .background(Theme.nowFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .padding(16)
+                .background(Theme.nowFill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .accessibilityElement(children: .combine)
+                .accessibilityLabel("Next bet at \(Self.hourName(nowHour)). \(n.main). \(n.detail)")
             }
             Text("Each square is one hour; brighter means more days. Tap any square to read it.")
                 .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
@@ -750,6 +773,53 @@ struct WhenStrip: View {
         let title = "\(label) at \(hourName(hour))"
         if n == 0 { return (title, "That hour was never \(what) in the last \(days) days.") }
         return (title, "That hour was \(what) on \(n) of the last \(days) days.")
+    }
+
+    /// The types seen at one hour, most days first: [(Wild, 4), (Choppy, 3)].
+    static func mix(rows: [Row], hour: Int) -> [(kind: Analytics.HourKind, label: String, count: Int)] {
+        rows.compactMap { r in
+            let c = hour < r.counts.count ? r.counts[hour] : 0
+            return c > 0 ? (r.kind, r.label, c) : nil
+        }
+        .sorted { $0.count > $1.count }
+    }
+
+    /// "Wild 4 of 7 days   Choppy 3 of 7 days", each name in its type's color.
+    static func mixText(_ mix: [(kind: Analytics.HourKind, label: String, count: Int)], days: Int) -> Text {
+        var t = Text("")
+        for (i, m) in mix.enumerated() {
+            if i > 0 { t = t + Text("   ") }
+            t = t + Text(m.label).bold().foregroundColor(m.kind == .none ? noBetLight : Theme.kindColor(m.kind))
+                + Text(" \(m.count) of \(days) days").foregroundColor(Theme.light)
+        }
+        return t
+    }
+
+    /// "in 34 min", "in 1 h 5 min", or "now".
+    static func countdown(to t: Date, now: Date) -> String {
+        let m = Int((t.timeIntervalSince(now) / 60).rounded(.up))
+        if m <= 0 { return "now" }
+        return m < 60 ? "in \(m) min" : "in \(m / 60) h\(m % 60 > 0 ? " \(m % 60) min" : "")"
+    }
+
+    /// What each type bets: "$150", or Choppy's range "$1 to $300, set by how wide the hour is".
+    static func betPhrase(_ k: Analytics.HourKind, rules: Rules, balanceCents: Double?) -> String? {
+        if k == .band, let jb = rules.jumpyBand {
+            let v = [jb.cents, jb.low?.cents, jb.wide?.cents].compactMap { $0 }
+            if let lo = v.min(), let hi = v.max(), lo != hi { return "\(Format.stake(lo)) to \(Format.stake(hi)), set by how wide the hour is" }
+        }
+        return Analytics.betCents(for: k, rules: rules, balanceCents: balanceCents).map(Format.stake)
+    }
+
+    /// "If Wild, the bot bets $150. If Choppy, $1 to $300, set by how wide the hour is."
+    static func betLine(kinds: [Analytics.HourKind], rules: Rules, balanceCents: Double?) -> String {
+        var parts: [String] = []
+        for k in kinds {
+            if k == .none { parts.append("If it skips, no bet."); continue }
+            guard let p = betPhrase(k, rules: rules, balanceCents: balanceCents) else { continue }
+            parts.append(parts.isEmpty ? "If \(k.name), the bot bets \(p)." : "If \(k.name), \(p).")
+        }
+        return parts.joined(separator: " ")
     }
 
     static let noBetLight = Color(red: 0.788, green: 0.804, blue: 0.824)
