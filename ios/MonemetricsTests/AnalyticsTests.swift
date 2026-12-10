@@ -222,8 +222,10 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(rows[2].counts[17], 1)
         XCTAssertEqual(rows[2].counts[6], 0)
         let n = WhenStrip.nextLine(rows: rows, hour: 17, days: 7)
-        XCTAssertEqual(n?.main, "Usually Choppy: 6 of the last 7 days")
-        XCTAssertEqual(n?.rest, "Other days: No bet 1")
+        XCTAssertEqual(n?.kind, .band)
+        XCTAssertEqual(n?.main, "Expect Choppy")
+        XCTAssertEqual(n?.detail, "At 5 PM it was Choppy on 6 of the last 7 days. Other days: No bet 1.")
+        XCTAssertEqual(WhenStrip.nextLine(rows: rows, hour: 6, days: 7)?.detail, "At 6 AM it was Wild on 7 of the last 7 days, every day.")
         XCTAssertEqual(WhenStrip.hourName(0), "12 AM")
         XCTAssertEqual(WhenStrip.hourName(12), "12 PM")
     }
