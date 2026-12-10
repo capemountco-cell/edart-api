@@ -216,6 +216,9 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(rows[2].counts[0], 7)
         XCTAssertEqual(rows[2].counts[17], 1)
         XCTAssertEqual(rows[2].counts[6], 0)
+        let n = WhenStrip.nextLine(rows: rows, hour: 17, days: 7)
+        XCTAssertEqual(n?.main, "Usually Choppy: 6 of the last 7 days")
+        XCTAssertEqual(n?.rest, "Other days: No bet 1")
         XCTAssertEqual(WhenStrip.hourName(0), "12 AM")
         XCTAssertEqual(WhenStrip.hourName(12), "12 PM")
     }

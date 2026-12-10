@@ -583,12 +583,23 @@ struct WhenStrip: View {
                 Spacer()
                 Text(useLive ? "\(days) days" : "31-day replay").font(.footnote).foregroundStyle(Theme.muted)
             }
+            if let n = Self.nextLine(rows: rows, hour: nowHour, days: days) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("NEXT BET · \(Self.hourName(nowHour))").font(.footnote.weight(.semibold)).foregroundStyle(Theme.nowText)
+                    Text(n.main).font(.headline).foregroundStyle(Theme.text)
+                    if let rest = n.rest { Text(rest).font(.subheadline).foregroundStyle(Theme.light) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(14)
+                .background(Theme.nowFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .accessibilityElement(children: .combine)
+            }
             Text("One row per type. The brighter the square, the more days that hour was that type.")
                 .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             ForEach(rows, id: \.kind) { r in
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(alignment: .firstTextBaseline) {
-                        Text(r.kind.name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
+                        Text(r.label).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
                         Spacer()
                         Text(r.peak(days: days)).font(.footnote).foregroundStyle(Theme.muted).monospacedDigit()
                     }
@@ -603,7 +614,7 @@ struct WhenStrip: View {
                     }
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(r.kind.name): \(r.peak(days: days))")
+                .accessibilityLabel("\(r.label): \(r.peak(days: days))")
             }
             HStack {
                 Text("12 AM"); Spacer(); Text("6 AM"); Spacer(); Text("12 PM"); Spacer(); Text("6 PM"); Spacer(); Text("11 PM")
@@ -627,6 +638,8 @@ struct WhenStrip: View {
     struct Row {
         var kind: Analytics.HourKind
         var counts: [Int]
+        /// The type's name; no-bet hours read as Wild elsewhere, but here they get their own row.
+        var label: String { kind == .none ? "No bet" : kind.name }
         /// "Most at 5 PM · 6 of 7 days", naming up to two tied hours.
         func peak(days: Int) -> String {
             let top = counts.max() ?? 0
@@ -652,6 +665,15 @@ struct WhenStrip: View {
             }
             return counts.contains { $0 > 0 } ? Row(kind: k, counts: counts) : nil
         }
+    }
+
+    /// The next bet hour's usual type: "Usually Wild: 4 of the last 7 days", then the other types seen that hour.
+    static func nextLine(rows: [Row], hour: Int, days: Int) -> (main: String, rest: String?)? {
+        let seen = rows.filter { $0.counts[hour] > 0 }.sorted { $0.counts[hour] > $1.counts[hour] }
+        guard let top = seen.first else { return nil }
+        let main = "Usually \(top.label): \(top.counts[hour]) of the last \(days) days"
+        let others = seen.dropFirst().map { "\($0.label) \($0.counts[hour])" }
+        return (main, others.isEmpty ? nil : "Other days: " + others.joined(separator: ", "))
     }
 
     static func hourName(_ h: Int) -> String { "\(h % 12 == 0 ? 12 : h % 12) \(h < 12 ? "AM" : "PM")" }
