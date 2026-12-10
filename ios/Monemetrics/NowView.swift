@@ -523,7 +523,7 @@ struct HourTypesSection: View {
             ForEach(kinds, id: \.self) { k in
                 row(k, day: today.first { $0.kind == k }, rules: rules, on: k == now)
             }
-            Text("Win rates: 31 days of replays. Today: since midnight, after fees.")
+            Text("Win rates: real bets since Dec 9, updated each midnight PT. Today: since midnight, after fees.")
                 .font(.caption).foregroundStyle(Theme.muted).padding(.top, 8)
         }
         .padding(.horizontal, 20).padding(.top, 22).padding(.bottom, 16)
@@ -536,7 +536,7 @@ struct HourTypesSection: View {
     private func row(_ k: Analytics.HourKind, day d: Analytics.KindDay?, rules: Rules?, on: Bool) -> some View {
         let bets = d?.bets ?? 0
         let adv = model.raiseAdvice(k)
-        let rate = Analytics.replayWinPct(k).map { " · wins \(Format.pct1($0))" } ?? ""
+        let rate = " · " + Analytics.rateText(k, model.feed?.kindRates)
         let todayText = bets == 0 ? "no bets yet" : "\(Format.money(d?.profitCents ?? 0)) · \(d?.wins ?? 0) of \(bets)"
         let raise: (String, Color) = {
             switch adv?.label {
@@ -688,12 +688,11 @@ struct TypeChangesSection: View {
         .padding(.horizontal, 20).padding(.vertical, 22)
     }
 
-    /// Held, Better or Worse by the 31-day replay win rate; "No :30" when the forecast wasn't saved.
+    /// Held, Better (calmer) or Worse (jumpier); "No :30" when the forecast wasn't saved.
     private func tag(_ r: ChangeRow) -> (String, Color, Color) {
         guard let a = r.from else { return ("No :30", Theme.muted, Theme.hairline) }
         guard let b = r.to else { return ("Waiting", Theme.muted, Theme.hairline) }
         if a == b { return ("Held", Theme.light, Theme.hairline) }
-        let wa = Analytics.replayWinPct(a) ?? 0, wb = Analytics.replayWinPct(b) ?? 0
-        return wb > wa ? ("Better", .black, Theme.upText) : ("Worse", .black, Theme.downText)
+        return Analytics.calmRank(b) < Analytics.calmRank(a) ? ("Better", .black, Theme.upText) : ("Worse", .black, Theme.downText)
     }
 }

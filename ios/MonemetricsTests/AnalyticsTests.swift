@@ -440,6 +440,13 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(Analytics.raiseAdvice(.nearCalm, rules: r)?.label, "No")
         XCTAssertEqual(Analytics.raiseAdvice(.band, rules: r)?.label, "No")
         XCTAssertEqual(Analytics.raiseAdvice(.other, rules: r)?.label, "No")
+        // Win rates come from live bets only (Dec 9 PM PT, owner), never the replay.
+        let rates = KindRates(since: Date(timeIntervalSince1970: 0), through: Date(timeIntervalSince1970: 86400),
+                              rows: [KindRate(kind: "band", wins: 24, bets: 25, profitCents: 100, costCents: 2000)])
+        XCTAssertEqual(Analytics.rateText(.band, rates), "96.0% won · 25 bets")
+        XCTAssertEqual(Analytics.rateText(.other, rates), "No record yet")
+        XCTAssertEqual(Analytics.rateText(.band, nil), "No record yet")
+        XCTAssertTrue(Analytics.calmRank(.calmBest) < Analytics.calmRank(.other))
         XCTAssertEqual(Analytics.hourKind(widthPct: 0.45, rules: r), .calmBest)
         XCTAssertEqual(Analytics.hourKind(widthPct: 0.3, rules: r), .calm)
         XCTAssertEqual(Analytics.hourKind(widthPct: 0.55, rules: r), .other)

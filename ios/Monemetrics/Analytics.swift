@@ -295,8 +295,18 @@ enum Analytics {
         HourMixRow(kind: .none, hoursPerDay: 4.7, betShare: nil, winPct: nil, centsPerDollar: nil),
     ]
 
-    /// The 31-day replay win rate of an hour type (%), shown next to each type.
-    static func replayWinPct(_ k: HourKind) -> Double? { hourMix.first { $0.kind == k }?.winPct }
+    /// The live record of an hour type since Dec 9, through the last midnight PT (the server's kindRates), shown next to
+    /// each type. Nil before the feed carries it.
+    static func liveRate(_ k: HourKind, _ rates: KindRates?) -> KindRate? { rates?.rows.first { $0.kind == k.rawValue } }
+
+    /// "96.0% won · 25 bets", or "No record yet" while a type has no counted bets.
+    static func rateText(_ k: HourKind, _ rates: KindRates?) -> String {
+        guard let r = liveRate(k, rates), let p = r.winPct else { return "No record yet" }
+        return "\(Format.pct1(p)) won · \(r.bets) bet\(r.bets == 1 ? "" : "s")"
+    }
+
+    /// Calmer is better: Sweet spot, Still, Mild, Choppy, Wild (used for the Better / Worse tag on a type change).
+    static func calmRank(_ k: HourKind) -> Int { [HourKind.calmBest, .calm, .nearCalm, .band, .other].firstIndex(of: k) ?? 5 }
 
     /// The hour types the app lists, in order (calm types first), for the live rules.
     static func listedKinds(_ rules: Rules?) -> [HourKind] {
@@ -531,8 +541,8 @@ extension Analytics {
     /// to win more than ~93% of the time to make money; the raise is sized on the win rate we can trust (the lower bound of
     /// the replay plus live record), so only best calm hours raise by themselves, plain calm hours only on the owner's tap,
     /// and near-calm, band and other jumpy never.
-    static func raiseAdvice(_ k: HourKind, rules: Rules) -> RaiseAdvice? {
-        let won = replayWinPct(k).map { String(format: "%.1f%% won over 31 days", $0) } ?? "Not enough bets"
+    static func raiseAdvice(_ k: HourKind, rules: Rules, rates: KindRates? = nil) -> RaiseAdvice? {
+        let won = liveRate(k, rates)?.winPct.map { String(format: "%.1f%% won since Dec 9", $0) } ?? "No record yet"
         switch k {
         case .calmBest:
             guard let r = rules.calmRaise else { return nil }
@@ -542,9 +552,9 @@ extension Analytics {
                 : RaiseAdvice(ok: false, label: "No", reason: String(format: "Trusted win rate %.1f%% is too low to raise at 93%%.", r.trustedPct))
         case .calm:
             guard rules.calmRaise != nil else { return nil }
-            return RaiseAdvice(ok: false, label: "Tap", reason: "\(won), but the rate we can trust is under the ~93% break-even. Raised only if you tap Raise.")
+            return RaiseAdvice(ok: false, label: "Tap", reason: "\(won). Still hours raise only if you tap Raise.")
         case .nearCalm, .band, .other:
-            return RaiseAdvice(ok: false, label: "No", reason: "\(won): under the ~93% break-even, so bigger bets lose more. Taps are ignored.")
+            return RaiseAdvice(ok: false, label: "No", reason: "\(won). Raise works only in Still and Sweet spot hours, so taps are ignored here.")
         case .none:
             return nil
         }
