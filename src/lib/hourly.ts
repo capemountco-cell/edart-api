@@ -342,6 +342,19 @@ export function jumpyCentsNow(cfg: HourlyFav, trades: { ticker: string; profitCe
     if (!lostSince) banded = b.test.wide && widthPct! >= b.test.wide.minWidthPct ? b.test.wide.cents : b.test.cents;
   }
   if (inBand && b?.low && widthPct! < b.low.maxWidthPct) banded = b.low.cents;
+  // Dec 10 7 AM PT (the owner: "Should I raise Wild to $100? ... if we're not confident it drops"): live, Wild (width
+  // 1.2%+) won 74 of 75 at about 92%. A Wild hour with a readable width bets wildTest.cents until the first Wild loss
+  // since wildTest.since (by logged widths; a loss with no logged width counts), then jumpyCents. Unreadable hours stay.
+  const wt = u.wildTest;
+  const wildFrom = b?.maxWidthPct ?? 1.2;
+  if (wt && widthPct !== null && widthPct >= wildFrom) {
+    const wild = (ticker: string) => {
+      const w = widths?.[ticker.split("-T")[0]!];
+      return w === undefined || w >= wildFrom;
+    };
+    const lostWild = trades.some((x) => x.ticker.startsWith(`${cfg.series}-`) && x.openedAt >= wt.since && x.profitCents <= 0 && wild(x.ticker));
+    if (!lostWild) banded = wt.cents;
+  }
   const t = u.jumpyTest;
   if (!t) return banded;
   // Dec 6 12:30 PM PT (the owner: "Only bet $10 when width is above 0.9%"): narrower (or unreadable) jumpy hours stay at jumpyCents.
