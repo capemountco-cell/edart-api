@@ -145,7 +145,7 @@ extension AppModel {
     }
     func raiseAdvice(_ k: Analytics.HourKind) -> Analytics.RaiseAdvice? {
         guard let f = feed else { return nil }
-        return Analytics.raiseAdvice(k, rules: f.rules)
+        return Analytics.raiseAdvice(k, rules: f.rules, rates: f.kindRates)
     }
     func periodTotals(_ p: Analytics.Period) -> Analytics.Totals { Analytics.periodTotals(trades, series: series, period: p, now: now) }
     var nextBetTime: Date? {

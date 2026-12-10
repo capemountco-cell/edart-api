@@ -21,6 +21,24 @@ struct Feed: Codable, Equatable {
     /// The in-play hour's reading after the :45 buy (it narrows toward the close; it never decides a bet). `hour` is
     /// always the hour of the NEXT bet.
     var liveHour: Hour? = nil
+    /// Live win record per hour type since Dec 9, through the last midnight PT (updated once a day, from the server).
+    var kindRates: KindRates? = nil
+}
+
+/// Dec 9 4:30 PM PT (the owner: "start from today & every 24 hours this gets updated"): real bets only, no replay.
+struct KindRates: Codable, Equatable {
+    var since: Date
+    var through: Date
+    var rows: [KindRate]
+}
+
+struct KindRate: Codable, Equatable {
+    var kind: String
+    var wins: Int
+    var bets: Int
+    var profitCents: Double
+    var costCents: Double
+    var winPct: Double? { bets > 0 ? Double(wins) / Double(bets) * 100 : nil }
 }
 
 /// One hour's type at the :30 forecast and at the :45 buy (widths; the app names the types).
@@ -208,5 +226,6 @@ extension Feed {
         problems = try? c.decodeIfPresent([String].self, forKey: .problems)
         hourChanges = (try? c.decodeIfPresent([Lossy<HourChange>].self, forKey: .hourChanges))?.compactMap(\.value)
         liveHour = try? c.decodeIfPresent(Hour.self, forKey: .liveHour)
+        kindRates = try? c.decodeIfPresent(KindRates.self, forKey: .kindRates)
     }
 }

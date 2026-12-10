@@ -192,7 +192,7 @@ struct OverviewView: View {
 
     private var typeTable: some View {
         let rules = model.feed?.rules
-        let kinds = Analytics.listedKinds(rules)
+        let kinds = Analytics.byWinRate(Analytics.listedKinds(rules), model.feed?.kindRates)
         let today = model.kindsToday
         let now = model.hourKindNow.map { $0 == .none ? Analytics.HourKind.other : $0 }
         return VStack(alignment: .leading, spacing: 2) {
@@ -209,8 +209,8 @@ struct OverviewView: View {
                 let on = k == now
                 let adv = model.raiseAdvice(k)
                 let bets = d?.bets ?? 0
-                // Dec 9 PM PT (the owner): each type shows its win rate (31-day replay) first, then today.
-                let rate = Analytics.replayWinPct(k).map { String(format: "%.1f%% win rate", $0) }
+                // Each type shows its live win rate (since Dec 9, updated each midnight PT) first, then today.
+                let rate: String? = Analytics.rateText(k, model.feed?.kindRates)
                 let todayText = bets == 0 ? nil : ((d?.losses ?? 0) == 0 ? "\(d?.wins ?? 0) of \(bets) today" : "\(bets) today · \(d?.losses ?? 0) lost")
                 let detail = [rate, todayText].compactMap { $0 }.joined(separator: " · ")
                 Button { tab = .bets } label: {
@@ -308,14 +308,11 @@ struct OverviewView: View {
         }
     }
 
-    /// How a type pays per $1: the last 7 logged days when there are any, else the 31-day replay.
+    /// How a type pays per $1: the last 7 logged days (live bets only; no replay numbers since Dec 9 PM PT).
     private func payoff(_ k: Analytics.HourKind) -> (row: Analytics.HourMixRow, period: String)? {
         if let live = model.liveHourMix, live.bets > 0,
            let r = live.rows.first(where: { $0.kind == k }), r.centsPerDollar != nil {
             return (r, "Last \(live.days) days")
-        }
-        if let r = Analytics.hourMix.first(where: { $0.kind == k }), r.centsPerDollar != nil {
-            return (r, "In the 31-day replay")
         }
         return nil
     }

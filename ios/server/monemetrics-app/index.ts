@@ -22,6 +22,20 @@ const out = (body: unknown, status = 200) => new Response(JSON.stringify(body), 
 type Trade = { ticker: string; coin?: string; side: string; contracts: number; boughtAtCents: number; soldAtCents?: number; costCents: number; proceedsCents?: number; feesCents?: number; profitCents: number; openedAt: string; closedAt: string; how: string; tier?: string };
 type Market = { event_ticker: string; close_time: string; floor_strike?: number; strike_type?: string; yes_bid_dollars?: string; yes_ask_dollars?: string };
 
+// Dec 9 4:30 PM PT (the owner: "let's start from today & every 24 hours this gets updated"): each hour type's win rate comes
+// from live bets only, counted from Dec 9 00:00 PT (the day the owner asked) up to the last midnight PT, so it moves once a day. No replay numbers.
+const RATE_SINCE = "2026-12-09T08:00:00Z";
+const RATE_DAYS = () => Math.max(8, Math.ceil((Date.now() - Date.parse(RATE_SINCE)) / 86400e3) + 1);
+
+// The last midnight in Pacific time (00:00 America/Los_Angeles) at or before `now`.
+function midnightPT(now = new Date()): Date {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" })
+    .formatToParts(now).filter((x) => x.type !== "literal").map((x) => [x.type, Number(x.value)]));
+  const local = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+  const offset = Math.round((local - Math.floor(now.getTime() / 1000) * 1000) / 60e3) * 60e3;
+  return new Date(Date.UTC(p.year, p.month - 1, p.day) - offset);
+}
+
 const cents = (s?: string) => (s === undefined || s === null || s === "" ? null : Math.round(Number(s) * 100));
 
 function cross(lad: [number, number][], lvl: number): number | null {
@@ -94,7 +108,7 @@ async function hourWidths(): Promise<Map<string, HourLog>> {
   const out = new Map<string, HourLog>();
   if (!SB_URL || !SB_KEY) return out;
   try {
-    const since = new Date(Date.now() - 9 * 86400e3).toISOString();
+    const since = new Date(Math.min(Date.now() - 9 * 86400e3, Date.parse(RATE_SINCE))).toISOString();
     const r = await fetch(`${SB_URL}/rest/v1/hourly_log?select=event_ticker,width_pct,verdict,first_seen&first_seen=gte.${since}`, { headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` }, signal: AbortSignal.timeout(10000) });
     if (!r.ok) { problems.push(`hourly_log: HTTP ${r.status}`); return out; }
     for (const row of (await r.json()) as { event_ticker: string; width_pct: number | null; verdict: string | null; first_seen: string }[]) {
@@ -266,8 +280,9 @@ function withOneTap<T extends { ticker: string }>(p: T | null, widths: Map<strin
 const TOPIC = "com.monemetrics.app";
 const apnsReady = () => !!(Deno.env.get("APNS_KEY_P8") && Deno.env.get("APNS_KEY_ID") && Deno.env.get("APNS_TEAM_ID"));
 type Kind = "calm" | "calmBest" | "nearCalm" | "band" | "other";
-// 31-day replay win rates (the app's Analytics.hourMix); a change to a higher rate is good, to a lower one bad.
-const KIND_RATE: Record<Kind, number> = { calmBest: 98.0, calm: 95.7, band: 93.5, other: 90.0, nearCalm: 89.4 };
+// Calmer is better: a change toward the front of this order is good, toward the back bad (Sweet spot best, Wild worst).
+const KIND_ORDER: Kind[] = ["calmBest", "calm", "nearCalm", "band", "other"];
+const KINDS: Kind[] = ["calm", "calmBest", "nearCalm", "band", "other"];
 const KIND_NAME: Record<Kind, string> = { calmBest: "Sweet spot", calm: "Still", nearCalm: "Mild", band: "Choppy", other: "Wild" };
 
 function kindOf(w: number | null, u: any, calmMax: number, near = false): Kind {
@@ -276,6 +291,32 @@ function kindOf(w: number | null, u: any, calmMax: number, near = false): Kind {
   if (near || (u.nearCalm && w >= u.nearCalm.minWidthPct && w < u.nearCalm.maxWidthPct)) return "nearCalm";
   if (u.jumpyBand && w >= u.jumpyBand.minWidthPct && w < u.jumpyBand.maxWidthPct) return "band";
   return "other";
+}
+
+type KindRate = { kind: Kind; wins: number; bets: number; profitCents: number; costCents: number };
+// Live win record per hour type (one bet per hour; won when the hour's trades made money), from RATE_SINCE to the last midnight PT.
+function kindRates(trades: Trade[], widths: Map<string, HourLog>, u: any, calmMax: number, series: string, now = new Date()) {
+  const through = midnightPT(now);
+  const since = new Date(RATE_SINCE);
+  const byEvent = new Map<string, { kind: Kind; profit: number; cost: number }>();
+  for (const t of trades) {
+    if (!t.ticker.startsWith(`${series}-`)) continue;
+    const at = Date.parse(t.openedAt);
+    if (!(at >= since.getTime() && at < through.getTime())) continue;
+    const ev = t.ticker.split("-T")[0]!;
+    const h = widths.get(ev);
+    if (!h || h.w === null) continue;
+    const e = byEvent.get(ev) ?? { kind: kindOf(h.w, u, calmMax, h.near), profit: 0, cost: 0 };
+    e.profit += t.profitCents; e.cost += t.costCents;
+    byEvent.set(ev, e);
+  }
+  const rows: KindRate[] = KINDS.map((kind) => ({ kind, wins: 0, bets: 0, profitCents: 0, costCents: 0 }));
+  for (const e of byEvent.values()) {
+    const r = rows.find((x) => x.kind === e.kind)!;
+    r.bets++; if (e.profit > 0) r.wins++;
+    r.profitCents += e.profit; r.costCents += e.cost;
+  }
+  return { since: since.toISOString(), through: through.toISOString(), rows };
 }
 
 let jwtCache: { token: string; at: number } | null = null;
@@ -339,7 +380,11 @@ async function jobResult(): Promise<Response> {
   if (!row) return out({ ok: false, error: "no bot verdict for this hour yet" });
   const first = await rpc<boolean>("mark_hour_pushed", { p_close: close.toISOString() });
   if (!first) return out({ ok: true, skipped: "already pushed" });
-  const health = await json<{ rules?: Record<string, any> }>(`${BOT}/api/health`);
+  const [health, act, widths] = await Promise.all([
+    json<{ rules?: Record<string, any> }>(`${BOT}/api/health`),
+    json<{ history?: { trades?: Trade[] } }>(`${BOT}/api/kalshi/activity?historyDays=${RATE_DAYS()}`),
+    hourWidths(),
+  ]);
   const hf = health?.rules?.hourlyFav ?? {};
   const u = hf.untilLoss ?? {};
   const calmMax = hf.calm?.maxWidthPct ?? 0.55;
@@ -349,10 +394,11 @@ async function jobResult(): Promise<Response> {
   const is = kindOf(row.width_pct, u, calmMax, /near-calm hour/i.test(v));
   const hour = close.toLocaleTimeString("en-US", { timeZone: "America/Los_Angeles", hour: "numeric", minute: "2-digit" });
   const buy = /BUY (YES|NO) \((above|below) ([0-9.]+)\).* at ([0-9]+)%, ([0-9.]+) contracts/.exec(v);
-  const rate = (k: Kind) => `${KIND_RATE[k].toFixed(1)}%`;
+  const live = kindRates(act?.history?.trades ?? [], widths, u, calmMax, hf.series ?? "KXBTCD").rows;
+  const rate = (k: Kind) => { const r = live.find((x) => x.kind === k)!; return r.bets ? `${((r.wins / r.bets) * 100).toFixed(1)}% (${r.bets} bets since Dec 9)` : "no record yet"; };
   const changed = was !== null && was !== is;
   const title = changed
-    ? `${KIND_RATE[is] > KIND_RATE[was!] ? "Better" : "Worse"} · ${KIND_NAME[was!]} → ${KIND_NAME[is]}`
+    ? `${KIND_ORDER.indexOf(is) < KIND_ORDER.indexOf(was!) ? "Better" : "Worse"} · ${KIND_NAME[was!]} → ${KIND_NAME[is]}`
     : `Held · ${KIND_NAME[is]} at :45`;
   let body: string;
   if (buy) {
@@ -361,7 +407,7 @@ async function jobResult(): Promise<Response> {
       : /calm raise:/i.test(v) ? " · auto raise"
       : /owner raise tap ignored/i.test(v) ? " · your Raise ignored (not Still)" : "";
     const dollars = cost >= 1000 ? Math.round(cost / 100).toString() : (cost / 100).toFixed(2);
-    body = `$${dollars} on ${buy[2]} $${Math.round(Number(buy[3])).toLocaleString("en-US")} at ${buy[4]}%${raise}. ${KIND_NAME[is]} wins ${rate(is)}${changed ? ` (${KIND_NAME[was!]} ${rate(was!)})` : ""}. Result at ${hour}.`;
+    body = `$${dollars} on ${buy[2]} $${Math.round(Number(buy[3])).toLocaleString("en-US")} at ${buy[4]}%${raise}. ${KIND_NAME[is]}: ${rate(is)}${changed ? `; ${KIND_NAME[was!]}: ${rate(was!)}` : ""}. Result at ${hour}.`;
   } else {
     body = `No bet this hour (${v.replace(/^hourly favourite: /i, "").slice(0, 90)}).`;
   }
@@ -391,7 +437,7 @@ Deno.serve(async (req) => {
     try { return await setOverride(req); } catch (e) { return out({ error: String(e).slice(0, 200) }, 500); }
   }
   const [act, health, hours, widths, override] = await Promise.all([
-    json<{ balanceCents?: number; history?: { trades?: Trade[] }; positions?: unknown[] }>(`${BOT}/api/kalshi/activity?historyDays=8`),
+    json<{ balanceCents?: number; history?: { trades?: Trade[] }; positions?: unknown[] }>(`${BOT}/api/kalshi/activity?historyDays=${RATE_DAYS()}`),
     json<{ rules?: Record<string, any> }>(`${BOT}/api/health`),
     hourNow(),
     hourWidths(),
@@ -401,12 +447,15 @@ Deno.serve(async (req) => {
   const r = health?.rules ?? {};
   const hf = r.hourlyFav ?? {};
   const u = hf.untilLoss ?? {};
+  const allTrades = act.history?.trades ?? [];
+  // The app gets the last 8 days of trades as before; the longer history only feeds the win rates.
+  const recent = new Date(Date.now() - 8 * 86400e3).toISOString();
   return out({
     generatedAt: new Date().toISOString(),
     balanceCents: act.balanceCents ?? 0,
     floorCents: r.balanceFloor?.cents ?? 500,
     openPositions: (act.positions ?? []).length,
-    trades: (act.history?.trades ?? []).map((t) => ({ ticker: t.ticker, side: t.side, contracts: t.contracts, boughtAtCents: t.boughtAtCents, costCents: t.costCents, profitCents: t.profitCents, openedAt: t.openedAt, closedAt: t.closedAt, how: t.how, widthPct: tradeWidth(widths.get(t.ticker.split("-T")[0]), u.nearCalm), oneTapCents: widths.get(t.ticker.split("-T")[0])?.oneTap ?? null, raiseCents: widths.get(t.ticker.split("-T")[0])?.raise ?? null, raiseBy: widths.get(t.ticker.split("-T")[0])?.raiseBy ?? null })),
+    trades: allTrades.filter((t) => t.openedAt >= recent).map((t) => ({ ticker: t.ticker, side: t.side, contracts: t.contracts, boughtAtCents: t.boughtAtCents, costCents: t.costCents, profitCents: t.profitCents, openedAt: t.openedAt, closedAt: t.closedAt, how: t.how, widthPct: tradeWidth(widths.get(t.ticker.split("-T")[0]), u.nearCalm), oneTapCents: widths.get(t.ticker.split("-T")[0])?.oneTap ?? null, raiseCents: widths.get(t.ticker.split("-T")[0])?.raise ?? null, raiseBy: widths.get(t.ticker.split("-T")[0])?.raiseBy ?? null })),
     rules: {
       series: hf.series ?? "KXBTCD",
       calmMaxWidthPct: hf.calm?.maxWidthPct ?? 0.55,
@@ -422,6 +471,7 @@ Deno.serve(async (req) => {
       nearCalm: u.nearCalm ? { minWidthPct: u.nearCalm.minWidthPct, maxWidthPct: u.nearCalm.maxWidthPct, cents: u.nearCalm.cents } : null,
       calmRaise: calmRaiseNow(u.calmRaise, act.history?.trades ?? [], widths, hf.series ?? "KXBTCD"),
     },
+    kindRates: kindRates(allTrades, widths, u, hf.calm?.maxWidthPct ?? 0.55, hf.series ?? "KXBTCD"),
     hour: hours.next,
     liveHour: hours.live,
     hourChanges: await hourChanges(widths),

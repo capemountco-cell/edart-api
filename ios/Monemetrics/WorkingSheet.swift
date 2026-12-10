@@ -126,7 +126,7 @@ struct WorkingSheet: View {
     }
 
     private func detail(_ d: Analytics.KindDay) -> String {
-        if d.bets == 0 { return Analytics.replayWinPct(d.kind).map { String(format: "No bets yet · %.1f%% in replay", $0) } ?? "No bets yet" }
+        if d.bets == 0 { return "No bets yet · " + Analytics.rateText(d.kind, model.feed?.kindRates) }
         return d.losses == 0 ? "\(d.wins) of \(d.bets) won" : "\(d.wins) of \(d.bets) won · \(d.losses) lost"
     }
 

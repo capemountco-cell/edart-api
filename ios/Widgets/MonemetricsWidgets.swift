@@ -81,10 +81,12 @@ private struct TapRow: View {
     }
 }
 
-/// "One-tap": the owner's one-tap set this hour's size, not the hour-type rules.
+/// The owner's Raise: "Raise set" while it is only a request (the bot raises only if the hour is Still at :45), "Raised"
+/// once the bet went in raised (Dec 9 PM PT, owner: a Choppy hour showed "Raised" though nothing had been raised).
 private struct OneTapMark: View {
+    var placed: Bool
     var body: some View {
-        Label("Raised", systemImage: "hand.tap.fill")
+        Label(placed ? "Raised" : "Raise set", systemImage: "hand.tap.fill")
             .font(.caption2.weight(.bold)).foregroundStyle(.white)
             .padding(.horizontal, 6).padding(.vertical, 3)
             .background(Color.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
@@ -184,7 +186,7 @@ private struct BetActivityLock: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 ThisHourTag(text: phase.tag(s))
-                if s.isOneTap && phase != .settled { OneTapMark() }
+                if s.isOneTap && phase != .settled { OneTapMark(placed: s.placed != nil) }
                 Spacer()
                 if let w = s.streak { Text("\(w) wins in a row").font(.caption).foregroundStyle(W.faint) }
             }
@@ -251,7 +253,7 @@ struct BetLiveActivity: Widget {
                     VStack(alignment: .leading) {
                         HStack(spacing: 3) {
                             if s.isOneTap && live { Image(systemName: "hand.tap.fill") }
-                            Text(s.isOneTap && live ? "Raised" : phase == .deciding ? s.kind : phase == .locked ? "Locked" : "In play")
+                            Text(s.isOneTap && live ? (s.placed != nil ? "Raised" : "Raise set") : phase == .deciding ? s.kind : phase == .locked ? "Locked" : "In play")
                         }.font(.caption).foregroundStyle(W.faint)
                         Text(live ? size : "Done").font(.title3.weight(.heavy))
                     }
