@@ -254,6 +254,8 @@ struct NowView: View {
                 row.result = "In play"
                 row.why = usual(p.costCents)
             } else if c.decided == true, model.now < c.closeTime.addingTimeInterval(30 * 60) {
+                // Dec 10 2:45 PM PT: a settling Wild bet read "No bet". A bet was placed: show its size, else "Placed".
+                row.amount = c.betCents.map { Format.stake($0.rounded()) } ?? "Placed"
                 // Dec 10 7 AM PT: the 6:45 bet ($50, won) read "no trade went through" just after 7:00. Kalshi lists a bet
                 // as a finished trade only once it settles, a few minutes after the close; until then it is neither in play
                 // nor a trade. Say so instead of calling it missed.
