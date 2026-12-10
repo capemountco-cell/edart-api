@@ -284,7 +284,8 @@ extension Analytics.HourKind {
         case .band:
             guard let b = r?.jumpyBand else { return "" }
             let low = b.low.map { " (\(Format.stake($0.cents)) under \(Format.pct2($0.maxWidthPct)))" } ?? ""
-            return "\(Format.pct2(b.minWidthPct))–\(Format.pct2(b.maxWidthPct))\(low)"
+            let wide = b.wide.map { " (\(Format.stake($0.cents)) from \(Format.pct2($0.minWidthPct)))" } ?? ""
+            return "\(Format.pct2(b.minWidthPct))–\(Format.pct2(b.maxWidthPct))\(low)\(wide)"
         case .other: return "\(Format.pct2(r?.jumpyBand?.maxWidthPct ?? 1.2)) and up"
         case .none: return ""
         }

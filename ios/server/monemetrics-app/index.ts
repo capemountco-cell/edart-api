@@ -262,6 +262,19 @@ function calmRaiseNow(cr: any, trades: Trade[], widths: Map<string, HourLog>, se
     shareAt: { "92": share(92), "93": share(93), "94": share(94), "95": share(95) } };
 }
 
+// Dec 10 1:45 AM PT (the owner: Mild $150 and Choppy $300 "only while it keeps winning"): the bet a type makes now, the
+// same rule as the bot (src/lib/hourly.ts jumpyCentsNow, nearCalmCents): test.cents until the first loss since test.since in
+// an hour of that width (a loss whose hour has no logged width counts), then the base cents.
+function untilLossCents(base: number, test: { since: string; cents: number } | undefined, trades: Trade[], widths: Map<string, HourLog>, lo: number, hi: number, series: string): number {
+  if (!test) return base;
+  const lost = trades.some((t) => {
+    if (!t.ticker.startsWith(`${series}-`) || t.openedAt < test.since || t.profitCents > 0) return false;
+    const w = widths.get(t.ticker.split("-T")[0]!)?.w;
+    return w === null || w === undefined || (w >= lo && w < hi);
+  });
+  return lost ? base : test.cents;
+}
+
 // The width the app sorts a trade by, kept inside the near-calm range when the bot called the hour near-calm.
 function tradeWidth(h: HourLog | undefined, n?: { minWidthPct: number; maxWidthPct: number }): number | null {
   if (!h || h.w === null) return null;
@@ -498,8 +511,13 @@ Deno.serve(async (req) => {
       calmBand: u.calmBand ? { minWidthPct: u.calmBand.minWidthPct, maxWidthPct: u.calmBand.maxWidthPct, maxCents: u.calmBand.maxCents } : null,
       safetyStopPct: r.drawdownStop?.pct ?? r.drawdownStop?.fraction ?? null,
       calmFixedCents: u.calmFixed && Date.parse(u.calmFixed.until) > Date.now() ? u.calmFixed.cents : null,
-      jumpyBand: u.jumpyBand ? { minWidthPct: u.jumpyBand.minWidthPct, maxWidthPct: u.jumpyBand.maxWidthPct, cents: u.jumpyBand.cents, low: u.jumpyBand.low ?? null } : null,
-      nearCalm: u.nearCalm ? { minWidthPct: u.nearCalm.minWidthPct, maxWidthPct: u.nearCalm.maxWidthPct, cents: u.nearCalm.cents } : null,
+      jumpyBand: u.jumpyBand ? { minWidthPct: u.jumpyBand.minWidthPct, maxWidthPct: u.jumpyBand.maxWidthPct,
+        cents: untilLossCents(u.jumpyBand.cents, u.jumpyBand.test, allTrades, widths, u.jumpyBand.low?.maxWidthPct ?? u.jumpyBand.minWidthPct, u.jumpyBand.maxWidthPct, hf.series ?? "KXBTCD"),
+        // From wide.minWidthPct the band bets wide.cents while the test runs (Choppy $250 at 1.0-1.2%, $300 below).
+        wide: u.jumpyBand.test?.wide && untilLossCents(0, u.jumpyBand.test, allTrades, widths, u.jumpyBand.low?.maxWidthPct ?? u.jumpyBand.minWidthPct, u.jumpyBand.maxWidthPct, hf.series ?? "KXBTCD") > 0 ? u.jumpyBand.test.wide : null,
+        low: u.jumpyBand.low ?? null } : null,
+      nearCalm: u.nearCalm ? { minWidthPct: u.nearCalm.minWidthPct, maxWidthPct: u.nearCalm.maxWidthPct,
+        cents: untilLossCents(u.nearCalm.cents, u.nearCalm.test, allTrades, widths, u.nearCalm.minWidthPct, u.nearCalm.maxWidthPct, hf.series ?? "KXBTCD") } : null,
       calmRaise: calmRaiseNow(u.calmRaise, act.history?.trades ?? [], widths, hf.series ?? "KXBTCD"),
     },
     kindRates: kindRates(allTrades, widths, u, hf.calm?.maxWidthPct ?? 0.55, hf.series ?? "KXBTCD"),

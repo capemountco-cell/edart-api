@@ -119,7 +119,10 @@ struct Rules: Codable, Equatable {
         var minWidthPct: Double; var maxWidthPct: Double; var cents: Double
         /// Dec 10: band hours under `low.maxWidthPct` bet `low.cents` instead.
         var low: Low? = nil
+        /// Dec 10 1:45 AM PT: while Choppy's $300 runs (until its first loss), band hours from `wide.minWidthPct` bet `wide.cents`.
+        var wide: Wide? = nil
         struct Low: Codable, Equatable { var maxWidthPct: Double; var cents: Double }
+        struct Wide: Codable, Equatable { var minWidthPct: Double; var cents: Double }
     }
     struct NearCalm: Codable, Equatable { var minWidthPct: Double; var maxWidthPct: Double; var cents: Double }
     /// The bot's calm raise (Dec 9 PM PT): calm hours with a width in [minWidthPct, maxWidthPct) bet the Kelly share on the
