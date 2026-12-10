@@ -211,6 +211,14 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(NowView.closeOf(opened), d("2026-12-10T15:00:00Z"))
     }
 
+    func testHeatmapSquareReadout() {
+        let r = WhenStrip.readout(kind: .other, label: "Wild", hour: 6, n: 5, days: 7)
+        XCTAssertEqual(r.title, "Wild at 6 AM")
+        XCTAssertEqual(r.line, "That hour was Wild on 5 of the last 7 days.")
+        XCTAssertEqual(WhenStrip.readout(kind: .band, label: "Choppy", hour: 13, n: 0, days: 7).line, "That hour was never Choppy in the last 7 days.")
+        XCTAssertEqual(WhenStrip.readout(kind: .none, label: "No bet", hour: 0, n: 2, days: 7).line, "That hour was a no-bet hour on 2 of the last 7 days.")
+    }
+
     func testWhenHeatmapRows() {
         var byHour = Array(repeating: [0, 0, 0, 0, 0], count: 24)
         byHour[17] = [0, 6, 0, 0, 0]   // Choppy 6 of 7 at 5 PM

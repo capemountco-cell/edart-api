@@ -598,6 +598,9 @@ struct HourTypesSection: View {
 /// The brighter the square, the more of the last days that hour was that type. The next bet's hour is outlined.
 struct WhenStrip: View {
     @Environment(AppModel.self) private var model
+    /// The square the owner tapped (type and hour); nil shows the next bet's square.
+    @State private var picked: Pick?
+    struct Pick: Equatable { var kind: Analytics.HourKind; var hour: Int }
 
     var body: some View {
         let live = model.liveHourMix
@@ -627,7 +630,7 @@ struct WhenStrip: View {
                 .background(Theme.nowFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .accessibilityElement(children: .combine)
             }
-            Text("One row per type. The brighter the square, the more days that hour was that type. The yellow box marks the next bet's hour in the type it usually is.")
+            Text("Each square is one hour; brighter means more days. Tap any square to read it.")
                 .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             ForEach(rows, id: \.kind) { r in
                 VStack(alignment: .leading, spacing: 6) {
@@ -643,15 +646,22 @@ struct WhenStrip: View {
                     }
                     HStack(spacing: 2) {
                         ForEach(0..<24, id: \.self) { h in
-                            RoundedRectangle(cornerRadius: 3, style: .continuous)
-                                .fill(cellColor(r.kind, r.counts[h], days))
-                                .frame(height: 26)
-                                .frame(maxWidth: .infinity)
-                                .overlay(RoundedRectangle(cornerRadius: 4).stroke(h == nowHour && r.kind == next?.kind ? Theme.nowRing : .clear, lineWidth: 2).padding(-2))
+                            let isNext = h == nowHour && r.kind == next?.kind
+                            let isPicked = picked == Pick(kind: r.kind, hour: h)
+                            Button { picked = Pick(kind: r.kind, hour: h) } label: {
+                                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                    .fill(cellColor(r.kind, r.counts[h], days))
+                                    .frame(height: 26)
+                                    .frame(maxWidth: .infinity)
+                                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(isNext ? Theme.nowRing : isPicked ? Theme.text : .clear, lineWidth: 2).padding(-2))
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(Self.readout(kind: r.kind, label: r.label, hour: h, n: r.counts[h], days: days).line)
                         }
                     }
                 }
-                .accessibilityElement(children: .ignore)
+                .accessibilityElement(children: .contain)
                 .accessibilityLabel("\(r.label): \(r.peak(days: days))" + (r.kind == next?.kind ? ". Next bet's usual type" : ""))
             }
             // A small yellow arrow over the next bet's hour, so the time line shows where it is without marking every row.
@@ -669,15 +679,23 @@ struct WhenStrip: View {
             }
             .font(.caption).foregroundStyle(Theme.muted)
             .accessibilityHidden(true)
-            HStack(spacing: 8) {
-                Text("0 days")
-                LinearGradient(colors: [Theme.surface, Theme.kindColor(.band)], startPoint: .leading, endPoint: .trailing)
-                    .frame(height: 8).clipShape(Capsule())
-                Text("\(days) days")
+            // Tap-a-square readout (Dec 10, the owner picked option C over a "0 days to 7 days" bar).
+            let pick = picked ?? next.map { Pick(kind: $0.kind, hour: nowHour) }
+            if let pick, let row = rows.first(where: { $0.kind == pick.kind }) {
+                let r = Self.readout(kind: row.kind, label: row.label, hour: pick.hour, n: row.counts[pick.hour], days: days)
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 8) {
+                        RoundedRectangle(cornerRadius: 4).fill(row.kind == .none ? Self.noBetLight : Theme.kindColor(row.kind)).frame(width: 14, height: 14)
+                        Text(r.title).font(.subheadline.weight(.bold)).foregroundStyle(Theme.text)
+                    }
+                    Text(r.line).font(.subheadline).foregroundStyle(Theme.light).fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .accessibilityElement(children: .combine)
             }
-            .font(.caption).foregroundStyle(Theme.muted)
-            .accessibilityHidden(true)
-            Text("Hours are Las Vegas time.")
+            Text("Yellow box: the next bet's hour. Las Vegas time.")
                 .font(.caption).foregroundStyle(Theme.muted)
         }
         .padding(.horizontal, 20).padding(.vertical, 22)
@@ -724,6 +742,14 @@ struct WhenStrip: View {
         let base = "At \(hourName(hour)) it was \(top.label) on \(top.counts[hour]) of the last \(days) days"
         let detail = others.isEmpty ? base + ", every day." : base + ". Other days: " + others.joined(separator: ", ") + "."
         return (top.kind, "Expect \(top.label)", detail)
+    }
+
+    /// The readout for one square: "Wild at 6 AM" / "That hour was Wild on 5 of the last 7 days."
+    static func readout(kind: Analytics.HourKind, label: String, hour: Int, n: Int, days: Int) -> (title: String, line: String) {
+        let what = kind == .none ? "a no-bet hour" : label
+        let title = "\(label) at \(hourName(hour))"
+        if n == 0 { return (title, "That hour was never \(what) in the last \(days) days.") }
+        return (title, "That hour was \(what) on \(n) of the last \(days) days.")
     }
 
     static let noBetLight = Color(red: 0.788, green: 0.804, blue: 0.824)
