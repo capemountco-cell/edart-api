@@ -268,6 +268,18 @@ function inPlay(positions: unknown[], series: string): { ticker: string; side: s
   return null;
 }
 
+// Dec 9 5 PM PT (the owner: "actually show a % in confidence in winning ... could be up arrow"): after the buy, the
+// market's price for our side right now is its chance of winning (YES = the yes mid, NO = 100 - the yes mid).
+async function winChance<T extends { ticker: string; side: string }>(p: T | null): Promise<(T & { winNowPct: number | null; winNowAt: string | null }) | null> {
+  if (!p) return null;
+  const d = await json<{ market?: Market & { last_price_dollars?: string } }>(`${KALSHI}/markets/${encodeURIComponent(p.ticker)}`);
+  const m = d?.market;
+  const b = cents(m?.yes_bid_dollars), a = cents(m?.yes_ask_dollars);
+  const yes = b !== null && a !== null && a > 0 ? (b + a) / 2 : cents(m?.last_price_dollars);
+  const ours = yes === null ? null : p.side === "above" ? yes : 100 - yes;
+  return { ...p, winNowPct: ours === null ? null : Math.max(0, Math.min(100, Math.round(ours))), winNowAt: ours === null ? null : new Date().toISOString() };
+}
+
 // The in-play bet carries the one-tap size when the owner's one-tap set it (hour log first, written within a minute of the buy).
 function withOneTap<T extends { ticker: string }>(p: T | null, widths: Map<string, HourLog>): (T & { oneTapCents: number | null; raiseCents: number | null; raiseBy: "auto" | "tap" | null }) | null {
   const h = p ? widths.get(p.ticker.split("-T")[0]) : undefined;
@@ -475,7 +487,7 @@ Deno.serve(async (req) => {
     hour: hours.next,
     liveHour: hours.live,
     hourChanges: await hourChanges(widths),
-    inPlay: withOneTap(inPlay(act.positions ?? [], hf.series ?? "KXBTCD"), widths),
+    inPlay: await winChance(withOneTap(inPlay(act.positions ?? [], hf.series ?? "KXBTCD"), widths)),
     override,
     oneTapReady: pinNow().length >= 6,
     pushReady: apnsReady(),

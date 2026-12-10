@@ -63,6 +63,8 @@ struct InPlay: Codable, Equatable, Hashable {
     /// The calm raise size (cents) when the bot raised this bet, and who raised it: "auto" (the math) or "tap" (the owner).
     var raiseCents: Double? = nil
     var raiseBy: String? = nil
+    /// The market's price for our side right now (%): its chance of winning, read when the feed was built.
+    var winNowPct: Double? = nil
 }
 
 struct BetOverride: Codable, Equatable {
