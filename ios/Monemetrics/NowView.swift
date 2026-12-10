@@ -577,29 +577,38 @@ struct WhenStrip: View {
         let days = max(useLive ? live!.days : Analytics.hourMixDays, 1)
         let nowHour = Analytics.calendar.component(.hour, from: model.nextBetTime ?? model.now)
         let rows = Self.rows(byHour: byHour, days: days)
+        let next = Self.nextLine(rows: rows, hour: nowHour, days: days)
         VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .firstTextBaseline) {
                 SectionTitle(text: "When each type happens")
                 Spacer()
                 Text(useLive ? "\(days) days" : "31-day replay").font(.footnote).foregroundStyle(Theme.muted)
             }
-            if let n = Self.nextLine(rows: rows, hour: nowHour, days: days) {
-                VStack(alignment: .leading, spacing: 4) {
+            if let n = next {
+                VStack(alignment: .leading, spacing: 6) {
                     Text("NEXT BET · \(Self.hourName(nowHour))").font(.footnote.weight(.semibold)).foregroundStyle(Theme.nowText)
-                    Text(n.main).font(.headline).foregroundStyle(Theme.text)
-                    if let rest = n.rest { Text(rest).font(.subheadline).foregroundStyle(Theme.light) }
+                    HStack(spacing: 10) {
+                        RoundedRectangle(cornerRadius: 4).fill(n.kind == .none ? Self.noBetLight : Theme.kindColor(n.kind)).frame(width: 14, height: 14)
+                        Text(n.main).font(.title3.weight(.bold)).foregroundStyle(Theme.text)
+                    }
+                    Text(n.detail).font(.subheadline).foregroundStyle(Theme.light).fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(14)
                 .background(Theme.nowFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .accessibilityElement(children: .combine)
             }
-            Text("One row per type. The brighter the square, the more days that hour was that type.")
+            Text("One row per type. The brighter the square, the more days that hour was that type. The yellow box marks the next bet's hour in the type it usually is.")
                 .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             ForEach(rows, id: \.kind) { r in
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack(alignment: .firstTextBaseline) {
+                    HStack(alignment: .center, spacing: 8) {
                         Text(r.label).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
+                        if r.kind == next?.kind {
+                            Text("NEXT BET").font(.caption2.weight(.bold)).foregroundStyle(Theme.ink)
+                                .padding(.horizontal, 7).padding(.vertical, 3)
+                                .background(Theme.nowRing, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        }
                         Spacer()
                         Text(r.peak(days: days)).font(.footnote).foregroundStyle(Theme.muted).monospacedDigit()
                     }
@@ -609,13 +618,23 @@ struct WhenStrip: View {
                                 .fill(cellColor(r.kind, r.counts[h], days))
                                 .frame(height: 26)
                                 .frame(maxWidth: .infinity)
-                                .overlay(RoundedRectangle(cornerRadius: 4).stroke(h == nowHour ? Theme.nowRing : .clear, lineWidth: 2).padding(-2))
+                                .overlay(RoundedRectangle(cornerRadius: 4).stroke(h == nowHour && r.kind == next?.kind ? Theme.nowRing : .clear, lineWidth: 2).padding(-2))
                         }
                     }
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(r.label): \(r.peak(days: days))")
+                .accessibilityLabel("\(r.label): \(r.peak(days: days))" + (r.kind == next?.kind ? ". Next bet's usual type" : ""))
             }
+            // A small yellow arrow over the next bet's hour, so the time line shows where it is without marking every row.
+            HStack(spacing: 2) {
+                ForEach(0..<24, id: \.self) { h in
+                    Image(systemName: "arrowtriangle.up.fill").font(.system(size: 8))
+                        .foregroundStyle(h == nowHour ? Theme.nowRing : .clear)
+                        .frame(maxWidth: .infinity)
+                }
+            }
+            .padding(.bottom, -10)
+            .accessibilityHidden(true)
             HStack {
                 Text("12 AM"); Spacer(); Text("6 AM"); Spacer(); Text("12 PM"); Spacer(); Text("6 PM"); Spacer(); Text("11 PM")
             }
@@ -629,7 +648,7 @@ struct WhenStrip: View {
             }
             .font(.caption).foregroundStyle(Theme.muted)
             .accessibilityHidden(true)
-            Text("The yellow outline is the next bet's hour, Las Vegas time.")
+            Text("Hours are Las Vegas time.")
                 .font(.caption).foregroundStyle(Theme.muted)
         }
         .padding(.horizontal, 20).padding(.vertical, 22)
@@ -667,21 +686,25 @@ struct WhenStrip: View {
         }
     }
 
-    /// The next bet hour's usual type: "Usually Wild: 4 of the last 7 days", then the other types seen that hour.
-    static func nextLine(rows: [Row], hour: Int, days: Int) -> (main: String, rest: String?)? {
+    /// The next bet hour's usual type: "Expect Wild", then "At 6 AM it was Wild on 7 of the last 7 days, every day." or the
+    /// other types seen that hour.
+    static func nextLine(rows: [Row], hour: Int, days: Int) -> (kind: Analytics.HourKind, main: String, detail: String)? {
         let seen = rows.filter { $0.counts[hour] > 0 }.sorted { $0.counts[hour] > $1.counts[hour] }
         guard let top = seen.first else { return nil }
-        let main = "Usually \(top.label): \(top.counts[hour]) of the last \(days) days"
         let others = seen.dropFirst().map { "\($0.label) \($0.counts[hour])" }
-        return (main, others.isEmpty ? nil : "Other days: " + others.joined(separator: ", "))
+        let base = "At \(hourName(hour)) it was \(top.label) on \(top.counts[hour]) of the last \(days) days"
+        let detail = others.isEmpty ? base + ", every day." : base + ". Other days: " + others.joined(separator: ", ") + "."
+        return (top.kind, "Expect \(top.label)", detail)
     }
+
+    static let noBetLight = Color(red: 0.788, green: 0.804, blue: 0.824)
 
     static func hourName(_ h: Int) -> String { "\(h % 12 == 0 ? 12 : h % 12) \(h < 12 ? "AM" : "PM")" }
 
     /// Brighter with more days. No bet uses a light grey here, since its usual dark grey vanishes on black.
     private func cellColor(_ k: Analytics.HourKind, _ n: Int, _ days: Int) -> Color {
         guard n > 0 else { return Theme.surface }
-        let base = k == .none ? Color(red: 0.788, green: 0.804, blue: 0.824) : Theme.kindColor(k)
+        let base = k == .none ? Self.noBetLight : Theme.kindColor(k)
         return base.opacity(0.25 + 0.75 * Double(n) / Double(days))
     }
 }
