@@ -96,7 +96,7 @@ async function hourNow() {
   return { next, live };
 }
 
-type HourLog = { w: number | null; near: boolean; oneTap: number | null; raise: number | null; raiseBy: "auto" | "tap" | null; close: string | null; why: string | null };
+type HourLog = { w: number | null; near: boolean; oneTap: number | null; raise: number | null; raiseBy: "auto" | "tap" | null; close: string | null; why: string | null; betCents: number | null };
 
 // Dec 9 8 PM PT (the owner: "I don't get what it's even telling me"): the bet size's reason in plain words, from the
 // bot's own verdict. Later rules in the bot override earlier ones, so the checks run from the last to the first.
@@ -137,7 +137,9 @@ async function hourWidths(): Promise<Map<string, HourLog>> {
       out.set(row.event_ticker, { w: typeof row.width_pct === "number" ? row.width_pct : null, near: /near-calm hour/i.test(v),
         oneTap: tap ? Math.round(Number(tap[1]) * 100) : rz?.[1] ? raise : null, raise, raiseBy: rz ? (rz[1] ? "tap" : "auto") : null,
         // The buy is at :45, so the hour it bets on closes at the next top of the hour.
-        close: /hourly favourite/i.test(v) ? topOfNextHour(row.first_seen) : null, why: /hourly favourite/i.test(v) ? whyOf(v) : null });
+        close: /hourly favourite/i.test(v) ? topOfNextHour(row.first_seen) : null, why: /hourly favourite/i.test(v) ? whyOf(v) : null,
+        // "BUY NO (...) at 92%, 10.86 contracts": what the buy cost, so the app can show a bet that is still settling.
+        betCents: ((b) => b ? Math.round(Number(b[1]) * Number(b[2])) : null)(/ at ([0-9]+)%, ([0-9.]+) contracts/.exec(v)) });
     }
   } catch (e) {
     problems.push(`hourly_log: ${String(e).slice(0, 120)}`);
@@ -155,19 +157,19 @@ function topOfNextHour(iso: string): string | null {
 // Dec 9 PM PT (the owner: "show it without me watching"): each hour's type at the :30 forecast next to the type at the
 // :45 buy, for the last 24 hours, so the app can list the changes even when it was closed. Widths only; the app names them.
 // decided: the bot logged a buy for the hour (a decided bet that left no trade did not go through); why: its size reason.
-type HourChange = { closeTime: string; forecastWidthPct: number | null; betWidthPct: number | null; near: boolean; decided: boolean; why: string | null };
+type HourChange = { closeTime: string; forecastWidthPct: number | null; betWidthPct: number | null; near: boolean; decided: boolean; why: string | null; betCents: number | null };
 async function hourChanges(widths: Map<string, HourLog>): Promise<HourChange[]> {
   const since = new Date(Date.now() - 24 * 3600e3).toISOString();
   const byClose = new Map<string, HourChange>();
   for (const h of widths.values()) {
     if (!h.close || h.close < since) continue;
-    byClose.set(h.close, { closeTime: h.close, forecastWidthPct: null, betWidthPct: h.w, near: h.near, decided: true, why: h.why });
+    byClose.set(h.close, { closeTime: h.close, forecastWidthPct: null, betWidthPct: h.w, near: h.near, decided: true, why: h.why, betCents: h.betCents });
   }
   try {
     const f = await rpc<{ close_time: string; width_pct: number | null }[]>("list_hour_forecasts", { p_since: since });
     for (const r of f ?? []) {
       const k = new Date(r.close_time).toISOString();
-      const e = byClose.get(k) ?? { closeTime: k, forecastWidthPct: null, betWidthPct: null, near: false, decided: false, why: null };
+      const e = byClose.get(k) ?? { closeTime: k, forecastWidthPct: null, betWidthPct: null, near: false, decided: false, why: null, betCents: null };
       e.forecastWidthPct = typeof r.width_pct === "number" ? r.width_pct : null;
       byClose.set(k, e);
     }

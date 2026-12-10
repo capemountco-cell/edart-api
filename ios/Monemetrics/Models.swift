@@ -51,6 +51,8 @@ struct HourChange: Codable, Equatable, Hashable, Identifiable {
     var decided: Bool? = nil
     /// The bet size's reason in plain words, from the bot's own log.
     var why: String? = nil
+    /// What the bot spent on the buy (contracts x price, from its log), so a bet still settling shows its size.
+    var betCents: Double? = nil
     var id: Date { closeTime }
 }
 
