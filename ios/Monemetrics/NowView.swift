@@ -210,11 +210,11 @@ struct NowView: View {
     /// buy has passed: the type at the buy, the bet, the result and the reason for the size. The :30 type shows only as a
     /// small note when it differed. A trade is matched by its buy time (within 20 minutes before the close), so a bet of
     /// the same size in another hour never shows twice, and a past hour with no trade reads "No bet", never "Waiting".
-    private var betRows: [BetRow] {
+    private var betRows: [TodayBetRow] {
         guard let f = model.feed else { return [] }
         let start = Analytics.startOfDay(model.now)
         let trades = f.trades.filter { $0.ticker.hasPrefix(f.rules.series + "-") }
-        return (f.hourChanges ?? []).filter { $0.closeTime > start && $0.closeTime.addingTimeInterval(-15 * 60) <= model.now }.map { c -> BetRow in
+        return (f.hourChanges ?? []).filter { $0.closeTime > start && $0.closeTime.addingTimeInterval(-15 * 60) <= model.now }.map { c -> TodayBetRow in
             let buy = c.closeTime.addingTimeInterval(-15 * 60)
             let at30 = c.forecastWidthPct.map { Analytics.hourKind(widthPct: $0, rules: f.rules) }
             var kind: Analytics.HourKind? = c.betWidthPct.map { Analytics.hourKind(widthPct: $0, rules: f.rules) }
@@ -226,7 +226,7 @@ struct NowView: View {
                 if let w = c.why, !w.hasPrefix("Fixed") { return w }
                 return kind.map { "\($0.name) hours bet \(Format.stake(((cents / 100).rounded()) * 100))" } ?? ""
             }
-            var row = BetRow(time: Format.time(buy), kind: kind, was: was, amount: nil, result: "", resultColor: Theme.muted, why: "")
+            var row = TodayBetRow(time: Format.time(buy), kind: kind, was: was, amount: nil, result: "", resultColor: Theme.muted, why: "")
             if let t {
                 row.amount = Format.stake(t.costCents.rounded())
                 row.result = Format.money(t.profitCents)
@@ -630,7 +630,7 @@ struct WhenStrip: View {
     }
 }
 
-struct BetRow: Identifiable {
+struct TodayBetRow: Identifiable {
     var time: String
     var kind: Analytics.HourKind?
     var was: String?
@@ -644,7 +644,7 @@ struct BetRow: Identifiable {
 /// Today's bets, newest first: when, the hour's type at the buy, the bet, the result and why it was that size.
 /// Kept by the server every hour, so it fills in even when the app was closed.
 struct TodayBetsSection: View {
-    var rows: [BetRow]
+    var rows: [TodayBetRow]
     var summary: String?
     @Binding var tab: AppTab
 
