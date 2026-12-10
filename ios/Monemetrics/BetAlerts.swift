@@ -66,12 +66,23 @@ final class BetAlerts {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         let state = BetActivityAttributes.ContentState(snapshot: snap)
         let content = ActivityContent(state: state, staleDate: snap.staleDate)
-        let current = Activity<BetActivityAttributes>.activities
+        let current = Activity<BetActivityAttributes>.activities.filter { $0.activityState == .active }
         if let a = current.first {
             Task { await a.update(content) }
             for extra in current.dropFirst() { Task { await extra.end(nil, dismissalPolicy: .immediate) } }
         } else {
             _ = try? Activity.request(attributes: BetActivityAttributes(), content: content, pushType: nil)
+        }
+    }
+
+    /// Called when the app goes to the background. Without push updates the card can't change on its own, so it would
+    /// freeze on a countdown that has run out ("0:00" while the next hour's alert says 4 min left). End it now, showing what
+    /// it shows, and let iOS remove it when it stops being true (the :44 lock, or the open bet's close). Opening the app
+    /// starts a fresh card.
+    func handOff(now: Date = Date()) {
+        for a in Activity<BetActivityAttributes>.activities where a.activityState == .active {
+            let until = a.content.state.snapshot.staleDate
+            Task { await a.end(a.content, dismissalPolicy: until > now ? .after(until) : .immediate) }
         }
     }
 }

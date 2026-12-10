@@ -206,6 +206,23 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(Analytics.nextBet([], rules: r, balanceCents: 60000, widthPct: 0.6).cents, 2500)
     }
 
+    func testWhenHeatmapRows() {
+        var byHour = Array(repeating: [0, 0, 0, 0, 0], count: 24)
+        byHour[17] = [0, 6, 0, 0, 0]   // Choppy 6 of 7 at 5 PM
+        byHour[6] = [0, 0, 7, 0, 0]    // Wild every day at 6 AM
+        let rows = WhenStrip.rows(byHour: byHour, days: 7)
+        XCTAssertEqual(rows.map(\.kind), [.band, .other, .none])
+        XCTAssertEqual(rows[0].peak(days: 7), "Most at 5 PM · 6 of 7")
+        XCTAssertEqual(rows[2].counts[0], 7)
+        XCTAssertEqual(rows[2].counts[17], 1)
+        XCTAssertEqual(rows[2].counts[6], 0)
+        let n = WhenStrip.nextLine(rows: rows, hour: 17, days: 7)
+        XCTAssertEqual(n?.main, "Usually Choppy: 6 of the last 7 days")
+        XCTAssertEqual(n?.rest, "Other days: No bet 1")
+        XCTAssertEqual(WhenStrip.hourName(0), "12 AM")
+        XCTAssertEqual(WhenStrip.hourName(12), "12 PM")
+    }
+
     func testFixedJumpyBetsIgnoreTheShare() {
         // Dec 10 2:30 AM PT: the widget showed $125 (25% of ~$500) for a $300 Choppy hour; the bot bets the fixed amount.
         var r = rules
