@@ -48,6 +48,9 @@ struct BetSnapshot: Codable, Hashable {
     var placed: InPlay? = nil
     /// The last money-maker result, when it closed in the last 20 minutes.
     var lastResultCents: Double? = nil
+    /// Dec 10 (the owner: "$250, then $300?"): when a Choppy hour sits within 0.1 points of a size step, the two sizes it can
+    /// land on at :45, low to high ("$250–$300"). nil when the size is not near a step or a cap (comeback, big move) set it.
+    var rangeText: String? = nil
 
     /// When the card stops being true as is: the :44 lock while deciding, the open bet's close while in play.
     var staleDate: Date { placed?.closeTime ?? deadline }
@@ -92,10 +95,29 @@ struct BetSnapshot: Codable, Hashable {
             let c = min((f.balanceCents * r.share()).rounded(.down), 100000, f.balanceCents.rounded(.down))
             if c > normal { snap.raiseCents = c }
         }
+        if k == .band, let w = width, let c = next.cents { snap.rangeText = Self.bandRange(widthPct: w, cents: c, rules: f.rules) }
         if let p = f.inPlay, p.closeTime > now { snap.placed = p }
         if let t = f.trades.filter({ $0.ticker.hasPrefix(f.rules.series + "-") }).max(by: { $0.closedAt < $1.closedAt }),
            now.timeIntervalSince(t.closedAt) < 20 * 60 { snap.lastResultCents = t.profitCents }
         return snap
+    }
+
+    /// Choppy's sizes step with the width (e.g. $1 under 0.80%, $300 to 1.00%, $250 to 1.20%). Near a step, the width at :45
+    /// can land on either side, so give both sizes. Only when `cents` is the step's own size (no cap took over).
+    static func bandRange(widthPct w: Double, cents: Double, rules: Rules, near: Double = 0.1) -> String? {
+        guard let jb = rules.jumpyBand else { return nil }
+        var steps: [(lo: Double, hi: Double, cents: Double)] = []
+        let lowTop = jb.low.map { max(jb.minWidthPct, $0.maxWidthPct) } ?? jb.minWidthPct
+        if let l = jb.low, lowTop > jb.minWidthPct { steps.append((jb.minWidthPct, lowTop, l.cents)) }
+        let wideFrom = jb.wide.map { min(max($0.minWidthPct, lowTop), jb.maxWidthPct) } ?? jb.maxWidthPct
+        if wideFrom > lowTop { steps.append((lowTop, wideFrom, jb.cents)) }
+        if let wd = jb.wide, jb.maxWidthPct > wideFrom { steps.append((wideFrom, jb.maxWidthPct, wd.cents)) }
+        guard let i = steps.firstIndex(where: { w >= $0.lo && w < $0.hi }), steps[i].cents == cents else { return nil }
+        var other: Double?
+        if i > 0, w - steps[i].lo < near { other = steps[i - 1].cents }
+        if i + 1 < steps.count, steps[i].hi - w < near { other = steps[i + 1].cents }
+        guard let o = other, o != cents else { return nil }
+        return "\(Format.stake(min(o, cents)))–\(Format.stake(max(o, cents)))"
     }
 
     /// True when the owner tapped Raise for this hour (or the bet in play was raised by the owner's tap).

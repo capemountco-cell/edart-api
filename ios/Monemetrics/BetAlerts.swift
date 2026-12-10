@@ -43,7 +43,12 @@ final class BetAlerts {
                 switch m {
                 case 30:
                     c.title = "\(betTime) bet · 14 min to change"
-                    c.body = [first ? snap.kind : nil, size].compactMap { $0 }.joined(separator: " · ") + (first ? " now. Size follows the hour at :45." : "Open to see the hour.")
+                    if first, let r = snap.rangeText {
+                        // Near a Choppy size step: say both sizes, so a later card showing the other one doesn't contradict it.
+                        c.body = "\(snap.kind) · \(r) depending on the hour at :45."
+                    } else {
+                        c.body = [first ? snap.kind : nil, size].compactMap { $0 }.joined(separator: " · ") + (first ? " now. Size follows the hour at :45." : "Open to see the hour.")
+                    }
                 case 40:
                     c.title = "4 min left to change \(betTime)"
                     c.body = "Slide to raise in the app."
