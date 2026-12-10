@@ -304,7 +304,8 @@ extension Analytics.HourKind {
             return "\(Format.pct2(n.minWidthPct))–\(Format.pct2(n.maxWidthPct))"
         case .band:
             guard let b = r?.jumpyBand else { return "" }
-            return "\(Format.pct2(b.minWidthPct))–\(Format.pct2(b.maxWidthPct))"
+            let low = b.low.map { " (\(Format.stake($0.cents)) under \(Format.pct2($0.maxWidthPct)))" } ?? ""
+            return "\(Format.pct2(b.minWidthPct))–\(Format.pct2(b.maxWidthPct))\(low)"
         case .other: return "\(Format.pct2(r?.jumpyBand?.maxWidthPct ?? 1.2)) and up"
         case .none: return ""
         }
@@ -371,7 +372,7 @@ struct ThisHourSection: View {
                 .accessibilityElement(children: .combine)
             }
             if let w = model.comebackWins, let c = model.feed?.rules.comeback {
-                Text("After a loss: \(Format.stake(c.smallCents)) bets until \(c.wins) wins in a row (\(w) so far).")
+                Text("After a loss: \(Format.stake(c.smallCents)) bets in Mild, Choppy and Wild hours until \(c.wins) wins in a row (\(w) so far; Still and Sweet spot keep their bet).")
                     .font(.footnote).foregroundStyle(Theme.muted)
             }
             OneTapRow(snap: snap, refresh: refresh)

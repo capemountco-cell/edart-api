@@ -91,7 +91,12 @@ struct Rules: Codable, Equatable {
     struct Comeback: Codable, Equatable { var since: Date; var wins: Int; var smallCents: Double }
     struct JumpyTest: Codable, Equatable { var since: Date; var cents: Double; var minWidthPct: Double? }
     struct CalmBand: Codable, Equatable { var minWidthPct: Double; var maxWidthPct: Double; var maxCents: Double }
-    struct JumpyBand: Codable, Equatable { var minWidthPct: Double; var maxWidthPct: Double; var cents: Double }
+    struct JumpyBand: Codable, Equatable {
+        var minWidthPct: Double; var maxWidthPct: Double; var cents: Double
+        /// Dec 10: band hours under `low.maxWidthPct` bet `low.cents` instead.
+        var low: Low? = nil
+        struct Low: Codable, Equatable { var maxWidthPct: Double; var cents: Double }
+    }
     struct NearCalm: Codable, Equatable { var minWidthPct: Double; var maxWidthPct: Double; var cents: Double }
     /// The bot's calm raise (Dec 9 PM PT): calm hours with a width in [minWidthPct, maxWidthPct) bet the Kelly share on the
     /// trusted win rate (31-day replay + live bets); `shareAt` is that share of the balance at buy prices 92-95%.

@@ -322,6 +322,9 @@ export function jumpyCentsNow(cfg: HourlyFav, trades: { ticker: string; profitCe
   const base = u.jumpyCents;
   const inBand = !!b && widthPct !== null && widthPct >= b.minWidthPct && widthPct < b.maxWidthPct;
   let banded = inBand && b ? b.cents : base;
+  // Dec 10 PM PT (the owner: "choppy ... raise that to $50"): live since Dec 7, every Choppy loss was at width 0.7-0.8%
+  // (10 bets, 7 won, -61c per $1) while 0.8-1.2% won 24 of 24; band hours under jumpyBand.low.maxWidthPct bet low.cents.
+  if (inBand && b?.low && widthPct! < b.low.maxWidthPct) banded = b.low.cents;
   // Dec 7 9:55 PM PT (the owner: "Let's bet $25 for band ... I just want to test", chose "until the first band loss"):
   // band hours bet jumpyBand.test.cents until the first money-maker loss opened since test.since, then jumpyBand.cents.
   // Any money-maker loss ends it (the bot can't tell past band hours from others; after any loss the comeback bets $1 anyway).
@@ -525,8 +528,8 @@ export async function hourlyFavStep(
     betCents = Math.min(Math.floor(ctx.balanceCents * share), shareCapCents(cfg, widthPct));
     mood += `, ${Math.round(share * 100)}% until a loss`;
     // Dec 6 4:05 PM PT (the owner: "If it's a calm hour bet let's make all of those bets $100 ... Only until Monday ... rules
-    // still apply if we lose"): a calm hour bets calmFixed.cents (hard cap $125 since Dec 8 5:15 AM PT) until calmFixed.until; the comeback rule
-    // below still drops it to $1 after a loss, and the safety stop and floor still apply.
+    // still apply if we lose"): a calm hour bets calmFixed.cents (hard cap $350 since Dec 9) until calmFixed.until; since Dec 10
+    // the comeback rule below no longer drops it after a loss. The safety stop and floor still apply.
     const cf = cfg.untilLoss!.calmFixed;
     if (cf && !jumpy && cfg.calm && nowMs < Date.parse(cf.until)) {
       betCents = Math.min(cf.cents, 35000, Math.floor(ctx.balanceCents)); // hard cap $350 (Dec 9 3:10 PM PT, owner; was $200)
@@ -542,7 +545,9 @@ export async function hourlyFavStep(
       betCents = Math.min(daily, Math.floor(ctx.balanceCents));
       mood += `, ${cfg.untilLoss!.dailyWins} wins today: small bet until midnight PT`;
     }
-    const back = comebackSmallCents(cfg, ctx.trades);
+    // Dec 10 PM PT (the owner: "let's change this so it doesn't"): the comeback ($1 after a loss) now applies to jumpy hours
+    // only; Still and Sweet spot hours keep their calm bet after a loss. The safety stop and the floor still apply.
+    const back = jumpy ? comebackSmallCents(cfg, ctx.trades) : null;
     if (back !== null) {
       betCents = Math.min(back, Math.floor(ctx.balanceCents));
       mood += `, comeback: small bet until ${cfg.untilLoss!.comeback!.wins} wins in a row after a loss`;

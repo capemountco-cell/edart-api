@@ -418,7 +418,7 @@ Deno.serve(async (req) => {
       calmBand: u.calmBand ? { minWidthPct: u.calmBand.minWidthPct, maxWidthPct: u.calmBand.maxWidthPct, maxCents: u.calmBand.maxCents } : null,
       safetyStopPct: r.drawdownStop?.pct ?? r.drawdownStop?.fraction ?? null,
       calmFixedCents: u.calmFixed && Date.parse(u.calmFixed.until) > Date.now() ? u.calmFixed.cents : null,
-      jumpyBand: u.jumpyBand ? { minWidthPct: u.jumpyBand.minWidthPct, maxWidthPct: u.jumpyBand.maxWidthPct, cents: u.jumpyBand.cents } : null,
+      jumpyBand: u.jumpyBand ? { minWidthPct: u.jumpyBand.minWidthPct, maxWidthPct: u.jumpyBand.maxWidthPct, cents: u.jumpyBand.cents, low: u.jumpyBand.low ?? null } : null,
       nearCalm: u.nearCalm ? { minWidthPct: u.nearCalm.minWidthPct, maxWidthPct: u.nearCalm.maxWidthPct, cents: u.nearCalm.cents } : null,
       calmRaise: calmRaiseNow(u.calmRaise, act.history?.trades ?? [], widths, hf.series ?? "KXBTCD"),
     },

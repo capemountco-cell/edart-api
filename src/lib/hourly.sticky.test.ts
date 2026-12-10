@@ -45,15 +45,22 @@ describe("jumpy band $5 at width 0.9-1.2% (Dec 7 4:05 AM PT)", () => {
   const lossAfterTest = [{ ticker: "KXBTCD-26DEC0617-T46299.99", profitCents: -5025, openedAt: "2026-12-07T00:45:00Z" },
     { ticker: "KXBTCD-26DEC0802-T47000", profitCents: -2500, openedAt: "2026-12-08T06:45:00Z" }];
   test("live rules carry the band", () => {
-    expect(live.untilLoss?.jumpyBand).toEqual({ minWidthPct: 0.7, maxWidthPct: 1.2, cents: 100 });
+    expect(live.untilLoss?.jumpyBand).toEqual({ minWidthPct: 0.7, maxWidthPct: 1.2, cents: 5000, low: { maxWidthPct: 0.8, cents: 100 } });
   });
   test("band $1 (Dec 9 PM: live band won 86%, -8.8c per $1), other jumpy $1 (owner)", () => {
-    expect(jumpyCentsNow(live, lossAfterTest, 0.9)).toBe(100);
-    expect(jumpyCentsNow(live, lossAfterTest, 1.14)).toBe(100);
-    expect(jumpyCentsNow(live, lossAfterTest, 1.2)).toBe(100);
+    // Dec 10 PM PT (owner): Choppy $50, but $1 at 0.7-0.8% (every live Choppy loss since Dec 7); Wild $50.
+    expect(jumpyCentsNow(live, lossAfterTest, 0.9)).toBe(5000);
+    expect(jumpyCentsNow(live, lossAfterTest, 0.8)).toBe(5000);
+    expect(jumpyCentsNow(live, lossAfterTest, 1.14)).toBe(5000);
+    expect(jumpyCentsNow(live, lossAfterTest, 0.79)).toBe(100);
     expect(jumpyCentsNow(live, lossAfterTest, 0.7)).toBe(100); // band starts at 0.7%
-    expect(jumpyCentsNow(live, lossAfterTest, 0.69)).toBe(100);
-    expect(jumpyCentsNow(live, lossAfterTest, null)).toBe(100);
+    expect(jumpyCentsNow(live, lossAfterTest, 1.2)).toBe(5000); // Wild
+    expect(jumpyCentsNow(live, lossAfterTest, 0.69)).toBe(5000); // under the band: jumpyCents (near-calm sizing replaces it)
+    expect(jumpyCentsNow(live, lossAfterTest, null)).toBe(5000);
+    const lowOut = (low: unknown) => hourlyFavConfig({ ...raw.hourlyFav, untilLoss: { ...raw.hourlyFav.untilLoss, jumpyBand: { ...raw.hourlyFav.untilLoss.jumpyBand, low } } });
+    expect(lowOut({ maxWidthPct: 0.7, cents: 100 })).toBeNull();
+    expect(lowOut({ maxWidthPct: 1.3, cents: 100 })).toBeNull();
+    expect(lowOut({ maxWidthPct: 0.8, cents: 6000 })).toBeNull();
   });
   test("bad band refused", () => {
     expect(hourlyFavConfig({ ...raw.hourlyFav, untilLoss: { ...raw.hourlyFav.untilLoss, jumpyBand: { minWidthPct: 1.2, maxWidthPct: 0.9, cents: 500 } } })).toBeNull();

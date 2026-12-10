@@ -187,9 +187,23 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(Analytics.comebackWins(two, rules: rules), 2)
         XCTAssertNil(Analytics.comebackWins(two + [trade("2026-12-06T12:45:00Z", 9)], rules: rules))
         XCTAssertNil(Analytics.comebackWins([trade("2026-12-06T08:45:00Z", -1430)], rules: rules)) // before `since`
-        let nb = Analytics.nextBet(two, rules: rules, balanceCents: 6000, widthPct: 0.45)
+        let nb = Analytics.nextBet(two, rules: rules, balanceCents: 6000, widthPct: 0.95)
         XCTAssertEqual(nb.mood, .comeback)
         XCTAssertEqual(nb.cents, 100)
+        // Dec 10: a calm hour keeps its calm bet during the comeback.
+        XCTAssertEqual(Analytics.nextBet(two, rules: rules, balanceCents: 6000, widthPct: 0.45).mood, .calm)
+    }
+
+    func testChoppyLowWidthBetsSmall() {
+        var r = rules
+        r.jumpyCents = 5000
+        r.jumpyBand = .init(minWidthPct: 0.7, maxWidthPct: 1.2, cents: 5000, low: .init(maxWidthPct: 0.8, cents: 100))
+        r.nearCalm = .init(minWidthPct: 0.55, maxWidthPct: 0.7, cents: 2500)
+        r.jumpyTest = nil
+        XCTAssertEqual(Analytics.nextBet([], rules: r, balanceCents: 60000, widthPct: 0.75).cents, 100)
+        XCTAssertEqual(Analytics.nextBet([], rules: r, balanceCents: 60000, widthPct: 0.85).cents, 5000)
+        XCTAssertEqual(Analytics.nextBet([], rules: r, balanceCents: 60000, widthPct: 1.5).cents, 5000)
+        XCTAssertEqual(Analytics.nextBet([], rules: r, balanceCents: 60000, widthPct: 0.6).cents, 2500)
     }
 
     func testCalmBetsUseShareWithBandCaps() {

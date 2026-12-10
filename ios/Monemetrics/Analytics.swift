@@ -428,11 +428,12 @@ enum Analytics {
     /// The bet the bot would place this hour (mirrors src/lib/hourly.ts sizing).
     static func nextBet(_ trades: [Trade], rules: Rules, balanceCents: Double, widthPct: Double?) -> NextBet {
         let share = (balanceCents * rules.fraction).rounded(.down)
-        if let w = comebackWins(trades, rules: rules), let c = rules.comeback {
+        let calm = widthPct.map { $0 < rules.calmMaxWidthPct } ?? false
+        // Dec 10: the comeback ($1 after a loss) applies to jumpy hours only; Still and Sweet spot keep their bet.
+        if !calm, let w = comebackWins(trades, rules: rules), let c = rules.comeback {
             return NextBet(cents: min(c.smallCents, balanceCents.rounded(.down)), mood: .comeback,
                            reason: "After a loss: small bets until \(c.wins) wins in a row (\(w) of \(c.wins))")
         }
-        let calm = widthPct.map { $0 < rules.calmMaxWidthPct } ?? false
         if !calm, let n = rules.nearCalm, let w = widthPct, w >= n.minWidthPct, w < n.maxWidthPct {
             return NextBet(cents: min(n.cents, 10000, balanceCents.rounded(.down)), mood: .jumpy,
                            reason: "Mild hour (width \(Format.pct2(n.minWidthPct))–\(Format.pct2(n.maxWidthPct))): fixed \(Format.stake(n.cents)) bet")
@@ -444,7 +445,11 @@ enum Analytics {
             if let b = rules.jumpyBand, let w = widthPct, w >= b.minWidthPct, w < b.maxWidthPct {
                 jc = b.cents
                 banded = true
-                why = "Jumpy hour (width \(Format.pct2(b.minWidthPct))–\(Format.pct2(b.maxWidthPct))): bigger bet"
+                why = "Choppy hour (width \(Format.pct2(b.minWidthPct))–\(Format.pct2(b.maxWidthPct)))"
+                if let l = b.low, w < l.maxWidthPct {
+                    jc = l.cents
+                    why = "Choppy hour under \(Format.pct2(l.maxWidthPct)) width: small bet"
+                }
             }
             if let j = rules.jumpyTest, jumpyTestActive(trades, rules: rules) {
                 if let minW = j.minWidthPct {
@@ -457,7 +462,7 @@ enum Analytics {
             if widthPct == nil { why = "Width unreadable: treated as Wild" }
             return NextBet(cents: min(share, jc, balanceCents.rounded(.down)), mood: .jumpy, reason: why)
         }
-        if hourKind(widthPct: widthPct, rules: rules) == .calmBest, let r = rules.calmRaise,
+        if hourKind(widthPct: widthPct, rules: rules) == .calmBest, let r = rules.calmRaise, comebackWins(trades, rules: rules) == nil,
            let c = betCents(for: .calmBest, rules: rules, balanceCents: balanceCents), c > (rules.calmFixedCents ?? 0) {
             return NextBet(cents: c, mood: .calm, reason: "Sweet spot hour: raised to about \(Int((r.share() * 100).rounded()))% of the balance (trusted \(String(format: "%.1f", r.trustedPct))% won)")
         }
