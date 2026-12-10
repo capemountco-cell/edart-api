@@ -598,6 +598,9 @@ struct HourTypesSection: View {
 /// The brighter the square, the more of the last days that hour was that type. The next bet's hour is outlined.
 struct WhenStrip: View {
     @Environment(AppModel.self) private var model
+    /// The square the owner tapped (type and hour); nil shows the next bet's square.
+    @State private var picked: Pick?
+    struct Pick: Equatable { var kind: Analytics.HourKind; var hour: Int }
 
     var body: some View {
         let live = model.liveHourMix
@@ -613,21 +616,44 @@ struct WhenStrip: View {
                 Spacer()
                 Text(useLive ? "\(days) days" : "31-day replay").font(.footnote).foregroundStyle(Theme.muted)
             }
+            // Next bet card, option A (Dec 10): the countdown, the likely type, a 7-day split bar and what each type bets.
             if let n = next {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("NEXT BET · \(Self.hourName(nowHour))").font(.footnote.weight(.semibold)).foregroundStyle(Theme.nowText)
-                    HStack(spacing: 10) {
-                        RoundedRectangle(cornerRadius: 4).fill(n.kind == .none ? Self.noBetLight : Theme.kindColor(n.kind)).frame(width: 14, height: 14)
-                        Text(n.main).font(.title3.weight(.bold)).foregroundStyle(Theme.text)
+                let mix = Self.mix(rows: rows, hour: nowHour)
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("NEXT BET · \(Self.hourName(nowHour))").font(.footnote.weight(.bold)).foregroundStyle(Theme.nowText)
+                        Spacer()
+                        if let t = model.nextBetTime {
+                            Text(Self.countdown(to: t, now: model.now)).font(.footnote.weight(.semibold)).foregroundStyle(Theme.light).monospacedDigit()
+                        }
                     }
-                    Text(n.detail).font(.subheadline).foregroundStyle(Theme.light).fixedSize(horizontal: false, vertical: true)
+                    Text("Likely \(n.kind == .none ? "no bet" : n.kind.name)").font(.title2.weight(.bold)).foregroundStyle(Theme.text)
+                    HStack(spacing: 3) {
+                        ForEach(Array(mix.flatMap { m in Array(repeating: m.kind, count: m.count) }.enumerated()), id: \.offset) { _, k in
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .fill(k == .none ? Self.noBetLight : Theme.kindColor(k))
+                                .frame(height: 14).frame(maxWidth: .infinity)
+                        }
+                    }
+                    .accessibilityHidden(true)
+                    Self.mixText(mix, days: days)
+                    .font(.subheadline)
+                    .fixedSize(horizontal: false, vertical: true)
+                    if let rules = model.feed?.rules {
+                        let line = Self.betLine(kinds: mix.map(\.kind), rules: rules, balanceCents: model.feed?.balanceCents)
+                        if !line.isEmpty {
+                            Rectangle().fill(Theme.nowRing.opacity(0.18)).frame(height: 1)
+                            Text(line).font(.subheadline).foregroundStyle(Theme.light).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(14)
-                .background(Theme.nowFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .padding(16)
+                .background(Theme.nowFill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .accessibilityElement(children: .combine)
+                .accessibilityLabel("Next bet at \(Self.hourName(nowHour)). \(n.main). \(n.detail)")
             }
-            Text("One row per type. The brighter the square, the more days that hour was that type. The yellow box marks the next bet's hour in the type it usually is.")
+            Text("Each square is one hour; brighter means more days. Tap any square to read it.")
                 .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             ForEach(rows, id: \.kind) { r in
                 VStack(alignment: .leading, spacing: 6) {
@@ -643,15 +669,22 @@ struct WhenStrip: View {
                     }
                     HStack(spacing: 2) {
                         ForEach(0..<24, id: \.self) { h in
-                            RoundedRectangle(cornerRadius: 3, style: .continuous)
-                                .fill(cellColor(r.kind, r.counts[h], days))
-                                .frame(height: 26)
-                                .frame(maxWidth: .infinity)
-                                .overlay(RoundedRectangle(cornerRadius: 4).stroke(h == nowHour && r.kind == next?.kind ? Theme.nowRing : .clear, lineWidth: 2).padding(-2))
+                            let isNext = h == nowHour && r.kind == next?.kind
+                            let isPicked = picked == Pick(kind: r.kind, hour: h)
+                            Button { picked = Pick(kind: r.kind, hour: h) } label: {
+                                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                    .fill(cellColor(r.kind, r.counts[h], days))
+                                    .frame(height: 26)
+                                    .frame(maxWidth: .infinity)
+                                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(isNext ? Theme.nowRing : isPicked ? Theme.text : .clear, lineWidth: 2).padding(-2))
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(Self.readout(kind: r.kind, label: r.label, hour: h, n: r.counts[h], days: days).line)
                         }
                     }
                 }
-                .accessibilityElement(children: .ignore)
+                .accessibilityElement(children: .contain)
                 .accessibilityLabel("\(r.label): \(r.peak(days: days))" + (r.kind == next?.kind ? ". Next bet's usual type" : ""))
             }
             // A small yellow arrow over the next bet's hour, so the time line shows where it is without marking every row.
@@ -669,15 +702,23 @@ struct WhenStrip: View {
             }
             .font(.caption).foregroundStyle(Theme.muted)
             .accessibilityHidden(true)
-            HStack(spacing: 8) {
-                Text("0 days")
-                LinearGradient(colors: [Theme.surface, Theme.kindColor(.band)], startPoint: .leading, endPoint: .trailing)
-                    .frame(height: 8).clipShape(Capsule())
-                Text("\(days) days")
+            // Tap-a-square readout (Dec 10, the owner picked option C over a "0 days to 7 days" bar).
+            let pick = picked ?? next.map { Pick(kind: $0.kind, hour: nowHour) }
+            if let pick, let row = rows.first(where: { $0.kind == pick.kind }) {
+                let r = Self.readout(kind: row.kind, label: row.label, hour: pick.hour, n: row.counts[pick.hour], days: days)
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 8) {
+                        RoundedRectangle(cornerRadius: 4).fill(row.kind == .none ? Self.noBetLight : Theme.kindColor(row.kind)).frame(width: 14, height: 14)
+                        Text(r.title).font(.subheadline.weight(.bold)).foregroundStyle(Theme.text)
+                    }
+                    Text(r.line).font(.subheadline).foregroundStyle(Theme.light).fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .accessibilityElement(children: .combine)
             }
-            .font(.caption).foregroundStyle(Theme.muted)
-            .accessibilityHidden(true)
-            Text("Hours are Las Vegas time.")
+            Text("Yellow box: the next bet's hour. Las Vegas time.")
                 .font(.caption).foregroundStyle(Theme.muted)
         }
         .padding(.horizontal, 20).padding(.vertical, 22)
@@ -724,6 +765,61 @@ struct WhenStrip: View {
         let base = "At \(hourName(hour)) it was \(top.label) on \(top.counts[hour]) of the last \(days) days"
         let detail = others.isEmpty ? base + ", every day." : base + ". Other days: " + others.joined(separator: ", ") + "."
         return (top.kind, "Expect \(top.label)", detail)
+    }
+
+    /// The readout for one square: "Wild at 6 AM" / "That hour was Wild on 5 of the last 7 days."
+    static func readout(kind: Analytics.HourKind, label: String, hour: Int, n: Int, days: Int) -> (title: String, line: String) {
+        let what = kind == .none ? "a no-bet hour" : label
+        let title = "\(label) at \(hourName(hour))"
+        if n == 0 { return (title, "That hour was never \(what) in the last \(days) days.") }
+        return (title, "That hour was \(what) on \(n) of the last \(days) days.")
+    }
+
+    /// The types seen at one hour, most days first: [(Wild, 4), (Choppy, 3)].
+    static func mix(rows: [Row], hour: Int) -> [(kind: Analytics.HourKind, label: String, count: Int)] {
+        rows.compactMap { r in
+            let c = hour < r.counts.count ? r.counts[hour] : 0
+            return c > 0 ? (r.kind, r.label, c) : nil
+        }
+        .sorted { $0.count > $1.count }
+    }
+
+    /// "Wild 4 of 7 days   Choppy 3 of 7 days", each name in its type's color.
+    static func mixText(_ mix: [(kind: Analytics.HourKind, label: String, count: Int)], days: Int) -> Text {
+        var t = Text("")
+        for (i, m) in mix.enumerated() {
+            if i > 0 { t = t + Text("   ") }
+            t = t + Text(m.label).bold().foregroundColor(m.kind == .none ? noBetLight : Theme.kindColor(m.kind))
+                + Text(" \(m.count) of \(days) days").foregroundColor(Theme.light)
+        }
+        return t
+    }
+
+    /// "in 34 min", "in 1 h 5 min", or "now".
+    static func countdown(to t: Date, now: Date) -> String {
+        let m = Int((t.timeIntervalSince(now) / 60).rounded(.up))
+        if m <= 0 { return "now" }
+        return m < 60 ? "in \(m) min" : "in \(m / 60) h\(m % 60 > 0 ? " \(m % 60) min" : "")"
+    }
+
+    /// What each type bets: "$150", or Choppy's range "$1 to $300, set by how wide the hour is".
+    static func betPhrase(_ k: Analytics.HourKind, rules: Rules, balanceCents: Double?) -> String? {
+        if k == .band, let jb = rules.jumpyBand {
+            let v = [jb.cents, jb.low?.cents, jb.wide?.cents].compactMap { $0 }
+            if let lo = v.min(), let hi = v.max(), lo != hi { return "\(Format.stake(lo)) to \(Format.stake(hi)), set by how wide the hour is" }
+        }
+        return Analytics.betCents(for: k, rules: rules, balanceCents: balanceCents).map(Format.stake)
+    }
+
+    /// "If Wild, the bot bets $150. If Choppy, $1 to $300, set by how wide the hour is."
+    static func betLine(kinds: [Analytics.HourKind], rules: Rules, balanceCents: Double?) -> String {
+        var parts: [String] = []
+        for k in kinds {
+            if k == .none { parts.append("If it skips, no bet."); continue }
+            guard let p = betPhrase(k, rules: rules, balanceCents: balanceCents) else { continue }
+            parts.append(parts.isEmpty ? "If \(k.name), the bot bets \(p)." : "If \(k.name), \(p).")
+        }
+        return parts.joined(separator: " ")
     }
 
     static let noBetLight = Color(red: 0.788, green: 0.804, blue: 0.824)

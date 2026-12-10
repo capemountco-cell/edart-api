@@ -211,6 +211,32 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(NowView.closeOf(opened), d("2026-12-10T15:00:00Z"))
     }
 
+    func testNextBetCardLines() {
+        var r = rules
+        r.jumpyCents = 15000
+        r.jumpyBand = .init(minWidthPct: 0.7, maxWidthPct: 1.2, cents: 30000, low: .init(maxWidthPct: 0.8, cents: 100), wide: .init(minWidthPct: 1.0, cents: 25000))
+        XCTAssertEqual(WhenStrip.betLine(kinds: [.other, .band], rules: r, balanceCents: nil),
+                       "If Wild, the bot bets $150. If Choppy, $1 to $300, set by how wide the hour is.")
+        XCTAssertEqual(WhenStrip.betLine(kinds: [.other, .none], rules: r, balanceCents: nil), "If Wild, the bot bets $150. If it skips, no bet.")
+        let now = d("2026-12-10T15:26:00Z")
+        XCTAssertEqual(WhenStrip.countdown(to: d("2026-12-10T16:00:00Z"), now: now), "in 34 min")
+        XCTAssertEqual(WhenStrip.countdown(to: d("2026-12-10T16:31:00Z"), now: now), "in 1 h 5 min")
+        XCTAssertEqual(WhenStrip.countdown(to: now, now: now), "now")
+        var byHour = Array(repeating: [0, 0, 0, 0, 0], count: 24)
+        byHour[8] = [0, 3, 4, 0, 0]
+        let mix = WhenStrip.mix(rows: WhenStrip.rows(byHour: byHour, days: 7), hour: 8)
+        XCTAssertEqual(mix.map(\.label), ["Wild", "Choppy"])
+        XCTAssertEqual(mix.map(\.count), [4, 3])
+    }
+
+    func testHeatmapSquareReadout() {
+        let r = WhenStrip.readout(kind: .other, label: "Wild", hour: 6, n: 5, days: 7)
+        XCTAssertEqual(r.title, "Wild at 6 AM")
+        XCTAssertEqual(r.line, "That hour was Wild on 5 of the last 7 days.")
+        XCTAssertEqual(WhenStrip.readout(kind: .band, label: "Choppy", hour: 13, n: 0, days: 7).line, "That hour was never Choppy in the last 7 days.")
+        XCTAssertEqual(WhenStrip.readout(kind: .none, label: "No bet", hour: 0, n: 2, days: 7).line, "That hour was a no-bet hour on 2 of the last 7 days.")
+    }
+
     func testWhenHeatmapRows() {
         var byHour = Array(repeating: [0, 0, 0, 0, 0], count: 24)
         byHour[17] = [0, 6, 0, 0, 0]   // Choppy 6 of 7 at 5 PM
