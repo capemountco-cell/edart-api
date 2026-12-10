@@ -206,6 +206,21 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(Analytics.nextBet([], rules: r, balanceCents: 60000, widthPct: 0.6).cents, 2500)
     }
 
+    func testFixedJumpyBetsIgnoreTheShare() {
+        // Dec 10 2:30 AM PT: the widget showed $125 (25% of ~$500) for a $300 Choppy hour; the bot bets the fixed amount.
+        var r = rules
+        r.jumpyCents = 5000
+        r.jumpyBand = .init(minWidthPct: 0.7, maxWidthPct: 1.2, cents: 30000, low: .init(maxWidthPct: 0.8, cents: 100), wide: .init(minWidthPct: 1.0, cents: 25000))
+        r.nearCalm = .init(minWidthPct: 0.55, maxWidthPct: 0.7, cents: 15000)
+        r.jumpyTest = nil
+        XCTAssertEqual(Analytics.nextBet([], rules: r, balanceCents: 50000, widthPct: 0.89).cents, 30000)
+        XCTAssertEqual(Analytics.nextBet([], rules: r, balanceCents: 50000, widthPct: 1.05).cents, 25000)
+        XCTAssertEqual(Analytics.nextBet([], rules: r, balanceCents: 50000, widthPct: 0.75).cents, 100)
+        XCTAssertEqual(Analytics.nextBet([], rules: r, balanceCents: 50000, widthPct: 0.6).cents, 15000)
+        XCTAssertEqual(Analytics.nextBet([], rules: r, balanceCents: 50000, widthPct: 1.5).cents, 5000)
+        XCTAssertEqual(Analytics.nextBet([], rules: r, balanceCents: 20000, widthPct: 0.89).cents, 20000) // never above the balance
+    }
+
     func testCalmBetsUseShareWithBandCaps() {
         // 25% of $600 = $150: capped at $100 in the 0.4-0.55% band, $50 under 0.4%.
         XCTAssertEqual(Analytics.nextBet([], rules: rules, balanceCents: 60000, widthPct: 0.45).cents, 10000)
