@@ -114,8 +114,8 @@ struct BetSnapshot: Codable, Hashable {
         if let wd = jb.wide, jb.maxWidthPct > wideFrom { steps.append((wideFrom, jb.maxWidthPct, wd.cents)) }
         guard let i = steps.firstIndex(where: { w >= $0.lo && w < $0.hi }), steps[i].cents == cents else { return nil }
         var other: Double?
-        if i > 0, w - steps[i].lo < near { other = steps[i - 1].cents }
-        if i + 1 < steps.count, steps[i].hi - w < near { other = steps[i + 1].cents }
+        if i > 0, w - steps[i].lo < near - 1e-9 { other = steps[i - 1].cents }
+        if i + 1 < steps.count, steps[i].hi - w < near - 1e-9 { other = steps[i + 1].cents }
         guard let o = other, o != cents else { return nil }
         return "\(Format.stake(min(o, cents)))–\(Format.stake(max(o, cents)))"
     }
