@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Home (Dec 9 PM PT redesign, the owner's "Monemetrics app redesign" canvas): true black, one money green, big numbers,
 /// sections split by thin bands instead of boxes. Balance and today on top, then this hour (or the bet in play with how
-/// its type moved), the five hour types, when each type happens, today's :30 → :45 type changes and the last bets.
+/// its type moved), the five hour types, when each type happens, and today's bets with the reason for each size.
 struct NowView: View {
     @Environment(AppModel.self) private var model
     @Binding var tab: AppTab
@@ -39,12 +39,8 @@ struct NowView: View {
                     HourTypesSection(tab: $tab)
                     SectionBand()
                     WhenStrip()
-                    if !changes.isEmpty {
-                        SectionBand()
-                        TypeChangesSection(rows: changes)
-                    }
                     SectionBand()
-                    lastBets
+                    TodayBetsSection(rows: betRows, summary: daySummary, tab: $tab)
                 }
             }
             .padding(.bottom, 24)
@@ -208,77 +204,53 @@ struct NowView: View {
         return out
     }
 
-    // MARK: :30 → :45 type changes today
+    // MARK: Today's bets
 
-    private var changes: [ChangeRow] {
+    /// Dec 9 8 PM PT (the owner: "this is confusing, I don't get what it's even telling me"): one row per hour whose :45
+    /// buy has passed: the type at the buy, the bet, the result and the reason for the size. The :30 type shows only as a
+    /// small note when it differed. A trade is matched by its buy time (within 20 minutes before the close), so a bet of
+    /// the same size in another hour never shows twice, and a past hour with no trade reads "No bet", never "Waiting".
+    private var betRows: [BetRow] {
         guard let f = model.feed else { return [] }
         let start = Analytics.startOfDay(model.now)
         let trades = f.trades.filter { $0.ticker.hasPrefix(f.rules.series + "-") }
-        return (f.hourChanges ?? []).filter { $0.closeTime > start && ($0.betWidthPct != nil || $0.closeTime <= model.now.addingTimeInterval(3600)) }.map { c -> ChangeRow in
-            let from = c.forecastWidthPct.map { Analytics.hourKind(widthPct: $0, rules: f.rules) }
-            var to: Analytics.HourKind? = c.betWidthPct.map { Analytics.hourKind(widthPct: $0, rules: f.rules) }
-            if c.near == true, to == .band { to = .nearCalm }
-            let t = trades.first { abs($0.closedAt.timeIntervalSince(c.closeTime)) < 900 && $0.openedAt < c.closeTime }
-            let bet: String
+        return (f.hourChanges ?? []).filter { $0.closeTime > start && $0.closeTime.addingTimeInterval(-15 * 60) <= model.now }.map { c -> BetRow in
+            let buy = c.closeTime.addingTimeInterval(-15 * 60)
+            let at30 = c.forecastWidthPct.map { Analytics.hourKind(widthPct: $0, rules: f.rules) }
+            var kind: Analytics.HourKind? = c.betWidthPct.map { Analytics.hourKind(widthPct: $0, rules: f.rules) }
+            if c.near == true, kind == .band { kind = .nearCalm }
+            let t = trades.first { $0.openedAt >= c.closeTime.addingTimeInterval(-20 * 60) && $0.openedAt < c.closeTime }
+            if kind == nil, let t { kind = Analytics.hourKind(widthPct: t.widthPct, rules: f.rules) }
+            let was = at30.flatMap { a in kind.flatMap { $0 == a ? nil : "was \(a.name) at :30" } }
+            let usual = { (cents: Double) -> String in
+                if let w = c.why, !w.hasPrefix("Fixed") { return w }
+                return kind.map { "\($0.name) hours bet \(Format.stake(((cents / 100).rounded()) * 100))" } ?? ""
+            }
+            var row = BetRow(time: Format.time(buy), kind: kind, was: was, amount: nil, result: "", resultColor: Theme.muted, why: "")
             if let t {
-                bet = "\(Format.stake(t.costCents.rounded())) · \(t.won ? "won" : "lost") \(Format.money(t.profitCents))"
+                row.amount = Format.stake(t.costCents.rounded())
+                row.result = Format.money(t.profitCents)
+                row.resultColor = Theme.moneyText(t.profitCents)
+                row.why = usual(t.costCents)
             } else if let p = f.inPlay, abs(p.closeTime.timeIntervalSince(c.closeTime)) < 60 {
-                bet = "\(Format.stake(p.costCents.rounded())) · in play"
+                row.amount = Format.stake(p.costCents.rounded())
+                row.result = "In play"
+                row.why = usual(p.costCents)
             } else {
-                bet = to == nil ? "Waiting for the :45 buy" : "No bet"
+                row.why = c.decided == true ? "The bot picked a bet, but no trade went through" : "The bot didn't log a bet this hour"
             }
-            return ChangeRow(hour: Format.hourLabel(c.closeTime.addingTimeInterval(-3600)), from: from, to: to, bet: bet)
+            return row
         }
     }
 
-    // MARK: Last bets
-
-    private var todayTrades: [Trade] {
-        guard let f = model.feed else { return [] }
+    private var daySummary: String? {
+        guard let f = model.feed else { return nil }
         let start = Analytics.calendar.startOfDay(for: model.now)
-        return f.trades.filter { $0.ticker.hasPrefix(f.rules.series + "-") && $0.closedAt >= start }.sorted { $0.closedAt < $1.closedAt }
-    }
-
-    private var lastBets: some View {
-        let list = Array(todayTrades.reversed().prefix(3))
-        return VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline) {
-                SectionTitle(text: "Last bets")
-                Spacer()
-                Button("See all") { tab = .bets }
-                    .font(.body.weight(.semibold)).foregroundStyle(Theme.upText)
-                    .frame(minHeight: 44)
-            }
-            if list.isEmpty {
-                Text("No bets yet today").font(.subheadline).foregroundStyle(Theme.muted).padding(.vertical, 12)
-            }
-            ForEach(list) { t in
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("\(Format.time(t.openedAt)) · \(kindName(t))").font(.body.weight(.semibold)).foregroundStyle(Theme.text)
-                        Text(detail(t)).font(.footnote).foregroundStyle(Theme.muted)
-                    }
-                    Spacer()
-                    Text(Format.money(t.profitCents)).font(.body.weight(.bold)).monospacedDigit()
-                        .foregroundStyle(Theme.moneyText(t.profitCents))
-                }
-                .padding(.vertical, 14)
-                .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
-                .accessibilityElement(children: .combine)
-            }
-        }
-        .padding(.horizontal, 20).padding(.top, 22).padding(.bottom, 12)
-    }
-
-    private func kindName(_ t: Trade) -> String {
-        guard let r = model.feed?.rules else { return "" }
-        return Analytics.hourKind(widthPct: t.widthPct, rules: r).name
-    }
-
-    private func detail(_ t: Trade) -> String {
-        let s = t.strike.map { " $" + Int($0).formatted() } ?? ""
-        let raised = t.raiseBy == "auto" ? " · auto raise" : (t.isOneTap ? " · raised by tap" : "")
-        return "\(Format.stake((t.costCents / 100).rounded() * 100)) · \(t.direction.lowercased())\(s) at \(Int(t.boughtAtCents))%\(raised)"
+        let today = f.trades.filter { $0.ticker.hasPrefix(f.rules.series + "-") && $0.closedAt >= start }
+        guard !today.isEmpty else { return nil }
+        let won = today.filter(\.won).count
+        let profit = today.reduce(0) { $0 + $1.profitCents }
+        return "\(today.count) bet\(today.count == 1 ? "" : "s") · \(won) won · \(Format.money(profit)) after fees"
     }
 }
 
@@ -658,51 +630,66 @@ struct WhenStrip: View {
     }
 }
 
-struct ChangeRow: Identifiable {
-    var hour: String
-    var from: Analytics.HourKind?
-    var to: Analytics.HourKind?
-    var bet: String
-    var id: String { hour }
+struct BetRow: Identifiable {
+    var time: String
+    var kind: Analytics.HourKind?
+    var was: String?
+    var amount: String?
+    var result: String
+    var resultColor: Color
+    var why: String
+    var id: String { time }
 }
 
-/// Today's :30 → :45 type changes, kept by the server every hour, so they show even when the app was closed.
-struct TypeChangesSection: View {
-    var rows: [ChangeRow]
+/// Today's bets, newest first: when, the hour's type at the buy, the bet, the result and why it was that size.
+/// Kept by the server every hour, so it fills in even when the app was closed.
+struct TodayBetsSection: View {
+    var rows: [BetRow]
+    var summary: String?
+    @Binding var tab: AppTab
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) {
-                SectionTitle(text: "Type changes today")
+                SectionTitle(text: "Today's bets")
                 Spacer()
-                Text(":30 → :45").font(.footnote).foregroundStyle(Theme.muted)
+                Button("See all") { tab = .bets }
+                    .font(.body.weight(.semibold)).foregroundStyle(Theme.upText)
+                    .frame(minHeight: 44)
+            }
+            if let summary { Text(summary).font(.subheadline).foregroundStyle(Theme.muted) }
+            if rows.isEmpty {
+                Text("No bets yet today").font(.subheadline).foregroundStyle(Theme.muted).padding(.vertical, 12)
             }
             ForEach(rows) { r in
-                HStack(spacing: 12) {
-                    Text(r.hour).font(.subheadline.weight(.bold)).foregroundStyle(Theme.text).frame(width: 56, alignment: .leading)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("\(r.from?.name ?? "—") → \(r.to?.name ?? "—")").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
-                        Text(r.bet).font(.footnote).foregroundStyle(Theme.muted)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 10) {
+                        Text(r.time).font(.subheadline.weight(.bold)).foregroundStyle(Theme.text).monospacedDigit()
+                            .frame(width: 76, alignment: .leading)
+                        if let k = r.kind {
+                            KindDot(kind: k, size: 9)
+                            Text(k.name).font(.subheadline).foregroundStyle(Theme.text)
+                        }
+                        Spacer(minLength: 8)
+                        Text(r.amount ?? "No bet").font(.subheadline.weight(.semibold)).monospacedDigit()
+                            .foregroundStyle(r.amount == nil ? Theme.muted : Theme.text)
+                        if !r.result.isEmpty {
+                            Text(r.result).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(r.resultColor)
+                                .frame(minWidth: 64, alignment: .trailing)
+                        }
                     }
-                    Spacer(minLength: 8)
-                    let t = tag(r)
-                    Tag(text: t.0, fg: t.1, bg: t.2)
+                    Text([r.why, r.was].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · "))
+                        .font(.footnote).foregroundStyle(Theme.muted)
+                        .padding(.leading, 86)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(.vertical, 14)
+                .padding(.vertical, 12)
                 .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
                 .accessibilityElement(children: .combine)
             }
-            Text("Kept by the server every hour, even with the app closed.")
+            Text("Type is how jumpy the hour was at :45, when the bet goes in. Results are after fees.")
                 .font(.caption).foregroundStyle(Theme.muted).padding(.top, 6)
         }
         .padding(.horizontal, 20).padding(.vertical, 22)
-    }
-
-    /// Held, Better (calmer) or Worse (jumpier); "No :30" when the forecast wasn't saved.
-    private func tag(_ r: ChangeRow) -> (String, Color, Color) {
-        guard let a = r.from else { return ("No :30", Theme.muted, Theme.hairline) }
-        guard let b = r.to else { return ("Waiting", Theme.muted, Theme.hairline) }
-        if a == b { return ("Held", Theme.light, Theme.hairline) }
-        return Analytics.calmRank(b) < Analytics.calmRank(a) ? ("Better", .black, Theme.upText) : ("Worse", .black, Theme.downText)
     }
 }

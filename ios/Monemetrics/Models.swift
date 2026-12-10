@@ -47,6 +47,10 @@ struct HourChange: Codable, Equatable, Hashable, Identifiable {
     var forecastWidthPct: Double?
     var betWidthPct: Double?
     var near: Bool?
+    /// The bot logged a buy for this hour (one with no trade did not go through).
+    var decided: Bool? = nil
+    /// The bet size's reason in plain words, from the bot's own log.
+    var why: String? = nil
     var id: Date { closeTime }
 }
 
