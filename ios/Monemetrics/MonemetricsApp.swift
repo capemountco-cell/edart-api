@@ -14,6 +14,7 @@ struct MonemetricsApp: App {
                 .preferredColorScheme(.dark)
                 .task(id: phase) {
                     if phase == .active { await model.autoRefresh() }
+                    if phase == .background { BetAlerts.shared.handOff() }
                 }
         }
     }

@@ -71,7 +71,7 @@ struct SetBetIntent: LiveActivityIntent {
             case .success(let c): snap.overrideCents = c; snap.note = c == nil ? "Raise undone" : snap.raiseSetText
             case .failure(let e): snap.note = e.localizedDescription
             }
-            await activity.update(ActivityContent(state: .init(snapshot: snap), staleDate: snap.betTime))
+            await activity.update(ActivityContent(state: .init(snapshot: snap), staleDate: snap.staleDate))
         }
         WidgetCenter.shared.reloadAllTimelines()
         return .result()
