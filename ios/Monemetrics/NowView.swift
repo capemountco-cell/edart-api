@@ -236,6 +236,12 @@ struct NowView: View {
                 row.amount = Format.stake(p.costCents.rounded())
                 row.result = "In play"
                 row.why = usual(p.costCents)
+            } else if c.decided == true, model.now < c.closeTime.addingTimeInterval(30 * 60) {
+                // Dec 10 7 AM PT: the 6:45 bet ($50, won) read "no trade went through" just after 7:00. Kalshi lists a bet
+                // as a finished trade only once it settles, a few minutes after the close; until then it is neither in play
+                // nor a trade. Say so instead of calling it missed.
+                row.result = model.now < c.closeTime ? "In play" : "Settling"
+                row.why = model.now < c.closeTime ? "Bet placed. Result at \(Format.time(c.closeTime))" : "Bet placed. Kalshi is settling it; the result shows in a few minutes"
             } else {
                 row.why = c.decided == true ? "The bot picked a bet, but no trade went through" : "The bot didn't log a bet this hour"
             }
