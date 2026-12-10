@@ -194,9 +194,16 @@ struct NowView: View {
         out.append(JourneyStep(when: "\(Format.time(buy)) · bet placed", kind: bk,
                                note: (bw.map { "\(Format.pct2($0)) wide · " } ?? "") + Format.stake(p.costCents.rounded()) + price,
                                tag: "Decides the bet", style: .decides))
-        if let h = f.liveHour ?? f.hour, let w = h.widthPct, abs(h.closeTime.timeIntervalSince(p.closeTime)) < 60 {
-            out.append(JourneyStep(when: "\(Format.time(model.now)) · live", kind: Analytics.hourKind(widthPct: w, rules: f.rules),
-                                   note: "Every hour narrows near the end, so this doesn't change the bet.", tag: "After the buy", style: .after))
+        // Dec 9 5 PM PT (the owner): after the buy, show the chance this bet wins (the market's price for our side now),
+        // up or down from what we paid, instead of an hour type (every hour narrows near the end, so the type means nothing).
+        if let now = p.winNowPct {
+            let paid = p.priceCents
+            let diff = paid.map { now - $0 } ?? 0
+            let arrow = diff > 0 ? "arrow.up" : diff < 0 ? "arrow.down" : "arrow.right"
+            let move = paid.map { diff == 0 ? "same as the \(Int($0))% we paid" : "\(diff > 0 ? "up" : "down") \(Int(abs(diff))) from the \(Int($0))% we paid" } ?? "the market's price for our side"
+            out.append(JourneyStep(when: "\(Format.time(model.now)) · live", kind: bk, note: "Chance to win, \(move).", tag: "After the buy", style: .after,
+                                   title: "\(Int(now))% to win", icon: arrow,
+                                   tint: diff > 0 ? Theme.upText : diff < 0 ? Theme.downText : Theme.muted))
         }
         return out
     }
@@ -460,6 +467,10 @@ struct JourneyStep: Identifiable {
     var note: String
     var tag: String
     var style: Style
+    /// A title in place of the hour type's name (the live win chance), with an arrow and its colour.
+    var title: String? = nil
+    var icon: String? = nil
+    var tint: Color? = nil
     var id: String { when }
 }
 
@@ -477,7 +488,7 @@ struct JourneySection: View {
                 ForEach(Array(steps.enumerated()), id: \.element.id) { i, s in
                     HStack(alignment: .top, spacing: 14) {
                         VStack(spacing: 4) {
-                            Circle().fill(Theme.kindColor(s.kind)).frame(width: 14, height: 14)
+                            Circle().fill(s.tint ?? Theme.kindColor(s.kind)).frame(width: 14, height: 14)
                                 .overlay(Circle().stroke(s.style == .decides ? Theme.kindColor(s.kind) : .clear, lineWidth: 2).padding(-5))
                                 .padding(.top, 2)
                             Rectangle().fill(i < steps.count - 1 ? Theme.hairline : .clear).frame(width: 2)
@@ -491,7 +502,10 @@ struct JourneySection: View {
                                 Tag(text: s.tag, fg: s.style == .decides ? Theme.upText : (s.style == .after ? Theme.muted : Theme.light),
                                     bg: s.style == .decides ? Theme.greenFill : Theme.hairline)
                             }
-                            Text(s.kind.name).font(.headline).foregroundStyle(Theme.text)
+                            HStack(spacing: 6) {
+                                if let i = s.icon { Image(systemName: i).font(.headline.weight(.bold)).foregroundStyle(s.tint ?? Theme.text) }
+                                Text(s.title ?? s.kind.name).font(.headline).foregroundStyle(s.tint ?? Theme.text)
+                            }
                             Text(s.note).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                         }
                         .padding(.bottom, 18)
