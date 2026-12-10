@@ -462,7 +462,8 @@ enum Analytics {
                            reason: "After a loss: small bets until \(c.wins) wins in a row (\(w) of \(c.wins))")
         }
         if !calm, let n = rules.nearCalm, let w = widthPct, w >= n.minWidthPct, w < n.maxWidthPct {
-            return NextBet(cents: min(n.cents, 10000, balanceCents.rounded(.down)), mood: .jumpy,
+            // Same hard cap as the bot (src/lib/hourly.ts nearCalmCents): $150.
+            return NextBet(cents: min(n.cents, 15000, balanceCents.rounded(.down)), mood: .jumpy,
                            reason: "Mild hour (width \(Format.pct2(n.minWidthPct))–\(Format.pct2(n.maxWidthPct))): fixed \(Format.stake(n.cents)) bet")
         }
         if !calm {
@@ -491,7 +492,9 @@ enum Analytics {
                 }
             }
             if widthPct == nil { why = "Width unreadable: treated as Wild" }
-            return NextBet(cents: min(share, jc, balanceCents.rounded(.down)), mood: .jumpy, reason: why)
+            // Dec 10 2:30 AM PT: the bot's jumpy bets are fixed (jumpyFixed): jc even above the 25% share, hard cap $300
+            // (src/lib/hourly.ts). The widget showed $125 (the share) for a $300 Choppy hour.
+            return NextBet(cents: min(jc, 30000, balanceCents.rounded(.down)), mood: .jumpy, reason: why)
         }
         if hourKind(widthPct: widthPct, rules: rules) == .calmBest, let r = rules.calmRaise, comebackWins(trades, rules: rules) == nil,
            let c = betCents(for: .calmBest, rules: rules, balanceCents: balanceCents), c > (rules.calmFixedCents ?? 0) {
