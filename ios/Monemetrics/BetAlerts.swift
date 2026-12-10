@@ -62,16 +62,31 @@ final class BetAlerts {
 
     // MARK: Live Activity
 
+    /// iOS ends a Live Activity on its own about 8 hours after it starts, then leaves the ended card on the lock screen, frozen,
+    /// for up to 4 more hours. So: clear any card that is no longer live, update the live one, and start a fresh card well
+    /// before the 8-hour limit, so the lock screen always shows what the app shows.
+    static let renewAfter: TimeInterval = 7 * 3600
+    private static let startedKey = "liveCardStarted"
+
     private func updateActivity(_ snap: BetSnapshot, now: Date) {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
-        let state = BetActivityAttributes.ContentState(snapshot: snap)
-        let content = ActivityContent(state: state, staleDate: snap.staleDate)
-        let current = Activity<BetActivityAttributes>.activities.filter { $0.activityState == .active }
-        if let a = current.first {
+        let content = ActivityContent(state: BetActivityAttributes.ContentState(snapshot: snap), staleDate: snap.staleDate)
+        let all = Activity<BetActivityAttributes>.activities
+        var live = all.filter { $0.activityState == .active || $0.activityState == .stale }
+        for dead in all where !live.contains(where: { $0.id == dead.id }) {
+            Task { await dead.end(nil, dismissalPolicy: .immediate) }
+        }
+        let started = UserDefaults.standard.dictionary(forKey: Self.startedKey) as? [String: Double] ?? [:]
+        if let a = live.first, now.timeIntervalSince1970 - (started[a.id] ?? 0) > Self.renewAfter {
+            // Too old (or started by an earlier build that didn't record it): replace it before iOS freezes it.
+            Task { await a.end(nil, dismissalPolicy: .immediate) }
+            live.removeFirst()
+        }
+        for extra in live.dropFirst() { Task { await extra.end(nil, dismissalPolicy: .immediate) } }
+        if let a = live.first {
             Task { await a.update(content) }
-            for extra in current.dropFirst() { Task { await extra.end(nil, dismissalPolicy: .immediate) } }
-        } else {
-            _ = try? Activity.request(attributes: BetActivityAttributes(), content: content, pushType: nil)
+        } else if let a = try? Activity.request(attributes: BetActivityAttributes(), content: content, pushType: nil) {
+            UserDefaults.standard.set([a.id: now.timeIntervalSince1970], forKey: Self.startedKey)
         }
     }
 
