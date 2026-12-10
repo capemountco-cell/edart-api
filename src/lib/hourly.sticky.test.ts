@@ -57,7 +57,16 @@ describe("jumpy band $5 at width 0.9-1.2% (Dec 7 4:05 AM PT)", () => {
     expect(jumpyCentsNow(live, lossAfterTest, 1.14)).toBe(25000);
     expect(jumpyCentsNow(live, lossAfterTest, 0.79)).toBe(100);
     expect(jumpyCentsNow(live, lossAfterTest, 0.7)).toBe(100); // band starts at 0.7%
-    expect(jumpyCentsNow(live, lossAfterTest, 1.2)).toBe(5000); // Wild
+    expect(jumpyCentsNow(live, lossAfterTest, 1.2)).toBe(10000); // Wild $100 until its first Wild loss (Dec 10 7 AM PT)
+    expect(jumpyCentsNow(live, lossAfterTest, 2.3)).toBe(10000);
+    const wildLoss = [{ ticker: "KXBTCD-26DEC1009-T48000", profitCents: -10000, openedAt: "2026-12-10T15:45:00Z" }];
+    expect(jumpyCentsNow(live, wildLoss, 1.5, { "KXBTCD-26DEC1009": 1.6 })).toBe(5000); // a Wild loss: back to $50
+    expect(jumpyCentsNow(live, wildLoss, 1.5)).toBe(5000); // no logged widths: counts
+    expect(jumpyCentsNow(live, wildLoss, 1.5, { "KXBTCD-26DEC1009": 0.9 })).toBe(10000); // a Choppy loss doesn't
+    expect(jumpyCentsNow(live, wildLoss, 0.9, { "KXBTCD-26DEC1009": 1.6 })).toBe(30000); // nor does a Wild loss end Choppy's
+    const wildOut = (wildTest: unknown) => hourlyFavConfig({ ...raw.hourlyFav, untilLoss: { ...raw.hourlyFav.untilLoss, wildTest } });
+    expect(wildOut({ since: "2026-12-10T15:00:00Z", cents: 10001 })).toBeNull();
+    expect(wildOut({ since: "x", cents: 100 })).toBeNull();
     expect(jumpyCentsNow(live, lossAfterTest, 0.69)).toBe(5000); // under the band: jumpyCents (near-calm sizing replaces it)
     expect(jumpyCentsNow(live, lossAfterTest, null)).toBe(5000);
     const choppyLoss = [{ ticker: "KXBTCD-26DEC1003-T49000", profitCents: -30000, openedAt: "2026-12-10T10:45:00Z" }];
