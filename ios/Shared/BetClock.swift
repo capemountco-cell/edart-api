@@ -95,7 +95,7 @@ struct BetSnapshot: Codable, Hashable {
             let c = min((f.balanceCents * r.share()).rounded(.down), 100000, f.balanceCents.rounded(.down))
             if c > normal { snap.raiseCents = c }
         }
-        if k == .band, let w = width, let c = next.cents { snap.rangeText = Self.bandRange(widthPct: w, cents: c, rules: f.rules) }
+        if k == .band, let w = width { snap.rangeText = Self.bandRange(widthPct: w, cents: next.cents, rules: f.rules) }
         if let p = f.inPlay, p.closeTime > now { snap.placed = p }
         if let t = f.trades.filter({ $0.ticker.hasPrefix(f.rules.series + "-") }).max(by: { $0.closedAt < $1.closedAt }),
            now.timeIntervalSince(t.closedAt) < 20 * 60 { snap.lastResultCents = t.profitCents }
