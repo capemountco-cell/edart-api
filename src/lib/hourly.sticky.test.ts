@@ -88,3 +88,19 @@ describe("jumpy band $5 at width 0.9-1.2% (Dec 7 4:05 AM PT)", () => {
     expect(hourlyFavConfig({ ...raw.hourlyFav, untilLoss: { ...raw.hourlyFav.untilLoss, jumpyBand: { minWidthPct: 1.2, maxWidthPct: 0.9, cents: 500 } } })).toBeNull();
   });
 });
+
+import { untilLossLookbackDays } from "./hourly";
+describe("until-loss rules see every loss since they began (Dec 10 audit)", () => {
+  const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
+  const live = hourlyFavConfig(raw.hourlyFav)!;
+  test("at least the safety stop's 7 days, back to the earliest test, at most 45", () => {
+    expect(untilLossLookbackDays(live, Date.parse("2026-12-10T16:00:00Z"))).toBe(7);
+    expect(untilLossLookbackDays(live, Date.parse("2026-12-20T16:00:00Z"))).toBe(12);
+    expect(untilLossLookbackDays(live, Date.parse("2027-03-01T00:00:00Z"))).toBe(45);
+    const { untilLoss: _u, ...noUntil } = live;
+    expect(untilLossLookbackDays(noUntil, Date.parse("2026-12-20T16:00:00Z"))).toBe(7);
+  });
+  test("the dead Dec 6 jumpy test is gone from the live rules", () => {
+    expect(live.untilLoss?.jumpyTest).toBeUndefined();
+  });
+});

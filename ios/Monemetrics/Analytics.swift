@@ -491,7 +491,11 @@ enum Analytics {
                     jc = j.cents; why = "Jumpy hour: test bet"
                 }
             }
-            if widthPct == nil { why = "Width unreadable: treated as Wild" }
+            if widthPct == nil {
+                // The bot keeps an unreadable hour at Wild's base bet; the raise needs a readable width.
+                jc = rules.jumpyBaseCents ?? jc
+                why = "Width unreadable: treated as Wild"
+            }
             // Dec 10 2:30 AM PT: the bot's jumpy bets are fixed (jumpyFixed): jc even above the 25% share, hard cap $300
             // (src/lib/hourly.ts). The widget showed $125 (the share) for a $300 Choppy hour.
             return NextBet(cents: min(jc, 30000, balanceCents.rounded(.down)), mood: .jumpy, reason: why)

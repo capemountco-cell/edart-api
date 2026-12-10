@@ -363,6 +363,17 @@ export function jumpyCentsNow(cfg: HourlyFav, trades: { ticker: string; profitCe
   return lost ? banded : t.cents;
 }
 
+/** Dec 10 (audit): how many days of trades the until-loss rules need. The bot read only the safety stop's 7 days, so a
+ * Choppy, Mild or Wild loss would fall out of view a week later and the big bet would quietly come back. Covers every
+ * test's `since` (plus a day), at least `min` days, at most 45. */
+export function untilLossLookbackDays(cfg: HourlyFav, nowMs: number, min = 7): number {
+  const u = cfg.untilLoss;
+  const sinces = [u?.jumpyBand?.test?.since, u?.nearCalm?.test?.since, u?.wildTest?.since].filter((s): s is string => !!s).map(Date.parse).filter(Number.isFinite);
+  if (!sinces.length) return min;
+  const days = Math.ceil((nowMs - Math.min(...sinces)) / 86_400_000) + 1;
+  return Math.max(min, Math.min(45, days));
+}
+
 /** Dec 9 PM PT: the most a calm raise may cost, whatever the share (the share and the cash still bind first). */
 export const CALM_RAISE_HARD_CAP_CENTS = 100000;
 

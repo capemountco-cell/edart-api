@@ -171,7 +171,7 @@ struct NextBetWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "NextBet", provider: BetProvider()) { BetWidgetView(entry: $0) }
             .configurationDisplayName("Next bet")
-            .description("Countdown to :40, the last moment to change the next bet, with its size and hour type.")
+            .description("Countdown to :44, the last moment to raise the next bet, with its size and hour type.")
             .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline])
     }
 }

@@ -206,6 +206,11 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(Analytics.nextBet([], rules: r, balanceCents: 60000, widthPct: 0.6).cents, 2500)
     }
 
+    func testBuyClosesAtTheNextTopOfTheHour() {
+        let opened = d("2026-12-10T14:45:46Z")
+        XCTAssertEqual(NowView.closeOf(opened), d("2026-12-10T15:00:00Z"))
+    }
+
     func testWhenHeatmapRows() {
         var byHour = Array(repeating: [0, 0, 0, 0, 0], count: 24)
         byHour[17] = [0, 6, 0, 0, 0]   // Choppy 6 of 7 at 5 PM
