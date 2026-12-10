@@ -138,7 +138,7 @@ struct WorkingSheet: View {
         return smallCard(title: "Comeback", tag: w == nil ? "Off" : "On", tagFg: w == nil ? Theme.muted : Theme.nowRing,
                          tagBg: w == nil ? Theme.surface2 : Theme.nowFill,
                          value: w.map { "\($0) of \(c?.wins ?? 3) back" } ?? "\(model.streak) in a row",
-                         note: c.map { "\(Format.stake($0.smallCents)) bets after a loss until \($0.wins) wins" } ?? "Not set")
+                         note: c.map { "\(Format.stake($0.smallCents)) jumpy bets after a loss until \($0.wins) wins (Still and Sweet spot keep their bet)" } ?? "Not set")
     }
 
     private var researchCard: some View {

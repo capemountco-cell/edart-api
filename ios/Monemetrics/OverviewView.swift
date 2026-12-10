@@ -152,7 +152,7 @@ struct OverviewView: View {
                 }
             }
             if let w = model.comebackWins, let c = model.feed?.rules.comeback {
-                Text("After a loss: \(Format.stake(c.smallCents)) bets until \(c.wins) wins in a row (\(w) so far)")
+                Text("After a loss: \(Format.stake(c.smallCents)) bets in Mild, Choppy and Wild hours until \(c.wins) wins in a row (\(w) so far; Still and Sweet spot keep their bet)")
                     .font(.footnote).foregroundStyle(faint)
             }
             if let k = kindNow {

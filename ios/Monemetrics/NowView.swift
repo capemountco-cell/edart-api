@@ -194,7 +194,7 @@ struct NowView: View {
         out.append(JourneyStep(when: "\(Format.time(buy)) · bet placed", kind: bk,
                                note: (bw.map { "\(Format.pct2($0)) wide · " } ?? "") + Format.stake(p.costCents.rounded()) + price,
                                tag: "Decides the bet", style: .decides))
-        if let w = f.hour?.widthPct, abs(f.hour!.closeTime.timeIntervalSince(p.closeTime)) < 60 {
+        if let h = f.liveHour ?? f.hour, let w = h.widthPct, abs(h.closeTime.timeIntervalSince(p.closeTime)) < 60 {
             out.append(JourneyStep(when: "\(Format.time(model.now)) · live", kind: Analytics.hourKind(widthPct: w, rules: f.rules),
                                    note: "Every hour narrows near the end, so this doesn't change the bet.", tag: "After the buy", style: .after))
         }
@@ -304,7 +304,8 @@ extension Analytics.HourKind {
             return "\(Format.pct2(n.minWidthPct))–\(Format.pct2(n.maxWidthPct))"
         case .band:
             guard let b = r?.jumpyBand else { return "" }
-            return "\(Format.pct2(b.minWidthPct))–\(Format.pct2(b.maxWidthPct))"
+            let low = b.low.map { " (\(Format.stake($0.cents)) under \(Format.pct2($0.maxWidthPct)))" } ?? ""
+            return "\(Format.pct2(b.minWidthPct))–\(Format.pct2(b.maxWidthPct))\(low)"
         case .other: return "\(Format.pct2(r?.jumpyBand?.maxWidthPct ?? 1.2)) and up"
         case .none: return ""
         }
@@ -371,7 +372,7 @@ struct ThisHourSection: View {
                 .accessibilityElement(children: .combine)
             }
             if let w = model.comebackWins, let c = model.feed?.rules.comeback {
-                Text("After a loss: \(Format.stake(c.smallCents)) bets until \(c.wins) wins in a row (\(w) so far).")
+                Text("After a loss: \(Format.stake(c.smallCents)) bets in Mild, Choppy and Wild hours until \(c.wins) wins in a row (\(w) so far; Still and Sweet spot keep their bet).")
                     .font(.footnote).foregroundStyle(Theme.muted)
             }
             OneTapRow(snap: snap, refresh: refresh)

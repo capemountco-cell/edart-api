@@ -18,6 +18,9 @@ struct Feed: Codable, Equatable {
     var problems: [String]?
     /// Each hour's ladder width at the :30 forecast and at the :45 buy, newest first (last 24 hours, from the server).
     var hourChanges: [HourChange]? = nil
+    /// The in-play hour's reading after the :45 buy (it narrows toward the close; it never decides a bet). `hour` is
+    /// always the hour of the NEXT bet.
+    var liveHour: Hour? = nil
 }
 
 /// One hour's type at the :30 forecast and at the :45 buy (widths; the app names the types).
@@ -88,7 +91,12 @@ struct Rules: Codable, Equatable {
     struct Comeback: Codable, Equatable { var since: Date; var wins: Int; var smallCents: Double }
     struct JumpyTest: Codable, Equatable { var since: Date; var cents: Double; var minWidthPct: Double? }
     struct CalmBand: Codable, Equatable { var minWidthPct: Double; var maxWidthPct: Double; var maxCents: Double }
-    struct JumpyBand: Codable, Equatable { var minWidthPct: Double; var maxWidthPct: Double; var cents: Double }
+    struct JumpyBand: Codable, Equatable {
+        var minWidthPct: Double; var maxWidthPct: Double; var cents: Double
+        /// Dec 10: band hours under `low.maxWidthPct` bet `low.cents` instead.
+        var low: Low? = nil
+        struct Low: Codable, Equatable { var maxWidthPct: Double; var cents: Double }
+    }
     struct NearCalm: Codable, Equatable { var minWidthPct: Double; var maxWidthPct: Double; var cents: Double }
     /// The bot's calm raise (Dec 9 PM PT): calm hours with a width in [minWidthPct, maxWidthPct) bet the Kelly share on the
     /// trusted win rate (31-day replay + live bets); `shareAt` is that share of the balance at buy prices 92-95%.
@@ -199,5 +207,6 @@ extension Feed {
         oneTapReady = try? c.decodeIfPresent(Bool.self, forKey: .oneTapReady)
         problems = try? c.decodeIfPresent([String].self, forKey: .problems)
         hourChanges = (try? c.decodeIfPresent([Lossy<HourChange>].self, forKey: .hourChanges))?.compactMap(\.value)
+        liveHour = try? c.decodeIfPresent(Hour.self, forKey: .liveHour)
     }
 }

@@ -67,6 +67,8 @@ final class AnalyticsTests: XCTestCase {
          "rules":{"series":"KXBTCD","calmMaxWidthPct":0.55,"fraction":0.25,"maxCents":5000,"jumpyCents":5000},
          "hourChanges":[{"closeTime":"2026-12-09T21:00:00Z","forecastWidthPct":2.01,"betWidthPct":1.26,"near":false},
                         {"closeTime":"2026-12-09T20:00:00Z","forecastWidthPct":null,"betWidthPct":1.74,"near":false}],
+         "hour":{"eventTicker":"KXBTCD-26DEC0917","closeTime":"2026-12-10T01:00:00Z","widthPct":0.79},
+         "liveHour":{"eventTicker":"KXBTCD-26DEC0916","closeTime":"2026-12-10T00:00:00Z","widthPct":0.45},
          "problems":[]}
         """
         let f = try FeedDecoding.decoder().decode(Feed.self, from: Data(json.utf8))
@@ -77,6 +79,9 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(Analytics.HourKind.none.name, "Wild")
         let old = try FeedDecoding.decoder().decode(Feed.self, from: Data(json.replacingOccurrences(of: "\"hourChanges\"", with: "\"x\"").utf8))
         XCTAssertNil(old.hourChanges)
+        // After the :45 buy, `hour` is the next bet's hour; the in-play hour's narrowing reading comes as liveHour.
+        XCTAssertEqual(f.hour?.widthPct, 0.79)
+        XCTAssertEqual(f.liveHour?.widthPct, 0.45)
     }
 
     func testDecodesOneTapOnTradesAndInPlay() throws {
@@ -182,9 +187,23 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(Analytics.comebackWins(two, rules: rules), 2)
         XCTAssertNil(Analytics.comebackWins(two + [trade("2026-12-06T12:45:00Z", 9)], rules: rules))
         XCTAssertNil(Analytics.comebackWins([trade("2026-12-06T08:45:00Z", -1430)], rules: rules)) // before `since`
-        let nb = Analytics.nextBet(two, rules: rules, balanceCents: 6000, widthPct: 0.45)
+        let nb = Analytics.nextBet(two, rules: rules, balanceCents: 6000, widthPct: 0.95)
         XCTAssertEqual(nb.mood, .comeback)
         XCTAssertEqual(nb.cents, 100)
+        // Dec 10: a calm hour keeps its calm bet during the comeback.
+        XCTAssertEqual(Analytics.nextBet(two, rules: rules, balanceCents: 6000, widthPct: 0.45).mood, .calm)
+    }
+
+    func testChoppyLowWidthBetsSmall() {
+        var r = rules
+        r.jumpyCents = 5000
+        r.jumpyBand = .init(minWidthPct: 0.7, maxWidthPct: 1.2, cents: 5000, low: .init(maxWidthPct: 0.8, cents: 100))
+        r.nearCalm = .init(minWidthPct: 0.55, maxWidthPct: 0.7, cents: 2500)
+        r.jumpyTest = nil
+        XCTAssertEqual(Analytics.nextBet([], rules: r, balanceCents: 60000, widthPct: 0.75).cents, 100)
+        XCTAssertEqual(Analytics.nextBet([], rules: r, balanceCents: 60000, widthPct: 0.85).cents, 5000)
+        XCTAssertEqual(Analytics.nextBet([], rules: r, balanceCents: 60000, widthPct: 1.5).cents, 5000)
+        XCTAssertEqual(Analytics.nextBet([], rules: r, balanceCents: 60000, widthPct: 0.6).cents, 2500)
     }
 
     func testCalmBetsUseShareWithBandCaps() {
