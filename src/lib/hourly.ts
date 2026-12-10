@@ -312,7 +312,7 @@ export function comebackSmallCents(cfg: HourlyFav, trades: { ticker: string; pro
 /** The jumpy-hour bet in cents (cfg.untilLoss.jumpyCents). Dec 6 11:50 AM PT (the owner: "bet $10 instead of $1 when it's
  * jumpy to test, a single loss drops it back to $1"): while no money-maker trade opened since jumpyTest.since has lost,
  * jumpyTest.cents; after the first such loss, jumpyCents again. */
-export function jumpyCentsNow(cfg: HourlyFav, trades: { ticker: string; profitCents: number; openedAt: string }[], widthPct: number | null = null): number | undefined {
+export function jumpyCentsNow(cfg: HourlyFav, trades: { ticker: string; profitCents: number; openedAt: string }[], widthPct: number | null = null, widths: Record<string, number> | null = null): number | undefined {
   const u = cfg.untilLoss;
   if (!u) return undefined;
   // Dec 7 4:05 AM PT (the owner: "$5 only in the 0.9-1.2% band, apply it now"): a jumpy hour whose ladder width is in
@@ -324,15 +324,24 @@ export function jumpyCentsNow(cfg: HourlyFav, trades: { ticker: string; profitCe
   let banded = inBand && b ? b.cents : base;
   // Dec 10 PM PT (the owner: "choppy ... raise that to $50"): live since Dec 7, every Choppy loss was at width 0.7-0.8%
   // (10 bets, 7 won, -61c per $1) while 0.8-1.2% won 24 of 24; band hours under jumpyBand.low.maxWidthPct bet low.cents.
-  if (inBand && b?.low && widthPct! < b.low.maxWidthPct) banded = b.low.cents;
-  // Dec 7 9:55 PM PT (the owner: "Let's bet $25 for band ... I just want to test", chose "until the first band loss"):
-  // band hours bet jumpyBand.test.cents until the first money-maker loss opened since test.since, then jumpyBand.cents.
-  // Any money-maker loss ends it (the bot can't tell past band hours from others; after any loss the comeback bets $1 anyway).
+  // Dec 7 9:55 PM PT (the owner: "Let's bet $25 for band ... I just want to test", chose "until the first band loss");
+  // Dec 10 1:30 AM PT (the owner: "keep Choppy at $150 only while it keeps winning, and drop it back to $50 after its first
+  // loss"): band hours bet jumpyBand.test.cents until the first loss since test.since in a band hour at or above the low
+  // sub-band (by the bot's logged widths, keyed by event ticker), then jumpyBand.cents. Without widths (or a loss whose
+  // hour has no logged width) any money-maker loss ends it: the safe side.
   if (inBand && b?.test) {
     const since = b.test.since;
-    const lostSince = trades.some((x) => x.ticker.startsWith(`${cfg.series}-`) && x.openedAt >= since && x.profitCents <= 0);
-    if (!lostSince) banded = b.test.cents;
+    const floor = b.low?.maxWidthPct ?? b.minWidthPct;
+    const counts = (ticker: string) => {
+      const w = widths?.[ticker.split("-T")[0]!];
+      return w === undefined || (w >= floor && w < b.maxWidthPct);
+    };
+    const lostSince = trades.some((x) => x.ticker.startsWith(`${cfg.series}-`) && x.openedAt >= since && x.profitCents <= 0 && counts(x.ticker));
+    // Dec 10 1:45 AM PT (the owner: "a range for choppy $250-$300 depending on how confident you are"): live, Choppy at
+    // 0.8-1.0% won 27 of 29 and at 1.0-1.2% 24 of 27 (with the -$49.65 loss), so the wider part bets test.wide.cents.
+    if (!lostSince) banded = b.test.wide && widthPct! >= b.test.wide.minWidthPct ? b.test.wide.cents : b.test.cents;
   }
+  if (inBand && b?.low && widthPct! < b.low.maxWidthPct) banded = b.low.cents;
   const t = u.jumpyTest;
   if (!t) return banded;
   // Dec 6 12:30 PM PT (the owner: "Only bet $10 when width is above 0.9%"): narrower (or unreadable) jumpy hours stay at jumpyCents.
@@ -395,10 +404,22 @@ export function ownerRaiseTapped(closeSec: number, ov: { closeSec: number; cents
 /** Dec 8 8:10 AM PT (the owner: "Make a bigger bet it should be 50% of calm as it's calm"): a jumpy hour whose ladder width
  * is in [nearCalm.minWidthPct, nearCalm.maxWidthPct) (just above the calm cutoff) bets nearCalm.cents (hard cap $100),
  * even above the share. The comeback ($1 after a loss) and the jumpy-chase cap still apply; null when not in that range. */
-export function nearCalmCents(cfg: HourlyFav, widthPct: number | null): number | null {
+export function nearCalmCents(cfg: HourlyFav, widthPct: number | null, trades: { ticker: string; profitCents: number; openedAt: string }[] = [], widths: Record<string, number> | null = null): number | null {
   const n = cfg.untilLoss?.nearCalm;
   if (!n || widthPct === null || widthPct < n.minWidthPct || widthPct >= n.maxWidthPct) return null;
-  return Math.min(n.cents, 15000); // hard cap $150 (Dec 8 5:05 PM PT, owner)
+  // Dec 10 1:30 AM PT (the owner: "$150 ... drop back after its first loss ... do that for all of them"): near-calm hours
+  // bet nearCalm.test.cents until the first loss since test.since in a near-calm hour (by the bot's logged widths; a loss
+  // without a logged width counts, the safe side), then nearCalm.cents.
+  let cents = n.cents;
+  if (n.test) {
+    const since = n.test.since;
+    const counts = (ticker: string) => {
+      const w = widths?.[ticker.split("-T")[0]!];
+      return w === undefined || (w >= n.minWidthPct && w < n.maxWidthPct);
+    };
+    if (!trades.some((x) => x.ticker.startsWith(`${cfg.series}-`) && x.openedAt >= since && x.profitCents <= 0 && counts(x.ticker))) cents = n.test.cents;
+  }
+  return Math.min(cents, 15000); // hard cap $150 (Dec 8 5:05 PM PT, owner)
 }
 
 /** The most one share bet may cost (cfg.untilLoss.maxCents, hard cap $50). Dec 6 12:40 PM PT (the owner: "0.4% to
@@ -555,18 +576,19 @@ export async function hourlyFavStep(
     // Confidence check (Dec 6 5 AM PT, the owner: "knowing when to reduce the bet ... tied to a confidence scoring"): a jumpy
     // hour (ladder width >= calm.maxWidthPct, or unreadable) bets jumpyCents even at full size. 31-day replay: narrow hours
     // 97.3% won (+3.7c per $1), wide 91.3% (-2.8c), both halves; 5 of the 7 live losses (incl. Dec 4 -$7.89, Dec 6 -$14.30) were wide.
-    const jc = jumpyCentsNow(cfg, ctx.trades, widthPct);
+    const jc = jumpyCentsNow(cfg, ctx.trades, widthPct, ctx.widths ?? null);
     if (jc !== undefined && jumpy && betCents > jc) {
       betCents = Math.min(jc, Math.floor(ctx.balanceCents));
       mood += ", jumpy hour: low-confidence small bet";
     } else if (jc !== undefined && jumpy && back === null && cfg.untilLoss?.jumpyFixed && betCents < jc) {
       // Dec 8 2:55 PM PT (the owner: "Raise other jumpy to $125"): with jumpyFixed, the jumpy bet is jumpyCents even above
-      // the share (hard cap $150 since Dec 10 1 AM PT, the owner: Choppy bets $150). Band hours keep jumpyBand.cents, near-calm
-      // hours nearCalm.cents (below); the comeback ($1 after a loss) and the jumpy-chase cap still apply.
-      betCents = Math.min(jc, 15000, Math.floor(ctx.balanceCents));
+      // the share (hard cap $300 since Dec 10 1:40 AM PT, the owner: "choppy ... make it $300", until its first loss). Band
+      // hours keep jumpyBand.cents, near-calm hours nearCalm.cents (below); the comeback ($1 after a loss) and the jumpy-chase
+      // cap still apply.
+      betCents = Math.min(jc, 30000, Math.floor(ctx.balanceCents));
       mood += `, jumpy hour: fixed ${Math.round(betCents) / 100} dollar bet`;
     }
-    const nc = nearCalmCents(cfg, widthPct);
+    const nc = nearCalmCents(cfg, widthPct, ctx.trades, ctx.widths ?? null);
     if (nc !== null && jumpy && back === null) {
       betCents = Math.min(nc, Math.floor(ctx.balanceCents));
       mood += `, near-calm hour: fixed ${Math.round(betCents) / 100} dollar bet`;

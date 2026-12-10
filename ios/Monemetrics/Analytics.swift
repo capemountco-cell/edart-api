@@ -473,6 +473,10 @@ enum Analytics {
                 jc = b.cents
                 banded = true
                 why = "Choppy hour (width \(Format.pct2(b.minWidthPct))–\(Format.pct2(b.maxWidthPct)))"
+                if let x = b.wide, w >= x.minWidthPct {
+                    jc = x.cents
+                    why = "Choppy hour from \(Format.pct2(x.minWidthPct)) width: a bit less sure"
+                }
                 if let l = b.low, w < l.maxWidthPct {
                     jc = l.cents
                     why = "Choppy hour under \(Format.pct2(l.maxWidthPct)) width: small bet"
