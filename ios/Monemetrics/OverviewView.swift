@@ -192,7 +192,7 @@ struct OverviewView: View {
 
     private var typeTable: some View {
         let rules = model.feed?.rules
-        let kinds = Analytics.listedKinds(rules)
+        let kinds = Analytics.byWinRate(Analytics.listedKinds(rules), model.feed?.kindRates)
         let today = model.kindsToday
         let now = model.hourKindNow.map { $0 == .none ? Analytics.HourKind.other : $0 }
         return VStack(alignment: .leading, spacing: 2) {

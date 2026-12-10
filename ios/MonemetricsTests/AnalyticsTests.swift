@@ -447,6 +447,11 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(Analytics.rateText(.other, rates), "No record yet")
         XCTAssertEqual(Analytics.rateText(.band, nil), "No record yet")
         XCTAssertTrue(Analytics.calmRank(.calmBest) < Analytics.calmRank(.other))
+        let daily = KindRates(since: Date(timeIntervalSince1970: 0), through: Date(timeIntervalSince1970: 86400), rows: [
+            KindRate(kind: "band", wins: 12, bets: 12, profitCents: 2231, costCents: 60000),
+            KindRate(kind: "other", wins: 4, bets: 4, profitCents: 1355, costCents: 20000),
+            KindRate(kind: "nearCalm", wins: 9, bets: 10, profitCents: -100, costCents: 25000)])
+        XCTAssertEqual(Analytics.byWinRate([.calm, .calmBest, .nearCalm, .band, .other], daily), [.band, .other, .nearCalm, .calmBest, .calm])
         XCTAssertEqual(Analytics.hourKind(widthPct: 0.45, rules: r), .calmBest)
         XCTAssertEqual(Analytics.hourKind(widthPct: 0.3, rules: r), .calm)
         XCTAssertEqual(Analytics.hourKind(widthPct: 0.55, rules: r), .other)

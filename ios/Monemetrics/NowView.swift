@@ -511,14 +511,14 @@ struct HourTypesSection: View {
 
     var body: some View {
         let rules = model.feed?.rules
-        let kinds = order(Analytics.listedKinds(rules))
+        let kinds = Analytics.byWinRate(Analytics.listedKinds(rules), model.feed?.kindRates)
         let today = model.kindsToday
         let now = model.hourKindNow.map { $0 == .none ? Analytics.HourKind.other : $0 }
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
                 SectionTitle(text: "Hour types")
                 Spacer()
-                Text("best first").font(.footnote).foregroundStyle(Theme.muted)
+                Text("highest win % first").font(.footnote).foregroundStyle(Theme.muted)
             }
             ForEach(kinds, id: \.self) { k in
                 row(k, day: today.first { $0.kind == k }, rules: rules, on: k == now)
@@ -527,10 +527,6 @@ struct HourTypesSection: View {
                 .font(.caption).foregroundStyle(Theme.muted).padding(.top, 8)
         }
         .padding(.horizontal, 20).padding(.top, 22).padding(.bottom, 16)
-    }
-
-    private func order(_ k: [Analytics.HourKind]) -> [Analytics.HourKind] {
-        k.contains(.calmBest) ? [.calmBest] + k.filter { $0 != .calmBest } : k
     }
 
     private func row(_ k: Analytics.HourKind, day d: Analytics.KindDay?, rules: Rules?, on: Bool) -> some View {

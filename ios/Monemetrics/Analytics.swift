@@ -305,6 +305,23 @@ enum Analytics {
         return "\(Format.pct1(p)) won · \(r.bets) bet\(r.bets == 1 ? "" : "s")"
     }
 
+    /// Dec 9 PM PT (the owner: "Organize this daily by win %"): highest live win rate first (the rates move once a day, at
+    /// midnight PT); ties go to the type with more bets, then the calmer one. Types with no record yet go last, calmest first.
+    static func byWinRate(_ kinds: [HourKind], _ rates: KindRates?) -> [HourKind] {
+        kinds.sorted { a, b in
+            let ra = liveRate(a, rates), rb = liveRate(b, rates)
+            switch (ra?.winPct, rb?.winPct) {
+            case let (pa?, pb?):
+                if pa != pb { return pa > pb }
+                if ra!.bets != rb!.bets { return ra!.bets > rb!.bets }
+                return calmRank(a) < calmRank(b)
+            case (.some, nil): return true
+            case (nil, .some): return false
+            default: return calmRank(a) < calmRank(b)
+            }
+        }
+    }
+
     /// Calmer is better: Sweet spot, Still, Mild, Choppy, Wild (used for the Better / Worse tag on a type change).
     static func calmRank(_ k: HourKind) -> Int { [HourKind.calmBest, .calm, .nearCalm, .band, .other].firstIndex(of: k) ?? 5 }
 
