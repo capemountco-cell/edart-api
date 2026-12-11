@@ -547,4 +547,23 @@ final class AnalyticsTests: XCTestCase {
         let b = BotStatus(lastOkAt: made.addingTimeInterval(-60), quietMinutes: 1, backupRunning: false, lastFail: nil)
         XCTAssertEqual(b.quiet(generatedAt: made, now: made.addingTimeInterval(600)), 11)
     }
+
+    func testLowConfidenceGetsItsOwnHeatmapRow() {
+        var byHour = Array(repeating: [0, 0, 0, 0, 0, 0], count: 24)
+        byHour[21] = [0, 5, 1, 0, 0, 3]   // 9 PM: band 5 of 7 (3 of them low confidence), Wild 1
+        let rows = WhenStrip.rows(byHour: byHour, days: 7)
+        XCTAssertEqual(rows.map(\.label), ["Choppy", "Low confidence", "Wild", "No bet"])
+        XCTAssertEqual(rows[0].counts[21], 2)
+        XCTAssertEqual(rows[1].counts[21], 3)
+        XCTAssertEqual(rows[3].counts[21], 1)   // 7 days - 5 band - 1 Wild (low is inside band)
+        let mix = WhenStrip.mix(rows: rows, hour: 21)
+        XCTAssertEqual(mix.map(\.label), ["Low confidence", "Choppy", "Wild", "No bet"])
+        var r = rules
+        r.jumpyCents = 15000
+        r.jumpyBand = .init(minWidthPct: 0.7, maxWidthPct: 1.2, cents: 35000, low: .init(maxWidthPct: 0.8, cents: 100), wide: .init(minWidthPct: 1.0, cents: 25000))
+        XCTAssertEqual(WhenStrip.betLine(mix: mix, rules: r, balanceCents: nil),
+                       "If low confidence, the bot bets $1. If Choppy, $250 to $350, set by how wide the hour is. If Wild, $150. If it skips, no bet.")
+        XCTAssertEqual(WhenStrip.readout(kind: .band, label: "Low confidence", hour: 21, n: 3, days: 7).line, "That hour was a low-confidence hour on 3 of the last 7 days.")
+        XCTAssertEqual(WhenStrip.nextLine(rows: rows, hour: 21, days: 7)?.key, "Low confidence")
+    }
 }
