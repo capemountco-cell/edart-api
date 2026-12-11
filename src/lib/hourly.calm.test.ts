@@ -103,7 +103,7 @@ describe("50% until a loss (Dec 4 6:50 AM PT, the user)", () => {
   const t = (openedAt: string, profitCents: number) => ({ ticker: "KXBTCD-26DEC0411-T51999.99", openedAt, profitCents });
   test("live rules: 25% (Dec 5, the user: \"So let's go to 25%\"), at most $15 a bet", () => {
     const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
-    expect(hourlyFavConfig(raw.hourlyFav)?.untilLoss).toEqual({ fraction: 0.25, since: "2026-12-04T14:50:00Z", keepAfterLoss: true, maxCents: 5000, comeback: { since: "2026-12-06T09:00:00Z", wins: 3, smallCents: 100 }, jumpyCents: 5000, jumpyFixed: true, calmBand: { minWidthPct: 0.4, maxWidthPct: 0.55, maxCents: 10000 }, calmFixed: { cents: 35000, until: "2099-12-31T08:00:00Z" }, jumpyChase: { minMovePct: 0.5, maxCents: 1000 }, jumpyBand: { minWidthPct: 0.7, maxWidthPct: 1.2, cents: 5000, test: { since: "2026-12-10T09:20:00Z", cents: 35000, wide: { minWidthPct: 1, cents: 25000 } }, low: { maxWidthPct: 0.8, cents: 100 } }, wildTest: { since: "2026-12-10T15:00:00Z", cents: 20000 }, nearCalm: { minWidthPct: 0.55, maxWidthPct: 0.7, cents: 2500, test: { since: "2026-12-10T09:20:00Z", cents: 20000 } }, calmRaise: { minWidthPct: 0.4, maxWidthPct: 0.55, priorWins: 197, priorBets: 201, z: 1.282, maxFraction: 0.5, since: "2026-12-09T20:00:00Z" }, grow: { since: "2026-12-09T08:00:00Z", minBets: 25, z: 1.282, kellyPart: 0.5, maxFraction: 0.15, maxMultiple: 3 } }); // Dec 5: $50 a bet, $1 after 10 wins in a Pacific day (the user)
+    expect(hourlyFavConfig(raw.hourlyFav)?.untilLoss).toEqual({ fraction: 0.25, since: "2026-12-04T14:50:00Z", keepAfterLoss: true, maxCents: 5000, comeback: { since: "2026-12-06T09:00:00Z", wins: 3, smallCents: 100 }, jumpyCents: 5000, jumpyFixed: true, calmBand: { minWidthPct: 0.4, maxWidthPct: 0.55, maxCents: 10000 }, calmFixed: { cents: 35000, until: "2099-12-31T08:00:00Z" }, jumpyChase: { minMovePct: 0.5, maxCents: 1000 }, jumpyBand: { minWidthPct: 0.7, maxWidthPct: 1.2, cents: 5000, test: { since: "2026-12-10T09:20:00Z", cents: 35000, wide: { minWidthPct: 1, cents: 25000 } }, low: { maxWidthPct: 0.8, cents: 100 } }, wildTest: { since: "2026-12-10T15:00:00Z", cents: 25000 }, nearCalm: { minWidthPct: 0.55, maxWidthPct: 0.7, cents: 2500, test: { since: "2026-12-10T09:20:00Z", cents: 25000 } }, calmRaise: { minWidthPct: 0.4, maxWidthPct: 0.55, priorWins: 197, priorBets: 201, z: 1.282, maxFraction: 0.5, since: "2026-12-09T20:00:00Z" }, grow: { since: "2026-12-09T08:00:00Z", minBets: 25, z: 1.282, kellyPart: 0.5, maxFraction: 0.15, maxMultiple: 3 } }); // Dec 5: $50 a bet, $1 after 10 wins in a Pacific day (the user)
   });
   test("50% while every money-maker trade since then won, off after the first loss", () => {
     const cfg = { ...base, untilLoss: { fraction: 0.5, since: "2026-12-04T14:50:00Z" } };
@@ -282,14 +282,14 @@ describe("near-calm $62.50 (Dec 8 8:10 AM PT, owner: 50% of calm)", () => {
   const live = hourlyFavConfig(raw.hourlyFav)!;
   test("0.55-0.7% bets $62.50, others not", () => {
     // Dec 10 1:30 AM PT (owner): Mild $150 until its first Mild loss since Dec 10 1:20 AM PT, then $25.
-    expect(nearCalmCents(live, 0.55)).toBe(20000);
-    expect(nearCalmCents(live, 0.69)).toBe(20000);
+    expect(nearCalmCents(live, 0.55)).toBe(25000);
+    expect(nearCalmCents(live, 0.69)).toBe(25000);
     const loss = [{ ticker: "KXBTCD-26DEC1003-T49000", profitCents: -15000, openedAt: "2026-12-10T10:45:00Z" }];
     const old = [{ ticker: "KXBTCD-26DEC0903-T49000", profitCents: -2500, openedAt: "2026-12-09T10:45:00Z" }];
     expect(nearCalmCents(live, 0.6, loss, { "KXBTCD-26DEC1003": 0.6 })).toBe(2500); // a Mild loss ends it
     expect(nearCalmCents(live, 0.6, loss)).toBe(2500); // no widths: any loss counts
-    expect(nearCalmCents(live, 0.6, loss, { "KXBTCD-26DEC1003": 0.95 })).toBe(20000); // a Choppy loss doesn't
-    expect(nearCalmCents(live, 0.6, old)).toBe(20000); // losses before the start don't count
+    expect(nearCalmCents(live, 0.6, loss, { "KXBTCD-26DEC1003": 0.95 })).toBe(25000); // a Choppy loss doesn't
+    expect(nearCalmCents(live, 0.6, old)).toBe(25000); // losses before the start don't count
     expect(nearCalmCents(live, 0.7)).toBeNull();
     expect(nearCalmCents(live, 0.54)).toBeNull();
     expect(nearCalmCents(live, null)).toBeNull();
