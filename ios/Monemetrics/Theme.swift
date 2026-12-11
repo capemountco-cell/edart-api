@@ -226,20 +226,20 @@ struct Chip: View {
 }
 
 enum AppTab: String, CaseIterable, Identifiable {
-    case overview, bets, cashOut
+    case overview, bets, paper
     var id: String { rawValue }
     var title: String {
         switch self {
         case .overview: return "Now"
         case .bets: return "History"
-        case .cashOut: return "Cash out"
+        case .paper: return "Paper"
         }
     }
     var icon: String {
         switch self {
         case .overview: return "chart.line.uptrend.xyaxis"
         case .bets: return "list.bullet"
-        case .cashOut: return "creditcard"
+        case .paper: return "doc.text.magnifyingglass"
         }
     }
 }
