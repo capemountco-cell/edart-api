@@ -544,7 +544,7 @@ struct HourTypesSection: View {
             ForEach(kinds, id: \.self) { k in
                 row(k, day: today.first { $0.kind == k }, rules: rules, on: k == now)
             }
-            Text("Win rates: real bets since Dec 9. A loss counts right away; wins are added each midnight PT. Today: since midnight, after fees.")
+            Text("Win %: every real bet since Dec 9, not just today. A loss counts right away; wins are added each midnight PT. Today: since midnight PT, after fees.")
                 .font(.caption).foregroundStyle(Theme.muted).padding(.top, 8)
         }
         .padding(.horizontal, 20).padding(.top, 22).padding(.bottom, 16)
@@ -553,8 +553,10 @@ struct HourTypesSection: View {
     private func row(_ k: Analytics.HourKind, day d: Analytics.KindDay?, rules: Rules?, on: Bool) -> some View {
         let bets = d?.bets ?? 0
         let adv = model.raiseAdvice(k)
-        let rate = " · " + Analytics.rateText(k, model.feed?.kindRates)
-        let todayText = bets == 0 ? "no bets yet" : "\(Format.money(d?.profitCents ?? 0)) · \(d?.wins ?? 0) of \(bets)"
+        // Dec 11 (the owner: "we didn't have 29 bets today or did we?"): say which numbers are the whole record and which are today.
+        let record = Analytics.rateText(k, model.feed?.kindRates)
+        let rate = " · " + (record == "No record yet" ? record : "since Dec 9: " + record)
+        let todayText = bets == 0 ? "Today: no bets yet" : "Today: \(Format.money(d?.profitCents ?? 0)) · \(d?.wins ?? 0) of \(bets)"
         let raise: (String, Color) = {
             switch adv?.label {
             case "Auto":
