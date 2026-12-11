@@ -632,7 +632,7 @@ struct WhenStrip: View {
                             Text(Self.countdown(to: t, now: model.now)).font(.footnote.weight(.semibold)).foregroundStyle(Theme.light).monospacedDigit()
                         }
                     }
-                    Text("Likely \(n.kind == .none || n.label == Row.lowLabel ? n.label.lowercased() : n.label)").font(.title2.weight(.bold)).foregroundStyle(Theme.text)
+                    Text("Likely " + Self.likelyName(n.label, kind: n.kind)).font(.title2.weight(.bold)).foregroundStyle(Theme.text)
                     HStack(spacing: 3) {
                         ForEach(Array(mix.flatMap { m in Array(repeating: m.color, count: m.count) }.enumerated()), id: \.offset) { _, c in
                             RoundedRectangle(cornerRadius: 4, style: .continuous)
@@ -791,15 +791,25 @@ struct WhenStrip: View {
         return (title, "That hour was \(what) on \(n) of the last \(days) days.")
     }
 
+    /// "Wild", "no bet", "low confidence" for the card's "Likely ..." title.
+    static func likelyName(_ label: String, kind: Analytics.HourKind) -> String {
+        kind == .none || label == Row.lowLabel ? label.lowercased() : label
+    }
+
     /// The types seen at one hour, most days first: [(Wild, 4), (Choppy, 3)].
     static func mix(rows: [Row], hour: Int) -> [(kind: Analytics.HourKind, label: String, count: Int, color: Color)] {
         // Most days first; a tie keeps the rows' own order (Swift's sort isn't stable).
-        rows.enumerated().compactMap { i, r -> (Int, (kind: Analytics.HourKind, label: String, count: Int, color: Color))? in
+        typealias Item = (kind: Analytics.HourKind, label: String, count: Int, color: Color)
+        var picked: [(order: Int, item: Item)] = []
+        for (i, r) in rows.enumerated() {
             let c = hour < r.counts.count ? r.counts[hour] : 0
-            return c > 0 ? (i, (r.kind, r.label, c, r.color)) : nil
+            if c > 0 { picked.append((i, (r.kind, r.label, c, r.color))) }
         }
-        .sorted { $0.1.count != $1.1.count ? $0.1.count > $1.1.count : $0.0 < $1.0 }
-        .map { $0.1 }
+        picked.sort { a, b in
+            if a.item.count != b.item.count { return a.item.count > b.item.count }
+            return a.order < b.order
+        }
+        return picked.map { $0.item }
     }
 
     /// "Wild 4 of 7 days   Choppy 3 of 7 days", each name in its type's color.
