@@ -466,7 +466,7 @@ enum Analytics {
         }
         if !calm, let n = rules.nearCalm, let w = widthPct, w >= n.minWidthPct, w < n.maxWidthPct {
             // Same hard cap as the bot (src/lib/hourly.ts nearCalmCents): $150.
-            return NextBet(cents: min(n.cents, 15000, balanceCents.rounded(.down)), mood: .jumpy,
+            return NextBet(cents: min(n.cents, 20000, balanceCents.rounded(.down)), mood: .jumpy,
                            reason: "Mild hour (width \(Format.pct2(n.minWidthPct))–\(Format.pct2(n.maxWidthPct))): fixed \(Format.stake(n.cents)) bet")
         }
         if !calm {

@@ -443,7 +443,7 @@ export function nearCalmCents(cfg: HourlyFav, widthPct: number | null, trades: {
     };
     if (!trades.some((x) => x.ticker.startsWith(`${cfg.series}-`) && x.openedAt >= since && x.profitCents <= 0 && counts(x.ticker))) cents = n.test.cents;
   }
-  return Math.min(cents, 15000); // hard cap $150 (Dec 8 5:05 PM PT, owner)
+  return Math.min(cents, 20000); // hard cap $200 (Dec 11 PM PT, the owner: "time to raise these to $200"; was $150 from Dec 8)
 }
 
 /** Dec 11: the hour types whose bet can grow with the balance (cfg.untilLoss.grow), by ladder width. Choppy is the part
@@ -462,7 +462,7 @@ export function growKind(cfg: HourlyFav, w: number | null | undefined): GrowKind
 /** The type's until-loss test amount at this width (what it bets while it keeps winning), or null. */
 export function growTestCents(cfg: HourlyFav, kind: GrowKind, w: number): number | null {
   const u = cfg.untilLoss!;
-  if (kind === "mild") return u.nearCalm?.test ? Math.min(u.nearCalm.test.cents, 15000) : null;
+  if (kind === "mild") return u.nearCalm?.test ? Math.min(u.nearCalm.test.cents, 20000) : null;
   if (kind === "wild") return u.wildTest?.cents ?? null;
   const t = u.jumpyBand?.test;
   if (!t) return null;
