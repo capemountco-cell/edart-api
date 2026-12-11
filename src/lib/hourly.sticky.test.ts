@@ -95,7 +95,7 @@ describe("until-loss rules see every loss since they began (Dec 10 audit)", () =
   const live = hourlyFavConfig(raw.hourlyFav)!;
   test("at least the safety stop's 7 days, back to the earliest test, at most 45", () => {
     expect(untilLossLookbackDays(live, Date.parse("2026-12-10T16:00:00Z"))).toBe(7);
-    expect(untilLossLookbackDays(live, Date.parse("2026-12-20T16:00:00Z"))).toBe(12);
+    expect(untilLossLookbackDays(live, Date.parse("2026-12-20T16:00:00Z"))).toBe(13); // back to grow.since (Dec 9 08:00Z)
     expect(untilLossLookbackDays(live, Date.parse("2027-03-01T00:00:00Z"))).toBe(45);
     const { untilLoss: _u, ...noUntil } = live;
     expect(untilLossLookbackDays(noUntil, Date.parse("2026-12-20T16:00:00Z"))).toBe(7);
