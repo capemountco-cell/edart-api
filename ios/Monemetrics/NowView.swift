@@ -628,7 +628,9 @@ struct WhenStrip: View {
                 let mix = Self.mix(rows: rows, hour: nowHour)
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(alignment: .firstTextBaseline) {
-                        Text("NEXT BET · \(Self.hourName(nowHour))").font(.footnote.weight(.bold)).foregroundStyle(Theme.nowText)
+                        // Dec 11 1:55 PM PT (the owner: "one says choppy the other says it's likely wild"): "NEXT BET · 2 PM" read as the bet
+                        // that settles at 2 PM (the 1:45 Choppy bet), not the 2:45 PM buy. Name the buy time.
+                        Text("NEXT BET · \(model.nextBetTime.map(Format.time) ?? Self.hourName(nowHour))").font(.footnote.weight(.bold)).foregroundStyle(Theme.nowText)
                         Spacer()
                         if let t = model.nextBetTime {
                             Text(Self.countdown(to: t, now: model.now)).font(.footnote.weight(.semibold)).foregroundStyle(Theme.light).monospacedDigit()
