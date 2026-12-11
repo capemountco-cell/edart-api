@@ -354,7 +354,9 @@ enum Analytics {
         let start = now.addingTimeInterval(-Double(days) * 86400)
         var seen = Set<String>()
         var count: [HourKind: Int] = [:], wins: [HourKind: Int] = [:], profit: [HourKind: Double] = [:], cost: [HourKind: Double] = [:]
-        var byHour = Array(repeating: [0, 0, 0, 0, 0], count: 24)
+        // A sixth column counts the band hours under jumpyBand.low.maxWidthPct (Choppy's $1 low-confidence part, Dec 11:
+        // the owner: "we only see 'no bet' not 'low confidence' hour to hour"); they are also in the band column.
+        var byHour = Array(repeating: [0, 0, 0, 0, 0, 0], count: 24)
         let cal = calendar
         for t in trades.sorted(by: { $0.openedAt < $1.openedAt }) where isMoneyMaker(t, series: rules.series) && t.openedAt >= start {
             guard let w = t.widthPct else { continue }
@@ -368,6 +370,7 @@ enum Analytics {
             let h = cal.component(.hour, from: t.openedAt)
             // Columns: calm, band, other, near-calm, best calm (Dec 9 PM PT: best calm gets its own colour in the strip).
             if let i = [HourKind.calm, .band, .other, .nearCalm, .calmBest].firstIndex(of: k) { byHour[h][i] += 1 }
+            if k == .band, let lo = rules.jumpyBand?.low, w < lo.maxWidthPct { byHour[h][5] += 1 }
         }
         let total = count.values.reduce(0, +)
         let d = Double(max(days, 1))
