@@ -108,6 +108,8 @@ function whyOf(v: string): string | null {
   if ((m = /after a (-?[0-9.]+)% last-hour move: capped/i.exec(v))) return `Held to $10: Bitcoin moved ${Math.abs(Number(m[1])).toFixed(2)}% last hour`;
   if (/last-hour move: capped/i.test(v)) return "Held to $10 after a big move last hour";
   if ((m = /comeback: small bet until ([0-9]+) wins/i.exec(v))) return `Small bet after a loss, until ${m[1]} wins in a row`;
+  // Dec 11: a Mild, Choppy or Wild bet grown with the balance (src/lib/hourly.ts growCents), once the type has 25 live bets.
+  if ((m = /grows with balance: ([0-9.]+) dollar bet/i.exec(v))) return `Grew to ${$(m[1]!)} with the balance`;
   if (/wins in a row: small bet until a loss/i.test(v)) return "Small bet after a long winning streak";
   if (/wins today: small bet/i.test(v)) return "Small bet: enough wins today";
   if (/low-confidence small bet/i.test(v)) return "Small bet: a low-confidence hour";
