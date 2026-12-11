@@ -63,7 +63,7 @@ describe("bets grow with the balance once a type has 25 live bets", () => {
     expect(growLive(live, "wild", c.trades, c.widths)).toEqual({ wins: 0, bets: 0 });
     expect(growLive(live, "choppy", c.trades, {})).toEqual({ wins: 0, bets: 0 });
     const w = make(30, 1.6);
-    expect(growCents(live, 1.6, 20000, 93, 500000, w.trades, w.widths)?.cents).toBeGreaterThan(20000);
+    expect(growCents(live, 1.6, 25000, 93, 500000, w.trades, w.widths)?.cents).toBeGreaterThan(25000);
   });
 
   test("the bot reads trades back to grow.since", () => {
