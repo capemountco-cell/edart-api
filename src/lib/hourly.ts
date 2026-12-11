@@ -142,6 +142,7 @@ export async function hourlyTest(creds: KalshiCredentials, nowMs: number): Promi
  * Capped bet (maxBetCents), at most one trade per hour, held to the close: the main bot leaves these alone.
  */
 export { hourlyFavConfig, type HourlyFav } from "@/lib/rules";
+import type { PreBuy } from "@/lib/rules";
 import type { HourlyFav, CloseFav, ModelEdge } from "@/lib/rules";
 
 /** A position this trial holds (either side of the series at the favourite's price): the main bot must leave it alone.
@@ -729,6 +730,17 @@ export async function hourlyFavStep(
   } else if (tapped) {
     mood += `, owner raise tap ignored (${comebackSmallCents(cfg, ctx.trades) !== null ? "comeback after a loss" : "only calm hours can be raised"})`;
   }
+  // Dec 11 (the owner: "Yes"): fair value and the live price right before the buy (cfg.preBuy; watch mode only logs them).
+  if (cfg.preBuy) {
+    const [live, fair] = await Promise.all([
+      kalshi<{ market?: RawMarket }>(creds, "GET", `/markets/${encodeURIComponent(pick.m.ticker)}`).then((r) => sidePriceCents(r.market, pick.side)).catch(() => null),
+      fairSideChance(pick.m.floor_strike, pick.side, closeSec, nowMs),
+    ]);
+    const chk = preBuyCheck(cfg.preBuy, Math.ceil(pick.priceCents), live, fair);
+    mood += chk.note;
+    if (chk.skip) return { verdict: `hourly favourite: no buy this try (${pick.side.toUpperCase()} ${pick.m.ticker}${mood})` };
+    if (chk.small && betCents > cfg.preBuy.smallCents) betCents = Math.min(cfg.preBuy.smallCents, Math.floor(ctx.balanceCents));
+  }
   const count = Math.floor((betCents / price) * 100) / 100;
   if (count < 0.01) return { verdict: "hourly favourite: bet too small" };
   const order: Order = { ticker: pick.m.ticker, outcome: pick.side, action: "buy", count, priceCents: price };
@@ -896,6 +908,45 @@ export function normCdf(x: number): number {
   const t = 1 / (1 + 0.3275911 * Math.abs(x) / Math.SQRT2);
   const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-(x * x) / 2);
   return x >= 0 ? (1 + y) / 2 : (1 - y) / 2;
+}
+
+/** Kalshi's price (cents) to buy `side` on one market: YES at the ask, NO at 100 - the YES bid. */
+export function sidePriceCents(m: RawMarket | undefined, side: "yes" | "no"): number | null {
+  if (!m) return null;
+  if (side === "yes") { const a = cents(m.yes_ask_dollars); return a !== null && a > 0 && a < 100 ? a : null; }
+  const b = cents(m.yes_bid_dollars);
+  return b !== null && b > 0 && b < 100 ? Math.round((100 - b) * 10) / 10 : null;
+}
+
+/** Dec 11 (the owner: "Yes", to a fair-value check and a fill check before each buy; see HourlyFav.preBuy). `planned` is the
+ * price the bot chose from the market list, `live` Kalshi's price for the line just before buying, `fair` the model's chance
+ * (0-100) that our side wins. Watch mode only describes; act mode skips a bet whose price fell maxDropCents or more, and
+ * makes it small when fair value is minEdgeCents or more below the price. A reading that failed (null) never blocks a bet. */
+export function preBuyCheck(cfg: PreBuy, planned: number, live: number | null, fair: number | null): { skip: boolean; small: boolean; note: string } {
+  const drop = live === null ? null : Math.round((planned - live) * 10) / 10;
+  const short = fair === null ? null : Math.round((planned - fair) * 10) / 10;
+  const fell = drop !== null && drop >= cfg.maxDropCents;
+  const weak = short !== null && short >= cfg.minEdgeCents;
+  const act = cfg.mode === "act";
+  let note = `, fair value ${fair === null ? "unknown" : fair.toFixed(1) + "%"} vs price ${planned}%`;
+  note += live === null ? ", live price unknown" : drop !== null && drop > 0 ? `, live price ${live}% (fell ${drop}c)` : `, live price ${live}%`;
+  if (fell || weak) note += ` (${act ? "" : "watch only: would "}${fell ? "skip: price fell just before buying" : `bet small: fair value ${short} points under the price`})`;
+  return { skip: act && fell, small: act && !fell && weak, note };
+}
+
+/** The model's chance (0-100) that `side` of `strike` wins at closeSec: Coinbase spot and the last hour's 1-minute volatility. */
+async function fairSideChance(strike: number | undefined, side: "yes" | "no", closeSec: number, nowMs: number): Promise<number | null> {
+  try {
+    if (typeof strike !== "number") return null;
+    const r = await fetch("https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=60", { headers: { "User-Agent": "edart-api" }, signal: AbortSignal.timeout(5000) });
+    if (!r.ok) return null;
+    const rows = ((await r.json()) as number[][]).filter((x) => Array.isArray(x) && x[0]! * 1000 <= nowMs - 30_000).slice(0, 61);
+    const closes = rows.map((x) => x[4]!).reverse();
+    const vol = minuteVol(closes), spot = closes[closes.length - 1];
+    if (!vol || !spot) return null;
+    const up = modelChanceAbove(spot, strike, vol, (closeSec - nowMs / 1000) / 60);
+    return Math.round((side === "yes" ? up : 100 - up) * 10) / 10;
+  } catch { return null; }
 }
 
 /** Per-minute volatility (root mean square of 1-minute log returns) from closes, oldest first. */
