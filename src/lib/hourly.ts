@@ -368,7 +368,7 @@ export function jumpyCentsNow(cfg: HourlyFav, trades: { ticker: string; profitCe
  * test's `since` (plus a day), at least `min` days, at most 45. */
 export function untilLossLookbackDays(cfg: HourlyFav, nowMs: number, min = 7): number {
   const u = cfg.untilLoss;
-  const sinces = [u?.jumpyBand?.test?.since, u?.nearCalm?.test?.since, u?.wildTest?.since].filter((s): s is string => !!s).map(Date.parse).filter(Number.isFinite);
+  const sinces = [u?.jumpyBand?.test?.since, u?.nearCalm?.test?.since, u?.wildTest?.since, u?.grow?.since].filter((s): s is string => !!s).map(Date.parse).filter(Number.isFinite);
   if (!sinces.length) return min;
   const days = Math.ceil((nowMs - Math.min(...sinces)) / 86_400_000) + 1;
   return Math.max(min, Math.min(45, days));
@@ -444,6 +444,66 @@ export function nearCalmCents(cfg: HourlyFav, widthPct: number | null, trades: {
     if (!trades.some((x) => x.ticker.startsWith(`${cfg.series}-`) && x.openedAt >= since && x.profitCents <= 0 && counts(x.ticker))) cents = n.test.cents;
   }
   return Math.min(cents, 15000); // hard cap $150 (Dec 8 5:05 PM PT, owner)
+}
+
+/** Dec 11: the hour types whose bet can grow with the balance (cfg.untilLoss.grow), by ladder width. Choppy is the part
+ * of the band at or above low.maxWidthPct (the $1 part never grows). */
+export type GrowKind = "mild" | "choppy" | "wild";
+export function growKind(cfg: HourlyFav, w: number | null | undefined): GrowKind | null {
+  const u = cfg.untilLoss;
+  if (!u || typeof w !== "number") return null;
+  const n = u.nearCalm, b = u.jumpyBand;
+  if (n && w >= n.minWidthPct && w < n.maxWidthPct) return "mild";
+  if (b && w >= (b.low?.maxWidthPct ?? b.minWidthPct) && w < b.maxWidthPct) return "choppy";
+  if (u.wildTest && w >= (b?.maxWidthPct ?? 1.2)) return "wild";
+  return null;
+}
+
+/** The type's until-loss test amount at this width (what it bets while it keeps winning), or null. */
+export function growTestCents(cfg: HourlyFav, kind: GrowKind, w: number): number | null {
+  const u = cfg.untilLoss!;
+  if (kind === "mild") return u.nearCalm?.test ? Math.min(u.nearCalm.test.cents, 15000) : null;
+  if (kind === "wild") return u.wildTest?.cents ?? null;
+  const t = u.jumpyBand?.test;
+  if (!t) return null;
+  return t.wide && w >= t.wide.minWidthPct ? t.wide.cents : t.cents;
+}
+
+/** Live bets of one type since grow.since (one result per hour, by the bot's logged widths; hours without a width are left out). */
+export function growLive(cfg: HourlyFav, kind: GrowKind, trades: { ticker: string; profitCents: number; openedAt: string }[], widths: Record<string, number> | null): { wins: number; bets: number } {
+  const g = cfg.untilLoss?.grow;
+  if (!g || !widths) return { wins: 0, bets: 0 };
+  const byEvent = new Map<string, number>();
+  for (const t of trades) {
+    if (!t.ticker.startsWith(`${cfg.series}-`) || t.openedAt < g.since) continue;
+    const ev = t.ticker.split("-T")[0]!;
+    if (growKind(cfg, widths[ev]) !== kind) continue;
+    byEvent.set(ev, (byEvent.get(ev) ?? 0) + t.profitCents);
+  }
+  let wins = 0;
+  for (const p of byEvent.values()) if (p > 0) wins++;
+  return { wins, bets: byEvent.size };
+}
+
+/** The most a grown bet may cost, whatever the share. */
+export const GROW_HARD_CAP_CENTS = 100000;
+
+/** Dec 11 (the owner: "Make bets grow with the balance, carefully"): the grown bet for a Mild, Choppy or Wild hour that is
+ * betting its until-loss test amount (`betCents` equal to it: no loss, comeback or cap has changed it), or null when it
+ * doesn't grow. Below grow.minBets live bets of that type, or when the math share is not above the fixed amount, null. */
+export function growCents(cfg: HourlyFav, widthPct: number | null, betCents: number, priceCents: number, balanceCents: number, trades: { ticker: string; profitCents: number; openedAt: string }[], widths: Record<string, number> | null): { cents: number; kind: GrowKind; wins: number; bets: number; low: number; share: number } | { cents: null; kind: GrowKind; wins: number; bets: number; why: string } | null {
+  const g = cfg.untilLoss?.grow;
+  const kind = growKind(cfg, widthPct);
+  if (!g || !kind || widthPct === null) return null;
+  const fixed = growTestCents(cfg, kind, widthPct);
+  if (fixed === null || betCents !== fixed) return null;
+  const { wins, bets } = growLive(cfg, kind, trades, widths);
+  if (bets < g.minBets) return { cents: null, kind, wins, bets, why: `${bets} of ${g.minBets} bets needed` };
+  const low = wilsonLow(wins, bets, g.z);
+  const share = Math.min(kellyShare(low, priceCents) * g.kellyPart, g.maxFraction);
+  const grown = Math.min(Math.floor(balanceCents * share), fixed * g.maxMultiple, GROW_HARD_CAP_CENTS, Math.floor(balanceCents));
+  if (grown <= fixed) return { cents: null, kind, wins, bets, why: `math share ${Math.round(share * 1000) / 10}% is not above the fixed bet` };
+  return { cents: grown, kind, wins, bets, low, share };
 }
 
 /** The most one share bet may cost (cfg.untilLoss.maxCents, hard cap $50). Dec 6 12:40 PM PT (the owner: "0.4% to
@@ -617,6 +677,16 @@ export async function hourlyFavStep(
     if (nc !== null && jumpy && back === null) {
       betCents = Math.min(nc, Math.floor(ctx.balanceCents));
       mood += `, near-calm hour: fixed ${Math.round(betCents) / 100} dollar bet`;
+    }
+    // Dec 11 (the owner: "Make bets grow with the balance, carefully ... wait until each type has 20-30 bets before
+    // raising"): a Mild, Choppy or Wild hour betting its until-loss amount bets a share of the balance from that type's own
+    // live record (grow), never below the fixed amount. The jumpy-chase cap below still applies.
+    const gr = jumpy && back === null ? growCents(cfg, widthPct, betCents, price, ctx.balanceCents, ctx.trades, ctx.widths ?? null) : null;
+    if (gr && gr.cents !== null) {
+      betCents = gr.cents;
+      mood += `, grows with balance: ${Math.round(betCents) / 100} dollar bet (${Math.round(gr.share * 1000) / 10}% of the balance; ${gr.kind} ${gr.wins} of ${gr.bets} won, trusted ${(gr.low * 100).toFixed(1)}% at ${price}%)`;
+    } else if (gr) {
+      mood += `, no growth yet (${gr.kind}: ${gr.why})`;
     }
   }
   // Dec 6 5:35 PM PT (the owner: "no more than $10 in a jumpy hour right after Bitcoin jumped 0.5% or more toward our
