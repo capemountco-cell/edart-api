@@ -606,10 +606,11 @@ export async function hourlyFavStep(
       mood += ", jumpy hour: low-confidence small bet";
     } else if (jc !== undefined && jumpy && back === null && cfg.untilLoss?.jumpyFixed && betCents < jc) {
       // Dec 8 2:55 PM PT (the owner: "Raise other jumpy to $125"): with jumpyFixed, the jumpy bet is jumpyCents even above
-      // the share (hard cap $300 since Dec 10 1:40 AM PT, the owner: "choppy ... make it $300", until its first loss). Band
+      // the share (hard cap $350 since Dec 11 PM PT, the owner: "Choppy should be raised to $350"; was $300 from Dec 10
+      // 1:40 AM PT, the owner: "choppy ... make it $300", until its first loss). Band
       // hours keep jumpyBand.cents, near-calm hours nearCalm.cents (below); the comeback ($1 after a loss) and the jumpy-chase
       // cap still apply.
-      betCents = Math.min(jc, 30000, Math.floor(ctx.balanceCents));
+      betCents = Math.min(jc, 35000, Math.floor(ctx.balanceCents));
       mood += `, jumpy hour: fixed ${Math.round(betCents) / 100} dollar bet`;
     }
     const nc = nearCalmCents(cfg, widthPct, ctx.trades, ctx.widths ?? null);
