@@ -23,6 +23,29 @@ struct Feed: Codable, Equatable {
     var liveHour: Hour? = nil
     /// Live win record per hour type since Dec 9, through the last midnight PT (updated once a day, from the server).
     var kindRates: KindRates? = nil
+    /// Dec 11: when the bot last answered and whether the backup path is running (bot-watch.sql).
+    var bot: BotStatus? = nil
+}
+
+/// Dec 11 (the owner: "Add an alert if the bot goes quiet for more than 10 minutes"): the server's watch on the bot.
+struct BotStatus: Codable, Equatable {
+    var lastOkAt: Date?
+    var quietMinutes: Int?
+    var backupRunning: Bool?
+    var lastFail: String?
+
+    /// Minutes quiet as of `now` (the feed's count plus the time since the feed was made).
+    func quiet(generatedAt: Date, now: Date) -> Int {
+        if let ok = lastOkAt { return max(0, Int(now.timeIntervalSince(ok) / 60)) }
+        return (quietMinutes ?? 0) + max(0, Int(now.timeIntervalSince(generatedAt) / 60))
+    }
+
+    /// The warning shown from 10 quiet minutes, or nil.
+    static func warning(quiet: Int, backupRunning: Bool) -> String? {
+        guard quiet >= 10 else { return nil }
+        let t = quiet >= 120 ? "\(quiet / 60) h \(quiet % 60) min" : "\(quiet) min"
+        return "The bot hasn't answered for \(t). " + (backupRunning ? "The backup is trying to reach it." : "Bets may be missed.")
+    }
 }
 
 /// Dec 9 4:30 PM PT (the owner: "start from today & every 24 hours this gets updated"): real bets only, no replay.
@@ -240,5 +263,6 @@ extension Feed {
         hourChanges = (try? c.decodeIfPresent([Lossy<HourChange>].self, forKey: .hourChanges))?.compactMap(\.value)
         liveHour = try? c.decodeIfPresent(Hour.self, forKey: .liveHour)
         kindRates = try? c.decodeIfPresent(KindRates.self, forKey: .kindRates)
+        bot = try? c.decodeIfPresent(BotStatus.self, forKey: .bot)
     }
 }

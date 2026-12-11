@@ -108,6 +108,8 @@ function whyOf(v: string): string | null {
   if ((m = /after a (-?[0-9.]+)% last-hour move: capped/i.exec(v))) return `Held to $10: Bitcoin moved ${Math.abs(Number(m[1])).toFixed(2)}% last hour`;
   if (/last-hour move: capped/i.test(v)) return "Held to $10 after a big move last hour";
   if ((m = /comeback: small bet until ([0-9]+) wins/i.exec(v))) return `Small bet after a loss, until ${m[1]} wins in a row`;
+  // Dec 11: a Mild, Choppy or Wild bet grown with the balance (src/lib/hourly.ts growCents), once the type has 25 live bets.
+  if ((m = /grows with balance: ([0-9.]+) dollar bet/i.exec(v))) return `Grew to ${$(m[1]!)} with the balance`;
   if (/wins in a row: small bet until a loss/i.test(v)) return "Small bet after a long winning streak";
   if (/wins today: small bet/i.test(v)) return "Small bet: enough wins today";
   if (/low-confidence small bet/i.test(v)) return "Small bet: a low-confidence hour";
@@ -461,6 +463,31 @@ async function jobResult(): Promise<Response> {
   return out({ ok: true, title, body, ...r });
 }
 
+// Dec 11 (the owner: "Add an alert if the bot goes quiet for more than 10 minutes"): the backup path. The database's
+// bot_watch (bot-watch.sql) calls this when the bot hasn't answered its 2-second timer for 2 minutes; this calls the bot's
+// tick from Supabase's function network every 2 seconds for about 55 seconds, with the same body the timer would send.
+async function jobKick(): Promise<Response> {
+  const t0 = Date.now();
+  let ok = 0, fail = 0, last = "";
+  let args = await rpc<{ token: string | null; body: Record<string, unknown> }>("bot_kick_args", {});
+  let minute = new Date().getUTCMinutes();
+  while (Date.now() - t0 < 55000) {
+    const m = new Date().getUTCMinutes();
+    if (m !== minute) { minute = m; args = await rpc("bot_kick_args", {}).catch(() => args); }
+    if (!args?.token) { last = "no runner token"; break; }
+    const s = Date.now();
+    try {
+      const r = await fetch(`${BOT}/api/kalshi/tick`, { method: "POST", headers: { "Content-Type": "application/json", "x-edart-token": args.token, ...UA }, body: JSON.stringify(args.body), signal: AbortSignal.timeout(20000) });
+      const t = await r.text();
+      if (r.ok && t.includes('"state"')) ok++; else { fail++; last = `HTTP ${r.status} ${t.slice(0, 100)}`; }
+    } catch (e) { fail++; last = String(e).slice(0, 150); }
+    await new Promise((res) => setTimeout(res, Math.max(0, 2000 - (Date.now() - s))));
+  }
+  const note = `backup: ${ok} good, ${fail} failed${last ? `; last failure: ${last}` : ""}`;
+  await rpc("bot_kick_done", { p_ok: ok, p_fail: fail, p_note: note }).catch(() => null);
+  return out({ ok: true, good: ok, failed: fail, note });
+}
+
 async function registerPush(b: { pushToken?: string; sandbox?: boolean }): Promise<Response> {
   if (typeof b.pushToken !== "string" || !/^[0-9a-f]{64,200}$/i.test(b.pushToken)) return out({ error: "bad push token" }, 400);
   await rpc("register_push_device", { p_token: b.pushToken.toLowerCase(), p_sandbox: b.sandbox === true });
@@ -476,20 +503,21 @@ Deno.serve(async (req) => {
     const given = req.headers.get("x-job-token") ?? "";
     const ok = given.length >= 32 && await rpc<boolean>("check_job_token", { p_token: given }).catch(() => false);
     if (!ok) return out({ error: "forbidden" }, 403);
-    try { return job === "forecast" ? await jobForecast() : job === "result" ? await jobResult() : out({ error: "unknown job" }, 400); }
+    try { return job === "forecast" ? await jobForecast() : job === "result" ? await jobResult() : job === "kick" ? await jobKick() : out({ error: "unknown job" }, 400); }
     catch (e) { return out({ error: String(e).slice(0, 200) }, 500); }
   }
   if (req.method === "POST") {
     try { return await setOverride(req); } catch (e) { return out({ error: String(e).slice(0, 200) }, 500); }
   }
-  const [act, health, hours, widths, override] = await Promise.all([
+  const [act, health, hours, widths, override, bot] = await Promise.all([
     json<{ balanceCents?: number; history?: { trades?: Trade[] }; positions?: unknown[] }>(`${BOT}/api/kalshi/activity?historyDays=${RATE_DAYS()}`),
     json<{ rules?: Record<string, any> }>(`${BOT}/api/health`),
     hourNow(),
     hourWidths(),
     overrideNow(),
+    rpc<Record<string, unknown> | null>("bot_status", {}).catch(() => null),
   ]);
-  if (!act) return out({ error: DIAG ? "bot activity unavailable" : "EDART_DIAG_TOKEN is not set on this function", problems }, 502);
+  if (!act) return out({ error: DIAG ? "bot activity unavailable" : "EDART_DIAG_TOKEN is not set on this function", bot, problems }, 502);
   const r = health?.rules ?? {};
   const hf = r.hourlyFav ?? {};
   const u = hf.untilLoss ?? {};
@@ -532,6 +560,8 @@ Deno.serve(async (req) => {
     override,
     oneTapReady: pinNow().length >= 6,
     pushReady: apnsReady(),
+    // Dec 11: when the bot last answered (the app warns at 10+ quiet minutes) and whether the backup path is running.
+    bot,
     problems,
   });
 });

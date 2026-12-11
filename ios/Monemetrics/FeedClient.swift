@@ -25,7 +25,13 @@ struct FeedClient {
         let (data, resp) = try await session.data(for: req)
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
         guard code == 200 else {
-            let msg = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
+            let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+            let msg = obj?["error"] as? String
+            let bot = obj?["bot"] as? [String: Any]
+            let quiet = (bot?["quietMinutes"] as? NSNumber)?.intValue ?? 0
+            if let w = BotStatus.warning(quiet: quiet, backupRunning: bot?["backupRunning"] as? Bool ?? false) {
+                throw ServerError(message: w)
+            }
             throw ServerError(message: msg ?? "Server answered \(code)")
         }
         return try FeedDecoding.decoder().decode(Feed.self, from: data)
