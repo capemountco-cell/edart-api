@@ -28,6 +28,9 @@ struct NowView: View {
                     }
                     .frame(maxWidth: .infinity, minHeight: 260)
                 } else {
+                    if let w = model.botWarning {
+                        BotQuietBar(text: w).padding(.horizontal, 16).padding(.top, 12)
+                    }
                     hero
                     SectionBand()
                     if let p = snap.placed {
@@ -897,5 +900,19 @@ struct TodayBetsSection: View {
                 .font(.caption).foregroundStyle(Theme.muted).padding(.top, 6)
         }
         .padding(.horizontal, 20).padding(.vertical, 22)
+    }
+}
+
+/// Dec 11: shown at the top of Now when the bot hasn't answered for 10 minutes or more.
+struct BotQuietBar: View {
+    var text: String
+    var body: some View {
+        Label(text, systemImage: "exclamationmark.triangle.fill")
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Theme.downText)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12).padding(.vertical, 10)
+            .background(Theme.downFill, in: RoundedRectangle(cornerRadius: 10))
+            .accessibilityElement(children: .combine)
     }
 }

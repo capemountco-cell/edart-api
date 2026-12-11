@@ -17,6 +17,21 @@ final class BetAlerts {
         WidgetCenter.shared.reloadAllTimelines()
     }
 
+    // MARK: Bot quiet (Dec 11)
+
+    private var quietNotified: Date?? = nil
+
+    /// Tells the owner once per quiet stretch (keyed by the bot's last answer) that the bot has gone quiet.
+    func botQuiet(_ text: String, since: Date?) {
+        if let done = quietNotified, done == since { return }
+        quietNotified = .some(since)
+        let c = UNMutableNotificationContent()
+        c.title = "Bot is quiet"
+        c.body = text
+        c.sound = .default
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "bot-quiet", content: c, trigger: nil))
+    }
+
     // MARK: Notifications
 
     private func schedule(_ snap: BetSnapshot, now: Date) async {

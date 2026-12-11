@@ -538,4 +538,13 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(Analytics.listedKinds(r).first, .calm)
         XCTAssertEqual(Analytics.listedKinds(r)[1], .calmBest)
     }
+
+    func testBotQuietWarning() {
+        XCTAssertNil(BotStatus.warning(quiet: 9, backupRunning: false))
+        XCTAssertEqual(BotStatus.warning(quiet: 12, backupRunning: false), "The bot hasn't answered for 12 min. Bets may be missed.")
+        XCTAssertEqual(BotStatus.warning(quiet: 125, backupRunning: true), "The bot hasn't answered for 2 h 5 min. The backup is trying to reach it.")
+        let made = Date(timeIntervalSince1970: 1_000_000)
+        let b = BotStatus(lastOkAt: made.addingTimeInterval(-60), quietMinutes: 1, backupRunning: false, lastFail: nil)
+        XCTAssertEqual(b.quiet(generatedAt: made, now: made.addingTimeInterval(600)), 11)
+    }
 }

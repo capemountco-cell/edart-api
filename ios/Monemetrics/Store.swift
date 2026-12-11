@@ -59,6 +59,14 @@ final class AppModel {
             lastError = error.localizedDescription
         }
         now = Date()
+        if let w = botWarning { BetAlerts.shared.botQuiet(w, since: feed?.bot?.lastOkAt) }
+    }
+
+    /// Dec 11: the bot-quiet warning (10+ minutes without an answer), or nil.
+    var botWarning: String? {
+        if let e = lastError, e.hasPrefix("The bot hasn't answered") { return e }
+        guard let f = feed, let b = f.bot else { return nil }
+        return BotStatus.warning(quiet: b.quiet(generatedAt: f.generatedAt, now: now), backupRunning: b.backupRunning ?? false)
     }
 
     func autoRefresh() async {
