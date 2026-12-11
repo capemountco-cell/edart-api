@@ -343,23 +343,27 @@ function kindOf(w: number | null, u: any, calmMax: number, near = false): Kind {
 
 type KindRate = { kind: Kind; wins: number; bets: number; profitCents: number; costCents: number };
 // Live win record per hour type (one bet per hour; won when the hour's trades made money), from RATE_SINCE to the last midnight PT.
+// Dec 11 6:30 AM PT (the owner: "The loss needs to be reflected in the % ... Let's update this per loss, wins don't need an
+// update"): an hour lost since midnight counts right away; today's wins join at the next midnight.
 function kindRates(trades: Trade[], widths: Map<string, HourLog>, u: any, calmMax: number, series: string, now = new Date()) {
   const through = midnightPT(now);
   const since = new Date(RATE_SINCE);
-  const byEvent = new Map<string, { kind: Kind; profit: number; cost: number }>();
+  const byEvent = new Map<string, { kind: Kind; profit: number; cost: number; today: boolean }>();
   for (const t of trades) {
     if (!t.ticker.startsWith(`${series}-`)) continue;
     const at = Date.parse(t.openedAt);
-    if (!(at >= since.getTime() && at < through.getTime())) continue;
+    if (!(at >= since.getTime())) continue;
     const ev = t.ticker.split("-T")[0]!;
     const h = widths.get(ev);
     if (!h || h.w === null) continue;
-    const e = byEvent.get(ev) ?? { kind: kindOf(h.w, u, calmMax, h.near), profit: 0, cost: 0 };
+    const e = byEvent.get(ev) ?? { kind: kindOf(h.w, u, calmMax, h.near), profit: 0, cost: 0, today: false };
     e.profit += t.profitCents; e.cost += t.costCents;
+    if (at >= through.getTime()) e.today = true;
     byEvent.set(ev, e);
   }
   const rows: KindRate[] = KINDS.map((kind) => ({ kind, wins: 0, bets: 0, profitCents: 0, costCents: 0 }));
   for (const e of byEvent.values()) {
+    if (e.today && e.profit > 0) continue; // today's wins wait for midnight
     const r = rows.find((x) => x.kind === e.kind)!;
     r.bets++; if (e.profit > 0) r.wins++;
     r.profitCents += e.profit; r.costCents += e.cost;

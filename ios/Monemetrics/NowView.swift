@@ -544,7 +544,7 @@ struct HourTypesSection: View {
             ForEach(kinds, id: \.self) { k in
                 row(k, day: today.first { $0.kind == k }, rules: rules, on: k == now)
             }
-            Text("Win rates: real bets since Dec 9, updated each midnight PT. Today: since midnight, after fees.")
+            Text("Win rates: real bets since Dec 9. A loss counts right away; wins are added each midnight PT. Today: since midnight, after fees.")
                 .font(.caption).foregroundStyle(Theme.muted).padding(.top, 8)
         }
         .padding(.horizontal, 20).padding(.top, 22).padding(.bottom, 16)
