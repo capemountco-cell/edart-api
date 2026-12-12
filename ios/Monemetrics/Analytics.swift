@@ -482,6 +482,10 @@ enum Analytics {
                     jc = x.cents
                     why = "Choppy hour from \(Format.pct2(x.minWidthPct)) width: a bit less sure"
                 }
+                if let h = b.high, w >= h.minWidthPct {
+                    jc = h.cents
+                    why = "Choppy hour from \(Format.pct2(h.minWidthPct)) width: small bet (lost money live)"
+                }
                 if let l = b.low, w < l.maxWidthPct {
                     jc = l.cents
                     why = "Choppy hour under \(Format.pct2(l.maxWidthPct)) width: small bet"

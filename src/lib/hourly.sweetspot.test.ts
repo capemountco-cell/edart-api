@@ -31,3 +31,17 @@ describe("Sweet spot: fixed $150, $50 until 3 wins after a loss (Dec 12, the own
     expect(comebackSmallCents(cfg, [loss, t("2026-12-12T17:45:00Z", 300), t("2026-12-12T18:45:00Z", 300), t("2026-12-12T19:45:00Z", 300)])).toBeNull();
   });
 });
+
+import { jumpyCentsNow } from "./hourly";
+describe("wide Choppy (1.0-1.2%) bets $1 (Dec 12, the owner)", () => {
+  it("bets $1 from 1.0% width during the test and after it; 0.8-1.0% keeps its bet", () => {
+    expect(jumpyCentsNow(cfg, [], 1.05)).toBe(100);
+    expect(jumpyCentsNow(cfg, [], 1.0)).toBe(100);
+    expect(jumpyCentsNow(cfg, [], 0.9)).toBe(35000);
+    const lost = [{ ticker: "KXBTCD-26DEC12X-T1", profitCents: -5000, openedAt: "2026-12-12T20:45:00Z" }];
+    expect(jumpyCentsNow(cfg, lost, 1.1)).toBe(100); // after the test ends too
+    expect(jumpyCentsNow(cfg, lost, 0.9)).toBe(5000);
+    const bad = hourlyFavConfig({ ...raw.hourlyFav, untilLoss: { ...raw.hourlyFav.untilLoss, jumpyBand: { ...raw.hourlyFav.untilLoss.jumpyBand, high: { minWidthPct: 1.3, cents: 100 } } } });
+    expect(bad).toBeNull();
+  });
+});

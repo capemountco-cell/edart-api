@@ -42,9 +42,10 @@ describe("bets grow with the balance once a type has 25 live bets", () => {
     expect(g.cents).toBe(75000); // 15% of $5,000
     // A small balance: the share is under the fixed $350, so the fixed amount stands.
     expect(growCents(live, 0.9, 35000, 92, 150000, trades, widths)?.cents).toBeNull();
-    // Never more than 3x the fixed amount: the wide part ($250) tops out at $750 even with a big balance.
-    // (Choppy's 0.8-1.0% and 1.0-1.2% bets share one record.)
-    expect(growCents(live, 1.1, 25000, 92, 5000000, trades, widths)?.cents).toBe(75000);
+    // Never more than 3x the fixed amount: $350 tops out at $1,050 with a big balance (below the hard cap).
+    expect(growCents(live, 0.9, 35000, 92, 5000000, trades, widths)?.cents).toBe(Math.min(105000, 100000));
+    // Dec 12: wide Choppy (1.0-1.2%) is $1 and never grows.
+    expect(growCents(live, 1.1, 100, 92, 5000000, trades, widths)).toBeNull();
   });
 
   test("one loss in 30 at 92% leaves no trusted edge: no growth", () => {
