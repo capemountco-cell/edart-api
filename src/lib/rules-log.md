@@ -765,3 +765,14 @@ shard back up to $1 from the crypto shard when it falls under 50c). Tests added.
 - Also checked, no change: selling early (stop at 80/70/60/50/40/30c, or under 50/70c with 5/3/2/1 min left) never beat
   holding by more than 0.35c per $1, and stop-losses sold 6-50 winners; "price rose before the buy" won more (5 of 104 lost
   vs 12 of 157) but p 0.45 and reversed in Sweet spot and Wild: luck.
+
+## Dec 12 ~9:55 AM PT: bets as a share of the balance; safety stop restarted (owner)
+
+- The 8:45 AM Sweet spot loss ($340.96) was 69% of the account and tripped the 60% safety stop (no buy at 9:45). The owner:
+  "Restart it with bets as a share of the balance".
+- rules.json hourlyFav.untilLoss.balanceShare { sweetSpot 0.2, sweetSpotComeback 0.07, still 0.1, mild 0.1, choppy 0.1,
+  wild 0.1 }: after every other sizing rule, no bet costs more than that share of the cash (balanceShareOf). The fixed
+  amounts ($150 Sweet spot, $50 after a loss, $350 Choppy 0.8-1.0%, ...) stay as upper limits; $1 bets stay $1.
+  At about $150: Sweet spot ~$30, ~$10 after a loss until 3 wins in a row, the rest ~$15.
+- drawdownStop.since 2026-12-04T22:40Z -> 2026-12-12T17:50Z: the stop counts from now (the owner said so); 60% and 7
+  days unchanged.

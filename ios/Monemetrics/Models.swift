@@ -192,6 +192,17 @@ struct Rules: Codable, Equatable {
     var calmRaise: CalmRaise? = nil
     /// Dec 12: Sweet spot hours bet a fixed amount, and comebackCents after a loss until the comeback's wins.
     var sweetSpot: SweetSpot? = nil
+    /// Dec 12: no bet costs more than this share of the cash, by hour type (the bot's balanceShare).
+    var balanceShare: BalanceShare? = nil
+}
+
+struct BalanceShare: Codable, Equatable {
+    var sweetSpot: Double
+    var sweetSpotComeback: Double
+    var still: Double
+    var mild: Double
+    var choppy: Double
+    var wild: Double
 }
 
 struct SweetSpot: Codable, Equatable {

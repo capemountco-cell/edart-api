@@ -287,6 +287,21 @@ export function dailyCapCents(cfg: HourlyFav, trades: { ticker: string; profitCe
  * comeback.since, oldest first: a loss, or dailyWins wins in a Pacific day while betting full, switches to small bets;
  * after the 10-win switch a loss must come first; in small mode `wins` wins in a row switch back to full. Returns the
  * small bet in cents while in small mode, else null. */
+/** Dec 12: the most a bet may cost as a share of the cash, by hour type (cfg.untilLoss.balanceShare), or null when unset.
+ * Sweet spot uses sweetSpotComeback while the comeback runs after a loss. An unreadable width counts as Wild. */
+export function balanceShareOf(cfg: HourlyFav, jumpy: boolean, widthPct: number | null, trades: { ticker: string; profitCents: number; openedAt: string }[]): { share: number; kind: string } | null {
+  const b = cfg.untilLoss?.balanceShare;
+  if (!b) return null;
+  const u = cfg.untilLoss!;
+  if (!jumpy) {
+    if (sweetSpotOf(cfg, jumpy, widthPct)) return comebackSmallCents(cfg, trades) !== null ? { share: b.sweetSpotComeback, kind: "Sweet spot after a loss" } : { share: b.sweetSpot, kind: "Sweet spot" };
+    return { share: b.still, kind: "Still" };
+  }
+  if (widthPct !== null && u.nearCalm && widthPct >= u.nearCalm.minWidthPct && widthPct < u.nearCalm.maxWidthPct) return { share: b.mild, kind: "Mild" };
+  if (widthPct !== null && u.jumpyBand && widthPct >= u.jumpyBand.minWidthPct && widthPct < u.jumpyBand.maxWidthPct) return { share: b.choppy, kind: "Choppy" };
+  return { share: b.wild, kind: "Wild" };
+}
+
 /** Dec 12: the Sweet spot rule (cfg.untilLoss.sweetSpot) when this is a Sweet spot hour (calm, width in the calm-raise
  * band), else null. */
 export function sweetSpotOf(cfg: HourlyFav, jumpy: boolean, widthPct: number | null): { cents: number; comebackCents: number } | null {
@@ -750,6 +765,15 @@ export async function hourlyFavStep(
     }
   } else if (tapped) {
     mood += `, owner raise tap ignored (${comebackSmallCents(cfg, ctx.trades) !== null ? "comeback after a loss" : "only calm hours can be raised"})`;
+  }
+  // Dec 12 (the owner: "Restart it with bets as a share of the balance"): the last word on size, after every rule above.
+  const bs = balanceShareOf(cfg, jumpy, widthPct, ctx.trades);
+  if (bs) {
+    const cap = Math.floor(ctx.balanceCents * bs.share);
+    if (betCents > cap) {
+      betCents = cap;
+      mood += `, ${Math.round(bs.share * 100)}% of the balance (${bs.kind}): ${Math.round(betCents) / 100} dollar bet`;
+    }
   }
   // Dec 11 (the owner: "Yes"): fair value and the live price right before the buy (cfg.preBuy; watch mode only logs them).
   if (cfg.preBuy) {

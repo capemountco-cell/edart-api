@@ -456,8 +456,28 @@ enum Analytics {
         return !trades.contains { isMoneyMaker($0, series: rules.series) && $0.openedAt >= j.since && !$0.won }
     }
 
-    /// The bet the bot would place this hour (mirrors src/lib/hourly.ts sizing).
+    /// The bet the bot would place this hour, capped at the type's share of the balance (Dec 12, src/lib/hourly.ts balanceShareOf).
     static func nextBet(_ trades: [Trade], rules: Rules, balanceCents: Double, widthPct: Double?) -> NextBet {
+        var b = nextBetBeforeShare(trades, rules: rules, balanceCents: balanceCents, widthPct: widthPct)
+        guard let s = rules.balanceShare else { return b }
+        let share: Double
+        switch hourKind(widthPct: widthPct, rules: rules) {
+        case .calmBest: share = comebackWins(trades, rules: rules) != nil ? s.sweetSpotComeback : s.sweetSpot
+        case .calm: share = s.still
+        case .nearCalm: share = s.mild
+        case .band: share = s.choppy
+        default: share = s.wild
+        }
+        let cap = (balanceCents * share).rounded(.down)
+        if b.cents > cap {
+            b.cents = cap
+            b.reason += " · \(Int((share * 100).rounded()))% of the balance"
+        }
+        return b
+    }
+
+    /// The bet before the share-of-balance cap (mirrors src/lib/hourly.ts sizing).
+    static func nextBetBeforeShare(_ trades: [Trade], rules: Rules, balanceCents: Double, widthPct: Double?) -> NextBet {
         let share = (balanceCents * rules.fraction).rounded(.down)
         let calm = widthPct.map { $0 < rules.calmMaxWidthPct } ?? false
         // Dec 10: the comeback ($1 after a loss) applies to jumpy hours; Still keeps its bet (Sweet spot: see below, Dec 12).
