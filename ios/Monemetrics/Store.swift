@@ -66,7 +66,14 @@ final class AppModel {
     var botWarning: String? {
         if let e = lastError, e.hasPrefix("The bot hasn't answered") { return e }
         guard let f = feed, let b = f.bot else { return nil }
-        return BotStatus.warning(quiet: b.quiet(generatedAt: f.generatedAt, now: now), backupRunning: b.backupRunning ?? false)
+        return BotStatus.warning(quiet: b.quiet(generatedAt: f.generatedAt), backupRunning: b.backupRunning ?? false)
+    }
+
+    /// Dec 12: the phone hasn't reached the server for 3+ minutes. That is not the bot going quiet (the bot runs on the
+    /// server whether or not the phone is online), so it is said as such, and never as a "Bot is quiet" notification.
+    var offlineNote: String? {
+        guard lastError != nil, botWarning == nil, let f = feed, now.timeIntervalSince(f.generatedAt) >= 180 else { return nil }
+        return "This phone hasn't reached the server since \(Format.time(f.generatedAt)). The bot keeps betting on its own; this only means the app can't see it."
     }
 
     func autoRefresh() async {

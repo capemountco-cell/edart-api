@@ -30,6 +30,8 @@ struct NowView: View {
                 } else {
                     if let w = model.botWarning {
                         BotQuietBar(text: w).padding(.horizontal, 16).padding(.top, 12)
+                    } else if let o = model.offlineNote {
+                        BotQuietBar(text: o).padding(.horizontal, 16).padding(.top, 12)
                     }
                     hero
                     SectionBand()
