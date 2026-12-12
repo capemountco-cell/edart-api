@@ -390,6 +390,7 @@ enum Analytics {
         switch kind {
         case .calm: return rules.calmFixedCents ?? min(rules.maxCents, 5000)
         case .calmBest:
+            if let s = rules.sweetSpot { return min(s.cents, 35000) }
             let normal = rules.calmFixedCents ?? min(rules.maxCents, 5000)
             guard let r = rules.calmRaise, let b = balanceCents else { return normal }
             return max(normal, min((b * r.share()).rounded(.down), 100000, b.rounded(.down)))
@@ -459,7 +460,7 @@ enum Analytics {
     static func nextBet(_ trades: [Trade], rules: Rules, balanceCents: Double, widthPct: Double?) -> NextBet {
         let share = (balanceCents * rules.fraction).rounded(.down)
         let calm = widthPct.map { $0 < rules.calmMaxWidthPct } ?? false
-        // Dec 10: the comeback ($1 after a loss) applies to jumpy hours only; Still and Sweet spot keep their bet.
+        // Dec 10: the comeback ($1 after a loss) applies to jumpy hours; Still keeps its bet (Sweet spot: see below, Dec 12).
         if !calm, let w = comebackWins(trades, rules: rules), let c = rules.comeback {
             return NextBet(cents: min(c.smallCents, balanceCents.rounded(.down)), mood: .comeback,
                            reason: "After a loss: small bets until \(c.wins) wins in a row (\(w) of \(c.wins))")
@@ -502,6 +503,14 @@ enum Analytics {
             // Dec 10 2:30 AM PT: the bot's jumpy bets are fixed (jumpyFixed): jc even above the 25% share, hard cap $300
             // (src/lib/hourly.ts). The widget showed $125 (the share) for a $300 Choppy hour.
             return NextBet(cents: min(jc, 30000, balanceCents.rounded(.down)), mood: .jumpy, reason: why)
+        }
+        // Dec 12 (the owner): Sweet spot bets a fixed amount, and the smaller comeback bet after a loss until 3 wins in a row.
+        if hourKind(widthPct: widthPct, rules: rules) == .calmBest, let s = rules.sweetSpot {
+            if let w = comebackWins(trades, rules: rules), let c = rules.comeback {
+                return NextBet(cents: min(s.comebackCents, balanceCents.rounded(.down)), mood: .comeback,
+                               reason: "Sweet spot after a loss: \(Format.stake(s.comebackCents)) until \(c.wins) wins in a row (\(w) of \(c.wins))")
+            }
+            return NextBet(cents: min(s.cents, 35000, balanceCents.rounded(.down)), mood: .calm, reason: "Sweet spot hour: fixed \(Format.stake(s.cents)) bet")
         }
         if hourKind(widthPct: widthPct, rules: rules) == .calmBest, let r = rules.calmRaise, comebackWins(trades, rules: rules) == nil,
            let c = betCents(for: .calmBest, rules: rules, balanceCents: balanceCents), c > (rules.calmFixedCents ?? 0) {

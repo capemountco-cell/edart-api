@@ -606,6 +606,8 @@ Deno.serve(async (req) => {
         low: u.jumpyBand.low ?? null } : null,
       nearCalm: u.nearCalm ? { minWidthPct: u.nearCalm.minWidthPct, maxWidthPct: u.nearCalm.maxWidthPct,
         cents: untilLossCents(u.nearCalm.cents, u.nearCalm.test, allTrades, widths, u.nearCalm.minWidthPct, u.nearCalm.maxWidthPct, hf.series ?? "KXBTCD") } : null,
+      // Dec 12: Sweet spot hours bet sweetSpot.cents, comebackCents after a loss until 3 wins (src/lib/hourly.ts sweetSpotOf).
+      sweetSpot: u.sweetSpot ? { cents: u.sweetSpot.cents, comebackCents: u.sweetSpot.comebackCents } : null,
       calmRaise: calmRaiseNow(u.calmRaise, act.history?.trades ?? [], widths, hf.series ?? "KXBTCD"),
     },
     kindRates: kindRates(allTrades, widths, u, hf.calm?.maxWidthPct ?? 0.55, hf.series ?? "KXBTCD"),

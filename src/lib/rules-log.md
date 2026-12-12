@@ -739,3 +739,18 @@ shard back up to $1 from the crypto shard when it falls under 50c). Tests added.
   0.4 -> 0.6 (no new buys once trading is 60% below its best point in 7 days, counted since Dec 4 2:40 PM PT).
 - With the calm raise (~47% of about $500 at 93c), one lost raised bet no longer stops betting; after a loss the $1 comeback
   keeps the next bets small. The $5 floor is unchanged.
+
+## Dec 12 ~9:30 AM PT: Sweet spot $150 fixed, $50 comeback after a loss (owner)
+
+- Why: the 8:45 AM Sweet spot bet (YES above $48,000 at 94c, $340.96) lost; Bitcoin crossed under the strike at 8:49 and
+  closed near $47,930. Sweet spot had kept its $350 bet after a loss since Dec 10. Since the $350 bet started (Dec 11
+  2:45 PM PT) Sweet spot won 9 of 10: +$247 against -$341. Record since Nov 30: 31 of 34 won, 1 lost, 2 too close to call
+  from the bot's own price log (about 97%; break-even about 93% at ~93c). One loss costs about 13 wins at any size.
+- The owner: "Apply the 3-wins-after-a-loss rule to Sweet spot hours again", a fixed size they are comfortable losing
+  ($150 suggested), and $50 instead of $1 during the 3 recovery wins. Streak rule declined (streaks don't predict: Dec 9
+  runs test above).
+- rules.json hourlyFav.untilLoss.sweetSpot { cents 15000, comebackCents 5000 }. hourlyFavStep: a Sweet spot hour (calm,
+  width 0.40-0.55%) bets $150 (hard cap $350); no calm raise in the band. After any money-maker loss (comeback rule), Sweet
+  spot bets $50 until 3 wins in a row. The 8:45 AM loss starts this now.
+- Unchanged: Still (calm under 0.40%) $350 and keeps it after a loss; jumpy hours' $1 comeback; Mild, Choppy, Wild sizes;
+  owner Raise tap in Still hours; pre-buy checks (watch only); 60% safety stop; $5 floor.
