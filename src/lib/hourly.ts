@@ -287,6 +287,21 @@ export function dailyCapCents(cfg: HourlyFav, trades: { ticker: string; profitCe
  * comeback.since, oldest first: a loss, or dailyWins wins in a Pacific day while betting full, switches to small bets;
  * after the 10-win switch a loss must come first; in small mode `wins` wins in a row switch back to full. Returns the
  * small bet in cents while in small mode, else null. */
+/** Dec 12: the hard cap on a boosted bet ($350), whatever the balance. */
+export const BOOST_HARD_CAP_CENTS = 35000;
+
+/** Dec 12: the boosted share (cfg.untilLoss.balanceShare.boost) for this hour, or null: only before `until`, only Sweet spot
+ * and Wild hours with a readable width, and never while the comeback (small bets after a loss) runs. */
+export function boostShareOf(cfg: HourlyFav, jumpy: boolean, widthPct: number | null, trades: { ticker: string; profitCents: number; openedAt: string }[], nowMs: number): { share: number; kind: string } | null {
+  const bo = cfg.untilLoss?.balanceShare?.boost;
+  if (!bo || !(nowMs < Date.parse(bo.until)) || widthPct === null) return null;
+  const bs = balanceShareOf(cfg, jumpy, widthPct, trades);
+  if (!bs || comebackSmallCents(cfg, trades) !== null) return null;
+  if (bs.kind === "Sweet spot") return { share: bo.sweetSpot, kind: "Sweet spot" };
+  if (bs.kind === "Wild") return { share: bo.wild, kind: "Wild" };
+  return null;
+}
+
 /** Dec 12: the most a bet may cost as a share of the cash, by hour type (cfg.untilLoss.balanceShare), or null when unset.
  * Sweet spot uses sweetSpotComeback while the comeback runs after a loss. An unreadable width counts as Wild. */
 export function balanceShareOf(cfg: HourlyFav, jumpy: boolean, widthPct: number | null, trades: { ticker: string; profitCents: number; openedAt: string }[]): { share: number; kind: string } | null {
@@ -727,9 +742,11 @@ export async function hourlyFavStep(
   // Dec 6 5:35 PM PT (the owner: "no more than $10 in a jumpy hour right after Bitcoin jumped 0.5% or more toward our
   // side"): 31-day replay, jumpy hours after a 0.5%+ last-hour move toward the side lost 11.7% (60 bets, -6c per $1, both
   // halves) vs 6.1% against it; the Dec 6 4:45 PM $50 loss came right after a +1.4% hour.
+  let chased = false;
   if (cfg.untilLoss?.jumpyChase && jumpy) {
     const mv = await btcLastHourMovePct(closeSec);
     const cap = jumpyChaseCap(cfg, jumpy, pick.side, mv);
+    if (cap !== null) chased = true;
     if (cap !== null && betCents > cap) {
       betCents = Math.min(cap, Math.floor(ctx.balanceCents));
       mood += `, jumpy hour after a ${mv === null ? "unknown" : mv.toFixed(2) + "%"} last-hour move: capped`;
@@ -768,7 +785,12 @@ export async function hourlyFavStep(
   }
   // Dec 12 (the owner: "Restart it with bets as a share of the balance"): the last word on size, after every rule above.
   const bs = balanceShareOf(cfg, jumpy, widthPct, ctx.trades);
-  if (bs) {
+  // Dec 12 (the owner: "for the next two days risk 50% of the balance", Sweet spot + Wild, after-a-loss pause kept).
+  const boost = boostShareOf(cfg, jumpy, widthPct, ctx.trades, nowMs);
+  if (boost !== null && !chased) {
+    betCents = Math.min(Math.floor(ctx.balanceCents * boost.share), BOOST_HARD_CAP_CENTS);
+    mood += `, boost until ${cfg.untilLoss!.balanceShare!.boost!.until}: ${Math.round(boost.share * 100)}% of the balance (${boost.kind}): ${Math.round(betCents) / 100} dollar bet`;
+  } else if (bs) {
     const cap = Math.floor(ctx.balanceCents * bs.share);
     if (betCents > cap) {
       betCents = cap;
