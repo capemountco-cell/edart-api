@@ -287,6 +287,14 @@ export function dailyCapCents(cfg: HourlyFav, trades: { ticker: string; profitCe
  * comeback.since, oldest first: a loss, or dailyWins wins in a Pacific day while betting full, switches to small bets;
  * after the 10-win switch a loss must come first; in small mode `wins` wins in a row switch back to full. Returns the
  * small bet in cents while in small mode, else null. */
+/** Dec 12: the Sweet spot rule (cfg.untilLoss.sweetSpot) when this is a Sweet spot hour (calm, width in the calm-raise
+ * band), else null. */
+export function sweetSpotOf(cfg: HourlyFav, jumpy: boolean, widthPct: number | null): { cents: number; comebackCents: number } | null {
+  const ss = cfg.untilLoss?.sweetSpot, cr = cfg.untilLoss?.calmRaise;
+  if (!ss || !cr || jumpy || !cfg.calm || widthPct === null) return null;
+  return widthPct >= cr.minWidthPct && widthPct < cr.maxWidthPct ? ss : null;
+}
+
 export function comebackSmallCents(cfg: HourlyFav, trades: { ticker: string; profitCents: number; openedAt: string }[]): number | null {
   const u = cfg.untilLoss;
   const c = u?.comeback;
@@ -641,6 +649,12 @@ export async function hourlyFavStep(
       betCents = Math.min(cf.cents, 35000, Math.floor(ctx.balanceCents)); // hard cap $350 (Dec 9 3:10 PM PT, owner; was $200)
       mood += `, calm hour: fixed ${Math.round(betCents / 100)} dollar bet`;
     }
+    // Dec 12 (the owner, after the 8:45 AM $341 Sweet spot loss): a Sweet spot hour bets sweetSpot.cents, not the calm bet.
+    const ss = sweetSpotOf(cfg, jumpy, widthPct);
+    if (ss) {
+      betCents = Math.min(ss.cents, 35000, Math.floor(ctx.balanceCents));
+      mood += `, Sweet spot: fixed ${Math.round(betCents) / 100} dollar bet`;
+    }
     const small = streakCapCents(cfg, ctx.trades);
     if (small !== null) {
       betCents = small;
@@ -651,9 +665,10 @@ export async function hourlyFavStep(
       betCents = Math.min(daily, Math.floor(ctx.balanceCents));
       mood += `, ${cfg.untilLoss!.dailyWins} wins today: small bet until midnight PT`;
     }
-    // Dec 10 PM PT (the owner: "let's change this so it doesn't"): the comeback ($1 after a loss) now applies to jumpy hours
-    // only; Still and Sweet spot hours keep their calm bet after a loss. The safety stop and the floor still apply.
-    const back = jumpy ? comebackSmallCents(cfg, ctx.trades) : null;
+    // Dec 10 PM PT (the owner: "let's change this so it doesn't"): the comeback ($1 after a loss) applies to jumpy hours;
+    // Still hours keep their calm bet after a loss. Dec 12 (the owner): Sweet spot hours take the comeback again, at
+    // sweetSpot.comebackCents ($50) instead of $1. The safety stop and the floor still apply.
+    const back = jumpy ? comebackSmallCents(cfg, ctx.trades) : ss && comebackSmallCents(cfg, ctx.trades) !== null ? ss.comebackCents : null;
     if (back !== null) {
       betCents = Math.min(back, Math.floor(ctx.balanceCents));
       mood += `, comeback: small bet until ${cfg.untilLoss!.comeback!.wins} wins in a row after a loss`;
@@ -714,7 +729,9 @@ export async function hourlyFavStep(
   const tapped = ownerRaiseTapped(closeSec, ctx.override);
   if (cr && cfg.calm && !jumpy && widthPct !== null && comebackSmallCents(cfg, ctx.trades) === null) {
     const inBand = widthPct >= cr.minWidthPct && widthPct < cr.maxWidthPct;
-    if (inBand || (tapped && widthPct < cr.minWidthPct)) {
+    if (inBand && cfg.untilLoss?.sweetSpot) {
+      mood += ", Sweet spot: fixed bet, no calm raise";
+    } else if (inBand || (tapped && widthPct < cr.minWidthPct)) {
       const r = calmRaiseShare(cfg, price, ctx.trades, ctx.widths ?? null)!;
       const raised = Math.min(Math.floor(ctx.balanceCents * r.share), CALM_RAISE_HARD_CAP_CENTS, Math.floor(ctx.balanceCents));
       const how = inBand ? "calm raise" : "calm raise (owner tap)";
