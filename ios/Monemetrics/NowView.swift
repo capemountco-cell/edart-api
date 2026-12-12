@@ -526,79 +526,86 @@ struct JourneySection: View {
     }
 }
 
-/// The five hour types, calmest first: range and win rate, the bet, today's result and the raise rule in words.
+/// The five hour types, today only (Dec 11 PM PT, the owner: "Shouldn't say since Dec 9 it's always 24 hour day, today's
+/// data & don't say today it's just understood it's today. Also simplify this ... Needs %"). Each row: name, bet size,
+/// today's win % with wins of bets, and today's profit. The next bet's type is first and the only one outlined.
 struct HourTypesSection: View {
     @Binding var tab: AppTab
     @Environment(AppModel.self) private var model
 
     var body: some View {
         let rules = model.feed?.rules
-        let kinds = Analytics.byWinRate(Analytics.listedKinds(rules), model.feed?.kindRates)
         let today = model.kindsToday
-        let now = model.hourKindNow.map { $0 == .none ? Analytics.HourKind.other : $0 }
+        let next = model.hourKindNow.map { $0 == .none ? Analytics.HourKind.other : $0 }
+        let kinds = Self.order(Analytics.listedKinds(rules), today: today, next: next)
         VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                SectionTitle(text: "Hour types")
-                Spacer()
-                Text("highest win % first").font(.footnote).foregroundStyle(Theme.muted)
-            }
+            SectionTitle(text: "Hour types")
+            Text("Win % · bet size · profit").font(.footnote).foregroundStyle(Theme.muted).padding(.bottom, 4)
             ForEach(kinds, id: \.self) { k in
-                row(k, day: today.first { $0.kind == k }, rules: rules, on: k == now)
+                row(k, day: today.first { $0.kind == k }, rules: rules, next: k == next)
             }
-            Text("Win %: every real bet since Dec 9, not just today. A loss counts right away; wins are added each midnight PT. Today: since midnight PT, after fees.")
-                .font(.caption).foregroundStyle(Theme.muted).padding(.top, 8)
         }
         .padding(.horizontal, 20).padding(.top, 22).padding(.bottom, 16)
     }
 
-    private func row(_ k: Analytics.HourKind, day d: Analytics.KindDay?, rules: Rules?, on: Bool) -> some View {
-        let bets = d?.bets ?? 0
-        let adv = model.raiseAdvice(k)
-        // Dec 11 (the owner: "we didn't have 29 bets today or did we?"): say which numbers are the whole record and which are today.
-        let record = Analytics.rateText(k, model.feed?.kindRates)
-        let rate = " · " + (record == "No record yet" ? record : "since Dec 9: " + record)
-        let todayText = bets == 0 ? "Today: no bets yet" : "Today: \(Format.money(d?.profitCents ?? 0)) · \(d?.wins ?? 0) of \(bets)"
-        let raise: (String, Color) = {
-            switch adv?.label {
-            case "Auto":
-                let share = rules?.calmRaise.map { Int(($0.share() * 100).rounded()) } ?? 0
-                return ("Raises on its own · \(share)% of balance", Theme.upText)
-            case "Tap": return ("Raise with a tap", Theme.tapBlue)
-            default: return ("No raise", Theme.muted)
+    /// The next bet's type first, then the best win % today (more bets first on a tie), types with no bets today last.
+    static func order(_ kinds: [Analytics.HourKind], today: [Analytics.KindDay], next: Analytics.HourKind?) -> [Analytics.HourKind] {
+        func day(_ k: Analytics.HourKind) -> Analytics.KindDay? { today.first { $0.kind == k && $0.bets > 0 } }
+        return kinds.enumerated().sorted { x, y in
+            if (x.element == next) != (y.element == next) { return x.element == next }
+            let a = day(x.element), b = day(y.element)
+            if (a != nil) != (b != nil) { return a != nil }
+            if let a, let b {
+                let pa = Double(a.wins) / Double(a.bets), pb = Double(b.wins) / Double(b.bets)
+                if pa != pb { return pa > pb }
+                if a.bets != b.bets { return a.bets > b.bets }
             }
-        }()
+            return x.offset < y.offset
+        }.map(\.element)
+    }
+
+    private func row(_ k: Analytics.HourKind, day d: Analytics.KindDay?, rules: Rules?, next: Bool) -> some View {
+        let bets = d?.bets ?? 0
+        let wins = d?.wins ?? 0
+        let pct = bets > 0 ? Int((Double(wins) / Double(bets) * 100).rounded()) : 0
+        let profit = d?.profitCents ?? 0
         return Button { tab = .bets } label: {
-            HStack(alignment: .top, spacing: 12) {
-                KindDot(kind: k).padding(.top, 5)
+            HStack(alignment: .center, spacing: 12) {
+                KindDot(kind: k)
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 8) {
                         Text(k.name).font(.headline).foregroundStyle(Theme.text)
-                        if on {
-                            Text("NOW").font(.caption2.weight(.heavy)).tracking(0.6).foregroundStyle(.black)
+                        if next {
+                            Text("NEXT BET").font(.caption2.weight(.heavy)).tracking(0.6).foregroundStyle(.black)
                                 .padding(.horizontal, 7).padding(.vertical, 3)
                                 .background(Theme.nowRing, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                         }
                     }
-                    Text(k.range(rules) + rate).font(.footnote).foregroundStyle(Theme.muted)
-                    Text(raise.0).font(.footnote.weight(.semibold)).foregroundStyle(raise.1)
+                    if bets == 0 {
+                        Text("No bets yet").font(.footnote).foregroundStyle(Theme.muted)
+                    } else {
+                        (Text("\(pct)%").fontWeight(.bold).foregroundColor(Theme.text)
+                         + Text(" won · \(wins) of \(bets)").foregroundColor(Theme.muted))
+                            .font(.footnote).monospacedDigit()
+                    }
                 }
                 Spacer(minLength: 8)
                 VStack(alignment: .trailing, spacing: 3) {
                     Text(rules.flatMap { Analytics.betCents(for: k, rules: $0, balanceCents: model.feed?.balanceCents) }.map(Format.stake) ?? "—")
                         .font(.headline).monospacedDigit().foregroundStyle(Theme.text)
-                    Text(todayText).font(.footnote.weight(.semibold)).monospacedDigit()
-                        .foregroundStyle(bets == 0 ? Theme.muted : Theme.moneyText(d?.profitCents ?? 0))
+                    Text(bets == 0 ? "–" : Format.money(profit)).font(.footnote.weight(.semibold)).monospacedDigit()
+                        .foregroundStyle(bets == 0 ? Theme.muted : Theme.moneyText(profit))
                 }
             }
             .padding(.horizontal, 12).padding(.vertical, 14)
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(on ? Theme.nowRing : .clear, lineWidth: 1.5))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(next ? Theme.nowRing : .clear, lineWidth: 1.5))
             .padding(.horizontal, -12)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
-        .accessibilityValue(on ? "This hour" : "")
-        .accessibilityHint(adv?.reason ?? "")
+        .accessibilityValue(next ? "Next bet's type" : "")
+        .accessibilityHint(model.raiseAdvice(k)?.reason ?? "")
     }
 }
 
