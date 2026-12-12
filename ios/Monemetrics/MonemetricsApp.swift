@@ -28,7 +28,7 @@ struct RootView: View {
             switch tab {
             case .overview: NowView(tab: $tab)
             case .bets: BetsView()
-            case .cashOut: CashOutView()
+            case .paper: PaperView()
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

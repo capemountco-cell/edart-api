@@ -566,4 +566,33 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(WhenStrip.readout(kind: .band, label: "Low confidence", hour: 21, n: 3, days: 7).line, "That hour was a low-confidence hour on 3 of the last 7 days.")
         XCTAssertEqual(WhenStrip.nextLine(rows: rows, hour: 21, days: 7)?.key, "Low confidence")
     }
+
+    // MARK: Paper trading (Dec 11)
+
+    func testPaperTradingReplaysRealBetsAtPaperSizes() {
+        func bet(_ hour: String, _ cost: Double, _ profit: Double, part: String = "T46999.99") -> Trade {
+            let o = d("2026-12-11T\(hour):45:10Z")
+            return Trade(ticker: "KXBTCD-26DEC11\(hour)-\(part)", side: "down", contracts: cost / 93, boughtAtCents: 93, costCents: cost,
+                         profitCents: profit, openedAt: o, closedAt: o.addingTimeInterval(16 * 60), how: profit > 0 ? "settled-won" : "settled-lost")
+        }
+        let trades = [
+            bet("16", 35_000, 2_400),               // real $350 won $24 -> paper $1,000 wins about $68.57
+            bet("17", 12_500, 900),                 // a $250 bet in two fills: $125 + $125 -> one $500 paper bet
+            bet("17", 12_500, 900, part: "T47099.99"),
+            bet("18", 1_000, -1_000),               // real $10 lost -> paper $10 lost
+            Trade(ticker: "KXETHD-26DEC1118-T3000", side: "up", contracts: 1, boughtAtCents: 50, costCents: 50, profitCents: 50,
+                  openedAt: d("2026-12-11T18:00:00Z"), closedAt: d("2026-12-11T18:10:00Z"), how: "settled-won"),
+        ]
+        let run = Analytics.paperRun(trades, series: "KXBTCD", since: d("2026-12-11T08:00:00Z"), settings: PaperSettings())
+        XCTAssertEqual(run.bets.map(\.paperCents), [100_000, 50_000, 1_000])
+        XCTAssertEqual(run.bets[0].profitCents, 2_400 * 100_000 / 35_000, accuracy: 0.01)
+        XCTAssertEqual(run.bets[1].profitCents, 1_800 * 50_000 / 25_000, accuracy: 0.01)
+        XCTAssertEqual(run.bets[2].profitCents, -1_000, accuracy: 0.01)
+        XCTAssertEqual(run.wins, 2)
+        XCTAssertEqual(run.endCents, 300_000 + 6_857.14 + 3_600 - 1_000, accuracy: 0.02)
+        XCTAssertEqual(run.points(from: d("2026-12-11T08:00:00Z")).count, 4)
+        // A paper bet never costs more than the paper balance.
+        var tiny = PaperSettings(); tiny.startCents = 20_000
+        XCTAssertEqual(Analytics.paperRun(trades, series: "KXBTCD", since: d("2026-12-11T08:00:00Z"), settings: tiny).bets.first?.paperCents, 20_000)
+    }
 }

@@ -615,3 +615,74 @@ extension Analytics {
         return t
     }
 }
+
+// MARK: Paper trading
+
+/// Dec 11 (the owner: "in its place have paper trading ... where we can change the amounts and simulate how much we'd be
+/// up ... same time of day ... same trade. Let's start it off with a $3,000 balance and bet $1,000 where we bet $300 or
+/// $350 now and $500 where we bet $200 now"): every real money-maker bet replayed at the same time, line, price and result,
+/// only at a paper size. Real bets of bigFromCents or more bet bigCents on paper, real bets of midFromCents or more bet
+/// midCents, smaller ones keep their real size. Profit (after fees) scales with the size; a bet never costs more than the
+/// paper balance.
+struct PaperSettings: Codable, Equatable {
+    var startCents: Double = 300_000
+    var bigCents: Double = 100_000
+    var midCents: Double = 50_000
+    var bigFromCents: Double = 29_500
+    var midFromCents: Double = 15_000
+}
+
+extension Analytics {
+    struct PaperBet: Equatable, Identifiable {
+        var closeTime: Date
+        var realCents: Double
+        var paperCents: Double
+        var profitCents: Double
+        var id: Date { closeTime }
+        var won: Bool { profitCents > 0 }
+    }
+
+    struct PaperRun: Equatable {
+        var startCents: Double
+        var bets: [PaperBet] = []
+        var endCents: Double { startCents + profitCents }
+        var profitCents: Double { bets.reduce(0) { $0 + $1.profitCents } }
+        var wins: Int { bets.filter(\.won).count }
+        /// The paper balance after each bet, starting point first.
+        func points(from start: Date) -> [Point] {
+            var out = [Point(date: start, cents: startCents)]
+            var b = startCents
+            for x in bets { b += x.profitCents; out.append(Point(date: x.closeTime, cents: b)) }
+            return out
+        }
+    }
+
+    /// The paper size for a real bet of `realCents`.
+    static func paperSize(realCents: Double, _ s: PaperSettings) -> Double {
+        if realCents >= s.bigFromCents { return s.bigCents }
+        if realCents >= s.midFromCents { return s.midCents }
+        return realCents
+    }
+
+    /// Real money-maker bets closed since `start`, one per hour (all fills of an hour together), replayed at paper sizes.
+    static func paperRun(_ trades: [Trade], series: String, since start: Date, settings s: PaperSettings) -> PaperRun {
+        var byHour: [String: (close: Date, cost: Double, profit: Double)] = [:]
+        for t in trades where isMoneyMaker(t, series: series) && t.closedAt >= start {
+            let ev = t.ticker.components(separatedBy: "-T").first ?? t.ticker
+            var e = byHour[ev] ?? (close: t.closedAt, cost: 0, profit: 0)
+            e.close = max(e.close, t.closedAt)
+            e.cost += t.costCents
+            e.profit += t.profitCents
+            byHour[ev] = e
+        }
+        var run = PaperRun(startCents: s.startCents)
+        var balance = s.startCents
+        for e in byHour.values.sorted(by: { $0.close < $1.close }) where e.cost > 0 {
+            let size = min(paperSize(realCents: e.cost, s), max(balance, 0))
+            let profit = size > 0 ? e.profit * size / e.cost : 0
+            balance += profit
+            run.bets.append(PaperBet(closeTime: e.close, realCents: e.cost, paperCents: size, profitCents: profit))
+        }
+        return run
+    }
+}
