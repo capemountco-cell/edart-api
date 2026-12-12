@@ -468,10 +468,11 @@ enum Analytics {
         case .band: share = s.choppy
         default: share = s.wild
         }
-        // Dec 12: the 2-day boost (src/lib/hourly.ts boostShareOf): exactly the share, hard cap $350, never during the pause.
-        if let bo = s.boost, Date() < bo.until, widthPct != nil, comebackWins(trades, rules: rules) == nil {
+        // Dec 12: the 2-day boost (src/lib/hourly.ts boostShareOf): exactly the share, hard cap $350, Wild never during the pause.
+        // Sweet spot keeps the boost during the pause too (Dec 12 ~2:50 PM PT, the owner).
+        if let bo = s.boost, Date() < bo.until, widthPct != nil {
             let kind = hourKind(widthPct: widthPct, rules: rules)
-            if kind == .calmBest || kind == .other {
+            if kind == .calmBest || (kind == .other && comebackWins(trades, rules: rules) == nil) {
                 let f = kind == .calmBest ? bo.sweetSpot : bo.wild
                 b.cents = min((balanceCents * f).rounded(.down), 35000)
                 b.reason = "\(kind == .calmBest ? "Sweet spot" : "Wild") boost: \(Int((f * 100).rounded()))% of the balance until \(Format.time(bo.until))"

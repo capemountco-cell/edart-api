@@ -788,3 +788,12 @@ shard back up to $1 from the crypto shard when it falls under 50c). Tests added.
   wins in a row) runs or the jumpy-chase cap applies. Last boosted buy: Monday Dec 14 12:45 PM PT.
 - Unchanged: Still, Mild, Choppy 0.8-1.0% at 10%; Choppy 0.7-0.8% and 1.0-1.2% $1; the 60% safety stop (two losses
   close together at 50% would trip it); $5 floor.
+
+## Dec 12 ~2:50 PM PT: Sweet spot keeps the 50% boost after a loss (owner)
+
+- The owner, seeing a $11.03 Sweet spot bet (7%, the after-a-loss pause): "I wanted a larger bet need to be at $400-$450
+  balance asap ... weekends now prove sweet spot is most active Sat and Sunday".
+- boostShareOf: a Sweet spot hour bets 50% of the cash (hard cap $350) until the boost ends, during the after-a-loss pause
+  too. Wild still waits for 3 wins in a row after a loss; the jumpy-chase cap, 60% safety stop and $5 floor unchanged.
+- The math told: at ~93c a 50% win adds about 3.8% to the balance, so $157 -> $400 is about 25 wins without a loss; one
+  loss at 50% costs half the balance.

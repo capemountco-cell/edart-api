@@ -291,13 +291,15 @@ export function dailyCapCents(cfg: HourlyFav, trades: { ticker: string; profitCe
 export const BOOST_HARD_CAP_CENTS = 35000;
 
 /** Dec 12: the boosted share (cfg.untilLoss.balanceShare.boost) for this hour, or null: only before `until`, only Sweet spot
- * and Wild hours with a readable width, and never while the comeback (small bets after a loss) runs. */
+ * and Wild hours with a readable width. Wild never while the comeback (small bets after a loss) runs; Sweet spot also during
+ * the comeback (Dec 12 ~2:50 PM PT, the owner: "I wanted a larger bet ... $400-$450 balance asap", Sweet spot busiest on weekends). */
 export function boostShareOf(cfg: HourlyFav, jumpy: boolean, widthPct: number | null, trades: { ticker: string; profitCents: number; openedAt: string }[], nowMs: number): { share: number; kind: string } | null {
   const bo = cfg.untilLoss?.balanceShare?.boost;
   if (!bo || !(nowMs < Date.parse(bo.until)) || widthPct === null) return null;
   const bs = balanceShareOf(cfg, jumpy, widthPct, trades);
-  if (!bs || comebackSmallCents(cfg, trades) !== null) return null;
-  if (bs.kind === "Sweet spot") return { share: bo.sweetSpot, kind: "Sweet spot" };
+  if (!bs) return null;
+  if (bs.kind === "Sweet spot" || bs.kind === "Sweet spot after a loss") return { share: bo.sweetSpot, kind: bs.kind };
+  if (comebackSmallCents(cfg, trades) !== null) return null;
   if (bs.kind === "Wild") return { share: bo.wild, kind: "Wild" };
   return null;
 }
