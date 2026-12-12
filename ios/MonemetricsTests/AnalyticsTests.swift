@@ -569,30 +569,30 @@ final class AnalyticsTests: XCTestCase {
 
     // MARK: Paper trading (Dec 11)
 
-    func testPaperTradingReplaysRealBetsAtPaperSizes() {
+    func testPaperTradingClonesRealBetsAtTheSameShare() {
         func bet(_ hour: String, _ cost: Double, _ profit: Double, part: String = "T46999.99") -> Trade {
             let o = d("2026-12-11T\(hour):45:10Z")
             return Trade(ticker: "KXBTCD-26DEC11\(hour)-\(part)", side: "down", contracts: cost / 93, boughtAtCents: 93, costCents: cost,
                          profitCents: profit, openedAt: o, closedAt: o.addingTimeInterval(16 * 60), how: profit > 0 ? "settled-won" : "settled-lost")
         }
         let trades = [
-            bet("16", 35_000, 2_400),               // real $350 won $24 -> paper $1,000 wins about $68.57
-            bet("17", 12_500, 900),                 // a $250 bet in two fills: $125 + $125 -> one $500 paper bet
+            bet("16", 35_000, 2_400),
+            bet("17", 12_500, 900),
             bet("17", 12_500, 900, part: "T47099.99"),
-            bet("18", 1_000, -1_000),               // real $10 lost -> paper $10 lost
+            bet("18", 1_000, -1_000),
             Trade(ticker: "KXETHD-26DEC1118-T3000", side: "up", contracts: 1, boughtAtCents: 50, costCents: 50, profitCents: 50,
                   openedAt: d("2026-12-11T18:00:00Z"), closedAt: d("2026-12-11T18:10:00Z"), how: "settled-won"),
         ]
-        let run = Analytics.paperRun(trades, series: "KXBTCD", since: d("2026-12-11T08:00:00Z"), settings: PaperSettings())
-        XCTAssertEqual(run.bets.map(\.paperCents), [100_000, 50_000, 1_000])
-        XCTAssertEqual(run.bets[0].profitCents, 2_400 * 100_000 / 35_000, accuracy: 0.01)
-        XCTAssertEqual(run.bets[1].profitCents, 1_800 * 50_000 / 25_000, accuracy: 0.01)
-        XCTAssertEqual(run.bets[2].profitCents, -1_000, accuracy: 0.01)
+        // Real: $500 before the first bet, $532 now. Paper $3,000 is 6x, so every paper bet is 6x the real one.
+        let run = Analytics.paperRun(trades, series: "KXBTCD", since: d("2026-12-11T08:00:00Z"), realNowCents: 53_200, settings: PaperSettings())
+        XCTAssertEqual(run.bets.count, 3)
+        XCTAssertEqual(run.bets[0].paperCents, 210_000, accuracy: 0.01)   // $350 of $500 = 70% -> $2,100 of $3,000
+        XCTAssertEqual(run.bets[1].paperCents, 150_000, accuracy: 0.01)   // the two $125 fills are one $250 bet
+        XCTAssertEqual(run.bets[2].paperCents, 6_000, accuracy: 0.01)
+        XCTAssertEqual(run.bets[2].profitCents, -6_000, accuracy: 0.01)
         XCTAssertEqual(run.wins, 2)
-        XCTAssertEqual(run.endCents, 300_000 + 6_857.14 + 3_600 - 1_000, accuracy: 0.02)
+        // The clone grows by exactly the real %: $500 -> $532 is +6.4%, $3,000 -> $3,192.
+        XCTAssertEqual(run.endCents, 319_200, accuracy: 0.05)
         XCTAssertEqual(run.points(from: d("2026-12-11T08:00:00Z")).count, 4)
-        // A paper bet never costs more than the paper balance.
-        var tiny = PaperSettings(); tiny.startCents = 20_000
-        XCTAssertEqual(Analytics.paperRun(trades, series: "KXBTCD", since: d("2026-12-11T08:00:00Z"), settings: tiny).bets.first?.paperCents, 20_000)
     }
 }

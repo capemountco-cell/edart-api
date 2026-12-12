@@ -4,12 +4,11 @@ import SwiftUI
 /// Dec 11 (the owner: "I've been withdrawing directly from the kalshi app ... omit it & in its place have paper trading tied
 /// to this where we can change the amounts and simulate how much we'd be up ... same time of day ... same trade. So it would
 /// only have above the fold experience but should say in red to the right 'Paper Trading'"). One screen, no scrolling:
-/// the paper balance, its line, and the three amounts that set it.
+/// the paper balance, its line, and the starting amount. Dec 11 PM (the owner: "it needs to be a clone"): each paper bet is
+/// the same share of the paper balance as the real bet was of the real balance, so paper moves by the same % as real.
 struct PaperView: View {
     @Environment(AppModel.self) private var model
     @AppStorage("paper.startCents") private var startCents: Double = PaperSettings().startCents
-    @AppStorage("paper.bigCents") private var bigCents: Double = PaperSettings().bigCents
-    @AppStorage("paper.midCents") private var midCents: Double = PaperSettings().midCents
     @State private var range: Range = .today
     @State private var editing: Field?
     @State private var draft = ""
@@ -20,19 +19,20 @@ struct PaperView: View {
     }
 
     enum Field: String, Identifiable {
-        case start = "Starting balance", big = "Paper bet for real $300+ bets", mid = "Paper bet for real $150–$299 bets"
+        case start = "Starting balance"
         var id: String { rawValue }
     }
 
     private var settings: PaperSettings {
         var s = PaperSettings()
-        s.startCents = startCents; s.bigCents = bigCents; s.midCents = midCents
+        s.startCents = startCents
         return s
     }
 
     var body: some View {
         let since = range == .today ? Analytics.startOfDay(model.now) : model.now.addingTimeInterval(-7 * 86_400)
-        let run = Analytics.paperRun(model.feed?.trades ?? [], series: model.feed?.rules.series ?? "KXBTCD", since: since, settings: settings)
+        let run = Analytics.paperRun(model.feed?.trades ?? [], series: model.feed?.rules.series ?? "KXBTCD", since: since,
+                                     realNowCents: model.feed?.balanceCents ?? 0, settings: settings)
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text("Monemetrics").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
@@ -120,12 +120,10 @@ struct PaperView: View {
     private var amounts: some View {
         VStack(spacing: 0) {
             amountRow(.start, startCents)
-            amountRow(.big, bigCents)
-            amountRow(.mid, midCents)
             HStack {
-                Text("Smaller real bets").foregroundStyle(Theme.light)
+                Text("Each bet").foregroundStyle(Theme.light)
                 Spacer()
-                Text("Same as real").foregroundStyle(Theme.muted)
+                Text("Same % of balance as real").foregroundStyle(Theme.muted)
             }
             .font(.subheadline).padding(.vertical, 10)
         }
@@ -156,13 +154,11 @@ struct PaperView: View {
     private func label(_ f: Field) -> String {
         switch f {
         case .start: return "Start with"
-        case .big: return "Real $300–$350 bets"
-        case .mid: return "Real $150–$299 bets"
         }
     }
 
     private var footnote: String {
-        "The bot's real bets, at the same times, lines, prices and results, at these paper sizes. Profit after fees scales with the size. Real orders this big might not all fill at the same price."
+        "A clone of your real account: every real bet, at the same time, line, price and result, at the same share of the balance. A real $300 bet with $500 in the account is 60%, so paper bets 60% of its balance. Paper grows by the same % as real. Withdrawals are not copied."
     }
 
     private func save() {
@@ -171,8 +167,6 @@ struct PaperView: View {
         let c = min(d, 1_000_000) * 100
         switch f {
         case .start: startCents = c
-        case .big: bigCents = c
-        case .mid: midCents = c
         }
     }
 }

@@ -618,18 +618,13 @@ extension Analytics {
 
 // MARK: Paper trading
 
-/// Dec 11 (the owner: "in its place have paper trading ... where we can change the amounts and simulate how much we'd be
-/// up ... same time of day ... same trade. Let's start it off with a $3,000 balance and bet $1,000 where we bet $300 or
-/// $350 now and $500 where we bet $200 now"): every real money-maker bet replayed at the same time, line, price and result,
-/// only at a paper size. Real bets of bigFromCents or more bet bigCents on paper, real bets of midFromCents or more bet
-/// midCents, smaller ones keep their real size. Profit (after fees) scales with the size; a bet never costs more than the
-/// paper balance.
+/// Dec 11 (the owner: "it was supposed to be a literal simulation of what I've actually traded, it needs to be a clone"):
+/// every real money-maker bet replayed at the same time, line, price and result, at the same share of the balance. A real
+/// $300 bet with $500 in the account is 60%, so the paper account bets 60% of its own balance. The paper balance then
+/// moves by the same % as the real one. The real balance before each bet is worked back from the balance now, less the
+/// profit of every bet since (a withdrawal in that time makes the real share look a little bigger than it was).
 struct PaperSettings: Codable, Equatable {
     var startCents: Double = 300_000
-    var bigCents: Double = 100_000
-    var midCents: Double = 50_000
-    var bigFromCents: Double = 29_500
-    var midFromCents: Double = 15_000
 }
 
 extension Analytics {
@@ -657,15 +652,9 @@ extension Analytics {
         }
     }
 
-    /// The paper size for a real bet of `realCents`.
-    static func paperSize(realCents: Double, _ s: PaperSettings) -> Double {
-        if realCents >= s.bigFromCents { return s.bigCents }
-        if realCents >= s.midFromCents { return s.midCents }
-        return realCents
-    }
-
-    /// Real money-maker bets closed since `start`, one per hour (all fills of an hour together), replayed at paper sizes.
-    static func paperRun(_ trades: [Trade], series: String, since start: Date, settings s: PaperSettings) -> PaperRun {
+    /// Real money-maker bets closed since `start`, one per hour (all fills of an hour together), cloned at the same share
+    /// of the balance. `realNowCents` is the real balance now.
+    static func paperRun(_ trades: [Trade], series: String, since start: Date, realNowCents: Double, settings s: PaperSettings) -> PaperRun {
         var byHour: [String: (close: Date, cost: Double, profit: Double)] = [:]
         for t in trades where isMoneyMaker(t, series: series) && t.closedAt >= start {
             let ev = t.ticker.components(separatedBy: "-T").first ?? t.ticker
@@ -675,12 +664,17 @@ extension Analytics {
             e.profit += t.profitCents
             byHour[ev] = e
         }
+        let hours = byHour.values.sorted(by: { $0.close < $1.close }).filter { $0.cost > 0 }
+        // The real balance before the first bet: now, less everything those bets made.
+        var real = realNowCents - hours.reduce(0) { $0 + $1.profit }
         var run = PaperRun(startCents: s.startCents)
-        var balance = s.startCents
-        for e in byHour.values.sorted(by: { $0.close < $1.close }) where e.cost > 0 {
-            let size = min(paperSize(realCents: e.cost, s), max(balance, 0))
+        var paper = s.startCents
+        for e in hours {
+            let share = real > 0 ? min(e.cost / real, 1) : 1
+            let size = max(paper, 0) * share
             let profit = size > 0 ? e.profit * size / e.cost : 0
-            balance += profit
+            paper += profit
+            real += e.profit
             run.bets.append(PaperBet(closeTime: e.close, realCents: e.cost, paperCents: size, profitCents: profit))
         }
         return run
