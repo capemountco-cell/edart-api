@@ -45,3 +45,27 @@ describe("wide Choppy (1.0-1.2%) bets $1 (Dec 12, the owner)", () => {
     expect(bad).toBeNull();
   });
 });
+
+import { balanceShareOf } from "./hourly";
+describe("bets as a share of the balance (Dec 12, the owner)", () => {
+  const loss = [{ ticker: "KXBTCD-26DEC1212-T47999.99", profitCents: -34096, openedAt: "2026-12-12T16:45:12Z" }];
+  const win = (h: number) => ({ ticker: "KXBTCD-26DEC12-T2", profitCents: 300, openedAt: `2026-12-12T${h}:45:00Z` });
+  it("by hour type", () => {
+    expect(balanceShareOf(cfg, false, 0.45, [])).toEqual({ share: 0.2, kind: "Sweet spot" });
+    expect(balanceShareOf(cfg, false, 0.45, loss)).toEqual({ share: 0.07, kind: "Sweet spot after a loss" });
+    expect(balanceShareOf(cfg, false, 0.45, [...loss, win(17), win(18), win(19)])?.share).toBe(0.2);
+    expect(balanceShareOf(cfg, false, 0.3, loss)?.kind).toBe("Still");
+    expect(balanceShareOf(cfg, true, 0.6, [])?.kind).toBe("Mild");
+    expect(balanceShareOf(cfg, true, 0.9, [])?.kind).toBe("Choppy");
+    expect(balanceShareOf(cfg, true, 1.5, [])?.kind).toBe("Wild");
+    expect(balanceShareOf(cfg, true, null, [])?.kind).toBe("Wild");
+  });
+  it("is validated", () => {
+    const bad = (b: unknown) => hourlyFavConfig({ ...raw.hourlyFav, untilLoss: { ...raw.hourlyFav.untilLoss, balanceShare: b } });
+    expect(bad({ sweetSpot: 0.9, sweetSpotComeback: 0.07, still: 0.1, mild: 0.1, choppy: 0.1, wild: 0.1 })).toBeNull();
+    expect(bad({ sweetSpot: 0.2 })).toBeNull();
+  });
+  it("the safety stop starts fresh after this morning's loss", () => {
+    expect(raw.drawdownStop.since).toBe("2026-12-12T17:50:00Z");
+  });
+});
