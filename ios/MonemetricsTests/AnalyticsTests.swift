@@ -595,4 +595,18 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(run.endCents, 319_200, accuracy: 0.05)
         XCTAssertEqual(run.points(from: d("2026-12-11T08:00:00Z")).count, 4)
     }
+
+    // MARK: Hour types, today only (Dec 11 PM)
+
+    func testHourTypesOrderNextBetFirstThenTodaysWinPercent() {
+        let today = [
+            Analytics.KindDay(kind: .nearCalm, bets: 8, wins: 8),
+            Analytics.KindDay(kind: .band, bets: 5, wins: 4),
+            Analytics.KindDay(kind: .other, bets: 2, wins: 1),
+            Analytics.KindDay(kind: .calmBest, bets: 3, wins: 3),
+        ]
+        let all: [Analytics.HourKind] = [.calm, .calmBest, .nearCalm, .band, .other]
+        XCTAssertEqual(HourTypesSection.order(all, today: today, next: .band), [.band, .nearCalm, .calmBest, .other, .calm])
+        XCTAssertEqual(HourTypesSection.order(all, today: [], next: nil), all)
+    }
 }
