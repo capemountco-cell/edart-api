@@ -544,8 +544,13 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(BotStatus.warning(quiet: 12, backupRunning: false), "The bot hasn't answered for 12 min. Bets may be missed.")
         XCTAssertEqual(BotStatus.warning(quiet: 125, backupRunning: true), "The bot hasn't answered for 2 h 5 min. The backup is trying to reach it.")
         let made = Date(timeIntervalSince1970: 1_000_000)
-        let b = BotStatus(lastOkAt: made.addingTimeInterval(-60), quietMinutes: 1, backupRunning: false, lastFail: nil)
-        XCTAssertEqual(b.quiet(generatedAt: made, now: made.addingTimeInterval(600)), 11)
+        let b = BotStatus(lastOkAt: made.addingTimeInterval(-660), quietMinutes: 11, backupRunning: false, lastFail: nil)
+        XCTAssertEqual(b.quiet(generatedAt: made), 11)
+        // Dec 12: a feed from 8:42 that the phone couldn't replace by 9:04 is not 22 quiet minutes: the bot had answered
+        // 2 seconds before the feed was made, so the feed says 0, however old it gets.
+        let fresh = BotStatus(lastOkAt: made.addingTimeInterval(-2), quietMinutes: 0, backupRunning: false, lastFail: nil)
+        XCTAssertEqual(fresh.quiet(generatedAt: made), 0)
+        XCTAssertNil(BotStatus.warning(quiet: fresh.quiet(generatedAt: made), backupRunning: false))
     }
 
     func testLowConfidenceGetsItsOwnHeatmapRow() {

@@ -34,10 +34,12 @@ struct BotStatus: Codable, Equatable {
     var backupRunning: Bool?
     var lastFail: String?
 
-    /// Minutes quiet as of `now` (the feed's count plus the time since the feed was made).
-    func quiet(generatedAt: Date, now: Date) -> Int {
-        if let ok = lastOkAt { return max(0, Int(now.timeIntervalSince(ok) / 60)) }
-        return (quietMinutes ?? 0) + max(0, Int(now.timeIntervalSince(generatedAt) / 60))
+    /// Minutes quiet as the server saw them when it made the feed. Dec 12 8:45 AM PT: the phone couldn't refresh after
+    /// 8:42, and counting on from the bot's last answer in that old feed read "hasn't answered for 22 min" while the bot
+    /// answered ~30 times a minute (and placed the 8:45 bet). A stale feed says nothing about the bot: see Store.offlineNote.
+    func quiet(generatedAt: Date) -> Int {
+        if let ok = lastOkAt { return max(0, Int(generatedAt.timeIntervalSince(ok) / 60)) }
+        return quietMinutes ?? 0
     }
 
     /// The warning shown from 10 quiet minutes, or nil.
