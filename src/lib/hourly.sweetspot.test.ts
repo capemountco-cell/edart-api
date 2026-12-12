@@ -83,9 +83,10 @@ describe("2-day 50% boost, Sweet spot and Wild (Dec 12, the owner)", () => {
     expect(boostShareOf(cfg, true, 0.9, [], now)).toBeNull(); // Choppy
     expect(boostShareOf(cfg, true, null, [], now)).toBeNull(); // unreadable width
   });
-  it("never while the after-a-loss pause runs; back after 3 wins in a row", () => {
-    expect(boostShareOf(cfg, false, 0.45, loss, now)).toBeNull();
-    expect(boostShareOf(cfg, false, 0.45, [...loss, ...wins], now)?.share).toBe(0.5);
+  it("Sweet spot keeps 50% during the after-a-loss pause; Wild waits for 3 wins in a row", () => {
+    expect(boostShareOf(cfg, false, 0.45, loss, now)).toEqual({ share: 0.5, kind: "Sweet spot after a loss" });
+    expect(boostShareOf(cfg, true, 1.5, loss, now)).toBeNull();
+    expect(boostShareOf(cfg, true, 1.5, [...loss, ...wins], now)?.share).toBe(0.5);
   });
   it("ends on Dec 14 at 1:45 PM PT", () => {
     expect(boostShareOf(cfg, false, 0.45, [], Date.parse("2026-12-14T21:44:00Z"))).not.toBeNull();
