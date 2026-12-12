@@ -96,7 +96,7 @@ async function hourNow() {
   return { next, live };
 }
 
-type HourLog = { w: number | null; near: boolean; oneTap: number | null; raise: number | null; raiseBy: "auto" | "tap" | null; close: string | null; why: string | null; betCents: number | null };
+type HourLog = { w: number | null; near: boolean; oneTap: number | null; raise: number | null; raiseBy: "auto" | "tap" | null; close: string | null; why: string | null; betCents: number | null; atCents: number | null; liveCents: number | null };
 
 // Dec 9 8 PM PT (the owner: "I don't get what it's even telling me"): the bet size's reason in plain words, from the
 // bot's own verdict. Later rules in the bot override earlier ones, so the checks run from the last to the first.
@@ -141,7 +141,9 @@ async function hourWidths(): Promise<Map<string, HourLog>> {
         // The buy is at :45, so the hour it bets on closes at the next top of the hour.
         close: /hourly favourite/i.test(v) ? topOfNextHour(row.first_seen) : null, why: /hourly favourite/i.test(v) ? whyOf(v) : null,
         // "BUY NO (...) at 92%, 10.86 contracts": what the buy cost, so the app can show a bet that is still settling.
-        betCents: ((b) => b ? Math.round(Number(b[1]) * Number(b[2])) : null)(/ at ([0-9]+)%, ([0-9.]+) contracts/.exec(v)) });
+        betCents: ((b) => b ? Math.round(Number(b[1]) * Number(b[2])) : null)(/ at ([0-9]+)%, ([0-9.]+) contracts/.exec(v)),
+        // The order's price and the market's price when the bot looked (fair-value check), to say why an order didn't fill.
+        atCents: ((b) => b ? Number(b[1]) : null)(/ at ([0-9]+)%, /.exec(v)), liveCents: ((b) => b ? Number(b[1]) : null)(/live price ([0-9]+)%/.exec(v)) });
     }
   } catch (e) {
     problems.push(`hourly_log: ${String(e).slice(0, 120)}`);
@@ -159,24 +161,61 @@ function topOfNextHour(iso: string): string | null {
 // Dec 9 PM PT (the owner: "show it without me watching"): each hour's type at the :30 forecast next to the type at the
 // :45 buy, for the last 24 hours, so the app can list the changes even when it was closed. Widths only; the app names them.
 // decided: the bot logged a buy for the hour (a decided bet that left no trade did not go through); why: its size reason.
-type HourChange = { closeTime: string; forecastWidthPct: number | null; betWidthPct: number | null; near: boolean; decided: boolean; why: string | null; betCents: number | null };
+type HourChange = { closeTime: string; forecastWidthPct: number | null; betWidthPct: number | null; near: boolean; decided: boolean; why: string | null; betCents: number | null; skip: string | null };
+
+// Dec 11 10 PM PT (the owner, on 8:45 "no trade went through" and 9:45 "didn't log a bet": "Why did we miss two bets?" ...
+// show the reason for every skipped hour): the bot's own buy-window verdicts (public.hourly_skip_log, skip-log.sql) in plain
+// words. The order's price and the live price come from the hour log, whose verdict is kept whole.
+function skipOf(verdicts: string[], h: HourLog | undefined): string | null {
+  const vs = verdicts.map((v) => v.replace(/^hourly favourite( error)?: ?/i, ""));
+  const has = (re: RegExp) => vs.some((v) => re.test(v));
+  if (h?.close || has(/^BUY (YES|NO)/)) {
+    const at = h?.atCents ?? ((m) => m ? Number(m[1]) : null)(vs.map((v) => / at ([0-9]+)%, /.exec(v)).find(Boolean) ?? null);
+    if (at !== null && h?.liveCents && h.liveCents > at) return `Price ran to ${h.liveCents}¢ before the ${at}¢ order filled`;
+    return at !== null ? `The ${at}¢ order didn't fill before the price moved` : "The order didn't fill before the price moved";
+  }
+  const band = vs.map((v) => /side at ([0-9]+)-([0-9]+)%/.exec(v)).find(Boolean);
+  if (band) return `Skipped: no line was priced ${band[1]}–${band[2]}¢`;
+  if (has(/drawdown|safety stop/i)) return "Skipped: the safety stop paused betting";
+  if (has(/floor/i)) return "Skipped: the balance is at its floor";
+  if (has(/409|order already exists/i)) return "The order didn't go through at Kalshi";
+  if (has(/error|HTTP [0-9]{3}/i)) return "Skipped: Kalshi didn't answer in time";
+  const last = vs[vs.length - 1];
+  return last ? `Skipped: ${last.slice(0, 90)}` : null;
+}
 async function hourChanges(widths: Map<string, HourLog>): Promise<HourChange[]> {
   const since = new Date(Date.now() - 24 * 3600e3).toISOString();
   const byClose = new Map<string, HourChange>();
   for (const h of widths.values()) {
     if (!h.close || h.close < since) continue;
-    byClose.set(h.close, { closeTime: h.close, forecastWidthPct: null, betWidthPct: h.w, near: h.near, decided: true, why: h.why, betCents: h.betCents });
+    byClose.set(h.close, { closeTime: h.close, forecastWidthPct: null, betWidthPct: h.w, near: h.near, decided: true, why: h.why, betCents: h.betCents, skip: null });
   }
   try {
     const f = await rpc<{ close_time: string; width_pct: number | null }[]>("list_hour_forecasts", { p_since: since });
     for (const r of f ?? []) {
       const k = new Date(r.close_time).toISOString();
-      const e = byClose.get(k) ?? { closeTime: k, forecastWidthPct: null, betWidthPct: null, near: false, decided: false, why: null, betCents: null };
+      const e = byClose.get(k) ?? { closeTime: k, forecastWidthPct: null, betWidthPct: null, near: false, decided: false, why: null, betCents: null, skip: null };
       e.forecastWidthPct = typeof r.width_pct === "number" ? r.width_pct : null;
       byClose.set(k, e);
     }
   } catch (e) {
     problems.push(`forecasts: ${String(e).slice(0, 120)}`);
+  }
+  try {
+    const r = await fetch(`${SB_URL}/rest/v1/hourly_skip_log?select=close_time,last_verdict,verdicts,bought&close_time=gte.${since}`, { headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` }, signal: AbortSignal.timeout(10000) });
+    if (!r.ok) problems.push(`skip log: HTTP ${r.status}`);
+    else {
+      const logs = new Map([...widths.values()].filter((h) => h.close).map((h) => [h.close!, h]));
+      for (const row of (await r.json()) as { close_time: string; last_verdict: string | null; verdicts: string[] | null; bought: boolean }[]) {
+        if (row.bought) continue;
+        const k = new Date(row.close_time).toISOString();
+        const e = byClose.get(k) ?? { closeTime: k, forecastWidthPct: null, betWidthPct: null, near: false, decided: false, why: null, betCents: null, skip: null };
+        e.skip = skipOf([...(row.verdicts ?? []), row.last_verdict ?? ""].filter(Boolean), logs.get(k));
+        byClose.set(k, e);
+      }
+    }
+  } catch (e) {
+    problems.push(`skip log: ${String(e).slice(0, 120)}`);
   }
   return [...byClose.values()].sort((a, b) => (a.closeTime < b.closeTime ? 1 : -1));
 }

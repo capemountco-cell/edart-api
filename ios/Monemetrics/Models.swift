@@ -76,6 +76,8 @@ struct HourChange: Codable, Equatable, Hashable, Identifiable {
     var why: String? = nil
     /// What the bot spent on the buy (contracts x price, from its log), so a bet still settling shows its size.
     var betCents: Double? = nil
+    /// Why no trade happened this hour, in plain words, from the bot's buy-window log (Dec 11 PM).
+    var skip: String? = nil
     var id: Date { closeTime }
 }
 

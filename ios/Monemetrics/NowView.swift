@@ -265,7 +265,8 @@ struct NowView: View {
                 row.result = model.now < c.closeTime ? "In play" : "Settling"
                 row.why = model.now < c.closeTime ? "Bet placed. Result at \(Format.time(c.closeTime))" : "Bet placed. Kalshi is settling it; the result shows in a few minutes"
             } else {
-                row.why = c.decided == true ? "The bot picked a bet, but no trade went through" : "The bot didn't log a bet this hour"
+                // Dec 11 PM PT (the owner: "Why did we miss two bets?"): the bot's own reason when the server has it.
+                row.why = c.skip ?? (c.decided == true ? "The bot picked a bet, but no trade went through" : "The bot didn't log a bet this hour")
             }
             return row
         }
