@@ -776,3 +776,15 @@ shard back up to $1 from the crypto shard when it falls under 50c). Tests added.
   At about $150: Sweet spot ~$30, ~$10 after a loss until 3 wins in a row, the rest ~$15.
 - drawdownStop.since 2026-12-04T22:40Z -> 2026-12-12T17:50Z: the stop counts from now (the owner said so); 60% and 7
   days unchanged.
+
+## Dec 12 ~1:45 PM PT: 50% of the balance in Sweet spot and Wild hours for 2 days (owner)
+
+- The owner: "I really need to get this balance to grow right now, I'm aware of the risk ... for the next two days risk
+  50% of the balance". Shown first (the 261 real bets replayed, 20,000 two-day draws of 40 bets from $157): 50% on every
+  type: middle $266, 1-in-10 bad $71, 11% below $78. 50% Sweet spot + Wild, others 10%: middle $295, 1-in-10 bad $131,
+  3% below $78. The owner chose Sweet spot + Wild and kept the after-a-loss pause.
+- rules.json balanceShare.boost { until 2026-12-14T21:45Z, sweetSpot 0.5, wild 0.5 } (boostShareOf): a Sweet spot or
+  Wild hour with a readable width bets exactly 50% of the cash (hard cap $350), unless the comeback (after a loss, until 3
+  wins in a row) runs or the jumpy-chase cap applies. Last boosted buy: Monday Dec 14 12:45 PM PT.
+- Unchanged: Still, Mild, Choppy 0.8-1.0% at 10%; Choppy 0.7-0.8% and 1.0-1.2% $1; the 60% safety stop (two losses
+  close together at 50% would trip it); $5 floor.

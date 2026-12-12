@@ -69,3 +69,26 @@ describe("bets as a share of the balance (Dec 12, the owner)", () => {
     expect(raw.drawdownStop.since).toBe("2026-12-12T17:50:00Z");
   });
 });
+
+import { boostShareOf } from "./hourly";
+describe("2-day 50% boost, Sweet spot and Wild (Dec 12, the owner)", () => {
+  const now = Date.parse("2026-12-13T12:00:00Z");
+  const loss = [{ ticker: "KXBTCD-26DEC1212-T47999.99", profitCents: -34096, openedAt: "2026-12-12T16:45:12Z" }];
+  const wins = [17, 18, 19].map((h) => ({ ticker: "KXBTCD-26DEC12-T2", profitCents: 150, openedAt: `2026-12-12T${h}:45:00Z` }));
+  it("50% in Sweet spot and Wild hours only", () => {
+    expect(boostShareOf(cfg, false, 0.45, [], now)).toEqual({ share: 0.5, kind: "Sweet spot" });
+    expect(boostShareOf(cfg, true, 1.5, [], now)).toEqual({ share: 0.5, kind: "Wild" });
+    expect(boostShareOf(cfg, false, 0.3, [], now)).toBeNull(); // Still
+    expect(boostShareOf(cfg, true, 0.6, [], now)).toBeNull(); // Mild
+    expect(boostShareOf(cfg, true, 0.9, [], now)).toBeNull(); // Choppy
+    expect(boostShareOf(cfg, true, null, [], now)).toBeNull(); // unreadable width
+  });
+  it("never while the after-a-loss pause runs; back after 3 wins in a row", () => {
+    expect(boostShareOf(cfg, false, 0.45, loss, now)).toBeNull();
+    expect(boostShareOf(cfg, false, 0.45, [...loss, ...wins], now)?.share).toBe(0.5);
+  });
+  it("ends on Dec 14 at 1:45 PM PT", () => {
+    expect(boostShareOf(cfg, false, 0.45, [], Date.parse("2026-12-14T21:44:00Z"))).not.toBeNull();
+    expect(boostShareOf(cfg, false, 0.45, [], Date.parse("2026-12-14T21:45:00Z"))).toBeNull();
+  });
+});
