@@ -279,6 +279,17 @@ function untilLossCents(base: number, test: { since: string; cents: number } | u
   return lost ? base : test.cents;
 }
 
+// The money still in open positions (cents): what they cost, from Kalshi's market exposure.
+function openCents(positions: unknown[]): number {
+  let c = 0;
+  for (const p of positions as { position_fp?: string | number; position?: number; market_exposure_dollars?: string | number }[]) {
+    if (Number(p?.position_fp ?? p?.position ?? 0) === 0) continue;
+    const e = Math.round(Number(p?.market_exposure_dollars ?? 0) * 100);
+    if (Number.isFinite(e) && e > 0) c += e;
+  }
+  return c;
+}
+
 // The width the app sorts a trade by, kept inside the near-calm range when the bot called the hour near-calm.
 function tradeWidth(h: HourLog | undefined, n?: { minWidthPct: number; maxWidthPct: number }): number | null {
   if (!h || h.w === null) return null;
@@ -530,7 +541,9 @@ Deno.serve(async (req) => {
   const recent = new Date(Date.now() - 8 * 86400e3).toISOString();
   return out({
     generatedAt: new Date().toISOString(),
-    balanceCents: act.balanceCents ?? 0,
+    // Dec 11 3:01 PM PT (the app read $98.62, +125% today, while the 2 PM bet settled): Kalshi's balance is cash only, so
+    // a bet that is in play or waiting to settle dropped out of it. The balance now adds the money still in open positions.
+    balanceCents: (act.balanceCents ?? 0) + openCents(act.positions ?? []),
     floorCents: r.balanceFloor?.cents ?? 500,
     openPositions: (act.positions ?? []).length,
     trades: allTrades.filter((t) => t.openedAt >= recent).map((t) => ({ ticker: t.ticker, side: t.side, contracts: t.contracts, boughtAtCents: t.boughtAtCents, costCents: t.costCents, profitCents: t.profitCents, openedAt: t.openedAt, closedAt: t.closedAt, how: t.how, widthPct: tradeWidth(widths.get(t.ticker.split("-T")[0]), u.nearCalm), oneTapCents: widths.get(t.ticker.split("-T")[0])?.oneTap ?? null, raiseCents: widths.get(t.ticker.split("-T")[0])?.raise ?? null, raiseBy: widths.get(t.ticker.split("-T")[0])?.raiseBy ?? null })),
