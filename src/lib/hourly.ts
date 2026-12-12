@@ -351,6 +351,9 @@ export function jumpyCentsNow(cfg: HourlyFav, trades: { ticker: string; profitCe
     if (!lostSince) banded = b.test.wide && widthPct! >= b.test.wide.minWidthPct ? b.test.wide.cents : b.test.cents;
   }
   if (inBand && b?.low && widthPct! < b.low.maxWidthPct) banded = b.low.cents;
+  // Dec 12 (the owner, "if it will help"): live Nov 29-Dec 12 by Kalshi's results, Choppy at 1.0-1.2% won 26 of 30 and lost
+  // 5c per $1 (0.8-1.0%: 38 of 40, +2.5c), so band hours from jumpyBand.high.minWidthPct bet high.cents, test or not.
+  if (inBand && b?.high && widthPct! >= b.high.minWidthPct) banded = b.high.cents;
   // Dec 10 7 AM PT (the owner: "Should I raise Wild to $100? ... if we're not confident it drops"): live, Wild (width
   // 1.2%+) won 74 of 75 at about 92%. A Wild hour with a readable width bets wildTest.cents until the first Wild loss
   // since wildTest.since (by logged widths; a loss with no logged width counts), then jumpyCents. Unreadable hours stay.
@@ -475,6 +478,7 @@ export function growTestCents(cfg: HourlyFav, kind: GrowKind, w: number): number
   if (kind === "wild") return u.wildTest?.cents ?? null;
   const t = u.jumpyBand?.test;
   if (!t) return null;
+  if (u.jumpyBand?.high && w >= u.jumpyBand.high.minWidthPct) return null; // Dec 12: wide Choppy stays at $1, never grows
   return t.wide && w >= t.wide.minWidthPct ? t.wide.cents : t.cents;
 }
 

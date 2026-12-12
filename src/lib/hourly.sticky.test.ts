@@ -45,7 +45,7 @@ describe("jumpy band $5 at width 0.9-1.2% (Dec 7 4:05 AM PT)", () => {
   const lossAfterTest = [{ ticker: "KXBTCD-26DEC0617-T46299.99", profitCents: -5025, openedAt: "2026-12-07T00:45:00Z" },
     { ticker: "KXBTCD-26DEC0802-T47000", profitCents: -2500, openedAt: "2026-12-08T06:45:00Z" }];
   test("live rules carry the band", () => {
-    expect(live.untilLoss?.jumpyBand).toEqual({ minWidthPct: 0.7, maxWidthPct: 1.2, cents: 5000, test: { since: "2026-12-10T09:20:00Z", cents: 35000, wide: { minWidthPct: 1, cents: 25000 } }, low: { maxWidthPct: 0.8, cents: 100 } });
+    expect(live.untilLoss?.jumpyBand).toEqual({ minWidthPct: 0.7, maxWidthPct: 1.2, cents: 5000, test: { since: "2026-12-10T09:20:00Z", cents: 35000, wide: { minWidthPct: 1, cents: 100 } }, low: { maxWidthPct: 0.8, cents: 100 }, high: { minWidthPct: 1, cents: 100 } });
   });
   test("band $1 (Dec 9 PM: live band won 86%, -8.8c per $1), other jumpy $1 (owner)", () => {
     // Dec 10 PM PT (owner): Choppy $50, but $1 at 0.7-0.8% (every live Choppy loss since Dec 7); Wild $50.
@@ -53,8 +53,8 @@ describe("jumpy band $5 at width 0.9-1.2% (Dec 7 4:05 AM PT)", () => {
     expect(jumpyCentsNow(live, lossAfterTest, 0.9)).toBe(35000);
     expect(jumpyCentsNow(live, lossAfterTest, 0.8)).toBe(35000);
     expect(jumpyCentsNow(live, lossAfterTest, 0.99)).toBe(35000);
-    expect(jumpyCentsNow(live, lossAfterTest, 1.0)).toBe(25000); // 1.0-1.2%: $250 (less sure)
-    expect(jumpyCentsNow(live, lossAfterTest, 1.14)).toBe(25000);
+    expect(jumpyCentsNow(live, lossAfterTest, 1.0)).toBe(100); // Dec 12: wide Choppy $1 // 1.0-1.2%: $250 (less sure)
+    expect(jumpyCentsNow(live, lossAfterTest, 1.14)).toBe(100);
     expect(jumpyCentsNow(live, lossAfterTest, 0.79)).toBe(100);
     expect(jumpyCentsNow(live, lossAfterTest, 0.7)).toBe(100); // band starts at 0.7%
     expect(jumpyCentsNow(live, lossAfterTest, 1.2)).toBe(25000); // Wild $250 (was $200) until its first Wild loss (Dec 10 7 AM PT)
@@ -75,7 +75,7 @@ describe("jumpy band $5 at width 0.9-1.2% (Dec 7 4:05 AM PT)", () => {
     expect(jumpyCentsNow(live, choppyLoss, 0.9)).toBe(5000); // no logged widths: any loss ends it (safe side)
     expect(jumpyCentsNow(live, choppyLoss, 0.9, {})).toBe(5000); // the loss's width unknown: counts
     expect(jumpyCentsNow(live, mildLoss, 0.9, { "KXBTCD-26DEC1003": 0.6 })).toBe(35000); // a Mild loss doesn't
-    expect(jumpyCentsNow(live, choppyLoss, 1.1, { "KXBTCD-26DEC1003": 1.1 })).toBe(5000); // after a loss the wide part is $50 too
+    expect(jumpyCentsNow(live, choppyLoss, 1.1, { "KXBTCD-26DEC1003": 1.1 })).toBe(100); // Dec 12: wide Choppy $1 after the test too
     expect(jumpyCentsNow(live, mildLoss, 0.9, { "KXBTCD-26DEC1003": 0.75 })).toBe(35000); // nor a $1 Choppy-low loss
     expect(jumpyCentsNow(live, choppyLoss, 0.75, { "KXBTCD-26DEC1003": 0.95 })).toBe(100); // under 0.80% stays $1
     expect(jumpyCentsNow(live, [], 0.75)).toBe(100);

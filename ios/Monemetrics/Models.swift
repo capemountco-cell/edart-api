@@ -150,6 +150,8 @@ struct Rules: Codable, Equatable {
         var low: Low? = nil
         /// Dec 10 1:45 AM PT: while Choppy's $300 runs (until its first loss), band hours from `wide.minWidthPct` bet `wide.cents`.
         var wide: Wide? = nil
+        /// Dec 12: band hours from `high.minWidthPct` bet `high.cents`, test or not.
+        var high: Wide? = nil
         struct Low: Codable, Equatable { var maxWidthPct: Double; var cents: Double }
         struct Wide: Codable, Equatable { var minWidthPct: Double; var cents: Double }
     }

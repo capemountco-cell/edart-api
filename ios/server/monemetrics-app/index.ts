@@ -603,7 +603,7 @@ Deno.serve(async (req) => {
         cents: untilLossCents(u.jumpyBand.cents, u.jumpyBand.test, allTrades, widths, u.jumpyBand.low?.maxWidthPct ?? u.jumpyBand.minWidthPct, u.jumpyBand.maxWidthPct, hf.series ?? "KXBTCD"),
         // From wide.minWidthPct the band bets wide.cents while the test runs (Choppy $250 at 1.0-1.2%, $300 below).
         wide: u.jumpyBand.test?.wide && untilLossCents(0, u.jumpyBand.test, allTrades, widths, u.jumpyBand.low?.maxWidthPct ?? u.jumpyBand.minWidthPct, u.jumpyBand.maxWidthPct, hf.series ?? "KXBTCD") > 0 ? u.jumpyBand.test.wide : null,
-        low: u.jumpyBand.low ?? null } : null,
+        low: u.jumpyBand.low ?? null, high: u.jumpyBand.high ?? null } : null,
       nearCalm: u.nearCalm ? { minWidthPct: u.nearCalm.minWidthPct, maxWidthPct: u.nearCalm.maxWidthPct,
         cents: untilLossCents(u.nearCalm.cents, u.nearCalm.test, allTrades, widths, u.nearCalm.minWidthPct, u.nearCalm.maxWidthPct, hf.series ?? "KXBTCD") } : null,
       // Dec 12: Sweet spot hours bet sweetSpot.cents, comebackCents after a loss until 3 wins (src/lib/hourly.ts sweetSpotOf).

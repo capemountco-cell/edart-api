@@ -754,3 +754,14 @@ shard back up to $1 from the crypto shard when it falls under 50c). Tests added.
   spot bets $50 until 3 wins in a row. The 8:45 AM loss starts this now.
 - Unchanged: Still (calm under 0.40%) $350 and keeps it after a loss; jumpy hours' $1 comeback; Mild, Choppy, Wild sizes;
   owner Raise tap in Still hours; pre-buy checks (watch only); 60% safety stop; $5 floor.
+
+## Dec 12 ~9:45 AM PT: wide Choppy (1.0-1.2%) $250 -> $1 (owner: "if it will help")
+
+- Why: Kalshi's official results for all 261 hourly buys (Nov 29-Dec 12) by hour type: Choppy 1.0-1.2% won 26 of 30,
+  -5.0c per $1; Choppy 0.8-1.0% won 38 of 40, +2.5c; 0.7-0.8% 25 of 30, -9.6c (already $1). Its 4 losses were before
+  the Dec 10 test started, so the "until the first loss" trigger never cut the $250.
+- rules.json jumpyBand.high { minWidthPct 1.0, cents 100 }, test.wide.cents 25000 -> 100. jumpyCentsNow: band hours from
+  1.0% bet $1, during the test and after it; growTestCents: never grows. 0.8-1.0% unchanged ($350 until a loss).
+- Also checked, no change: selling early (stop at 80/70/60/50/40/30c, or under 50/70c with 5/3/2/1 min left) never beat
+  holding by more than 0.35c per $1, and stop-losses sold 6-50 winners; "price rose before the buy" won more (5 of 104 lost
+  vs 12 of 157) but p 0.45 and reversed in Sweet spot and Wild: luck.
