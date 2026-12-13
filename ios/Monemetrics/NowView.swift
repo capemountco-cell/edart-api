@@ -192,9 +192,11 @@ struct NowView: View {
         var bk = Analytics.hourKind(widthPct: bw, rules: f.rules)
         if c?.near == true, bk == .band { bk = .nearCalm }
         let price = p.priceCents.map { " at \(Int($0))%" } ?? ""
+        // Dec 13 (the owner: "It says wild", for a Sweet spot bet): the bot's :45 reading reaches the app up to a minute after
+        // the buy; until then there is no width, which used to read as Wild. Name no type until the reading is in.
         out.append(JourneyStep(when: "\(Format.time(buy)) · bet placed", kind: bk,
                                note: (bw.map { "\(Format.pct2($0)) wide · " } ?? "") + Format.stake(p.costCents.rounded()) + price,
-                               tag: "Decides the bet", style: .decides))
+                               tag: "Decides the bet", style: .decides, title: bw == nil ? "Reading the hour type…" : nil))
         // Dec 9 5 PM PT (the owner): after the buy, show the chance this bet wins (the market's price for our side now),
         // up or down from what we paid, instead of an hour type (every hour narrows near the end, so the type means nothing).
         if let now = p.winNowPct {
