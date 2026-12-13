@@ -4,6 +4,8 @@ import SwiftUI
 struct BetsView: View {
     @Environment(AppModel.self) private var model
     @State private var filter: Analytics.HourKind? = nil
+    /// Dec 13 (the owner: "a filter also showing skipped bets ... to the right of All"): the hours with no bet, and why.
+    @State private var showSkipped = false
 
     private var all: [Trade] {
         model.trades
@@ -20,6 +22,25 @@ struct BetsView: View {
     private var days: [(Date, [Trade])] {
         let cal = Analytics.calendar
         let groups = Dictionary(grouping: shown) { cal.startOfDay(for: $0.closedAt) }
+        return groups.keys.sorted(by: >).map { ($0, groups[$0]!) }
+    }
+
+    /// Hours with no trade, newest first: the server's 8-day list, or the last 24 hours from an older server. An hour that
+    /// has a trade, or whose bet is still in play or settling, is never listed.
+    private var skipped: [SkippedHour] {
+        guard let f = model.feed else { return [] }
+        let list = f.skipped ?? (f.hourChanges ?? []).filter { $0.skip != nil }.map { SkippedHour(closeTime: $0.closeTime, why: $0.skip) }
+        return list.filter { s in
+            if s.closeTime.addingTimeInterval(30 * 60) > model.now { return false }
+            if let p = f.inPlay, abs(p.closeTime.timeIntervalSince(s.closeTime)) < 60 { return false }
+            return !all.contains { $0.openedAt >= s.closeTime.addingTimeInterval(-20 * 60) && $0.openedAt < s.closeTime }
+        }
+        .sorted { $0.closeTime > $1.closeTime }
+    }
+
+    private var skippedDays: [(Date, [SkippedHour])] {
+        let cal = Analytics.calendar
+        let groups = Dictionary(grouping: skipped) { cal.startOfDay(for: $0.closeTime.addingTimeInterval(-15 * 60)) }
         return groups.keys.sorted(by: >).map { ($0, groups[$0]!) }
     }
 
@@ -42,12 +63,23 @@ struct BetsView: View {
                 .padding(.horizontal, 20).padding(.top, 16)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        chip("All", on: filter == nil) { filter = nil }
-                        ForEach(filters, id: \.self) { k in chip(k.name, on: filter == k) { filter = k } }
+                        chip("All", on: filter == nil && !showSkipped) { filter = nil; showSkipped = false }
+                        chip("Skipped", on: showSkipped) { filter = nil; showSkipped = true }
+                        ForEach(filters, id: \.self) { k in chip(k.name, on: filter == k && !showSkipped) { filter = k; showSkipped = false } }
                     }
                     .padding(.horizontal, 20)
                 }
                 .padding(.top, 16)
+                if showSkipped {
+                    if skipped.isEmpty {
+                        Text(model.feed == nil ? "Loading…" : "No skipped hours in the last 8 days.")
+                            .font(.subheadline).foregroundStyle(Theme.muted).padding(20)
+                    }
+                    ForEach(skippedDays, id: \.0) { day, hours in
+                        skippedHeader(day, hours.count).padding(.top, 20)
+                        ForEach(hours) { h in SkippedRow(hour: h) }.padding(.horizontal, 20)
+                    }
+                } else {
                 if shown.isEmpty {
                     Text(model.feed == nil ? "Loading…" : (filter == nil ? "No bets in the last 8 days." : "No \(filter!.name) bets in the last 8 days."))
                         .font(.subheadline).foregroundStyle(Theme.muted).padding(20)
@@ -58,6 +90,7 @@ struct BetsView: View {
                         BetRow(trade: t, isMoneyMaker: true, kind: kind(t))
                     }
                     .padding(.horizontal, 20)
+                }
                 }
             }
             .padding(.bottom, 24)
@@ -80,6 +113,18 @@ struct BetsView: View {
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
+    private func skippedHeader(_ day: Date, _ count: Int) -> some View {
+        let isToday = Analytics.calendar.isDate(day, inSameDayAs: model.now)
+        return HStack {
+            Text((isToday ? "Today" : Format.day(day)).uppercased()).font(.footnote.weight(.bold)).tracking(0.6).foregroundStyle(Theme.muted)
+            Spacer()
+            Text("\(count) skipped").font(.footnote.weight(.bold)).monospacedDigit().foregroundStyle(Theme.muted)
+        }
+        .padding(.horizontal, 20).padding(.bottom, 6)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+
     private func dayHeader(_ day: Date, _ trades: [Trade]) -> some View {
         let p = trades.reduce(0) { $0 + $1.profitCents }
         let isToday = Analytics.calendar.isDate(day, inSameDayAs: model.now)
@@ -91,6 +136,31 @@ struct BetsView: View {
         .padding(.horizontal, 20).padding(.bottom, 6)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// One hour with no bet: the buy time, "No bet" and the bot's reason.
+struct SkippedRow: View {
+    var hour: SkippedHour
+
+    private var time: String { Format.time(hour.closeTime.addingTimeInterval(-15 * 60)) }
+    private var why: String { hour.why ?? "The bot didn't log a bet this hour" }
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(time).font(.body.weight(.bold)).foregroundStyle(Theme.text)
+                Text(why).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            Text("No bet").font(.body.weight(.bold)).foregroundStyle(Theme.muted)
+        }
+        .padding(.vertical, 14)
+        .frame(minHeight: 44)
+        .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(time), no bet")
+        .accessibilityValue(why)
     }
 }
 
