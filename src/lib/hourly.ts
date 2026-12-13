@@ -788,10 +788,11 @@ export async function hourlyFavStep(
   // Dec 12 (the owner: "Restart it with bets as a share of the balance"): the last word on size, after every rule above.
   const bs = balanceShareOf(cfg, jumpy, widthPct, ctx.trades);
   // Dec 12 (the owner: "for the next two days risk 50% of the balance", Sweet spot + Wild, after-a-loss pause kept).
+  // Dec 13 (the owner: "Remove that deadline ... it should always be that rule"): boost.until is 2099, so it no longer ends.
   const boost = boostShareOf(cfg, jumpy, widthPct, ctx.trades, nowMs);
   if (boost !== null && !chased) {
     betCents = Math.min(Math.floor(ctx.balanceCents * boost.share), BOOST_HARD_CAP_CENTS);
-    mood += `, boost until ${cfg.untilLoss!.balanceShare!.boost!.until}: ${Math.round(boost.share * 100)}% of the balance (${boost.kind}): ${Math.round(betCents) / 100} dollar bet`;
+    mood += `, boost: ${Math.round(boost.share * 100)}% of the balance (${boost.kind}): ${Math.round(betCents) / 100} dollar bet`;
   } else if (bs) {
     const cap = Math.floor(ctx.balanceCents * bs.share);
     if (betCents > cap) {

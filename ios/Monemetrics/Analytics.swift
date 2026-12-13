@@ -475,7 +475,7 @@ enum Analytics {
             if kind == .calmBest || (kind == .other && comebackWins(trades, rules: rules) == nil) {
                 let f = kind == .calmBest ? bo.sweetSpot : bo.wild
                 b.cents = min((balanceCents * f).rounded(.down), 35000)
-                b.reason = "\(kind == .calmBest ? "Sweet spot" : "Wild") boost: \(Int((f * 100).rounded()))% of the balance until \(Format.time(bo.until))"
+                b.reason = "\(kind == .calmBest ? "Sweet spot" : "Wild") boost: \(Int((f * 100).rounded()))% of the balance\(bo.until.timeIntervalSinceNow < 365 * 86400 ? " until \(Format.time(bo.until))" : "")"
                 return b
             }
         }

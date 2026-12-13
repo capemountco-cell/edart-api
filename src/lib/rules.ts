@@ -448,6 +448,7 @@ export type HourlyFav = { series: string; until: string; loCents: number; hiCent
 /** See HourlyFav.untilLoss.balanceShare. */
 export type BalanceShare = { sweetSpot: number; sweetSpotComeback: number; still: number; mild: number; choppy: number; wild: number;
   /** Dec 12 ~1:45 PM PT (the owner: "for the next two days risk 50% of the balance"; chose Sweet spot + Wild, after-a-loss pause kept): until `until`, a Sweet spot or Wild hour (readable width) with no comeback running and no chase cap bets exactly this share of the cash (hard cap $350). */
+  /** Dec 13 (the owner: "Remove that deadline ... it should always be that rule"): `until` is 2099 (kept so the installed app still reads it). Same day: Still and Mild 25%, Choppy 15% (were 10%; the owner: "Not 10% I'm thinking 25-35%"; the 7-day live record: Mild 29 of 29, Still 4 of 4, Choppy 65 of 73, under the ~92.5% break-even). */
   boost?: { until: string; sweetSpot: number; wild: number } };
 export function validBalanceShare(p: unknown): p is BalanceShare {
   const x = p as Record<string, unknown> | null;
