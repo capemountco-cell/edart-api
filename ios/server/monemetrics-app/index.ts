@@ -61,6 +61,16 @@ function widthPct(ms: Market[]): number | null {
   return ((k10 - k90) / L) * 100;
 }
 
+// Dec 13 (the owner, after a card read "Choppy 0.93%" for an hour the bot bought as Sweet spot at 0.49%: "card was out of
+// date / can we fix that it's really bad"): the ladder narrows as the hour runs out, about with the square root of the time
+// left, so a width read before :45 is too wide for the :45 buy. Over 77 hours the raw :30 reading named the :45 hour type
+// 27% of the time; scaled to the 15 minutes left at :45 it named it 66% (average miss 0.09 points, was 0.33).
+function widthAtBuy(w: number | null, msLeft: number): number | null {
+  if (w === null) return null;
+  const mins = Math.min(75, Math.max(15, msLeft / 60e3));
+  return Math.round(w * Math.sqrt(15 / mins) * 1000) / 1000;
+}
+
 const problems: string[] = [];
 async function json<T>(url: string): Promise<T | null> {
   try {
@@ -83,6 +93,8 @@ async function hourNow() {
     const ev = ms.filter((m) => m.close_time === close);
     return { eventTicker: ev[0]!.event_ticker, closeTime: close, widthPct: widthPct(ev) };
   };
+  // The next hour's width as it should read at the :45 buy (widthAtBuy); the reading as it is now stays in nowWidthPct.
+  const atBuy = (h: ReturnType<typeof pick>) => h && { ...h, nowWidthPct: h.widthPct, widthPct: widthAtBuy(h.widthPct, Date.parse(h.closeTime) - Date.now()) };
   const left = (m: Market) => Date.parse(m.close_time) - Date.now();
   // The hour the NEXT bet is on: from :45 the bot has already bought this hour, and its ladder narrows toward the close
   // (Dec 9 3:53 PM PT: a Choppy $1 hour read "Sweet spot $350 NOW" after the buy). So only hours more than 15 minutes
@@ -90,7 +102,7 @@ async function hourNow() {
   // "Calm" while the real hour read 1.52%).
   // Kalshi opens the next hour's market around the top of the hour, so from :45 to :00 there may be none yet; then there
   // is no next reading (null), never a later market (Dec 9 3:57 PM PT: the daily 2 PM-next-day market read 10.46%, "Wild").
-  const next = pick(all.filter((m) => left(m) > 15 * 60e3 && left(m) <= 75 * 60e3));
+  const next = atBuy(pick(all.filter((m) => left(m) > 15 * 60e3 && left(m) <= 75 * 60e3)));
   // The hour in play (bought at :45, closing within 15 minutes): only for the "after the buy" line.
   const live = pick(all.filter((m) => left(m) > 30e3 && left(m) <= 15 * 60e3));
   return { next, live };
@@ -464,7 +476,7 @@ async function pushAll(title: string, body: string): Promise<{ sent: number; fai
   return { sent, failed };
 }
 
-// :30 (cron): remember the hour's width as the :30 alert saw it, to compare with the type at :45.
+// :30 (cron): remember the hour's width as the :30 alert saw it (scaled to :45, see widthAtBuy), to compare with the type at :45.
 async function jobForecast(): Promise<Response> {
   const h = (await hourNow()).next;
   if (!h) return out({ ok: false, error: "no hour" });
