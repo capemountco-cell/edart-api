@@ -70,7 +70,7 @@ describe("bets as a share of the balance (Dec 12, the owner)", () => {
   });
 });
 
-import { boostShareOf } from "./hourly";
+import { boostFlatCents, boostShareOf } from "./hourly";
 describe("2-day 50% boost, Sweet spot and Wild (Dec 12, the owner)", () => {
   const now = Date.parse("2026-12-13T12:00:00Z");
   const loss = [{ ticker: "KXBTCD-26DEC1212-T47999.99", profitCents: -34096, openedAt: "2026-12-12T16:45:12Z" }];
@@ -88,8 +88,25 @@ describe("2-day 50% boost, Sweet spot and Wild (Dec 12, the owner)", () => {
     expect(boostShareOf(cfg, true, 1.5, loss, now)).toBeNull();
     expect(boostShareOf(cfg, true, 1.5, [...loss, ...wins], now)?.share).toBe(0.5);
   });
-  it("ends on Dec 14 at 1:45 PM PT", () => {
-    expect(boostShareOf(cfg, false, 0.45, [], Date.parse("2026-12-14T21:44:00Z"))).not.toBeNull();
-    expect(boostShareOf(cfg, false, 0.45, [], Date.parse("2026-12-14T21:45:00Z"))).toBeNull();
+  it("no longer ends on Dec 14 (Dec 13, the owner: always that rule); an earlier `until` still ends it", () => {
+    expect(boostShareOf(cfg, false, 0.45, [], Date.parse("2026-12-14T21:45:00Z"))?.share).toBe(0.5);
+    expect(boostShareOf(cfg, true, 1.5, [], Date.parse("2027-06-01T00:00:00Z"))?.share).toBe(0.5);
+    const u = cfg.untilLoss!, ended = { ...cfg, untilLoss: { ...u, balanceShare: { ...u.balanceShare!, boost: { ...u.balanceShare!.boost!, until: "2026-12-14T21:45:00Z" } } } };
+    expect(boostShareOf(ended, false, 0.45, [], Date.parse("2026-12-14T21:45:00Z"))).toBeNull();
+  });
+  it("flat $100 in a boosted hour while the cash covers it, else the 50% share (Dec 13, the owner)", () => {
+    expect(cfg.untilLoss!.balanceShare!.boost!.cents).toBe(10000);
+    expect(boostFlatCents(cfg, 19171)).toBe(10000);
+    expect(boostFlatCents(cfg, 100000)).toBe(10000);
+    expect(boostFlatCents(cfg, 10000)).toBe(10000);
+    expect(boostFlatCents(cfg, 9999)).toBeNull();
+    const bad = (cents: unknown) => hourlyFavConfig({ ...raw.hourlyFav, untilLoss: { ...raw.hourlyFav.untilLoss, balanceShare: { ...raw.hourlyFav.untilLoss.balanceShare, boost: { ...raw.hourlyFav.untilLoss.balanceShare.boost, cents } } } });
+    expect(bad(40000)).toBeNull();
+    expect(bad(0)).toBeNull();
+  });
+  it("Still and Mild 25%, Choppy 15% of the balance (Dec 13, the owner)", () => {
+    expect(balanceShareOf(cfg, false, 0.3, [])).toEqual({ share: 0.25, kind: "Still" });
+    expect(balanceShareOf(cfg, true, 0.6, [])).toEqual({ share: 0.25, kind: "Mild" });
+    expect(balanceShareOf(cfg, true, 0.9, [])).toEqual({ share: 0.15, kind: "Choppy" });
   });
 });

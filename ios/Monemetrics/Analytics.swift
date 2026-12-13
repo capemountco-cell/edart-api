@@ -474,8 +474,14 @@ enum Analytics {
             let kind = hourKind(widthPct: widthPct, rules: rules)
             if kind == .calmBest || (kind == .other && comebackWins(trades, rules: rules) == nil) {
                 let f = kind == .calmBest ? bo.sweetSpot : bo.wild
+                // Dec 13 (the owner): a flat bet (boost.cents) while the cash covers it (src/lib/hourly.ts boostFlatCents).
+                if let flat = bo.cents, balanceCents >= flat {
+                    b.cents = min(flat, 35000)
+                    b.reason = "\(kind == .calmBest ? "Sweet spot" : "Wild"): flat \(Format.money(b.cents, signed: false)) bet"
+                    return b
+                }
                 b.cents = min((balanceCents * f).rounded(.down), 35000)
-                b.reason = "\(kind == .calmBest ? "Sweet spot" : "Wild") boost: \(Int((f * 100).rounded()))% of the balance until \(Format.time(bo.until))"
+                b.reason = "\(kind == .calmBest ? "Sweet spot" : "Wild") boost: \(Int((f * 100).rounded()))% of the balance\(bo.until.timeIntervalSinceNow < 365 * 86400 ? " until \(Format.time(bo.until))" : "")"
                 return b
             }
         }
