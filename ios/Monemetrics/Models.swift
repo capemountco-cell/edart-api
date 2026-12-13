@@ -25,6 +25,15 @@ struct Feed: Codable, Equatable {
     var kindRates: KindRates? = nil
     /// Dec 11: when the bot last answered and whether the backup path is running (bot-watch.sql).
     var bot: BotStatus? = nil
+    /// Every hour of the last 8 days with no trade, newest first, with the bot's reason (Dec 13, History's Skipped filter).
+    var skipped: [SkippedHour]? = nil
+}
+
+/// An hour the bot placed no trade in, and why (from its buy-window log).
+struct SkippedHour: Codable, Equatable, Hashable, Identifiable {
+    var closeTime: Date
+    var why: String? = nil
+    var id: Date { closeTime }
 }
 
 /// Dec 11 (the owner: "Add an alert if the bot goes quiet for more than 10 minutes"): the server's watch on the bot.
@@ -292,5 +301,6 @@ extension Feed {
         liveHour = try? c.decodeIfPresent(Hour.self, forKey: .liveHour)
         kindRates = try? c.decodeIfPresent(KindRates.self, forKey: .kindRates)
         bot = try? c.decodeIfPresent(BotStatus.self, forKey: .bot)
+        skipped = (try? c.decodeIfPresent([Lossy<SkippedHour>].self, forKey: .skipped))?.compactMap(\.value)
     }
 }

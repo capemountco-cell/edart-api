@@ -199,8 +199,13 @@ function skipOf(verdicts: string[], h: HourLog | undefined): string | null {
   const last = vs[vs.length - 1];
   return last ? `Skipped: ${last.slice(0, 90)}` : null;
 }
-async function hourChanges(widths: Map<string, HourLog>): Promise<HourChange[]> {
+// Dec 13 (the owner: History needs a "Skipped" filter): `skipped` is every hour of the last 8 days with no trade and its
+// reason, for History; `changes` stays the last 24 hours.
+type Skipped = { closeTime: string; why: string | null };
+async function hourChanges(widths: Map<string, HourLog>): Promise<{ changes: HourChange[]; skipped: Skipped[] }> {
   const since = new Date(Date.now() - 24 * 3600e3).toISOString();
+  const since8 = new Date(Date.now() - 8 * 86400e3).toISOString();
+  const skipped: Skipped[] = [];
   const byClose = new Map<string, HourChange>();
   for (const h of widths.values()) {
     if (!h.close || h.close < since) continue;
@@ -218,22 +223,26 @@ async function hourChanges(widths: Map<string, HourLog>): Promise<HourChange[]> 
     problems.push(`forecasts: ${String(e).slice(0, 120)}`);
   }
   try {
-    const r = await fetch(`${SB_URL}/rest/v1/hourly_skip_log?select=close_time,last_verdict,verdicts,bought&close_time=gte.${since}`, { headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` }, signal: AbortSignal.timeout(10000) });
+    const r = await fetch(`${SB_URL}/rest/v1/hourly_skip_log?select=close_time,last_verdict,verdicts,bought&close_time=gte.${since8}`, { headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` }, signal: AbortSignal.timeout(10000) });
     if (!r.ok) problems.push(`skip log: HTTP ${r.status}`);
     else {
       const logs = new Map([...widths.values()].filter((h) => h.close).map((h) => [h.close!, h]));
       for (const row of (await r.json()) as { close_time: string; last_verdict: string | null; verdicts: string[] | null; bought: boolean }[]) {
         if (row.bought) continue;
         const k = new Date(row.close_time).toISOString();
+        const why = skipOf([...(row.verdicts ?? []), row.last_verdict ?? ""].filter(Boolean), logs.get(k));
+        skipped.push({ closeTime: k, why });
+        if (k < since) continue;
         const e = byClose.get(k) ?? { closeTime: k, forecastWidthPct: null, betWidthPct: null, near: false, decided: false, why: null, betCents: null, skip: null };
-        e.skip = skipOf([...(row.verdicts ?? []), row.last_verdict ?? ""].filter(Boolean), logs.get(k));
+        e.skip = why;
         byClose.set(k, e);
       }
     }
   } catch (e) {
     problems.push(`skip log: ${String(e).slice(0, 120)}`);
   }
-  return [...byClose.values()].sort((a, b) => (a.closeTime < b.closeTime ? 1 : -1));
+  const newest = <T extends { closeTime: string }>(a: T, b: T) => (a.closeTime < b.closeTime ? 1 : -1);
+  return { changes: [...byClose.values()].sort(newest), skipped: skipped.sort(newest) };
 }
 
 // The close of the next money-maker buy: the buy is at :45 for the hour closing at the next :00. Past :45 this hour's buy
@@ -592,6 +601,7 @@ Deno.serve(async (req) => {
   const hf = r.hourlyFav ?? {};
   const u = hf.untilLoss ?? {};
   const allTrades = act.history?.trades ?? [];
+  const hc = await hourChanges(widths);
   // The app gets the last 8 days of trades as before; the longer history only feeds the win rates.
   const recent = new Date(Date.now() - 8 * 86400e3).toISOString();
   return out({
@@ -630,7 +640,8 @@ Deno.serve(async (req) => {
     kindRates: kindRates(allTrades, widths, u, hf.calm?.maxWidthPct ?? 0.55, hf.series ?? "KXBTCD"),
     hour: hours.next,
     liveHour: hours.live,
-    hourChanges: await hourChanges(widths),
+    hourChanges: hc.changes,
+    skipped: hc.skipped,
     inPlay: await winChance(withOneTap(inPlay(act.positions ?? [], hf.series ?? "KXBTCD"), widths)),
     override,
     oneTapReady: pinNow().length >= 6,
