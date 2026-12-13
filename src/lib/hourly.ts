@@ -304,6 +304,13 @@ export function boostShareOf(cfg: HourlyFav, jumpy: boolean, widthPct: number | 
   return null;
 }
 
+/** Dec 13 (the owner: "set Sweet spot and Wild hours to a flat $100 per bet"): the flat boosted bet (boost.cents, hard cap
+ * $350) when the cash covers it, else null: with less cash than that, the boosted hour bets its share instead. */
+export function boostFlatCents(cfg: HourlyFav, balanceCents: number): number | null {
+  const c = cfg.untilLoss?.balanceShare?.boost?.cents;
+  return c !== undefined && balanceCents >= c ? Math.min(c, BOOST_HARD_CAP_CENTS) : null;
+}
+
 /** Dec 12: the most a bet may cost as a share of the cash, by hour type (cfg.untilLoss.balanceShare), or null when unset.
  * Sweet spot uses sweetSpotComeback while the comeback runs after a loss. An unreadable width counts as Wild. */
 export function balanceShareOf(cfg: HourlyFav, jumpy: boolean, widthPct: number | null, trades: { ticker: string; profitCents: number; openedAt: string }[]): { share: number; kind: string } | null {
@@ -791,8 +798,10 @@ export async function hourlyFavStep(
   // Dec 13 (the owner: "Remove that deadline ... it should always be that rule"): boost.until is 2099, so it no longer ends.
   const boost = boostShareOf(cfg, jumpy, widthPct, ctx.trades, nowMs);
   if (boost !== null && !chased) {
-    betCents = Math.min(Math.floor(ctx.balanceCents * boost.share), BOOST_HARD_CAP_CENTS);
-    mood += `, boost: ${Math.round(boost.share * 100)}% of the balance (${boost.kind}): ${Math.round(betCents) / 100} dollar bet`;
+    const flat = boostFlatCents(cfg, ctx.balanceCents);
+    betCents = flat ?? Math.min(Math.floor(ctx.balanceCents * boost.share), BOOST_HARD_CAP_CENTS);
+    mood += flat !== null ? `, boost: flat bet (${boost.kind}): ${Math.round(betCents) / 100} dollar bet`
+      : `, boost: ${Math.round(boost.share * 100)}% of the balance (${boost.kind}): ${Math.round(betCents) / 100} dollar bet`;
   } else if (bs) {
     const cap = Math.floor(ctx.balanceCents * bs.share);
     if (betCents > cap) {

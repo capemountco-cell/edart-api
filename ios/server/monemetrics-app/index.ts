@@ -104,6 +104,7 @@ function whyOf(v: string): string | null {
   const $ = (n: string) => "$" + Math.round(Number(n));
   let m: RegExpExecArray | null;
   // Dec 12: the share-of-balance cap is the bot's last sizing step, so it wins over every reason below.
+  if ((m = /boost: flat bet \(([^)]+)\): ([0-9.]+) dollar bet/i.exec(v))) return `Flat ${$(m[2]!)} bet (${m[1]})`;
   if ((m = /([0-9]+)% of the balance \(([^)]+)\): ([0-9.]+) dollar bet/i.exec(v))) return `${m[1]}% of the balance (${m[2]}): $${Number(m[3]).toFixed(2)}`;
   if ((m = /Sweet spot: fixed ([0-9.]+) dollar bet/i.exec(v)) && !/comeback: small bet/i.test(v)) return `Sweet spot: fixed ${$(m[1]!)} bet`;
   if ((m = /calm raise( \(owner tap\))?: ([0-9.]+) dollar bet/i.exec(v))) return `Raised to ${$(m[2]!)}${m[1] ? " by your tap" : ""}`;
