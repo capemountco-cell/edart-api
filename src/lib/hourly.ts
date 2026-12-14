@@ -840,11 +840,13 @@ export async function hourlyFavStep(
   }
   const move5 = await btcMove5().catch(() => null);
   const extra = momentumExtraCents(pick.side, move5, ctx.balanceCents, betCents);
+  // Written right after the contract count, not at the end: the hour log keeps only the first 300 characters of a verdict.
+  let momentum = "";
   if (extra > 0) {
     betCents += extra;
-    mood += `, momentum test: +${extra / 100} dollar (Bitcoin ${(((pick.side === "yes" ? 1 : -1) * move5!) * 100).toFixed(2)}% toward the side in 5 min)`;
+    momentum = ` [momentum test: +${extra / 100} dollar (Bitcoin ${(((pick.side === "yes" ? 1 : -1) * move5!) * 100).toFixed(2)}% toward the side in 5 min)]`;
   } else if (move5 !== null) {
-    mood += `, momentum ${(((pick.side === "yes" ? 1 : -1) * move5) * 100).toFixed(2)}% in 5 min`;
+    momentum = ` [momentum ${(((pick.side === "yes" ? 1 : -1) * move5) * 100).toFixed(2)}% in 5 min]`;
   }
   const count = Math.floor((betCents / price) * 100) / 100;
   if (count < 0.01) return { verdict: "hourly favourite: bet too small" };
@@ -852,7 +854,7 @@ export async function hourlyFavStep(
   // Each unfilled try on this line moves the next one to a fresh order id (see buyOrderId), so a retry in the same 15 seconds goes out.
   const attempt = missedOrders.filter((o) => o.ticker === pick.m.ticker).length;
   const placed = await place(creds, order, "hfav", attempt);
-  return { verdict: `hourly favourite: BUY ${pick.side.toUpperCase()} (${pick.side === "yes" ? "above" : "below"} ${pick.m.floor_strike}) ${pick.m.ticker} at ${price}%${missed && cfg.retryUpCents ? ` (retry +${cfg.retryUpCents})` : ""}${sticky ? " (sticky: same line)" : ""}, ${count} contracts (Level ${level}${mood}), holding to the close`, order, filled: placed.filled };
+  return { verdict: `hourly favourite: BUY ${pick.side.toUpperCase()} (${pick.side === "yes" ? "above" : "below"} ${pick.m.floor_strike}) ${pick.m.ticker} at ${price}%${missed && cfg.retryUpCents ? ` (retry +${cfg.retryUpCents})` : ""}${sticky ? " (sticky: same line)" : ""}, ${count} contracts${momentum} (Level ${level}${mood}), holding to the close`, order, filled: placed.filled };
 }
 
 /** The timings the near-close favourite buys at: cfg.windows when set, else its single minLeft-maxLeft window. */

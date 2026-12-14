@@ -821,3 +821,7 @@ shard back up to $1 from the crypto shard when it falls under 50c). Tests added.
   gets an extra $1 (MOMENTUM_TEST). Replay of 289 bets Nov 29 - Dec 14: those hours won 51 of 51 (+$117), every other
   5-minute-move bucket won 88-97%. Every buy now logs its 5-minute move so the live record can be read later. No other
   size rule changed; the extra is never above the balance; safety stop and $5 floor unchanged.
+
+- 2026-12-14 18:52 UTC: **fix** the money-maker's 5-minute move ("momentum") note now sits right after the contract count in
+  the buy verdict; at the end it was cut off by the hour log's 300-character limit (the 10:45 AM PT bet logged none). No
+  rule changed.
