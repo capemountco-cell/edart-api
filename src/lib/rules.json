@@ -144,7 +144,7 @@
   "maxHoldSeconds": 600,
   "takeProfitLastSeconds": 120,
   "dailyLossFraction": 0.35,
-  "dailyLossOffUntil": "2026-12-01T08:00:00Z",
+  "dailyLossOffUntil": "2026-12-14T08:00:00Z",
   "cutLossPct": 0.2,
   "holdToSettle": {
     "bidCents": 85,
