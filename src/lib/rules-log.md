@@ -797,3 +797,7 @@ shard back up to $1 from the crypto shard when it falls under 50c). Tests added.
   too. Wild still waits for 3 wins in a row after a loss; the jumpy-chase cap, 60% safety stop and $5 floor unchanged.
 - The math told: at ~93c a 50% win adds about 3.8% to the balance, so $157 -> $400 is about 25 wins without a loss; one
   loss at 50% costs half the balance.
+
+- 2026-12-14 04:15 UTC: **changed by hand (user asked)** hourlyFav.untilLoss.balanceShare.mild 0.25 → 0.15. The Dec 13 5:45 PM PT
+  Mild bet (width 0.69%, bought at 96c) lost $52.29 at 25% of the balance; at 15% it would have been about $31. Mild had won
+  29 of 29 in the week before the raise to 25%. Still 25%, Choppy 15%, flat $100 Sweet spot / Wild unchanged.
