@@ -25,6 +25,8 @@ type Market = { event_ticker: string; close_time: string; floor_strike?: number;
 // Dec 9 4:30 PM PT (the owner: "let's start from today & every 24 hours this gets updated"): each hour type's win rate comes
 // from live bets only, counted from Dec 9 00:00 PT (the day the owner asked) up to the last midnight PT, so it moves once a day. No replay numbers.
 const RATE_SINCE = "2026-12-09T08:00:00Z";
+// Mirrors src/lib/hourly.ts LIVE_TEST (the one-week test of the Dec 11 sizes).
+const LIVE_TEST_UNTIL = "2026-12-21T21:45:00Z";
 const RATE_DAYS = () => Math.max(8, Math.ceil((Date.now() - Date.parse(RATE_SINCE)) / 86400e3) + 1);
 
 // The last midnight in Pacific time (00:00 America/Los_Angeles) at or before `now`.
@@ -662,6 +664,8 @@ Deno.serve(async (req) => {
       balanceShare: u.balanceShare ?? null,
       sweetSpot: u.sweetSpot ? { cents: u.sweetSpot.cents, comebackCents: u.sweetSpot.comebackCents } : null,
       calmRaise: calmRaiseNow(u.calmRaise, act.history?.trades ?? [], widths, hf.series ?? "KXBTCD"),
+      // Dec 14 (the owner: "for this week only raise it to where it was before"): src/lib/hourly.ts LIVE_TEST, while it runs.
+      liveTest: Date.now() < Date.parse(LIVE_TEST_UNTIL) ? { until: LIVE_TEST_UNTIL, minCashCents: 40000 } : null,
     },
     kindRates: kindRates(allTrades, widths, u, hf.calm?.maxWidthPct ?? 0.55, hf.series ?? "KXBTCD"),
     hour: hours.next,

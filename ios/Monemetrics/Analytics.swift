@@ -486,7 +486,7 @@ enum Analytics {
     static func nextBet(_ trades: [Trade], rules: Rules, balanceCents: Double, widthPct: Double?, now: Date = Date()) -> NextBet {
         var b = nextBetBeforeShare(trades, rules: rules, balanceCents: balanceCents, widthPct: widthPct)
         // Dec 14 (the owner: "for this week only raise it to where it was before"): src/lib/hourly.ts LIVE_TEST, the last word.
-        if let c = liveTestCents(kind: hourKind(widthPct: widthPct, rules: rules), widthPct: widthPct,
+        if let lt = rules.liveTest, let c = liveTestCents(lt, kind: hourKind(widthPct: widthPct, rules: rules), widthPct: widthPct,
                                  comeback: comebackWins(trades, rules: rules) != nil, balanceCents: balanceCents, now: now) {
             b.cents = c
             b.reason = "This week's live test: \(Format.stake(c)) bet"
@@ -862,10 +862,8 @@ extension Analytics {
 
 /// Dec 14 (the owner): one week of the Dec 11 bet sizes once the cash is $400+ (src/lib/hourly.ts LIVE_TEST and liveTestCents).
 extension Analytics {
-    static let liveTestUntil = ISO8601DateFormatter().date(from: "2026-12-21T21:45:00Z")!
-
-    static func liveTestCents(kind: HourKind, widthPct: Double?, comeback: Bool, balanceCents: Double, now: Date = Date()) -> Double? {
-        guard let w = widthPct, now < liveTestUntil, balanceCents >= 40_000 else { return nil }
+    static func liveTestCents(_ lt: Rules.LiveTest, kind: HourKind, widthPct: Double?, comeback: Bool, balanceCents: Double, now: Date = Date()) -> Double? {
+        guard let w = widthPct, now < lt.until, balanceCents >= lt.minCashCents else { return nil }
         let c: Double?
         switch kind {
         case .calmBest, .calm: c = 35_000

@@ -212,6 +212,9 @@ struct Rules: Codable, Equatable {
     var calmRaise: CalmRaise? = nil
     /// Dec 12: Sweet spot hours bet a fixed amount, and comebackCents after a loss until the comeback's wins.
     var sweetSpot: SweetSpot? = nil
+    /// Dec 14 (the owner): this week's live test of the Dec 11 sizes, from the feed while it runs (src/lib/hourly.ts LIVE_TEST).
+    var liveTest: LiveTest? = nil
+    struct LiveTest: Codable, Equatable { var until: Date; var minCashCents: Double }
     /// Dec 12: no bet costs more than this share of the cash, by hour type (the bot's balanceShare).
     var balanceShare: BalanceShare? = nil
 }
