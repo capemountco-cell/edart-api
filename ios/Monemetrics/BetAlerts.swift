@@ -3,8 +3,8 @@ import Foundation
 import UserNotifications
 import WidgetKit
 
-/// Hourly decision alerts on the phone itself (no push server): local notifications at :30, :40 and :44, the Live Activity
-/// countdown to :44 with one-tap sizes, and a widget refresh whenever the app has fresh data.
+/// On the phone itself (no push server): the Live Activity countdown to :44 with one-tap sizes, a widget refresh whenever
+/// the app has fresh data, and one notification if the bot goes quiet. No routine hourly reminders (Dec 14).
 @MainActor
 final class BetAlerts {
     static let shared = BetAlerts()
@@ -41,43 +41,9 @@ final class BetAlerts {
             _ = try? await center.requestAuthorization(options: [.alert, .sound, .badge])
         }
         center.removePendingNotificationRequests(withIdentifiers: (0..<12).flatMap { h in BetClock.alertMinutes.map { "bet-\(h)-\($0)" } })
-        let cal = Calendar.current
-        for h in 0..<12 {
-            let bet = snap.betTime.addingTimeInterval(Double(h) * 3600)
-            let first = h == 0
-            // Once the server pushes the :45 result (good or bad type change), the local :44 "locked" alert is dropped.
-            for m in BetClock.alertMinutes where !(m == 44 && PushDelegate.serverPushOn) {
-                let fire = bet.addingTimeInterval(-Double(BetClock.betMinute - m) * 60)
-                guard fire > now else { continue }
-                let c = UNMutableNotificationContent()
-                let betTime = Format.time(bet)
-                // Short enough not to be cut off on the lock screen (about 30 characters for the title). The size is only
-                // a forecast: these are scheduled ahead, and the bot sets the size from the hour as it is at :45.
-                let size = first && snap.betCents != nil ? "~\(snap.betText)" : nil
-                let result = Format.time(bet.addingTimeInterval(15 * 60))
-                switch m {
-                case 30:
-                    c.title = "\(betTime) bet · 14 min to change"
-                    if first, let r = snap.rangeText {
-                        // Near a Choppy size step: say both sizes, so a later card showing the other one doesn't contradict it.
-                        c.body = "\(snap.kind) · \(r) depending on the hour at :45."
-                    } else {
-                        c.body = [first ? snap.kind : nil, size].compactMap { $0 }.joined(separator: " · ") + (first ? " now. Size follows the hour at :45." : "Open to see the hour.")
-                    }
-                case 40:
-                    c.title = "4 min left to change \(betTime)"
-                    c.body = "Slide to raise in the app."
-                default:
-                    c.title = "\(betTime) bet locked"
-                    c.body = "Result at \(result)."
-                }
-                c.sound = m == 40 ? .default : nil
-                c.interruptionLevel = m == 40 ? .timeSensitive : .active
-                let comps = cal.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
-                let req = UNNotificationRequest(identifier: "bet-\(h)-\(m)", content: c, trigger: UNCalendarNotificationTrigger(dateMatching: comps, repeats: false))
-                try? await center.add(req)
-            }
-        }
+        // Dec 14 (the owner: "only focus on sending me push notifications that are tied to negativity / risk"): the hourly
+        // ":30 bet", "4 min left" and "bet locked" reminders are no longer scheduled. The line above clears any that an
+        // earlier build left pending. "Bot is quiet" stays; the lock-screen card still shows the countdown.
     }
 
     // MARK: Live Activity
