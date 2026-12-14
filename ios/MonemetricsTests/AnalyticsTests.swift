@@ -651,4 +651,16 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertTrue(a.isSoldEarly)
         XCTAssertFalse(d.isSoldEarly)
     }
+
+    func testLiveTestUsesTheDec11SizesFromFourHundredDollars() {
+        let now = d("2026-12-15T10:45:00Z")
+        XCTAssertEqual(Analytics.liveTestCents(kind: .calmBest, widthPct: 0.45, comeback: true, balanceCents: 50_000, now: now), 35_000)
+        XCTAssertEqual(Analytics.liveTestCents(kind: .calm, widthPct: 0.3, comeback: false, balanceCents: 50_000, now: now), 35_000)
+        XCTAssertEqual(Analytics.liveTestCents(kind: .nearCalm, widthPct: 0.6, comeback: false, balanceCents: 50_000, now: now), 25_000)
+        XCTAssertEqual(Analytics.liveTestCents(kind: .band, widthPct: 0.9, comeback: false, balanceCents: 50_000, now: now), 35_000)
+        XCTAssertNil(Analytics.liveTestCents(kind: .band, widthPct: 1.1, comeback: false, balanceCents: 50_000, now: now))
+        XCTAssertNil(Analytics.liveTestCents(kind: .other, widthPct: 1.5, comeback: true, balanceCents: 50_000, now: now))
+        XCTAssertNil(Analytics.liveTestCents(kind: .calmBest, widthPct: 0.45, comeback: false, balanceCents: 39_999, now: now))
+        XCTAssertNil(Analytics.liveTestCents(kind: .calmBest, widthPct: 0.45, comeback: false, balanceCents: 50_000, now: d("2026-12-22T00:00:00Z")))
+    }
 }

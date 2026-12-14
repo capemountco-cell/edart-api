@@ -47,3 +47,25 @@ describe("sell-early test", () => {
     expect(sellEarlyDue(at("2026-12-21T22:50:00Z"), 30, 9900)).toBe(false);
   });
 });
+
+import { liveTestCents } from "./hourly";
+describe("live test of the Dec 11 sizes (one week from Dec 14)", () => {
+  const now = Date.parse("2026-12-15T10:45:00Z");
+  it("bets the Dec 11 sizes once the cash is $400+", () => {
+    expect(liveTestCents("Sweet spot", 0.45, false, 50000, now)).toBe(35000);
+    expect(liveTestCents("Sweet spot after a loss", 0.45, true, 50000, now)).toBe(35000);
+    expect(liveTestCents("Still", 0.3, true, 50000, now)).toBe(35000);
+    expect(liveTestCents("Mild", 0.6, false, 50000, now)).toBe(25000);
+    expect(liveTestCents("Choppy", 0.9, false, 50000, now)).toBe(35000);
+    expect(liveTestCents("Wild", 1.5, false, 50000, now)).toBe(25000);
+  });
+  it("keeps the $1 hours, the comeback, and stays off under $400, past the week or without a width", () => {
+    expect(liveTestCents("Choppy", 0.75, false, 50000, now)).toBeNull();
+    expect(liveTestCents("Choppy", 1.1, false, 50000, now)).toBeNull();
+    expect(liveTestCents("Mild", 0.6, true, 50000, now)).toBeNull();
+    expect(liveTestCents("Wild", 1.5, true, 50000, now)).toBeNull();
+    expect(liveTestCents("Sweet spot", 0.45, false, 39999, now)).toBeNull();
+    expect(liveTestCents("Sweet spot", 0.45, false, 50000, Date.parse("2026-12-21T22:45:00Z"))).toBeNull();
+    expect(liveTestCents("Wild", null, false, 50000, now)).toBeNull();
+  });
+});
