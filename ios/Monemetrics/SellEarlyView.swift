@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// History's "Sold early" filter (Dec 14, the owner: "Show the sell-early results in the History tab"): the $100 bets the
-/// bot sold before the close because their price fell to 50% or lower, next to what holding would have made.
+/// bot sold before the close because their price fell to 70% or lower, next to what holding would have made.
 struct SellEarlySection: View {
     @Environment(AppModel.self) private var model
     var trades: [Trade]
@@ -30,7 +30,7 @@ struct SellEarlySection: View {
             .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.hairline, lineWidth: 1))
             .accessibilityElement(children: .combine)
 
-            Text("A $\(Analytics.sellEarly.minBetDollars) bet is sold before the close only when its price falls to \(Analytics.sellEarly.atPct)% or lower, when a loss is more likely than a win. Every other bet is held to the close. Test ends \(Analytics.sellEarly.ends).")
+            Text("A $\(Analytics.sellEarly.minBetDollars) bet is sold before the close only when its price falls to \(Analytics.sellEarly.atPct)% or lower. Every other bet is held to the close. Test ends \(Analytics.sellEarly.ends).")
                 .font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 12)

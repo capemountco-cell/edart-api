@@ -844,3 +844,7 @@ shard back up to $1 from the crypto shard when it falls under 50c). Tests added.
   because it's taking too long for our account to grow"). Still (calm, width under 0.4%) joins Sweet spot and Wild on the flat
   $100 bet (25% of the cash when the cash is under $100); it keeps it after a loss, as Still never had the $1 pause. Was 25% of
   the cash. Sweet spot was already a flat $100. Safety stop and $5 floor unchanged.
+
+- 2026-12-14 22:30 UTC: **sell-early line back to 70%, $100 bets only** (the owner: "Yes set it to 70% for $100 bets"). The
+  Dec 12 $341 loss went 92% -> 61% -> 21% in two minutes: selling at 70% would have lost about $120, at 50% about $267.
+  Replay, $90+ bets: 70% +$244.28 (sold 3) vs hold +$161.38. Bets under $99 are held to the close. Ends 2026-12-21 21:45 UTC.

@@ -822,7 +822,7 @@ extension Analytics {
 }
 
 /// Dec 14 (the owner: "Show the sell-early results in the History tab"): a $100 money-maker bet is sold before the close
-/// when its price falls to 50% or lower; this is what those sales made next to what holding would have made.
+/// when its price falls to 70% or lower; this is what those sales made next to what holding would have made.
 struct SellEarlyRecord: Equatable {
     var sold = 0
     /// Sales whose market has settled, so holding's result is known.
@@ -837,7 +837,7 @@ struct SellEarlyRecord: Equatable {
 }
 
 extension Analytics {
-    static let sellEarly = (atPct: 50, minBetDollars: 100, ends: "Dec 21, 1:45 PM")
+    static let sellEarly = (atPct: 70, minBetDollars: 100, ends: "Dec 21, 1:45 PM")
 
     static func sellEarlyRecord(_ trades: [Trade]) -> SellEarlyRecord {
         var r = SellEarlyRecord()

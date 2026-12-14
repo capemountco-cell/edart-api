@@ -108,13 +108,14 @@ export function momentumExtraCents(side: "yes" | "no", move5: number | null, bal
  * Sell-early test (Dec 14 1:40 PM PT, the owner: "Yes turn on sell at 70% for a week"; 2:10 PM PT: "make this conditional tied
  * to confidence, we only do this if high confidence is that we need to mitigate risk, otherwise it reverts back to past
  * level"; "I thought it was $100"). A money-maker bet is sold before the close only when it is a $100 bet (costs $99 or more:
- * a flat $100 bet often costs $99.xx) and the market is confident it is losing: its side's bid is at SELL_EARLY.atCents (50%)
- * or lower after the buy minute, so a loss is now more likely than a win. Anything else is held to the close as before. Replay of 241 bets (Nov 29 - Dec 14), real sizes:
+ * a flat $100 bet often costs $99.xx) and its side's bid falls to SELL_EARLY.atCents (70%) or lower after the buy minute. 2:30 PM
+ * PT (the owner: "Yes set it to 70% for $100 bets"): 70%, not 50%, because the Dec 12 $341 loss gapped 92% -> 61% -> 21% in
+ * two minutes: selling at 70% would have lost about $120, at 50% about $267. Anything else is held to the close as before. Replay of 241 bets (Nov 29 - Dec 14), real sizes:
  * hold +$68.44, sell at 70% +$188.32 (sold 16 losers, 23 winners), sell at 50% +$168.95 (sold 16 losers, 12 winners); without
  * the $341 Dec 12 loss: hold +$409.41, 70% +$308.35, 50% +$436.05. $90+ bets alone (31): hold +$161.38, 50% +$235.25 (fired
  * once), 70% +$244.28 (fired 3 times). $20-90 bets: hold -$93.86, 50% -$56.21; under $20: hold +$0.93, 50% -$10.08. Ends by itself at `until`.
  */
-export const SELL_EARLY = { atCents: 50, minCostCents: 9900, until: "2026-12-21T21:45:00Z", slipCents: 3 } as const;
+export const SELL_EARLY = { atCents: 70, minCostCents: 9900, until: "2026-12-21T21:45:00Z", slipCents: 3 } as const;
 
 /** Our side's bid (cents) on a market: YES bid for an up position, 100 - YES ask for a down one. */
 export function sideBidCents(m: { yes_bid_dollars?: string; yes_ask_dollars?: string } | undefined, side: "up" | "down"): number | null {
@@ -124,7 +125,7 @@ export function sideBidCents(m: { yes_bid_dollars?: string; yes_ask_dollars?: st
   return a === null || a <= 0 ? null : 100 - a;
 }
 
-/** Whether the sell-early test sells now: on, after the buy minute (:46 on), a $100 bet ($99+), and the bid at or under 50%. */
+/** Whether the sell-early test sells now: on, after the buy minute (:46 on), a $100 bet ($99+), and the bid at or under 70%. */
 export function sellEarlyDue(nowMs: number, bid: number | null, costCents: number): boolean {
   if (nowMs >= Date.parse(SELL_EARLY.until) || bid === null || bid <= 0 || costCents < SELL_EARLY.minCostCents) return false;
   const min = new Date(nowMs).getUTCMinutes();
@@ -146,8 +147,8 @@ export async function hourlyFavSellEarly(creds: KalshiCredentials, nowMs: number
     if (!sellEarlyDue(nowMs, bid, cost)) continue;
     // A limit a few cents under the bid so the sale fills in a falling market; Kalshi fills at the best bids above it.
     const order: Order = { ticker, outcome: side === "up" ? "yes" : "no", action: "sell", count: Math.floor(p.contracts * 100) / 100, priceCents: Math.max(1, Math.floor(bid!) - SELL_EARLY.slipCents) };
-    const placed = await place(creds, order, "sell50");
-    out.push(`sell-early test: SELL ${order.outcome.toUpperCase()} ${ticker} ${order.count} contracts, bid ${bid}% at or under ${SELL_EARLY.atCents}%, a loss now more likely than a win (paid ${Math.round(p.entryCents)}%), filled ${placed.filled}, average ${placed.averagePrice ?? "none"}`);
+    const placed = await place(creds, order, "sell70");
+    out.push(`sell-early test: SELL ${order.outcome.toUpperCase()} ${ticker} ${order.count} contracts, bid ${bid}% at or under ${SELL_EARLY.atCents}% (paid ${Math.round(p.entryCents)}%), filled ${placed.filled}, average ${placed.averagePrice ?? "none"}`);
   }
   return out.length ? out.join("; ") : null;
 }
