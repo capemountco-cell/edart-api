@@ -848,3 +848,11 @@ shard back up to $1 from the crypto shard when it falls under 50c). Tests added.
 - 2026-12-14 22:30 UTC: **sell-early line back to 70%, $100 bets only** (the owner: "Yes set it to 70% for $100 bets"). The
   Dec 12 $341 loss went 92% -> 61% -> 21% in two minutes: selling at 70% would have lost about $120, at 50% about $267.
   Replay, $90+ bets: 70% +$244.28 (sold 3) vs hold +$161.38. Bets under $99 are held to the close. Ends 2026-12-21 21:45 UTC.
+
+- 2026-12-14 23:20 UTC: **one-week live test of the Dec 11 bet sizes** (the owner: "once the deposit is in for this week only
+  raise it to where it was before as I want to test all of this live and gather live data"). LIVE_TEST in hourly.ts, the last
+  word on size, on while the cash is $400+ (so it starts when the deposit lands) until 2026-12-21 21:45 UTC: Sweet spot and
+  Still $350 (kept after a loss, as on Dec 11), Mild $250, Choppy 0.8-1.0% $350, Wild $250; Mild, Choppy and Wild still bet
+  the $1 comeback after a loss until 3 wins in a row. Choppy under 0.8% and 1.0-1.2% stay $1 (cut on data: 1.0-1.2% won 26
+  of 30). Never above the cash, hard cap $350; the jumpy-chase $10 cap still wins. Every one of these bets is covered by the
+  sell-at-70% test. Safety stop (60%) and $5 floor unchanged: at about $500, one $350 bet that loses outright would trip it.

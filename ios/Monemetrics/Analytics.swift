@@ -483,8 +483,15 @@ enum Analytics {
     }
 
     /// The bet the bot would place this hour, capped at the type's share of the balance (Dec 12, src/lib/hourly.ts balanceShareOf).
-    static func nextBet(_ trades: [Trade], rules: Rules, balanceCents: Double, widthPct: Double?) -> NextBet {
+    static func nextBet(_ trades: [Trade], rules: Rules, balanceCents: Double, widthPct: Double?, now: Date = Date()) -> NextBet {
         var b = nextBetBeforeShare(trades, rules: rules, balanceCents: balanceCents, widthPct: widthPct)
+        // Dec 14 (the owner: "for this week only raise it to where it was before"): src/lib/hourly.ts LIVE_TEST, the last word.
+        if let lt = rules.liveTest, let c = liveTestCents(lt, kind: hourKind(widthPct: widthPct, rules: rules), widthPct: widthPct,
+                                 comeback: comebackWins(trades, rules: rules) != nil, balanceCents: balanceCents, now: now) {
+            b.cents = c
+            b.reason = "This week's live test: \(Format.stake(c)) bet"
+            return b
+        }
         guard let s = rules.balanceShare else { return b }
         let share: Double
         switch hourKind(widthPct: widthPct, rules: rules) {
@@ -850,5 +857,22 @@ extension Analytics {
             if h < 0 { r.wouldHaveLost += 1 } else { r.wouldHaveWon += 1 }
         }
         return r
+    }
+}
+
+/// Dec 14 (the owner): one week of the Dec 11 bet sizes once the cash is $400+ (src/lib/hourly.ts LIVE_TEST and liveTestCents).
+extension Analytics {
+    static func liveTestCents(_ lt: Rules.LiveTest, kind: HourKind, widthPct: Double?, comeback: Bool, balanceCents: Double, now: Date = Date()) -> Double? {
+        guard let w = widthPct, now < lt.until, balanceCents >= lt.minCashCents else { return nil }
+        let c: Double?
+        switch kind {
+        case .calmBest, .calm: c = 35_000
+        case _ where comeback: return nil
+        case .nearCalm: c = 25_000
+        case .band: c = (w >= 0.8 && w < 1.0) ? 35_000 : nil
+        case .other: c = 25_000
+        default: c = nil
+        }
+        return c.map { min($0, 35_000, balanceCents.rounded(.down)) }
     }
 }

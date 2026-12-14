@@ -115,6 +115,29 @@ export function momentumExtraCents(side: "yes" | "no", move5: number | null, bal
  * the $341 Dec 12 loss: hold +$409.41, 70% +$308.35, 50% +$436.05. $90+ bets alone (31): hold +$161.38, 50% +$235.25 (fired
  * once), 70% +$244.28 (fired 3 times). $20-90 bets: hold -$93.86, 50% -$56.21; under $20: hold +$0.93, 50% -$10.08. Ends by itself at `until`.
  */
+/**
+ * One-week live test of the Dec 11 bet sizes (Dec 14 ~3:15 PM PT, the owner: "once the deposit is in for this week only raise
+ * it to where it was before as I want to test all of this live and gather live data"). From when the cash is minCashCents
+ * ($400) or more, until `until`: Sweet spot and Still $350 (kept after a loss, as on Dec 11), Mild $250, Choppy 0.8-1.0% $350,
+ * Wild $250; Mild, Choppy and Wild still bet the $1 comeback after a loss until 3 wins in a row. Choppy under 0.8% and
+ * 1.0-1.2% keep $1 (cut on data, not after a loss: 1.0-1.2% won 26 of 30, under break-even). Never above the cash, hard cap
+ * $350. Selling at 70% (SELL_EARLY) covers every one of these bets. Safety stop and $5 floor unchanged.
+ */
+export const LIVE_TEST = { until: "2026-12-21T21:45:00Z", minCashCents: 40000, sweetSpot: 35000, still: 35000, mild: 25000, choppyMid: { minWidthPct: 0.8, maxWidthPct: 1.0, cents: 35000 }, wild: 25000 } as const;
+
+/** The live test's bet for this hour type, or null (test off, cash under $400, unreadable width, a $1 hour or the comeback). */
+export function liveTestCents(kind: string | null, widthPct: number | null, comeback: boolean, balanceCents: number, nowMs: number): number | null {
+  if (!kind || widthPct === null || nowMs >= Date.parse(LIVE_TEST.until) || balanceCents < LIVE_TEST.minCashCents) return null;
+  let c: number | null = null;
+  if (kind === "Sweet spot" || kind === "Sweet spot after a loss") c = LIVE_TEST.sweetSpot;
+  else if (kind === "Still") c = LIVE_TEST.still;
+  else if (comeback) return null;
+  else if (kind === "Mild") c = LIVE_TEST.mild;
+  else if (kind === "Choppy") c = widthPct >= LIVE_TEST.choppyMid.minWidthPct && widthPct < LIVE_TEST.choppyMid.maxWidthPct ? LIVE_TEST.choppyMid.cents : null;
+  else if (kind === "Wild") c = LIVE_TEST.wild;
+  return c === null ? null : Math.min(c, BOOST_HARD_CAP_CENTS, Math.floor(balanceCents));
+}
+
 export const SELL_EARLY = { atCents: 70, minCostCents: 9900, until: "2026-12-21T21:45:00Z", slipCents: 3 } as const;
 
 /** Our side's bid (cents) on a market: YES bid for an up position, 100 - YES ask for a down one. */
@@ -878,6 +901,12 @@ export async function hourlyFavStep(
       betCents = cap;
       mood += `, ${Math.round(bs.share * 100)}% of the balance (${bs.kind}): ${Math.round(betCents) / 100} dollar bet`;
     }
+  }
+  // Dec 14 (the owner): this week's live test of the Dec 11 sizes, the last word on size once the cash is $400+.
+  const lt = chased ? null : liveTestCents(bs?.kind ?? null, widthPct, comebackSmallCents(cfg, ctx.trades) !== null, ctx.balanceCents, nowMs);
+  if (lt !== null) {
+    betCents = lt;
+    mood += `, live test: ${Math.round(betCents) / 100} dollar bet (${bs!.kind})`;
   }
   // Dec 11 (the owner: "Yes"): fair value and the live price right before the buy (cfg.preBuy; watch mode only logs them).
   if (cfg.preBuy) {
