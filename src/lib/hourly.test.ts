@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HOURLY_TEST, hourlyTest } from "./hourly";
+import { HOURLY_TEST, hourlyTest, sideBidCents, sellEarlyDue } from "./hourly";
 
 describe("hourlyTest", () => {
   it("does nothing outside its one-off window (no Kalshi calls)", async () => {
@@ -26,5 +26,23 @@ describe("momentumExtraCents", () => {
     expect(momentumExtraCents("no", 0.003, 10_000, 2_500)).toBe(0);
     expect(momentumExtraCents("yes", null, 10_000, 2_500)).toBe(0);
     expect(momentumExtraCents("yes", 0.003, 2_550, 2_500)).toBe(50); // never above the balance
+  });
+});
+
+describe("sell-early test", () => {
+  const at = (iso: string) => Date.parse(iso);
+  it("reads our side's bid", () => {
+    expect(sideBidCents({ yes_bid_dollars: "0.6800", yes_ask_dollars: "0.7000" }, "up")).toBe(68);
+    expect(sideBidCents({ yes_bid_dollars: "0.2800", yes_ask_dollars: "0.3100" }, "down")).toBe(69);
+    expect(sideBidCents({ yes_bid_dollars: "0.2800", yes_ask_dollars: "0" }, "down")).toBeNull();
+    expect(sideBidCents(undefined, "up")).toBeNull();
+  });
+  it("sells at 70% or under, from :46, until the week ends", () => {
+    expect(sellEarlyDue(at("2026-12-15T10:50:00Z"), 70)).toBe(true);
+    expect(sellEarlyDue(at("2026-12-15T10:50:00Z"), 71)).toBe(false);
+    expect(sellEarlyDue(at("2026-12-15T10:45:30Z"), 60)).toBe(false);
+    expect(sellEarlyDue(at("2026-12-15T10:50:00Z"), 0)).toBe(false);
+    expect(sellEarlyDue(at("2026-12-15T10:50:00Z"), null)).toBe(false);
+    expect(sellEarlyDue(at("2026-12-21T22:50:00Z"), 50)).toBe(false);
   });
 });
