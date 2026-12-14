@@ -8,13 +8,7 @@ struct NowView: View {
     @Environment(AppModel.self) private var model
     @Binding var tab: AppTab
     @State private var showWorking = false
-    @State private var range: ChartRange = .day
     @State private var showStatus = false
-
-    enum ChartRange: String, CaseIterable, Identifiable {
-        case day = "1D", week = "1W"
-        var id: String { rawValue }
-    }
 
     var body: some View {
         ScrollView {
@@ -97,22 +91,6 @@ struct NowView: View {
         }
     }
 
-    private var rangeChips: some View {
-        HStack(spacing: 4) {
-            ForEach(ChartRange.allCases) { r in
-                let on = r == range
-                Button { withAnimation(.snappy) { range = r } } label: {
-                    Text(r.rawValue).font(.subheadline.weight(.bold))
-                        .foregroundStyle(on ? Theme.upText : Theme.muted)
-                        .frame(minWidth: 48, minHeight: 44)
-                        .background(on ? Theme.greenFill : .clear, in: Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(on ? .isSelected : [])
-            }
-        }
-    }
-
     private func friendly(_ err: String) -> String {
         err.localizedCaseInsensitiveContains("format") ? "Couldn't read the latest update. Pull down to try again." : err
     }
@@ -169,20 +147,17 @@ struct NowView: View {
             .accessibilityHint("Opens Is it working?")
             balanceChart.padding(.top, 10).padding(.bottom, 16)
         }
-        // Status beside the balance, 1D / 1W beside the "Today" line: outside the button so each keeps its own tap.
+        // Status beside the balance: outside the button so "retry" keeps its own tap. Dec 14 (the owner): no 1D / 1W
+        // buttons, the chart shows today.
         .overlay(alignment: .topTrailing) {
-            VStack(alignment: .trailing, spacing: -5) {
-                status.frame(height: 52)
-                rangeChips
-            }
-            .padding(.trailing, 20).padding(.top, 8)
+            status.frame(height: 52).padding(.trailing, 20).padding(.top, 8)
         }
     }
 
     /// The balance through the day (1D) or the week (1W), from the bot's own results: today's start plus each result.
     private var balanceChart: some View {
         let balance = model.feed?.balanceCents ?? 0
-        let pts: [Analytics.Point] = range == .day ? model.runningToday : model.runningWeek
+        let pts: [Analytics.Point] = model.runningToday
         let end = pts.last?.cents ?? 0
         let values = pts.map { Analytics.Point(date: $0.date, cents: balance - end + $0.cents) }
         let first = values.first?.cents ?? balance
@@ -209,7 +184,7 @@ struct NowView: View {
         .chartXAxis(.hidden)
         .chartYAxis(.hidden)
         .frame(height: 110)
-        .accessibilityLabel(range == .day ? "Balance today" : "Balance this week")
+        .accessibilityLabel("Balance today")
         .accessibilityValue("From \(Format.money(first, signed: false)) to \(Format.money(balance, signed: false))")
     }
 
@@ -579,8 +554,6 @@ struct HourTypesSection: View {
         let next = model.hourKindNow.map { $0 == .none ? Analytics.HourKind.other : $0 }
         let kinds = Self.order(Analytics.listedKinds(rules), today: today, next: next)
         VStack(alignment: .leading, spacing: 6) {
-            SectionTitle(text: "Hour types")
-            Text("Win % · bet size · profit").font(.footnote).foregroundStyle(Theme.muted).padding(.bottom, 4)
             ForEach(kinds, id: \.self) { k in
                 row(k, day: today.first { $0.kind == k }, rules: rules, next: k == next)
             }
