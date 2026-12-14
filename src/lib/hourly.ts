@@ -187,7 +187,7 @@ export function pickFavourite(cfg: HourlyFav, ms: RawMarket[], spot: number): { 
 }
 
 /** Sticky line (cfg.stickyLine): after an unfilled try this hour, the pick is the first missed order's own line (same
- * ticker and side) if its price is still loCents to hiCents + retryUpCents; null = no bet this hour; undefined = rule off
+ * ticker and side) if its price is still loCents to hiCents; null = no bet this hour; undefined = rule off
  * or no miss yet (pick normally). `missed` are this hour's unfilled money-maker orders, any order. */
 export function stickyPick(cfg: HourlyFav, ms: RawMarket[], missed: { ticker: string; outcome_side?: string; side?: string; created_time?: string }[]): { m: RawMarket; side: "yes" | "no"; priceCents: number } | null | undefined {
   if (!cfg.stickyLine || missed.length === 0) return undefined;
@@ -197,7 +197,7 @@ export function stickyPick(cfg: HourlyFav, ms: RawMarket[], missed: { ticker: st
   if (!m) return null;
   const yb = cents(m.yes_bid_dollars), ya = cents(m.yes_ask_dollars);
   const priceCents = side === "no" ? (yb !== null && yb > 0 ? Math.round((100 - yb) * 10) / 10 : null) : (ya !== null && ya < 100 ? ya : null);
-  if (priceCents === null || priceCents < cfg.loCents || priceCents > cfg.hiCents + (cfg.retryUpCents ?? 0)) return null;
+  if (priceCents === null || priceCents < cfg.loCents || priceCents > cfg.hiCents) return null;
   return { m, side, priceCents };
 }
 
@@ -662,7 +662,9 @@ export async function hourlyFavStep(
   if (sticky === null) return { verdict: "hourly favourite: STICKY: first line moved out of range after an unfilled try; no switch to another line this hour" };
   const pick = sticky ?? pickFavourite(cfg, ms, spot);
   if (!pick) return { verdict: `hourly favourite: no strike within ${(cfg.strikeBand * 100).toFixed(0)}% with a side at ${cfg.loCents}-${cfg.hiCents}% (${ms.length} strikes)` };
-  const price = Math.min(Math.ceil(pick.priceCents) + (missed && cfg.retryUpCents ? cfg.retryUpCents : 0), cfg.hiCents + (cfg.retryUpCents ?? 0));
+  // Dec 13 PM PT (the owner, after both of the day's losses were bought at 96c): the retry never pays above hiCents. Over 9
+  // days the 96c fills won 8 of 10 (-$44.71) while 94-95c won 48 of 48; an unfilled 95c order is skipped instead.
+  const price = Math.min(Math.ceil(pick.priceCents) + (missed && cfg.retryUpCents ? cfg.retryUpCents : 0), cfg.hiCents);
   const level = hourlyFavLevel(cfg, ctx.trades);
   // The user (Nov 30 6:50 PM: "I said bet low"): an optional hard cap per trade on top of the level.
   let betCents = Math.min(Math.floor(ctx.balanceCents * cfg.ladder[level - 1]!), hourlyFavCap(cfg, nowMs, ctx.trades));
