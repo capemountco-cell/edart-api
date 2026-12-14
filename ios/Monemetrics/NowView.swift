@@ -403,6 +403,18 @@ struct ThisHourSection: View {
                 .padding(.horizontal, 14).frame(minHeight: 48)
                 .background(Theme.raised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .accessibilityElement(children: .combine)
+            } else {
+                // Dec 14 (the owner: "First time I don't see anything selected"): right after a buy window Kalshi has not
+                // listed the next hour's prices yet, so there is no type. Say so instead of showing nothing.
+                HStack(spacing: 10) {
+                    Circle().stroke(Theme.muted, lineWidth: 2).frame(width: 12, height: 12).accessibilityHidden(true)
+                    Text("Type not set yet").font(.body.weight(.semibold)).foregroundStyle(Theme.text)
+                    Spacer()
+                    Text("Waiting for prices").font(.subheadline).foregroundStyle(Theme.muted)
+                }
+                .padding(.horizontal, 14).frame(minHeight: 48)
+                .background(Theme.raised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .accessibilityElement(children: .combine)
             }
             if let w = model.comebackWins, let c = model.feed?.rules.comeback {
                 Text("After a loss: \(Format.stake(c.smallCents)) bets in Mild, Choppy and Wild hours until \(c.wins) wins in a row (\(w) so far; Still keeps its bet, Sweet spot bets 50%).")
