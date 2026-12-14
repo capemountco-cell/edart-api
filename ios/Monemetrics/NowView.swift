@@ -9,6 +9,7 @@ struct NowView: View {
     @Binding var tab: AppTab
     @State private var showWorking = false
     @State private var range: ChartRange = .day
+    @State private var showStatus = false
 
     enum ChartRange: String, CaseIterable, Identifiable {
         case day = "1D", week = "1W"
@@ -52,7 +53,13 @@ struct NowView: View {
         }
         .scrollIndicators(.hidden)
         .background(Theme.ground)
-        .safeAreaInset(edge: .top, spacing: 0) { header }
+        // Dec 14 (the owner): "Updating" (red) and "Live" (yellow) only show for a few seconds around each refresh.
+        .task(id: statusKey) {
+            showStatus = true
+            guard !model.isLoading, model.lastError == nil else { return }
+            try? await Task.sleep(for: .seconds(3))
+            if !Task.isCancelled { withAnimation(.easeOut(duration: 0.4)) { showStatus = false } }
+        }
         .refreshable { await model.refresh() }
         .sheet(isPresented: $showWorking) { WorkingSheet() }
     }
@@ -61,33 +68,49 @@ struct NowView: View {
 
     // MARK: Header
 
-    private var header: some View {
-        HStack(spacing: 10) {
-            Text("Monemetrics").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted)
-            Spacer()
-            if model.isLoading {
-                ProgressView().tint(Theme.upText)
-            } else if model.lastError == nil {
-                HStack(spacing: 6) {
-                    Circle().fill(Theme.upText).frame(width: 8, height: 8)
-                    Text("Live · \(model.feed.map { Format.time($0.generatedAt) } ?? "")")
-                }
-                .font(.footnote.weight(.semibold)).foregroundStyle(Theme.upText)
-                .accessibilityElement(children: .combine)
-            } else {
-                Button { Task { await model.refresh() } } label: {
-                    Label("Updated \(model.feed.map { Format.time($0.generatedAt) } ?? "—") · retry", systemImage: "arrow.clockwise")
-                        .font(.footnote.weight(.semibold))
-                        .padding(.horizontal, 12).frame(minHeight: 44)
-                        .foregroundStyle(Theme.nowRing)
+    private var statusKey: String {
+        "\(model.isLoading)|\(model.lastError ?? "")|\(model.feed?.generatedAt.timeIntervalSince1970 ?? 0)"
+    }
+
+    /// Top right of the balance row (Dec 14, the owner: no "Monemetrics" label, so the balance starts at the top).
+    @ViewBuilder private var status: some View {
+        if model.lastError != nil && !model.isLoading {
+            Button { Task { await model.refresh() } } label: {
+                Label("Updated \(model.feed.map { Format.time($0.generatedAt) } ?? "—") · retry", systemImage: "arrow.clockwise")
+                    .font(.footnote.weight(.semibold))
+                    .frame(minHeight: 44)
+                    .foregroundStyle(Theme.nowRing)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(friendly(model.lastError ?? ""))
+        } else {
+            let tint = model.isLoading ? Theme.loss : Theme.nowRing
+            HStack(spacing: 6) {
+                Circle().fill(tint).frame(width: 8, height: 8)
+                Text(model.isLoading ? "Updating" : "Live · \(model.feed.map { Format.time($0.generatedAt) } ?? "")")
+            }
+            .font(.footnote.weight(.semibold)).foregroundStyle(tint)
+            .opacity(showStatus ? 1 : 0)
+            .accessibilityElement(children: .combine)
+            .accessibilityHidden(!showStatus)
+            .allowsHitTesting(false)
+        }
+    }
+
+    private var rangeChips: some View {
+        HStack(spacing: 4) {
+            ForEach(ChartRange.allCases) { r in
+                let on = r == range
+                Button { withAnimation(.snappy) { range = r } } label: {
+                    Text(r.rawValue).font(.subheadline.weight(.bold))
+                        .foregroundStyle(on ? Theme.upText : Theme.muted)
+                        .frame(minWidth: 48, minHeight: 44)
+                        .background(on ? Theme.greenFill : .clear, in: Capsule())
                 }
                 .buttonStyle(.plain)
-                .accessibilityHint(friendly(model.lastError ?? ""))
+                .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
-        .padding(.horizontal, 20)
-        .frame(height: 52)
-        .background(Theme.ground, ignoresSafeAreaEdges: .top)
     }
 
     private func friendly(_ err: String) -> String {
@@ -137,29 +160,22 @@ struct NowView: View {
                     }
                     .padding(.top, 2)
                 }
-                .padding(.horizontal, 20).padding(.top, 12)
+                .padding(.horizontal, 20).padding(.top, 8)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .combine)
             .accessibilityHint("Opens Is it working?")
-            balanceChart.padding(.top, 18)
-            HStack(spacing: 8) {
-                ForEach(ChartRange.allCases) { r in
-                    let on = r == range
-                    Button { withAnimation(.snappy) { range = r } } label: {
-                        Text(r.rawValue).font(.subheadline.weight(.bold))
-                            .foregroundStyle(on ? Theme.upText : Theme.muted)
-                            .frame(minWidth: 56, minHeight: 44)
-                            .background(on ? Theme.greenFill : .clear, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(on ? .isSelected : [])
-                }
-                Spacer()
+            balanceChart.padding(.top, 10).padding(.bottom, 16)
+        }
+        // Status beside the balance, 1D / 1W beside the "Today" line: outside the button so each keeps its own tap.
+        .overlay(alignment: .topTrailing) {
+            VStack(alignment: .trailing, spacing: -5) {
+                status.frame(height: 52)
+                rangeChips
             }
-            .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 20)
+            .padding(.trailing, 20).padding(.top, 8)
         }
     }
 
@@ -192,7 +208,7 @@ struct NowView: View {
         .chartYScale(domain: (lo - pad)...(hi + pad))
         .chartXAxis(.hidden)
         .chartYAxis(.hidden)
-        .frame(height: 150)
+        .frame(height: 110)
         .accessibilityLabel(range == .day ? "Balance today" : "Balance this week")
         .accessibilityValue("From \(Format.money(first, signed: false)) to \(Format.money(balance, signed: false))")
     }
