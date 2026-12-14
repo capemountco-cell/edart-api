@@ -108,7 +108,7 @@ async function hourNow() {
   return { next, live };
 }
 
-type HourLog = { w: number | null; near: boolean; oneTap: number | null; raise: number | null; raiseBy: "auto" | "tap" | null; close: string | null; why: string | null; betCents: number | null; atCents: number | null; liveCents: number | null };
+type HourLog = { w: number | null; near: boolean; oneTap: number | null; raise: number | null; raiseBy: "auto" | "tap" | null; close: string | null; why: string | null; betCents: number | null; atCents: number | null; liveCents: number | null; momentumPct: number | null; momentumExtraCents: number | null };
 
 // Dec 9 8 PM PT (the owner: "I don't get what it's even telling me"): the bet size's reason in plain words, from the
 // bot's own verdict. Later rules in the bot override earlier ones, so the checks run from the last to the first.
@@ -159,12 +159,22 @@ async function hourWidths(): Promise<Map<string, HourLog>> {
         // "BUY NO (...) at 92%, 10.86 contracts": what the buy cost, so the app can show a bet that is still settling.
         betCents: ((b) => b ? Math.round(Number(b[1]) * Number(b[2])) : null)(/ at ([0-9]+)%, ([0-9.]+) contracts/.exec(v)),
         // The order's price and the market's price when the bot looked (fair-value check), to say why an order didn't fill.
-        atCents: ((b) => b ? Number(b[1]) : null)(/ at ([0-9]+)%, /.exec(v)), liveCents: ((b) => b ? Number(b[1]) : null)(/live price ([0-9]+)%/.exec(v)) });
+        atCents: ((b) => b ? Number(b[1]) : null)(/ at ([0-9]+)%, /.exec(v)), liveCents: ((b) => b ? Number(b[1]) : null)(/live price ([0-9]+)%/.exec(v)),
+        // Dec 14 (the owner: "Show the momentum test results in the app"): Bitcoin's 5-minute move toward the side bought
+        // ("momentum test: +1 dollar (Bitcoin 0.25% toward the side in 5 min)" or "momentum 0.12% in 5 min") and the test's extra.
+        ...momentumOf(v) });
     }
   } catch (e) {
     problems.push(`hourly_log: ${String(e).slice(0, 120)}`);
   }
   return out;
+}
+
+function momentumOf(v: string): { momentumPct: number | null; momentumExtraCents: number | null } {
+  const t = /momentum test: \+([0-9.]+) dollar \(Bitcoin (-?[0-9.]+)% toward/i.exec(v);
+  if (t) return { momentumPct: Number(t[2]), momentumExtraCents: Math.round(Number(t[1]) * 100) };
+  const m = /momentum (-?[0-9.]+)% in 5 min/i.exec(v);
+  return m ? { momentumPct: Number(m[1]), momentumExtraCents: 0 } : { momentumPct: null, momentumExtraCents: null };
 }
 
 function topOfNextHour(iso: string): string | null {
@@ -611,7 +621,7 @@ Deno.serve(async (req) => {
     balanceCents: (act.balanceCents ?? 0) + openCents(act.positions ?? []),
     floorCents: r.balanceFloor?.cents ?? 500,
     openPositions: (act.positions ?? []).length,
-    trades: allTrades.filter((t) => t.openedAt >= recent).map((t) => ({ ticker: t.ticker, side: t.side, contracts: t.contracts, boughtAtCents: t.boughtAtCents, costCents: t.costCents, profitCents: t.profitCents, openedAt: t.openedAt, closedAt: t.closedAt, how: t.how, widthPct: tradeWidth(widths.get(t.ticker.split("-T")[0]), u.nearCalm), oneTapCents: widths.get(t.ticker.split("-T")[0])?.oneTap ?? null, raiseCents: widths.get(t.ticker.split("-T")[0])?.raise ?? null, raiseBy: widths.get(t.ticker.split("-T")[0])?.raiseBy ?? null })),
+    trades: allTrades.filter((t) => t.openedAt >= recent).map((t) => ({ ticker: t.ticker, side: t.side, contracts: t.contracts, boughtAtCents: t.boughtAtCents, costCents: t.costCents, profitCents: t.profitCents, openedAt: t.openedAt, closedAt: t.closedAt, how: t.how, widthPct: tradeWidth(widths.get(t.ticker.split("-T")[0]), u.nearCalm), oneTapCents: widths.get(t.ticker.split("-T")[0])?.oneTap ?? null, raiseCents: widths.get(t.ticker.split("-T")[0])?.raise ?? null, raiseBy: widths.get(t.ticker.split("-T")[0])?.raiseBy ?? null, momentumPct: widths.get(t.ticker.split("-T")[0])?.momentumPct ?? null, momentumExtraCents: widths.get(t.ticker.split("-T")[0])?.momentumExtraCents ?? null })),
     rules: {
       series: hf.series ?? "KXBTCD",
       calmMaxWidthPct: hf.calm?.maxWidthPct ?? 0.55,

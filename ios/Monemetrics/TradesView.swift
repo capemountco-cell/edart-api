@@ -6,6 +6,8 @@ struct BetsView: View {
     @State private var filter: Analytics.HourKind? = nil
     /// Dec 13 (the owner: "a filter also showing skipped bets ... to the right of All"): the hours with no bet, and why.
     @State private var showSkipped = false
+    /// Dec 14 (the owner): the momentum test's results, in place of the Paper tab.
+    @State private var showMomentum = false
 
     private var all: [Trade] {
         model.trades
@@ -65,14 +67,17 @@ struct BetsView: View {
                 .padding(.horizontal, 20).padding(.top, 16)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        chip("All", on: filter == nil && !showSkipped) { filter = nil; showSkipped = false }
-                        chip("Skipped", on: showSkipped) { filter = nil; showSkipped = true }
-                        ForEach(filters, id: \.self) { k in chip(k.name, on: filter == k && !showSkipped) { filter = k; showSkipped = false } }
+                        chip("All", on: filter == nil && !showSkipped && !showMomentum) { filter = nil; showSkipped = false; showMomentum = false }
+                        chip("Skipped", on: showSkipped) { filter = nil; showSkipped = true; showMomentum = false }
+                        chip("Momentum test", on: showMomentum) { filter = nil; showSkipped = false; showMomentum = true }
+                        ForEach(filters, id: \.self) { k in chip(k.name, on: filter == k && !showSkipped && !showMomentum) { filter = k; showSkipped = false; showMomentum = false } }
                     }
                     .padding(.horizontal, 20)
                 }
                 .padding(.top, 16)
-                if showSkipped {
+                if showMomentum {
+                    MomentumSection(trades: all)
+                } else if showSkipped {
                     if skipped.isEmpty {
                         Text(model.feed == nil ? "Loading…" : "No skipped hours in the last 8 days.")
                             .font(.subheadline).foregroundStyle(Theme.muted).padding(20)
@@ -186,6 +191,9 @@ struct BetRow: View {
                     } else if isMoneyMaker && trade.isOneTap {
                         Tag(text: "RAISED BY TAP", fg: Theme.tapBlue, bg: Theme.infoFill)
                     }
+                    if isMoneyMaker && trade.isMomentumTest {
+                        Tag(text: "+$1 TEST", fg: Theme.waitText, bg: Theme.waitFill)
+                    }
                 }
                 Text(subtitle).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
             }
@@ -210,7 +218,10 @@ struct BetRow: View {
     static func subtitle(_ t: Trade, isMoneyMaker: Bool) -> String {
         var parts: [String] = []
         if let k = t.strike, isMoneyMaker { parts.append("\(t.direction) \(Format.dollars0(k))") } else { parts.append(t.ticker) }
-        if isMoneyMaker { return parts.joined(separator: " ") + (t.how == "sold" ? " · sold early" : "") }
+        if isMoneyMaker {
+            let move = t.isMomentumTest ? t.momentumPct.map { String(format: " · Bitcoin %.2f%% our way", $0) } ?? "" : ""
+            return parts.joined(separator: " ") + move + (t.how == "sold" ? " · sold early" : "")
+        }
         parts.append("at \(Format.pct(t.boughtAtCents))")
         if t.how == "sold" { parts.append("sold early") }
         return parts.joined(separator: " · ")

@@ -619,4 +619,20 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(HourTypesSection.order(all, today: today, next: .band), [.band, .nearCalm, .calmBest, .other, .calm])
         XCTAssertEqual(HourTypesSection.order(all, today: [], next: nil), all)
     }
+
+    func testMomentumRecordCountsTestBetsAndTheExtraDollar() {
+        var a = trade("2026-12-14T19:45:00Z", 250), b = trade("2026-12-14T20:45:00Z", -2_600), c = trade("2026-12-14T21:45:00Z", 200), d = trade("2026-12-14T22:45:00Z", 100)
+        a.costCents = 2_600; a.momentumPct = 0.25; a.momentumExtraCents = 100
+        b.costCents = 2_600; b.momentumPct = 0.31; b.momentumExtraCents = 100
+        c.momentumPct = 0.05; c.momentumExtraCents = 0
+        // d has no logged move (before the test): not counted.
+        let r = Analytics.momentumRecord([a, b, c, d])
+        XCTAssertEqual(r.testBets, 2)
+        XCTAssertEqual(r.testWins, 1)
+        XCTAssertEqual(r.extraProfitCents, (250.0 - 2_600.0) * 100 / 2_600, accuracy: 0.001)
+        XCTAssertEqual(r.otherBets, 1)
+        XCTAssertEqual(r.otherWins, 1)
+        XCTAssertTrue(a.isMomentumTest)
+        XCTAssertFalse(c.isMomentumTest)
+    }
 }
