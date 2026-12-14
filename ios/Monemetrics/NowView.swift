@@ -116,7 +116,8 @@ struct NowView: View {
             // balance, outside the button so "retry" keeps its own tap.
             status.frame(maxWidth: .infinity).frame(height: 28)
             Button { showWorking = true } label: {
-                VStack(alignment: .leading, spacing: 6) {
+                // Dec 14 (the owner: "center this"): the balance, today's line, the count and the streak are centered.
+                VStack(alignment: .center, spacing: 6) {
                     Text(Format.money(balance, signed: false))
                         .font(.system(size: 44, weight: .bold)).monospacedDigit().tracking(-1)
                         .foregroundStyle(Theme.text)
@@ -125,7 +126,7 @@ struct NowView: View {
                         .foregroundColor(Theme.moneyText(t.moneyMakerCents))
                      + Text("Today").foregroundColor(Theme.muted))
                         .font(.body.weight(.semibold)).monospacedDigit()
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .center, spacing: 6) {
                         (Text(headline).foregroundColor(Theme.text).fontWeight(.semibold)
                          + Text(lostLine.map { " · \($0)" } ?? "").foregroundColor(Theme.muted))
                             .font(.subheadline).monospacedDigit()
@@ -142,7 +143,8 @@ struct NowView: View {
                     .padding(.top, 2)
                 }
                 .padding(.horizontal, 20)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, alignment: .center)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
