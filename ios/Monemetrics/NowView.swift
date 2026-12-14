@@ -628,6 +628,8 @@ struct WhenStrip: View {
     @Environment(AppModel.self) private var model
     /// The square the owner tapped (type and hour); nil shows the next bet's square.
     @State private var picked: Pick?
+    /// The next bet card starts as one row; a tap opens the details.
+    @State private var nextOpen = false
     struct Pick: Equatable { var key: String; var hour: Int }
 
     var body: some View {
@@ -642,41 +644,58 @@ struct WhenStrip: View {
             // Next bet card, option A (Dec 10): the countdown, the likely type, a 7-day split bar and what each type bets.
             if let n = next {
                 let mix = Self.mix(rows: rows, hour: nowHour)
+                // Dec 14 (the owner: "Display a collapsed view & make it something that blends with black"): one row by default,
+                // a tap opens the 7-day split and the bet line. Near-black card with a hairline, no yellow-brown fill.
                 VStack(alignment: .leading, spacing: 12) {
-                    HStack(alignment: .firstTextBaseline) {
-                        // Dec 11 1:55 PM PT (the owner: "one says choppy the other says it's likely wild"): "NEXT BET · 2 PM" read as the bet
-                        // that settles at 2 PM (the 1:45 Choppy bet), not the 2:45 PM buy. Name the buy time.
-                        Text("NEXT BET · \(model.nextBetTime.map(Format.time) ?? Self.hourName(nowHour))").font(.footnote.weight(.bold)).foregroundStyle(Theme.nowText)
-                        Spacer()
-                        if let t = model.nextBetTime {
-                            Text(Self.countdown(to: t, now: model.now)).font(.footnote.weight(.semibold)).foregroundStyle(Theme.light).monospacedDigit()
+                    Button { withAnimation(.easeInOut(duration: 0.2)) { nextOpen.toggle() } } label: {
+                        HStack(alignment: .center, spacing: 12) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                // Dec 11 1:55 PM PT (the owner: "one says choppy the other says it's likely wild"): "NEXT BET · 2 PM" read as the bet
+                                // that settles at 2 PM (the 1:45 Choppy bet), not the 2:45 PM buy. Name the buy time.
+                                Text("NEXT BET · \(model.nextBetTime.map(Format.time) ?? Self.hourName(nowHour))").font(.caption.weight(.bold)).foregroundStyle(Theme.nowText)
+                                HStack(spacing: 8) {
+                                    Circle().fill(rows.first(where: { $0.key == n.key })?.color ?? Theme.kindColor(n.kind)).frame(width: 10, height: 10)
+                                    Text("Likely " + Self.likelyName(n.label, kind: n.kind)).font(.headline.weight(.bold)).foregroundStyle(Theme.text)
+                                }
+                            }
+                            Spacer()
+                            if let t = model.nextBetTime {
+                                Text(Self.countdown(to: t, now: model.now)).font(.footnote.weight(.semibold)).foregroundStyle(Theme.light).monospacedDigit()
+                            }
+                            Image(systemName: nextOpen ? "chevron.up" : "chevron.down").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
                         }
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                     }
-                    Text("Likely " + Self.likelyName(n.label, kind: n.kind)).font(.title2.weight(.bold)).foregroundStyle(Theme.text)
-                    HStack(spacing: 3) {
-                        ForEach(Array(mix.flatMap { m in Array(repeating: m.color, count: m.count) }.enumerated()), id: \.offset) { _, c in
-                            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                .fill(c)
-                                .frame(height: 14).frame(maxWidth: .infinity)
+                    .buttonStyle(.plain)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Next bet at \(Self.hourName(nowHour)). \(n.main). \(n.detail)")
+                    .accessibilityHint(nextOpen ? "Hides the details" : "Shows the details")
+                    if nextOpen {
+                        HStack(spacing: 3) {
+                            ForEach(Array(mix.flatMap { m in Array(repeating: m.color, count: m.count) }.enumerated()), id: \.offset) { _, c in
+                                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                    .fill(c)
+                                    .frame(height: 12).frame(maxWidth: .infinity)
+                            }
                         }
-                    }
-                    .accessibilityHidden(true)
-                    Self.mixText(mix, days: days)
-                    .font(.subheadline)
-                    .fixedSize(horizontal: false, vertical: true)
-                    if let rules = model.feed?.rules {
-                        let line = Self.betLine(mix: mix, rules: rules, balanceCents: model.feed?.balanceCents)
-                        if !line.isEmpty {
-                            Rectangle().fill(Theme.nowRing.opacity(0.18)).frame(height: 1)
-                            Text(line).font(.subheadline).foregroundStyle(Theme.light).fixedSize(horizontal: false, vertical: true)
+                        .accessibilityHidden(true)
+                        Self.mixText(mix, days: days)
+                            .font(.subheadline)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if let rules = model.feed?.rules {
+                            let line = Self.betLine(mix: mix, rules: rules, balanceCents: model.feed?.balanceCents)
+                            if !line.isEmpty {
+                                Rectangle().fill(Theme.hairline).frame(height: 1)
+                                Text(line).font(.subheadline).foregroundStyle(Theme.light).fixedSize(horizontal: false, vertical: true)
+                            }
                         }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(16)
-                .background(Theme.nowFill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel("Next bet at \(Self.hourName(nowHour)). \(n.main). \(n.detail)")
+                .padding(.horizontal, 16).padding(.vertical, 12)
+                .background(Theme.band, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.hairline, lineWidth: 1))
             }
             ForEach(rows, id: \.key) { r in
                 VStack(alignment: .leading, spacing: 6) {
