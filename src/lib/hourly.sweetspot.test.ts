@@ -104,9 +104,9 @@ describe("2-day 50% boost, Sweet spot and Wild (Dec 12, the owner)", () => {
     expect(bad(40000)).toBeNull();
     expect(bad(0)).toBeNull();
   });
-  it("Still and Mild 25%, Choppy 15% of the balance (Dec 13, the owner)", () => {
+  it("Still 25%, Mild and Choppy 15% of the balance (Mild lowered Dec 13 PM after a $52 loss, the owner)", () => {
     expect(balanceShareOf(cfg, false, 0.3, [])).toEqual({ share: 0.25, kind: "Still" });
-    expect(balanceShareOf(cfg, true, 0.6, [])).toEqual({ share: 0.25, kind: "Mild" });
+    expect(balanceShareOf(cfg, true, 0.6, [])).toEqual({ share: 0.15, kind: "Mild" });
     expect(balanceShareOf(cfg, true, 0.9, [])).toEqual({ share: 0.15, kind: "Choppy" });
   });
 });
