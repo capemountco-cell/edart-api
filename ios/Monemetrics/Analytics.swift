@@ -386,7 +386,7 @@ enum Analytics {
 
     /// The bet the live rules place in each kind of hour at full size (before the comeback and jumpy-chase caps).
     /// Best calm hours: the calm raise share of the balance at 93% when that is bigger (needs the balance).
-    static func betCents(for kind: HourKind, rules: Rules, balanceCents: Double? = nil) -> Double? {
+    static func baseBetCents(for kind: HourKind, rules: Rules, balanceCents: Double? = nil) -> Double? {
         switch kind {
         case .calm: return rules.calmFixedCents ?? min(rules.maxCents, 5000)
         case .calmBest:
@@ -399,6 +399,32 @@ enum Analytics {
         case .other: return rules.jumpyCents
         case .none: return nil
         }
+    }
+
+    /// What each type would bet right now, at this balance. Dec 14 (the owner: the list said Wild $50 and Choppy $350
+    /// while the forecast said $100): the list showed each type's old ceiling, not the flat bet or the share of the
+    /// balance that actually sets the size. The after-a-loss small bet is not applied here.
+    static func betCents(for kind: HourKind, rules: Rules, balanceCents: Double? = nil) -> Double? {
+        guard let base = baseBetCents(for: kind, rules: rules, balanceCents: balanceCents) else { return nil }
+        return shareCapped(base, kind: kind, rules: rules, balanceCents: balanceCents)
+    }
+
+    /// `cents` after the type's flat bet or share-of-balance cap (mirrors nextBet).
+    static func shareCapped(_ cents: Double, kind: HourKind, rules: Rules, balanceCents: Double?) -> Double {
+        guard let s = rules.balanceShare, let b = balanceCents else { return cents }
+        if let bo = s.boost, Date() < bo.until, kind == .calmBest || kind == .other {
+            if let flat = bo.cents, b >= flat { return min(flat, 35000) }
+            return min((b * (kind == .calmBest ? bo.sweetSpot : bo.wild)).rounded(.down), 35000)
+        }
+        let share: Double
+        switch kind {
+        case .calmBest: share = s.sweetSpot
+        case .calm: share = s.still
+        case .nearCalm: share = s.mild
+        case .band: share = s.choppy
+        default: share = s.wild
+        }
+        return min(cents, (b * share).rounded(.down))
     }
 
     // MARK: Cash out
@@ -554,7 +580,7 @@ enum Analytics {
             return NextBet(cents: min(s.cents, 35000, balanceCents.rounded(.down)), mood: .calm, reason: "Sweet spot hour: fixed \(Format.stake(s.cents)) bet")
         }
         if hourKind(widthPct: widthPct, rules: rules) == .calmBest, let r = rules.calmRaise, comebackWins(trades, rules: rules) == nil,
-           let c = betCents(for: .calmBest, rules: rules, balanceCents: balanceCents), c > (rules.calmFixedCents ?? 0) {
+           let c = baseBetCents(for: .calmBest, rules: rules, balanceCents: balanceCents), c > (rules.calmFixedCents ?? 0) {
             return NextBet(cents: c, mood: .calm, reason: "Sweet spot hour: raised to about \(Int((r.share() * 100).rounded()))% of the balance (trusted \(String(format: "%.1f", r.trustedPct))% won)")
         }
         if let fixed = rules.calmFixedCents {
