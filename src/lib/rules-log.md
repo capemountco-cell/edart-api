@@ -805,3 +805,7 @@ shard back up to $1 from the crypto shard when it falls under 50c). Tests added.
 - 2026-12-14 04:25 UTC: **changed by hand (user asked)** the money-maker's retry never pays above hiCents (95c); it used to
   go to hiCents + retryUpCents (96c). Both Dec 13 losses (12:45 AM -$18.69, 5:45 PM -$52.29) were bought at 96c. Last 9 days:
   96c fills won 8 of 10 (-$44.71), 94-95c won 48 of 48 (+$187). An unfilled 95c order is now skipped.
+
+- 2026-12-14 05:50 UTC: **changed by hand (user asked: "Reset it right now please continue bidding")** dailyLossOffUntil →
+  2026-12-14T08:00:00Z: the daily loss limit (35% of the balance) is off until midnight PT tonight, then back on by itself.
+  The money-maker was not held by it (it bought at 9:45 PM PT); the 60% safety stop and $5 floor stay on.
