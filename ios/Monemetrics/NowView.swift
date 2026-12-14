@@ -389,7 +389,9 @@ struct ThisHourSection: View {
                 Spacer()
                 VStack(alignment: .trailing, spacing: 4) {
                     Text("Forecast bet").font(.footnote).foregroundStyle(Theme.muted)
-                    Text(snap.betText).font(.system(size: 32, weight: .bold)).monospacedDigit().foregroundStyle(Theme.text)
+                    // Dec 14 (the owner: "Yes show a dash"): with no type yet the amount was only a placeholder, so show a dash.
+                    Text(kind == nil ? "—" : snap.betText).font(.system(size: 32, weight: .bold)).monospacedDigit().foregroundStyle(Theme.text)
+                        .accessibilityLabel(kind == nil ? "not set yet" : snap.betText)
                 }
             }
             .accessibilityElement(children: .combine)
@@ -399,6 +401,18 @@ struct ThisHourSection: View {
                     Text("\(k.name) right now").font(.body.weight(.semibold)).foregroundStyle(Theme.text)
                     Spacer()
                     if let w = snap.widthPct { Text("\(Format.pct2(w)) wide").font(.subheadline).foregroundStyle(Theme.muted) }
+                }
+                .padding(.horizontal, 14).frame(minHeight: 48)
+                .background(Theme.raised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .accessibilityElement(children: .combine)
+            } else {
+                // Dec 14 (the owner: "First time I don't see anything selected"): right after a buy window Kalshi has not
+                // listed the next hour's prices yet, so there is no type. Say so instead of showing nothing.
+                HStack(spacing: 10) {
+                    Circle().stroke(Theme.muted, lineWidth: 2).frame(width: 12, height: 12).accessibilityHidden(true)
+                    Text("Type not set yet").font(.body.weight(.semibold)).foregroundStyle(Theme.text)
+                    Spacer()
+                    Text("Waiting for prices").font(.subheadline).foregroundStyle(Theme.muted)
                 }
                 .padding(.horizontal, 14).frame(minHeight: 48)
                 .background(Theme.raised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
