@@ -818,3 +818,35 @@ extension Analytics {
         return r
     }
 }
+
+/// Dec 14 (the owner: "Show the sell-early results in the History tab"): a $100 money-maker bet is sold before the close
+/// when its price falls to 50% or lower; this is what those sales made next to what holding would have made.
+struct SellEarlyRecord: Equatable {
+    var sold = 0
+    /// Sales whose market has settled, so holding's result is known.
+    var compared = 0
+    var soldProfitCents = 0.0
+    var heldProfitCents = 0.0
+    /// Sold bets that would have lost if held (the sale saved money) and ones that would have won (the sale gave it up).
+    var wouldHaveLost = 0
+    var wouldHaveWon = 0
+    /// What selling made over holding: positive means the rule saved money.
+    var savedCents: Double { soldProfitCents - heldProfitCents }
+}
+
+extension Analytics {
+    static let sellEarly = (atPct: 50, minBetDollars: 100, ends: "Dec 21, 1:45 PM")
+
+    static func sellEarlyRecord(_ trades: [Trade]) -> SellEarlyRecord {
+        var r = SellEarlyRecord()
+        for t in trades where t.isSoldEarly {
+            r.sold += 1
+            guard let h = t.heldProfitCents else { continue }
+            r.compared += 1
+            r.soldProfitCents += t.profitCents
+            r.heldProfitCents += h
+            if h < 0 { r.wouldHaveLost += 1 } else { r.wouldHaveWon += 1 }
+        }
+        return r
+    }
+}

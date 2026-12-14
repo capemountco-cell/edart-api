@@ -831,3 +831,11 @@ shard back up to $1 from the crypto shard when it falls under 50c). Tests added.
   bid, reduce-only) instead of held to the close. Bet sizes, hour types, safety stop and $5 floor unchanged. Ends by itself
   2026-12-21 21:45 UTC (1:45 PM PT). Replay: bets of $99+ held +$140.13 vs sold at 70% +$259.87; all 241 bets at $25 each
   held +$43.50 vs +$22.33, so the week decides it.
+
+- 2026-12-14 22:25 UTC: **sell-early test made conditional** (the owner: "make this conditional tied to confidence, we only do
+  this if high confidence is that we need to mitigate risk otherwise it reverts back to past level"; "I thought it was $100").
+  A money-maker bet is now sold before the close only if it is a $100 bet (costs $99+) and its price falls to 50% or lower
+  (a loss now more likely than a win); every other bet is held to the close as before. Replaces the 70%-on-every-bet rule
+  from 21:45 UTC. Replay, $90+ bets (31): hold +$161.38, sell at 50% +$235.25 (fired once), sell at 70% +$244.28 (fired 3
+  times). Still ends 2026-12-21 21:45 UTC. The app's History has a "Sold early" filter: each sale next to what holding would
+  have made.
