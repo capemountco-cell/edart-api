@@ -78,7 +78,7 @@ describe("2-day 50% boost, Sweet spot and Wild (Dec 12, the owner)", () => {
   it("50% in Sweet spot and Wild hours only", () => {
     expect(boostShareOf(cfg, false, 0.45, [], now)).toEqual({ share: 0.5, kind: "Sweet spot" });
     expect(boostShareOf(cfg, true, 1.5, [], now)).toEqual({ share: 0.5, kind: "Wild" });
-    expect(boostShareOf(cfg, false, 0.3, [], now)).toBeNull(); // Still
+    expect(boostShareOf(cfg, false, 0.3, [], now)).toEqual({ share: 0.25, kind: "Still" }); // Dec 14: Still gets the flat $100 too
     expect(boostShareOf(cfg, true, 0.6, [], now)).toBeNull(); // Mild
     expect(boostShareOf(cfg, true, 0.9, [], now)).toBeNull(); // Choppy
     expect(boostShareOf(cfg, true, null, [], now)).toBeNull(); // unreadable width
@@ -86,6 +86,7 @@ describe("2-day 50% boost, Sweet spot and Wild (Dec 12, the owner)", () => {
   it("Sweet spot keeps 50% during the after-a-loss pause; Wild waits for 3 wins in a row", () => {
     expect(boostShareOf(cfg, false, 0.45, loss, now)).toEqual({ share: 0.5, kind: "Sweet spot after a loss" });
     expect(boostShareOf(cfg, true, 1.5, loss, now)).toBeNull();
+    expect(boostShareOf(cfg, false, 0.3, loss, now)).toEqual({ share: 0.25, kind: "Still" }); // Still keeps it after a loss
     expect(boostShareOf(cfg, true, 1.5, [...loss, ...wins], now)?.share).toBe(0.5);
   });
   it("no longer ends on Dec 14 (Dec 13, the owner: always that rule); an earlier `until` still ends it", () => {

@@ -8,6 +8,7 @@ struct BetsView: View {
     @State private var showSkipped = false
     /// Dec 14 (the owner): the momentum test's results, in place of the Paper tab.
     @State private var showMomentum = false
+    @State private var showSold = false
 
     private var all: [Trade] {
         model.trades
@@ -67,15 +68,18 @@ struct BetsView: View {
                 .padding(.horizontal, 20).padding(.top, 16)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        chip("All", on: filter == nil && !showSkipped && !showMomentum) { filter = nil; showSkipped = false; showMomentum = false }
-                        chip("Skipped", on: showSkipped) { filter = nil; showSkipped = true; showMomentum = false }
-                        chip("Momentum test", on: showMomentum) { filter = nil; showSkipped = false; showMomentum = true }
-                        ForEach(filters, id: \.self) { k in chip(k.name, on: filter == k && !showSkipped && !showMomentum) { filter = k; showSkipped = false; showMomentum = false } }
+                        chip("All", on: filter == nil && !showSkipped && !showMomentum && !showSold) { filter = nil; showSkipped = false; showMomentum = false; showSold = false }
+                        chip("Skipped", on: showSkipped) { filter = nil; showSkipped = true; showMomentum = false; showSold = false }
+                        chip("Momentum test", on: showMomentum) { filter = nil; showSkipped = false; showMomentum = true; showSold = false }
+                        chip("Sold early", on: showSold) { filter = nil; showSkipped = false; showMomentum = false; showSold = true }
+                        ForEach(filters, id: \.self) { k in chip(k.name, on: filter == k && !showSkipped && !showMomentum && !showSold) { filter = k; showSkipped = false; showMomentum = false; showSold = false } }
                     }
                     .padding(.horizontal, 20)
                 }
                 .padding(.top, 16)
-                if showMomentum {
+                if showSold {
+                    SellEarlySection(trades: all)
+                } else if showMomentum {
                     MomentumSection(trades: all)
                 } else if showSkipped {
                     if skipped.isEmpty {
@@ -194,6 +198,9 @@ struct BetRow: View {
                     if isMoneyMaker && trade.isMomentumTest {
                         Tag(text: "+$1 TEST", fg: Theme.waitText, bg: Theme.waitFill)
                     }
+                    if isMoneyMaker && trade.isSoldEarly {
+                        Tag(text: "SOLD EARLY", fg: Theme.waitText, bg: Theme.waitFill)
+                    }
                 }
                 Text(subtitle).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
             }
@@ -220,7 +227,8 @@ struct BetRow: View {
         if let k = t.strike, isMoneyMaker { parts.append("\(t.direction) \(Format.dollars0(k))") } else { parts.append(t.ticker) }
         if isMoneyMaker {
             let move = t.isMomentumTest ? t.momentumPct.map { String(format: " · Bitcoin %.2f%% our way", $0) } ?? "" : ""
-            return parts.joined(separator: " ") + move + (t.how == "sold" ? " · sold early" : "")
+            let sold = t.how != "sold" ? "" : t.soldAtCents.map { " · sold at \(Format.pct($0))" } ?? " · sold early"
+            return parts.joined(separator: " ") + move + sold
         }
         parts.append("at \(Format.pct(t.boughtAtCents))")
         if t.how == "sold" { parts.append("sold early") }

@@ -498,16 +498,18 @@ enum Analytics {
         // Sweet spot keeps the boost during the pause too (Dec 12 ~2:50 PM PT, the owner).
         if let bo = s.boost, Date() < bo.until, widthPct != nil {
             let kind = hourKind(widthPct: widthPct, rules: rules)
-            if kind == .calmBest || (kind == .other && comebackWins(trades, rules: rules) == nil) {
-                let f = kind == .calmBest ? bo.sweetSpot : bo.wild
+            let still = kind == .calm && bo.still != nil
+            if kind == .calmBest || still || (kind == .other && comebackWins(trades, rules: rules) == nil) {
+                let f = kind == .calmBest ? bo.sweetSpot : still ? bo.still! : bo.wild
+                let name = kind == .calmBest ? "Sweet spot" : still ? "Still" : "Wild"
                 // Dec 13 (the owner): a flat bet (boost.cents) while the cash covers it (src/lib/hourly.ts boostFlatCents).
                 if let flat = bo.cents, balanceCents >= flat {
                     b.cents = min(flat, 35000)
-                    b.reason = "\(kind == .calmBest ? "Sweet spot" : "Wild"): flat \(Format.money(b.cents, signed: false)) bet"
+                    b.reason = "\(name): flat \(Format.money(b.cents, signed: false)) bet"
                     return b
                 }
                 b.cents = min((balanceCents * f).rounded(.down), 35000)
-                b.reason = "\(kind == .calmBest ? "Sweet spot" : "Wild") boost: \(Int((f * 100).rounded()))% of the balance\(bo.until.timeIntervalSinceNow < 365 * 86400 ? " until \(Format.time(bo.until))" : "")"
+                b.reason = "\(name) boost: \(Int((f * 100).rounded()))% of the balance\(bo.until.timeIntervalSinceNow < 365 * 86400 ? " until \(Format.time(bo.until))" : "")"
                 return b
             }
         }
@@ -814,6 +816,38 @@ extension Analytics {
                 r.otherBets += 1
                 if t.won { r.otherWins += 1 }
             }
+        }
+        return r
+    }
+}
+
+/// Dec 14 (the owner: "Show the sell-early results in the History tab"): a $100 money-maker bet is sold before the close
+/// when its price falls to 70% or lower; this is what those sales made next to what holding would have made.
+struct SellEarlyRecord: Equatable {
+    var sold = 0
+    /// Sales whose market has settled, so holding's result is known.
+    var compared = 0
+    var soldProfitCents = 0.0
+    var heldProfitCents = 0.0
+    /// Sold bets that would have lost if held (the sale saved money) and ones that would have won (the sale gave it up).
+    var wouldHaveLost = 0
+    var wouldHaveWon = 0
+    /// What selling made over holding: positive means the rule saved money.
+    var savedCents: Double { soldProfitCents - heldProfitCents }
+}
+
+extension Analytics {
+    static let sellEarly = (atPct: 70, minBetDollars: 100, ends: "Dec 21, 1:45 PM")
+
+    static func sellEarlyRecord(_ trades: [Trade]) -> SellEarlyRecord {
+        var r = SellEarlyRecord()
+        for t in trades where t.isSoldEarly {
+            r.sold += 1
+            guard let h = t.heldProfitCents else { continue }
+            r.compared += 1
+            r.soldProfitCents += t.profitCents
+            r.heldProfitCents += h
+            if h < 0 { r.wouldHaveLost += 1 } else { r.wouldHaveWon += 1 }
         }
         return r
     }

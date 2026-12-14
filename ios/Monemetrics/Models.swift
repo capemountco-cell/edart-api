@@ -135,10 +135,16 @@ struct Trade: Codable, Equatable, Hashable, Identifiable {
     /// momentum test's extra cents on this bet (0 when the move was too small; nil when the bot didn't log a move).
     var momentumPct: Double? = nil
     var momentumExtraCents: Double? = nil
+    /// Dec 14 sell-early test: what the bot sold at (cents per contract) when it sold before the close, and what holding to
+    /// the close would have made or lost instead (from how Kalshi settled the market; nil while unknown).
+    var soldAtCents: Double? = nil
+    var heldProfitCents: Double? = nil
 
     var isOneTap: Bool { oneTapCents != nil }
     var isRaised: Bool { raiseCents != nil }
     var isMomentumTest: Bool { (momentumExtraCents ?? 0) > 0 }
+    /// A money-maker bet the bot sold before the close (the sell-early test, Dec 14 on); other money-maker bets are held.
+    var isSoldEarly: Bool { how == "sold" && ticker.hasPrefix("KXBTCD") }
 
     var id: String { "\(ticker)|\(openedAt.timeIntervalSince1970)" }
     var won: Bool { profitCents > 0 }
@@ -220,7 +226,9 @@ struct BalanceShare: Codable, Equatable {
     /// Dec 12: until `until`, Sweet spot and Wild hours bet exactly this share (no after-a-loss pause running).
     var boost: Boost? = nil
     struct Boost: Codable, Equatable { var until: Date; var sweetSpot: Double; var wild: Double; /// Dec 13: a flat bet in cents while the cash covers it.
-        var cents: Double? = nil }
+        var cents: Double? = nil
+        /// Dec 14 (the owner): Still hours get the flat bet too (this share when the cash is short of it).
+        var still: Double? = nil }
 }
 
 struct SweetSpot: Codable, Equatable {

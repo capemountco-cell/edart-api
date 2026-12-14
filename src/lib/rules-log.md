@@ -831,3 +831,20 @@ shard back up to $1 from the crypto shard when it falls under 50c). Tests added.
   bid, reduce-only) instead of held to the close. Bet sizes, hour types, safety stop and $5 floor unchanged. Ends by itself
   2026-12-21 21:45 UTC (1:45 PM PT). Replay: bets of $99+ held +$140.13 vs sold at 70% +$259.87; all 241 bets at $25 each
   held +$43.50 vs +$22.33, so the week decides it.
+
+- 2026-12-14 22:25 UTC: **sell-early test made conditional** (the owner: "make this conditional tied to confidence, we only do
+  this if high confidence is that we need to mitigate risk otherwise it reverts back to past level"; "I thought it was $100").
+  A money-maker bet is now sold before the close only if it is a $100 bet (costs $99+) and its price falls to 50% or lower
+  (a loss now more likely than a win); every other bet is held to the close as before. Replaces the 70%-on-every-bet rule
+  from 21:45 UTC. Replay, $90+ bets (31): hold +$161.38, sell at 50% +$235.25 (fired once), sell at 70% +$244.28 (fired 3
+  times). Still ends 2026-12-21 21:45 UTC. The app's History has a "Sold early" filter: each sale next to what holding would
+  have made.
+
+- 2026-12-14 22:25 UTC: **Still hours bet a flat $100** (the owner: "we have sweet spot and still be $100 bets for right now
+  because it's taking too long for our account to grow"). Still (calm, width under 0.4%) joins Sweet spot and Wild on the flat
+  $100 bet (25% of the cash when the cash is under $100); it keeps it after a loss, as Still never had the $1 pause. Was 25% of
+  the cash. Sweet spot was already a flat $100. Safety stop and $5 floor unchanged.
+
+- 2026-12-14 22:30 UTC: **sell-early line back to 70%, $100 bets only** (the owner: "Yes set it to 70% for $100 bets"). The
+  Dec 12 $341 loss went 92% -> 61% -> 21% in two minutes: selling at 70% would have lost about $120, at 50% about $267.
+  Replay, $90+ bets: 70% +$244.28 (sold 3) vs hold +$161.38. Bets under $99 are held to the close. Ends 2026-12-21 21:45 UTC.

@@ -635,4 +635,20 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertTrue(a.isMomentumTest)
         XCTAssertFalse(c.isMomentumTest)
     }
+
+    func testSellEarlyRecordComparesSalesWithHolding() {
+        var a = trade("2026-12-15T19:45:00Z", -4_000), b = trade("2026-12-15T20:45:00Z", -3_000), c = trade("2026-12-15T21:45:00Z", -3_500), d = trade("2026-12-15T22:45:00Z", 500)
+        a.ticker = "KXBTCD-26DEC1512-T46000"; a.how = "sold"; a.soldAtCents = 55; a.heldProfitCents = -9_900  // saved $59
+        b.ticker = "KXBTCD-26DEC1513-T46000"; b.how = "sold"; b.soldAtCents = 65; b.heldProfitCents = 600     // gave up $36
+        c.ticker = "KXBTCD-26DEC1514-T46000"; c.how = "sold"                                                 // still settling
+        d.ticker = "KXBTCD-26DEC1515-T46000"; d.how = "settled-won"                                          // held: not counted
+        let r = Analytics.sellEarlyRecord([a, b, c, d])
+        XCTAssertEqual(r.sold, 3)
+        XCTAssertEqual(r.compared, 2)
+        XCTAssertEqual(r.savedCents, (-4_000 - 3_000) - (-9_900 + 600), accuracy: 0.001)
+        XCTAssertEqual(r.wouldHaveLost, 1)
+        XCTAssertEqual(r.wouldHaveWon, 1)
+        XCTAssertTrue(a.isSoldEarly)
+        XCTAssertFalse(d.isSoldEarly)
+    }
 }

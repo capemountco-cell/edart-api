@@ -222,7 +222,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           // The one-hour fade test's positions (cheap sides, under 50c) are held to the close: the main bot leaves them alone.
           const fadeHeld = new Set<string>();
           for (const [t, p] of held) if (isFadePosition(p.entryCents, now)) { fadeHeld.add(t); held.delete(t); }
-          // The hourly favourite trial's positions are held to the close too (sell-early test for a week: sold if their bid falls to 70%) (and don't count as the hourly trial's strike).
+          // The hourly favourite trial's positions are held to the close too (sell-early test for a week: a $100 bet is sold if its bid falls to 70%) (and don't count as the hourly trial's strike).
           const held0 = [...held]; // before the favourite trial's positions are set aside (its one-a-hour check reads them)
           for (const [t, p] of held) if (isHourlyFavPosition(FAV, t, p)) held.delete(t);
           const cfAll = [RULES.closeFav, ...(RULES.closeFavExtra ?? [])];
@@ -235,7 +235,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           const cfavP = fromRunner
             ? Promise.all(cfAll.map((c) => closeFavStep(creds, now, c, { blocked, held: [...held0], trades: ledger.trades }).catch((e: unknown) => ["close favourite error: " + message(e)]))).then((r) => { const f = r.flatMap((x) => x ?? []); return f.length ? f : null; })
             : Promise.resolve(null);
-          // Sell-early test (a week from Dec 14): a money-maker position whose bid falls to 70% is sold instead of held.
+          // Sell-early test (a week from Dec 14): a $100 money-maker bet whose bid falls to 70% is sold instead of held.
           const sellEarlyP = fromRunner
             ? hourlyFavSellEarly(creds, now, FAV, held0).catch((e: unknown) => `sell-early test error: ${message(e)}`)
             : Promise.resolve(null);

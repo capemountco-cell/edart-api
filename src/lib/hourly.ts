@@ -105,13 +105,17 @@ export function momentumExtraCents(side: "yes" | "no", move5: number | null, bal
 }
 
 /**
- * Sell-early test (Dec 14 1:40 PM PT, the owner: "Yes turn on sell at 70% for a week"): a money-maker position whose side's
- * bid falls to SELL_EARLY.atCents or lower after the buy minute is sold at once, instead of being held to the close. Replay of
- * 241 bets (Nov 29 - Dec 14), every bet counted as $25: holding +$43.50, selling at 70% +$22.33 (it sold all 16 losers and 23
- * winners); bets of $99+ only: holding +$140.13, selling at 70% +$259.87 (one $341 loss saved). This week tests it with real
- * fills at today's bet sizes. Ends by itself at `until`.
+ * Sell-early test (Dec 14 1:40 PM PT, the owner: "Yes turn on sell at 70% for a week"; 2:10 PM PT: "make this conditional tied
+ * to confidence, we only do this if high confidence is that we need to mitigate risk, otherwise it reverts back to past
+ * level"; "I thought it was $100"). A money-maker bet is sold before the close only when it is a $100 bet (costs $99 or more:
+ * a flat $100 bet often costs $99.xx) and its side's bid falls to SELL_EARLY.atCents (70%) or lower after the buy minute. 2:30 PM
+ * PT (the owner: "Yes set it to 70% for $100 bets"): 70%, not 50%, because the Dec 12 $341 loss gapped 92% -> 61% -> 21% in
+ * two minutes: selling at 70% would have lost about $120, at 50% about $267. Anything else is held to the close as before. Replay of 241 bets (Nov 29 - Dec 14), real sizes:
+ * hold +$68.44, sell at 70% +$188.32 (sold 16 losers, 23 winners), sell at 50% +$168.95 (sold 16 losers, 12 winners); without
+ * the $341 Dec 12 loss: hold +$409.41, 70% +$308.35, 50% +$436.05. $90+ bets alone (31): hold +$161.38, 50% +$235.25 (fired
+ * once), 70% +$244.28 (fired 3 times). $20-90 bets: hold -$93.86, 50% -$56.21; under $20: hold +$0.93, 50% -$10.08. Ends by itself at `until`.
  */
-export const SELL_EARLY = { atCents: 70, until: "2026-12-21T21:45:00Z", slipCents: 3 } as const;
+export const SELL_EARLY = { atCents: 70, minCostCents: 9900, until: "2026-12-21T21:45:00Z", slipCents: 3 } as const;
 
 /** Our side's bid (cents) on a market: YES bid for an up position, 100 - YES ask for a down one. */
 export function sideBidCents(m: { yes_bid_dollars?: string; yes_ask_dollars?: string } | undefined, side: "up" | "down"): number | null {
@@ -121,24 +125,26 @@ export function sideBidCents(m: { yes_bid_dollars?: string; yes_ask_dollars?: st
   return a === null || a <= 0 ? null : 100 - a;
 }
 
-/** Whether the sell-early test sells now: on, after the buy minute (:46 on), before the close, and the bid at or under the line. */
-export function sellEarlyDue(nowMs: number, bid: number | null): boolean {
-  if (nowMs >= Date.parse(SELL_EARLY.until) || bid === null || bid <= 0) return false;
+/** Whether the sell-early test sells now: on, after the buy minute (:46 on), a $100 bet ($99+), and the bid at or under 70%. */
+export function sellEarlyDue(nowMs: number, bid: number | null, costCents: number): boolean {
+  if (nowMs >= Date.parse(SELL_EARLY.until) || bid === null || bid <= 0 || costCents < SELL_EARLY.minCostCents) return false;
   const min = new Date(nowMs).getUTCMinutes();
   return min >= 46 && bid <= SELL_EARLY.atCents;
 }
 
 /** The sell-early step: null when the money-maker holds nothing or nothing is due; otherwise what it did. */
-export async function hourlyFavSellEarly(creds: KalshiCredentials, nowMs: number, cfg: HourlyFav | null, held: [string, { side: string; entryCents: number; contracts: number }][]): Promise<string | null> {
+export async function hourlyFavSellEarly(creds: KalshiCredentials, nowMs: number, cfg: HourlyFav | null, held: [string, { side: string; entryCents: number; contracts: number; costCents?: number }][]): Promise<string | null> {
   if (!cfg || nowMs >= Date.parse(SELL_EARLY.until) || new Date(nowMs).getUTCMinutes() < 46) return null;
   const mine = held.filter(([t, p]) => isHourlyFavPosition(cfg, t, p) && (p.side === "up" || p.side === "down") && p.contracts > 0);
   if (!mine.length) return null;
   const out: string[] = [];
   for (const [ticker, p] of mine) {
     const side = p.side as "up" | "down";
+    const cost = p.costCents ?? p.contracts * p.entryCents;
+    if (cost < SELL_EARLY.minCostCents) continue; // small bets are held to the close, no market read
     const r = await kalshi<{ market?: RawMarket }>(creds, "GET", `/markets/${encodeURIComponent(ticker)}`).catch(() => null);
     const bid = sideBidCents(r?.market, side);
-    if (!sellEarlyDue(nowMs, bid)) continue;
+    if (!sellEarlyDue(nowMs, bid, cost)) continue;
     // A limit a few cents under the bid so the sale fills in a falling market; Kalshi fills at the best bids above it.
     const order: Order = { ticker, outcome: side === "up" ? "yes" : "no", action: "sell", count: Math.floor(p.contracts * 100) / 100, priceCents: Math.max(1, Math.floor(bid!) - SELL_EARLY.slipCents) };
     const placed = await place(creds, order, "sell70");
@@ -358,6 +364,9 @@ export function boostShareOf(cfg: HourlyFav, jumpy: boolean, widthPct: number | 
   const bs = balanceShareOf(cfg, jumpy, widthPct, trades);
   if (!bs) return null;
   if (bs.kind === "Sweet spot" || bs.kind === "Sweet spot after a loss") return { share: bo.sweetSpot, kind: bs.kind };
+  // Dec 14 ~2:20 PM PT (the owner: "we have sweet spot and still be $100 bets for right now because it's taking too long for
+  // our account to grow"): Still gets the flat bet too; like Sweet spot it keeps it after a loss (Still never had the $1 pause).
+  if (bs.kind === "Still" && bo.still) return { share: bo.still, kind: "Still" };
   if (comebackSmallCents(cfg, trades) !== null) return null;
   if (bs.kind === "Wild") return { share: bo.wild, kind: "Wild" };
   return null;

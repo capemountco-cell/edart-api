@@ -84,6 +84,21 @@ async function json<T>(url: string): Promise<T | null> {
   }
 }
 
+// Dec 14 (the owner: "Show the sell-early results in the History tab"): for a money-maker bet the bot sold before the close,
+// what holding to the close would have made or lost, from how Kalshi settled the market (settle fee left out).
+async function heldResults(trades: Trade[], series: string): Promise<Map<string, number>> {
+  const sold = trades.filter((t) => t.how === "sold" && t.ticker.startsWith(series)).slice(-20);
+  const out = new Map<string, number>();
+  await Promise.all(sold.map(async (t) => {
+    const d = await json<{ market?: { result?: string } }>(`${KALSHI}/markets/${encodeURIComponent(t.ticker)}`);
+    const res = d?.market?.result;
+    if (res !== "yes" && res !== "no") return;
+    const won = (res === "yes") === (t.side === "up" || t.side === "yes");
+    out.set(`${t.ticker}|${t.openedAt}`, Math.round((won ? t.contracts * 100 : 0) - t.costCents));
+  }));
+  return out;
+}
+
 async function hourNow() {
   const d = await json<{ markets?: Market[] }>(`${KALSHI}/markets?series_ticker=KXBTCD&status=open&limit=1000`);
   const all = (d?.markets ?? []).filter((m) => m.strike_type === "greater");
@@ -612,6 +627,7 @@ Deno.serve(async (req) => {
   const u = hf.untilLoss ?? {};
   const allTrades = act.history?.trades ?? [];
   const hc = await hourChanges(widths);
+  const held = await heldResults(allTrades.filter((t) => t.openedAt >= new Date(Date.now() - 8 * 86400e3).toISOString()), hf.series ?? "KXBTCD");
   // The app gets the last 8 days of trades as before; the longer history only feeds the win rates.
   const recent = new Date(Date.now() - 8 * 86400e3).toISOString();
   return out({
@@ -621,7 +637,7 @@ Deno.serve(async (req) => {
     balanceCents: (act.balanceCents ?? 0) + openCents(act.positions ?? []),
     floorCents: r.balanceFloor?.cents ?? 500,
     openPositions: (act.positions ?? []).length,
-    trades: allTrades.filter((t) => t.openedAt >= recent).map((t) => ({ ticker: t.ticker, side: t.side, contracts: t.contracts, boughtAtCents: t.boughtAtCents, costCents: t.costCents, profitCents: t.profitCents, openedAt: t.openedAt, closedAt: t.closedAt, how: t.how, widthPct: tradeWidth(widths.get(t.ticker.split("-T")[0]), u.nearCalm), oneTapCents: widths.get(t.ticker.split("-T")[0])?.oneTap ?? null, raiseCents: widths.get(t.ticker.split("-T")[0])?.raise ?? null, raiseBy: widths.get(t.ticker.split("-T")[0])?.raiseBy ?? null, momentumPct: widths.get(t.ticker.split("-T")[0])?.momentumPct ?? null, momentumExtraCents: widths.get(t.ticker.split("-T")[0])?.momentumExtraCents ?? null })),
+    trades: allTrades.filter((t) => t.openedAt >= recent).map((t) => ({ ticker: t.ticker, side: t.side, contracts: t.contracts, boughtAtCents: t.boughtAtCents, costCents: t.costCents, profitCents: t.profitCents, openedAt: t.openedAt, closedAt: t.closedAt, how: t.how, widthPct: tradeWidth(widths.get(t.ticker.split("-T")[0]), u.nearCalm), oneTapCents: widths.get(t.ticker.split("-T")[0])?.oneTap ?? null, raiseCents: widths.get(t.ticker.split("-T")[0])?.raise ?? null, raiseBy: widths.get(t.ticker.split("-T")[0])?.raiseBy ?? null, momentumPct: widths.get(t.ticker.split("-T")[0])?.momentumPct ?? null, momentumExtraCents: widths.get(t.ticker.split("-T")[0])?.momentumExtraCents ?? null, soldAtCents: t.how === "sold" ? t.soldAtCents ?? null : null, heldProfitCents: held.get(`${t.ticker}|${t.openedAt}`) ?? null })),
     rules: {
       series: hf.series ?? "KXBTCD",
       calmMaxWidthPct: hf.calm?.maxWidthPct ?? 0.55,
