@@ -123,7 +123,7 @@ struct PaperView: View {
             HStack {
                 Text("Each bet").foregroundStyle(Theme.light)
                 Spacer()
-                Text("Same % of balance as real").foregroundStyle(Theme.muted)
+                Text("Same % as real, up to 50%").foregroundStyle(Theme.muted)
             }
             .font(.subheadline).padding(.vertical, 10)
         }
@@ -158,7 +158,7 @@ struct PaperView: View {
     }
 
     private var footnote: String {
-        "A clone of your real account: every real bet, at the same time, line, price and result, at the same share of the balance. A real $300 bet with $500 in the account is 60%, so paper bets 60% of its balance. Paper grows by the same % as real. Withdrawals are not copied."
+        "Every real bet, at the same time, line and result, at the same share of the balance but never more than 50%. Bigger orders fill at worse prices, as they would on Kalshi: about the first 300 contracts at your real price, the next 3,000 one cent worse, the rest two cents worse. So paper grows by less than real does. Orders that would miss because of their size, and withdrawals, are not copied."
     }
 
     private func save() {
