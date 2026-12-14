@@ -728,16 +728,39 @@ extension Analytics {
         }
     }
 
+    /// Dec 14 (the owner: "modify paper trading to account for all of what you've just said", with bets "up to 50% of the
+    /// account"): no paper bet is more than this share of the paper balance.
+    static let paperMaxShare = 0.5
+    /// How much of an order fills at each price, from Kalshi's order book on favourite-priced lines (read Dec 14): about
+    /// 300 contracts at the real price, the next 3,000 one cent worse, the rest two cents worse.
+    static let paperDepth: [(contracts: Double, extraCents: Double)] = [(300, 0), (3000, 1)]
+    static let paperDeepExtraCents = 2.0
+
+    /// The contracts `budgetCents` buys when the real bet paid `priceCents`, walking down the book (never above 99).
+    static func paperFill(budgetCents: Double, priceCents: Double) -> Double {
+        var left = max(budgetCents, 0), n = 0.0
+        for tier in paperDepth {
+            let px = min(priceCents + tier.extraCents, 99)
+            let take = min(tier.contracts, left / px)
+            n += take
+            left -= take * px
+            if left <= 0.0001 { return n }
+        }
+        return n + left / min(priceCents + paperDeepExtraCents, 99)
+    }
+
     /// Real money-maker bets closed since `start`, one per hour (all fills of an hour together), cloned at the same share
-    /// of the balance. `realNowCents` is the real balance now.
+    /// of the balance up to `paperMaxShare`, with a bigger order filling at worse prices (`paperDepth`).
+    /// `realNowCents` is the real balance now.
     static func paperRun(_ trades: [Trade], series: String, since start: Date, realNowCents: Double, settings s: PaperSettings) -> PaperRun {
-        var byHour: [String: (close: Date, cost: Double, profit: Double)] = [:]
+        var byHour: [String: (close: Date, cost: Double, profit: Double, contracts: Double)] = [:]
         for t in trades where isMoneyMaker(t, series: series) && t.closedAt >= start {
             let ev = t.ticker.components(separatedBy: "-T").first ?? t.ticker
-            var e = byHour[ev] ?? (close: t.closedAt, cost: 0, profit: 0)
+            var e = byHour[ev] ?? (close: t.closedAt, cost: 0, profit: 0, contracts: 0)
             e.close = max(e.close, t.closedAt)
             e.cost += t.costCents
             e.profit += t.profitCents
+            e.contracts += t.contracts
             byHour[ev] = e
         }
         let hours = byHour.values.sorted(by: { $0.close < $1.close }).filter { $0.cost > 0 }
@@ -746,9 +769,15 @@ extension Analytics {
         var run = PaperRun(startCents: s.startCents)
         var paper = s.startCents
         for e in hours {
-            let share = real > 0 ? min(e.cost / real, 1) : 1
+            let share = min(real > 0 ? e.cost / real : 1, paperMaxShare)
             let size = max(paper, 0) * share
-            let profit = size > 0 ? e.profit * size / e.cost : 0
+            var profit = size > 0 ? e.profit * size / e.cost : 0
+            if size > 0, e.profit > 0, e.contracts > 0 {
+                // A win pays the real profit per contract, less what the worse fill prices cost.
+                let price = e.cost / e.contracts
+                let n = paperFill(budgetCents: size, priceCents: price)
+                profit = n * (e.profit / e.contracts) - (size - n * price)
+            }
             paper += profit
             real += e.profit
             run.bets.append(PaperBet(closeTime: e.close, realCents: e.cost, paperCents: size, profitCents: profit))
