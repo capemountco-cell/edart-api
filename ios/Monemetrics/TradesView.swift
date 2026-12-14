@@ -31,7 +31,9 @@ struct BetsView: View {
         guard let f = model.feed else { return [] }
         let list = f.skipped ?? (f.hourChanges ?? []).filter { $0.skip != nil }.map { SkippedHour(closeTime: $0.closeTime, why: $0.skip) }
         return list.filter { s in
-            if s.closeTime.addingTimeInterval(30 * 60) > model.now { return false }
+            // Dec 14 (the owner: "There was a skip today but it's not reflected in the app"): this used to wait until 30 minutes
+            // after the hour closed, so the 5:45 AM skip was missing at 6:20. The buy window ends at :47, so show it from :48.
+            if s.closeTime.addingTimeInterval(-12 * 60) > model.now { return false }
             if let p = f.inPlay, abs(p.closeTime.timeIntervalSince(s.closeTime)) < 60 { return false }
             return !all.contains { $0.openedAt >= s.closeTime.addingTimeInterval(-20 * 60) && $0.openedAt < s.closeTime }
         }
