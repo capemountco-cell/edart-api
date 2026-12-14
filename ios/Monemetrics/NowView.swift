@@ -345,7 +345,8 @@ extension Analytics.HourKind {
 
 /// The thick dark band between sections.
 struct SectionBand: View {
-    var body: some View { Rectangle().fill(Theme.band).frame(height: 8).accessibilityHidden(true) }
+    // Dec 14 (the owner: "Remove the weird gap filled with a grey like color, replace it with a divider"): a thin line.
+    var body: some View { Rectangle().fill(Theme.hairline).frame(height: 1).padding(.horizontal, 20).accessibilityHidden(true) }
 }
 
 struct SectionTitle: View {
@@ -372,11 +373,12 @@ struct ThisHourSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .firstTextBaseline) {
+            // Dec 14 (the owner: "each title should be centered"): the title is centered, the bet time sits under it.
+            VStack(spacing: 4) {
                 SectionTitle(text: "This hour · \(Format.hourLabel(snap.betTime))")
-                Spacer()
                 Text("Bet at \(Format.time(snap.betTime))").font(.subheadline).foregroundStyle(Theme.muted)
             }
+            .frame(maxWidth: .infinity)
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Taps close in").font(.footnote).foregroundStyle(Theme.muted)
@@ -504,10 +506,12 @@ struct JourneySection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(spacing: 4) {
                 SectionTitle(text: "How this hour's type moved")
                 Text("The bet follows the :45 reading. It's locked.").font(.subheadline).foregroundStyle(Theme.muted)
             }
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(steps.enumerated()), id: \.element.id) { i, s in
                     HStack(alignment: .top, spacing: 14) {
@@ -938,14 +942,14 @@ struct TodayBetsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline) {
-                SectionTitle(text: "Today's bets")
-                Spacer()
-                Button("See all") { tab = .bets }
-                    .font(.body.weight(.semibold)).foregroundStyle(Theme.upText)
-                    .frame(minHeight: 44)
-            }
-            if let summary { Text(summary).font(.subheadline).foregroundStyle(Theme.muted) }
+            SectionTitle(text: "Today's bets")
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .overlay(alignment: .trailing) {
+                    Button("See all") { tab = .bets }
+                        .font(.body.weight(.semibold)).foregroundStyle(Theme.upText)
+                        .frame(minHeight: 44)
+                }
+            if let summary { Text(summary).font(.subheadline).foregroundStyle(Theme.muted).frame(maxWidth: .infinity) }
             if rows.isEmpty {
                 Text("No bets yet today").font(.subheadline).foregroundStyle(Theme.muted).padding(.vertical, 12)
             }
