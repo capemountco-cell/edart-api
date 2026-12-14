@@ -639,11 +639,6 @@ struct WhenStrip: View {
         let rows = Self.rows(byHour: byHour, days: days)
         let next = Self.nextLine(rows: rows, hour: nowHour, days: days)
         VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .firstTextBaseline) {
-                SectionTitle(text: "When each type happens")
-                Spacer()
-                Text(useLive ? "\(days) days" : "31-day replay").font(.footnote).foregroundStyle(Theme.muted)
-            }
             // Next bet card, option A (Dec 10): the countdown, the likely type, a 7-day split bar and what each type bets.
             if let n = next {
                 let mix = Self.mix(rows: rows, hour: nowHour)
