@@ -389,7 +389,9 @@ struct ThisHourSection: View {
                 Spacer()
                 VStack(alignment: .trailing, spacing: 4) {
                     Text("Forecast bet").font(.footnote).foregroundStyle(Theme.muted)
-                    Text(snap.betText).font(.system(size: 32, weight: .bold)).monospacedDigit().foregroundStyle(Theme.text)
+                    // Dec 14 (the owner: "Yes show a dash"): with no type yet the amount was only a placeholder, so show a dash.
+                    Text(kind == nil ? "—" : snap.betText).font(.system(size: 32, weight: .bold)).monospacedDigit().foregroundStyle(Theme.text)
+                        .accessibilityLabel(kind == nil ? "not set yet" : snap.betText)
                 }
             }
             .accessibilityElement(children: .combine)
