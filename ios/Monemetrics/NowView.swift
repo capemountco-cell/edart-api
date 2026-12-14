@@ -678,8 +678,6 @@ struct WhenStrip: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("Next bet at \(Self.hourName(nowHour)). \(n.main). \(n.detail)")
             }
-            Text("Each square is one hour; brighter means more days. Tap any square to read it.")
-                .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             ForEach(rows, id: \.key) { r in
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(alignment: .center, spacing: 8) {
