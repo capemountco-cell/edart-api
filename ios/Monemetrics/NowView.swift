@@ -102,8 +102,14 @@ struct NowView: View {
         let start = balance - t.moneyMakerCents
         let pct = start > 0 ? t.moneyMakerCents / start * 100 : 0
         let lost = t.moneyMakerBets - t.moneyMakerWins
-        let line = t.moneyMakerBets == 0 ? "No bets yet today"
-            : "\(t.moneyMakerBets) bets · \(t.moneyMakerWins) won" + (lost > 0 ? " · \(lost) lost" : "") + (model.streak > 0 ? " · \(model.streak) wins in a row" : "")
+        // Dec 14 (the owner: "13 won · 2 lost · 3 wins in a row" was too confusing): the day's count is one sentence,
+        // and the streak is a separate tag that says it counts from the last loss.
+        let bets = t.moneyMakerBets
+        let headline = bets == 0 ? "No bets yet today"
+            : bets == 1 ? (lost == 0 ? "1 bet today, won" : "1 bet today, lost")
+            : "\(t.moneyMakerWins) of \(bets) bets won"
+        let lostLine: String? = bets < 2 ? nil : (lost == 0 ? "None lost today" : "\(lost) lost today")
+        let streakTag: String? = model.streak > 1 ? "Last \(model.streak) won" : (model.streak == 1 ? "Last bet won" : nil)
         return VStack(alignment: .leading, spacing: 0) {
             Button { showWorking = true } label: {
                 VStack(alignment: .leading, spacing: 6) {
@@ -115,7 +121,21 @@ struct NowView: View {
                         .foregroundColor(Theme.moneyText(t.moneyMakerCents))
                      + Text("Today").foregroundColor(Theme.muted))
                         .font(.body.weight(.semibold)).monospacedDigit()
-                    Text(line).font(.footnote).foregroundStyle(Theme.muted)
+                    VStack(alignment: .leading, spacing: 6) {
+                        (Text(headline).foregroundColor(Theme.text).fontWeight(.semibold)
+                         + Text(lostLine.map { " · \($0)" } ?? "").foregroundColor(Theme.muted))
+                            .font(.subheadline).monospacedDigit()
+                        if let streakTag {
+                            HStack(spacing: 8) {
+                                Text(streakTag).font(.caption.weight(.semibold)).monospacedDigit()
+                                    .foregroundStyle(Theme.upText)
+                                    .padding(.horizontal, 9).padding(.vertical, 4)
+                                    .background(Theme.upFill, in: Capsule())
+                                Text("since the last loss").font(.footnote).foregroundStyle(Theme.muted)
+                            }
+                        }
+                    }
+                    .padding(.top, 2)
                 }
                 .padding(.horizontal, 20).padding(.top, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
