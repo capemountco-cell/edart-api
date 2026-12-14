@@ -809,3 +809,9 @@ shard back up to $1 from the crypto shard when it falls under 50c). Tests added.
 - 2026-12-14 05:50 UTC: **changed by hand (user asked: "Reset it right now please continue bidding")** dailyLossOffUntil →
   2026-12-14T08:00:00Z: the daily loss limit (35% of the balance) is off until midnight PT tonight, then back on by itself.
   The money-maker was not held by it (it bought at 9:45 PM PT); the 60% safety stop and $5 floor stay on.
+
+- 2026-12-14 16:55 UTC: **changed by hand (user asked: "Yes")** a money-maker retry after an unfilled try now goes out with a
+  fresh order id (buyOrderId: the count of unfilled tries on that line is added to the id). Dec 14 8:45 AM PT: the try at
+  8:45:47 (93%) filled nothing and every retry until the window shut got "409: order already exists", because buys share one
+  id per line per 15 seconds; the hour was skipped. Two callers still make the same id, so the double-buy guard is unchanged.
+  No price, size or timing rule changed.

@@ -1171,16 +1171,27 @@ export function outcomeAverage(order: Pick<Order, "outcome">, yesAverage: string
   return (order.outcome === "no" ? 1 - yes : yes).toFixed(4);
 }
 
-export async function place(creds: KalshiCredentials, order: Order, tag?: string): Promise<Placed> {
+/**
+ * The client order id of a buy: one per market per 15 seconds, so two callers can't both buy (see dedupeKey). `attempt`
+ * is how many earlier tries on this market came back with nothing filled, read from Kalshi's own order list: each
+ * unfilled try moves the next one to a fresh id, so a retry inside the same 15 seconds is not refused as a duplicate
+ * (Dec 14 8:45 AM PT: a try at 8:45:47 filled nothing and every retry until the window shut got "409: order already
+ * exists", so the hour was skipped). Two callers that see the same unfilled tries still make the same id.
+ */
+export function buyOrderId(ticker: string, attempt = 0, nowMs = Date.now()): string {
+  return `edart-b-${dedupeKey(ticker, 15_000, nowMs)}${attempt > 0 ? `-r${Math.floor(attempt)}` : ""}`;
+}
+
+export async function place(creds: KalshiCredentials, order: Order, tag?: string, attempt = 0): Promise<Placed> {
   // Research is paper only (RULES.paperResearch): a research buy is recorded as unfilled and never sent.
   if (paperOnly(order, tag)) return { orderId: `paper-${tag ?? "research"}`, filled: 0, remaining: order.count, averagePrice: null };
   // The tag (e.g. how old the price was when the order went out) is kept on
   // Kalshi's order record, so a buy that filled nothing can be explained later.
-  // Buys get a per-market, per-15-seconds id so two callers can't both buy (see dedupeKey);
+  // Buys get a per-market, per-15-seconds id so two callers can't both buy (see buyOrderId);
   // never a tag there, or the two ids would differ and Kalshi would take both.
   const id =
     order.action === "buy"
-      ? `edart-b-${dedupeKey(order.ticker, 15_000)}`
+      ? buyOrderId(order.ticker, attempt)
       : `edart-${Date.now()}-${Math.floor(Math.random() * 1e6)}${tag ? `-${tag}` : ""}`;
   const r = await kalshi<{
     order_id: string;

@@ -825,7 +825,9 @@ export async function hourlyFavStep(
   const count = Math.floor((betCents / price) * 100) / 100;
   if (count < 0.01) return { verdict: "hourly favourite: bet too small" };
   const order: Order = { ticker: pick.m.ticker, outcome: pick.side, action: "buy", count, priceCents: price };
-  const placed = await place(creds, order, "hfav");
+  // Each unfilled try on this line moves the next one to a fresh order id (see buyOrderId), so a retry in the same 15 seconds goes out.
+  const attempt = missedOrders.filter((o) => o.ticker === pick.m.ticker).length;
+  const placed = await place(creds, order, "hfav", attempt);
   return { verdict: `hourly favourite: BUY ${pick.side.toUpperCase()} (${pick.side === "yes" ? "above" : "below"} ${pick.m.floor_strike}) ${pick.m.ticker} at ${price}%${missed && cfg.retryUpCents ? ` (retry +${cfg.retryUpCents})` : ""}${sticky ? " (sticky: same line)" : ""}, ${count} contracts (Level ${level}${mood}), holding to the close`, order, filled: placed.filled };
 }
 
