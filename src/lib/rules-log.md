@@ -839,3 +839,8 @@ shard back up to $1 from the crypto shard when it falls under 50c). Tests added.
   from 21:45 UTC. Replay, $90+ bets (31): hold +$161.38, sell at 50% +$235.25 (fired once), sell at 70% +$244.28 (fired 3
   times). Still ends 2026-12-21 21:45 UTC. The app's History has a "Sold early" filter: each sale next to what holding would
   have made.
+
+- 2026-12-14 22:25 UTC: **Still hours bet a flat $100** (the owner: "we have sweet spot and still be $100 bets for right now
+  because it's taking too long for our account to grow"). Still (calm, width under 0.4%) joins Sweet spot and Wild on the flat
+  $100 bet (25% of the cash when the cash is under $100); it keeps it after a loss, as Still never had the $1 pause. Was 25% of
+  the cash. Sweet spot was already a flat $100. Safety stop and $5 floor unchanged.

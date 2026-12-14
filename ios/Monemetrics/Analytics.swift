@@ -498,16 +498,18 @@ enum Analytics {
         // Sweet spot keeps the boost during the pause too (Dec 12 ~2:50 PM PT, the owner).
         if let bo = s.boost, Date() < bo.until, widthPct != nil {
             let kind = hourKind(widthPct: widthPct, rules: rules)
-            if kind == .calmBest || (kind == .other && comebackWins(trades, rules: rules) == nil) {
-                let f = kind == .calmBest ? bo.sweetSpot : bo.wild
+            let still = kind == .calm && bo.still != nil
+            if kind == .calmBest || still || (kind == .other && comebackWins(trades, rules: rules) == nil) {
+                let f = kind == .calmBest ? bo.sweetSpot : still ? bo.still! : bo.wild
+                let name = kind == .calmBest ? "Sweet spot" : still ? "Still" : "Wild"
                 // Dec 13 (the owner): a flat bet (boost.cents) while the cash covers it (src/lib/hourly.ts boostFlatCents).
                 if let flat = bo.cents, balanceCents >= flat {
                     b.cents = min(flat, 35000)
-                    b.reason = "\(kind == .calmBest ? "Sweet spot" : "Wild"): flat \(Format.money(b.cents, signed: false)) bet"
+                    b.reason = "\(name): flat \(Format.money(b.cents, signed: false)) bet"
                     return b
                 }
                 b.cents = min((balanceCents * f).rounded(.down), 35000)
-                b.reason = "\(kind == .calmBest ? "Sweet spot" : "Wild") boost: \(Int((f * 100).rounded()))% of the balance\(bo.until.timeIntervalSinceNow < 365 * 86400 ? " until \(Format.time(bo.until))" : "")"
+                b.reason = "\(name) boost: \(Int((f * 100).rounded()))% of the balance\(bo.until.timeIntervalSinceNow < 365 * 86400 ? " until \(Format.time(bo.until))" : "")"
                 return b
             }
         }

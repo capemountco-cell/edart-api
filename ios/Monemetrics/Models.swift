@@ -226,7 +226,9 @@ struct BalanceShare: Codable, Equatable {
     /// Dec 12: until `until`, Sweet spot and Wild hours bet exactly this share (no after-a-loss pause running).
     var boost: Boost? = nil
     struct Boost: Codable, Equatable { var until: Date; var sweetSpot: Double; var wild: Double; /// Dec 13: a flat bet in cents while the cash covers it.
-        var cents: Double? = nil }
+        var cents: Double? = nil
+        /// Dec 14 (the owner): Still hours get the flat bet too (this share when the cash is short of it).
+        var still: Double? = nil }
 }
 
 struct SweetSpot: Codable, Equatable {

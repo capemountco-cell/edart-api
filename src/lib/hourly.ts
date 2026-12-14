@@ -363,6 +363,9 @@ export function boostShareOf(cfg: HourlyFav, jumpy: boolean, widthPct: number | 
   const bs = balanceShareOf(cfg, jumpy, widthPct, trades);
   if (!bs) return null;
   if (bs.kind === "Sweet spot" || bs.kind === "Sweet spot after a loss") return { share: bo.sweetSpot, kind: bs.kind };
+  // Dec 14 ~2:20 PM PT (the owner: "we have sweet spot and still be $100 bets for right now because it's taking too long for
+  // our account to grow"): Still gets the flat bet too; like Sweet spot it keeps it after a loss (Still never had the $1 pause).
+  if (bs.kind === "Still" && bo.still) return { share: bo.still, kind: "Still" };
   if (comebackSmallCents(cfg, trades) !== null) return null;
   if (bs.kind === "Wild") return { share: bo.wild, kind: "Wild" };
   return null;
