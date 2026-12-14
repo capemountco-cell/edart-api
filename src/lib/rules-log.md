@@ -825,3 +825,9 @@ shard back up to $1 from the crypto shard when it falls under 50c). Tests added.
 - 2026-12-14 18:52 UTC: **fix** the money-maker's 5-minute move ("momentum") note now sits right after the contract count in
   the buy verdict; at the end it was cut off by the hour log's 300-character limit (the 10:45 AM PT bet logged none). No
   rule changed.
+
+- 2026-12-14 21:45 UTC: **sell-early test, one week** (the owner: "Yes turn on sell at 70% for a week"). From :46 to the close,
+  a money-maker position whose side's bid falls to 70% or under is sold at once (immediate-or-cancel, a few cents under the
+  bid, reduce-only) instead of held to the close. Bet sizes, hour types, safety stop and $5 floor unchanged. Ends by itself
+  2026-12-21 21:45 UTC (1:45 PM PT). Replay: bets of $99+ held +$140.13 vs sold at 70% +$259.87; all 241 bets at $25 each
+  held +$43.50 vs +$22.33, so the week decides it.

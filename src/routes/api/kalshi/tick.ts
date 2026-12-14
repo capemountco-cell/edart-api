@@ -21,7 +21,7 @@ import {
 } from "@/lib/apitrade";
 import { balanceCents, bestBidSince, COINS, credentialsFromEnv, fundCryptoShard, windowOpenMid, previousEfficiency, previousWinner, currentMarket, currentHourlyMarket, kalshi, liveQuote, ZEC_15M_SERIES, type Coin, type ZecMarket } from "@/lib/kalshi";
 import { paperOnly, RULES } from "@/lib/rules";
-import { hourlyTest, hourlyFavStep, untilLossLookbackDays, isHourlyFavPosition, closeFavStep, isCloseFavPosition, mergeTrades, modelEdgeStep, isModelEdgePosition } from "@/lib/hourly";
+import { hourlyTest, hourlyFavStep, hourlyFavSellEarly, untilLossLookbackDays, isHourlyFavPosition, closeFavStep, isCloseFavPosition, mergeTrades, modelEdgeStep, isModelEdgePosition } from "@/lib/hourly";
 import { fadeTest, isFadePosition } from "@/lib/fade";
 import { loadCutTimers, saveCutTimers } from "@/lib/cuttimer";
 import { bounceBetCents, breaker, breakerState, noteOrder, sellWithinHeld, withinSizeCap } from "@/lib/guards";
@@ -222,7 +222,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           // The one-hour fade test's positions (cheap sides, under 50c) are held to the close: the main bot leaves them alone.
           const fadeHeld = new Set<string>();
           for (const [t, p] of held) if (isFadePosition(p.entryCents, now)) { fadeHeld.add(t); held.delete(t); }
-          // The hourly favourite trial's positions are held to the close too (and don't count as the hourly trial's strike).
+          // The hourly favourite trial's positions are held to the close too (sell-early test for a week: sold if their bid falls to 70%) (and don't count as the hourly trial's strike).
           const held0 = [...held]; // before the favourite trial's positions are set aside (its one-a-hour check reads them)
           for (const [t, p] of held) if (isHourlyFavPosition(FAV, t, p)) held.delete(t);
           const cfAll = [RULES.closeFav, ...(RULES.closeFavExtra ?? [])];
@@ -234,6 +234,10 @@ export const Route = createFileRoute("/api/kalshi/tick")({
             : Promise.resolve(null);
           const cfavP = fromRunner
             ? Promise.all(cfAll.map((c) => closeFavStep(creds, now, c, { blocked, held: [...held0], trades: ledger.trades }).catch((e: unknown) => ["close favourite error: " + message(e)]))).then((r) => { const f = r.flatMap((x) => x ?? []); return f.length ? f : null; })
+            : Promise.resolve(null);
+          // Sell-early test (a week from Dec 14): a money-maker position whose bid falls to 70% is sold instead of held.
+          const sellEarlyP = fromRunner
+            ? hourlyFavSellEarly(creds, now, FAV, held0).catch((e: unknown) => `sell-early test error: ${message(e)}`)
             : Promise.resolve(null);
           const favP = fromRunner
             ? recentTrades(creds, FAV ? untilLossLookbackDays(FAV, Date.now(), RULES.drawdownStop?.days ?? 7) : RULES.drawdownStop?.days ?? 7).catch(() => [] as Trade[]).then((recent) => hourlyFavStep(creds, now, FAV, { balanceCents: balance, trades: mergeTrades(recent, ledger.trades), blocked, held: [...held0], override: fromRunner ? body.betOverride ?? null : null, widths: fromRunner ? body.hourWidths ?? null : null })).catch((e: unknown) => ({ verdict: `hourly favourite error: ${message(e)}` }))
@@ -712,6 +716,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
             autoLevel,
             hourly: await hourlyP,
             hourlyFav: await favP,
+            sellEarly: await sellEarlyP,
             closeFav: await cfavP,
             modelEdge: await medgeP,
             fade: await fadeP,

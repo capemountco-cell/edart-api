@@ -104,6 +104,49 @@ export function momentumExtraCents(side: "yes" | "no", move5: number | null, bal
   return Math.max(0, Math.min(MOMENTUM_TEST.cents, Math.floor(balanceCents) - betCents));
 }
 
+/**
+ * Sell-early test (Dec 14 1:40 PM PT, the owner: "Yes turn on sell at 70% for a week"): a money-maker position whose side's
+ * bid falls to SELL_EARLY.atCents or lower after the buy minute is sold at once, instead of being held to the close. Replay of
+ * 241 bets (Nov 29 - Dec 14), every bet counted as $25: holding +$43.50, selling at 70% +$22.33 (it sold all 16 losers and 23
+ * winners); bets of $99+ only: holding +$140.13, selling at 70% +$259.87 (one $341 loss saved). This week tests it with real
+ * fills at today's bet sizes. Ends by itself at `until`.
+ */
+export const SELL_EARLY = { atCents: 70, until: "2026-12-21T21:45:00Z", slipCents: 3 } as const;
+
+/** Our side's bid (cents) on a market: YES bid for an up position, 100 - YES ask for a down one. */
+export function sideBidCents(m: { yes_bid_dollars?: string; yes_ask_dollars?: string } | undefined, side: "up" | "down"): number | null {
+  if (!m) return null;
+  if (side === "up") { const b = cents(m.yes_bid_dollars); return b === null ? null : b; }
+  const a = cents(m.yes_ask_dollars);
+  return a === null || a <= 0 ? null : 100 - a;
+}
+
+/** Whether the sell-early test sells now: on, after the buy minute (:46 on), before the close, and the bid at or under the line. */
+export function sellEarlyDue(nowMs: number, bid: number | null): boolean {
+  if (nowMs >= Date.parse(SELL_EARLY.until) || bid === null || bid <= 0) return false;
+  const min = new Date(nowMs).getUTCMinutes();
+  return min >= 46 && bid <= SELL_EARLY.atCents;
+}
+
+/** The sell-early step: null when the money-maker holds nothing or nothing is due; otherwise what it did. */
+export async function hourlyFavSellEarly(creds: KalshiCredentials, nowMs: number, cfg: HourlyFav | null, held: [string, { side: string; entryCents: number; contracts: number }][]): Promise<string | null> {
+  if (!cfg || nowMs >= Date.parse(SELL_EARLY.until) || new Date(nowMs).getUTCMinutes() < 46) return null;
+  const mine = held.filter(([t, p]) => isHourlyFavPosition(cfg, t, p) && (p.side === "up" || p.side === "down") && p.contracts > 0);
+  if (!mine.length) return null;
+  const out: string[] = [];
+  for (const [ticker, p] of mine) {
+    const side = p.side as "up" | "down";
+    const r = await kalshi<{ market?: RawMarket }>(creds, "GET", `/markets/${encodeURIComponent(ticker)}`).catch(() => null);
+    const bid = sideBidCents(r?.market, side);
+    if (!sellEarlyDue(nowMs, bid)) continue;
+    // A limit a few cents under the bid so the sale fills in a falling market; Kalshi fills at the best bids above it.
+    const order: Order = { ticker, outcome: side === "up" ? "yes" : "no", action: "sell", count: Math.floor(p.contracts * 100) / 100, priceCents: Math.max(1, Math.floor(bid!) - SELL_EARLY.slipCents) };
+    const placed = await place(creds, order, "sell70");
+    out.push(`sell-early test: SELL ${order.outcome.toUpperCase()} ${ticker} ${order.count} contracts, bid ${bid}% at or under ${SELL_EARLY.atCents}% (paid ${Math.round(p.entryCents)}%), filled ${placed.filled}, average ${placed.averagePrice ?? "none"}`);
+  }
+  return out.length ? out.join("; ") : null;
+}
+
 /** The one-off hourly test step. Null outside its window; otherwise what it did or why it didn't buy. */
 export async function hourlyTest(creds: KalshiCredentials, nowMs: number): Promise<{ verdict: string; order?: Order; filled?: number } | null> {
   const T = HOURLY_TEST;
