@@ -66,7 +66,7 @@ struct NowView: View {
         "\(model.isLoading)|\(model.lastError ?? "")|\(model.feed?.generatedAt.timeIntervalSince1970 ?? 0)"
     }
 
-    /// Top right of the balance row (Dec 14, the owner: no "Monemetrics" label, so the balance starts at the top).
+    /// Centered above the balance (Dec 14, the owner: no "Monemetrics" label, so the balance starts at the top).
     @ViewBuilder private var status: some View {
         if model.lastError != nil && !model.isLoading {
             Button { Task { await model.refresh() } } label: {
@@ -112,6 +112,9 @@ struct NowView: View {
         let lostLine: String? = bets < 2 ? nil : (lost == 0 ? "None lost today" : "\(lost) lost today")
         let streakTag: String? = model.streak > 1 ? "Last \(model.streak) won" : (model.streak == 1 ? "Last bet won" : nil)
         return VStack(alignment: .leading, spacing: 0) {
+            // Dec 14 (the owner: "Center this at the top"): the status sits centered in its own short row above the
+            // balance, outside the button so "retry" keeps its own tap.
+            status.frame(maxWidth: .infinity).frame(height: 28)
             Button { showWorking = true } label: {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(Format.money(balance, signed: false))
@@ -138,7 +141,7 @@ struct NowView: View {
                     }
                     .padding(.top, 2)
                 }
-                .padding(.horizontal, 20).padding(.top, 8)
+                .padding(.horizontal, 20)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
@@ -147,11 +150,7 @@ struct NowView: View {
             .accessibilityHint("Opens Is it working?")
             balanceChart.padding(.top, 10).padding(.bottom, 16)
         }
-        // Status beside the balance: outside the button so "retry" keeps its own tap. Dec 14 (the owner): no 1D / 1W
-        // buttons, the chart shows today.
-        .overlay(alignment: .topTrailing) {
-            status.frame(height: 52).padding(.trailing, 20).padding(.top, 8)
-        }
+        // Dec 14 (the owner): no 1D / 1W buttons, the chart shows today.
     }
 
     /// The balance through the day (1D) or the week (1W), from the bot's own results: today's start plus each result.
