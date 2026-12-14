@@ -146,3 +146,17 @@ describe("bestBidSince", () => {
     expect(await bestBidSince("KXZEC15M", "T", "down", 1030, 1130)).toBe(60);
   });
 });
+
+describe("buyOrderId", () => {
+  it("is shared by two callers and moves on after each unfilled try", async () => {
+    const { buyOrderId } = await import("./apitrade");
+    const T = "KXBTCD-26DEC1412-T46499.99";
+    const t = 1_797_266_747_000; // inside one 15-second slot
+    expect(buyOrderId(T, 0, t)).toBe(buyOrderId(T, 0, t + 5_000)); // two callers, same try: Kalshi takes one
+    expect(buyOrderId(T, 1, t)).toBe(buyOrderId(T, 1, t + 5_000));
+    expect(buyOrderId(T, 1, t)).not.toBe(buyOrderId(T, 0, t)); // after an unfilled try: a fresh id in the same slot
+    expect(buyOrderId(T, 2, t)).not.toBe(buyOrderId(T, 1, t));
+    expect(buyOrderId(T, 0, t)).toMatch(/^edart-b-[0-9a-f]{8}-\d+$/);
+    expect(buyOrderId(T, 12, t).length).toBeLessThan(40);
+  });
+});
