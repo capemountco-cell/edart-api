@@ -115,11 +115,13 @@ struct BetsView: View {
 
     private func skippedHeader(_ day: Date, _ count: Int) -> some View {
         let isToday = Analytics.calendar.isDate(day, inSameDayAs: model.now)
-        return HStack {
+        // Dec 14 (the owner: "Center the date and $"): the date and the count sit together in the middle.
+        return HStack(spacing: 6) {
             Text((isToday ? "Today" : Format.day(day)).uppercased()).font(.footnote.weight(.bold)).tracking(0.6).foregroundStyle(Theme.muted)
-            Spacer()
+            Text("·").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted).accessibilityHidden(true)
             Text("\(count) skipped").font(.footnote.weight(.bold)).monospacedDigit().foregroundStyle(Theme.muted)
         }
+        .frame(maxWidth: .infinity)
         .padding(.horizontal, 20).padding(.bottom, 6)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
@@ -128,11 +130,12 @@ struct BetsView: View {
     private func dayHeader(_ day: Date, _ trades: [Trade]) -> some View {
         let p = trades.reduce(0) { $0 + $1.profitCents }
         let isToday = Analytics.calendar.isDate(day, inSameDayAs: model.now)
-        return HStack {
+        return HStack(spacing: 6) {
             Text((isToday ? "Today" : Format.day(day)).uppercased()).font(.footnote.weight(.bold)).tracking(0.6).foregroundStyle(Theme.muted)
-            Spacer()
+            Text("·").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted).accessibilityHidden(true)
             Text(Format.money(p)).font(.footnote.weight(.bold)).monospacedDigit().foregroundStyle(Theme.moneyText(p))
         }
+        .frame(maxWidth: .infinity)
         .padding(.horizontal, 20).padding(.bottom, 6)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)

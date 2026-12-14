@@ -745,8 +745,6 @@ struct OneTapRow: View {
                         SlideToRaise(title: "Slide to raise if Still at \(Format.time(snap.betTime))",
                                      hint: "Only counts if the hour is Still at \(Format.time(snap.betTime)). Sweet spot hours raise on their own.",
                                      disabled: busy) { Task { await send(1) } }
-                        Text("The type is decided at \(Format.time(snap.betTime)). A raise applies only if the hour is Still then; Sweet spot hours raise on their own.")
-                            .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 .disabled(busy)

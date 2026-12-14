@@ -8,13 +8,7 @@ struct NowView: View {
     @Environment(AppModel.self) private var model
     @Binding var tab: AppTab
     @State private var showWorking = false
-    @State private var range: ChartRange = .day
     @State private var showStatus = false
-
-    enum ChartRange: String, CaseIterable, Identifiable {
-        case day = "1D", week = "1W"
-        var id: String { rawValue }
-    }
 
     var body: some View {
         ScrollView {
@@ -72,7 +66,7 @@ struct NowView: View {
         "\(model.isLoading)|\(model.lastError ?? "")|\(model.feed?.generatedAt.timeIntervalSince1970 ?? 0)"
     }
 
-    /// Top right of the balance row (Dec 14, the owner: no "Monemetrics" label, so the balance starts at the top).
+    /// Centered above the balance (Dec 14, the owner: no "Monemetrics" label, so the balance starts at the top).
     @ViewBuilder private var status: some View {
         if model.lastError != nil && !model.isLoading {
             Button { Task { await model.refresh() } } label: {
@@ -97,22 +91,6 @@ struct NowView: View {
         }
     }
 
-    private var rangeChips: some View {
-        HStack(spacing: 4) {
-            ForEach(ChartRange.allCases) { r in
-                let on = r == range
-                Button { withAnimation(.snappy) { range = r } } label: {
-                    Text(r.rawValue).font(.subheadline.weight(.bold))
-                        .foregroundStyle(on ? Theme.upText : Theme.muted)
-                        .frame(minWidth: 48, minHeight: 44)
-                        .background(on ? Theme.greenFill : .clear, in: Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(on ? .isSelected : [])
-            }
-        }
-    }
-
     private func friendly(_ err: String) -> String {
         err.localizedCaseInsensitiveContains("format") ? "Couldn't read the latest update. Pull down to try again." : err
     }
@@ -134,8 +112,12 @@ struct NowView: View {
         let lostLine: String? = bets < 2 ? nil : (lost == 0 ? "None lost today" : "\(lost) lost today")
         let streakTag: String? = model.streak > 1 ? "Last \(model.streak) won" : (model.streak == 1 ? "Last bet won" : nil)
         return VStack(alignment: .leading, spacing: 0) {
+            // Dec 14 (the owner: "Center this at the top"): the status sits centered in its own short row above the
+            // balance, outside the button so "retry" keeps its own tap.
+            status.frame(maxWidth: .infinity).frame(height: 28)
             Button { showWorking = true } label: {
-                VStack(alignment: .leading, spacing: 6) {
+                // Dec 14 (the owner: "center this"): the balance, today's line, the count and the streak are centered.
+                VStack(alignment: .center, spacing: 6) {
                     Text(Format.money(balance, signed: false))
                         .font(.system(size: 44, weight: .bold)).monospacedDigit().tracking(-1)
                         .foregroundStyle(Theme.text)
@@ -144,7 +126,7 @@ struct NowView: View {
                         .foregroundColor(Theme.moneyText(t.moneyMakerCents))
                      + Text("Today").foregroundColor(Theme.muted))
                         .font(.body.weight(.semibold)).monospacedDigit()
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .center, spacing: 6) {
                         (Text(headline).foregroundColor(Theme.text).fontWeight(.semibold)
                          + Text(lostLine.map { " · \($0)" } ?? "").foregroundColor(Theme.muted))
                             .font(.subheadline).monospacedDigit()
@@ -160,8 +142,9 @@ struct NowView: View {
                     }
                     .padding(.top, 2)
                 }
-                .padding(.horizontal, 20).padding(.top, 8)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 20)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, alignment: .center)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -169,20 +152,13 @@ struct NowView: View {
             .accessibilityHint("Opens Is it working?")
             balanceChart.padding(.top, 10).padding(.bottom, 16)
         }
-        // Status beside the balance, 1D / 1W beside the "Today" line: outside the button so each keeps its own tap.
-        .overlay(alignment: .topTrailing) {
-            VStack(alignment: .trailing, spacing: -5) {
-                status.frame(height: 52)
-                rangeChips
-            }
-            .padding(.trailing, 20).padding(.top, 8)
-        }
+        // Dec 14 (the owner): no 1D / 1W buttons, the chart shows today.
     }
 
     /// The balance through the day (1D) or the week (1W), from the bot's own results: today's start plus each result.
     private var balanceChart: some View {
         let balance = model.feed?.balanceCents ?? 0
-        let pts: [Analytics.Point] = range == .day ? model.runningToday : model.runningWeek
+        let pts: [Analytics.Point] = model.runningToday
         let end = pts.last?.cents ?? 0
         let values = pts.map { Analytics.Point(date: $0.date, cents: balance - end + $0.cents) }
         let first = values.first?.cents ?? balance
@@ -209,7 +185,7 @@ struct NowView: View {
         .chartXAxis(.hidden)
         .chartYAxis(.hidden)
         .frame(height: 110)
-        .accessibilityLabel(range == .day ? "Balance today" : "Balance this week")
+        .accessibilityLabel("Balance today")
         .accessibilityValue("From \(Format.money(first, signed: false)) to \(Format.money(balance, signed: false))")
     }
 
@@ -369,7 +345,8 @@ extension Analytics.HourKind {
 
 /// The thick dark band between sections.
 struct SectionBand: View {
-    var body: some View { Rectangle().fill(Theme.band).frame(height: 8).accessibilityHidden(true) }
+    // Dec 14 (the owner: "Remove the weird gap filled with a grey like color, replace it with a divider"): a thin line.
+    var body: some View { Rectangle().fill(Theme.hairline).frame(height: 1).padding(.horizontal, 20).accessibilityHidden(true) }
 }
 
 struct SectionTitle: View {
@@ -396,11 +373,12 @@ struct ThisHourSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .firstTextBaseline) {
+            // Dec 14 (the owner: "each title should be centered"): the title is centered, the bet time sits under it.
+            VStack(spacing: 4) {
                 SectionTitle(text: "This hour · \(Format.hourLabel(snap.betTime))")
-                Spacer()
                 Text("Bet at \(Format.time(snap.betTime))").font(.subheadline).foregroundStyle(Theme.muted)
             }
+            .frame(maxWidth: .infinity)
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Taps close in").font(.footnote).foregroundStyle(Theme.muted)
@@ -528,10 +506,12 @@ struct JourneySection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(spacing: 4) {
                 SectionTitle(text: "How this hour's type moved")
                 Text("The bet follows the :45 reading. It's locked.").font(.subheadline).foregroundStyle(Theme.muted)
             }
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(steps.enumerated()), id: \.element.id) { i, s in
                     HStack(alignment: .top, spacing: 14) {
@@ -579,8 +559,6 @@ struct HourTypesSection: View {
         let next = model.hourKindNow.map { $0 == .none ? Analytics.HourKind.other : $0 }
         let kinds = Self.order(Analytics.listedKinds(rules), today: today, next: next)
         VStack(alignment: .leading, spacing: 6) {
-            SectionTitle(text: "Hour types")
-            Text("Win % · bet size · profit").font(.footnote).foregroundStyle(Theme.muted).padding(.bottom, 4)
             ForEach(kinds, id: \.self) { k in
                 row(k, day: today.first { $0.kind == k }, rules: rules, next: k == next)
             }
@@ -655,6 +633,8 @@ struct WhenStrip: View {
     @Environment(AppModel.self) private var model
     /// The square the owner tapped (type and hour); nil shows the next bet's square.
     @State private var picked: Pick?
+    /// The next bet card starts as one row; a tap opens the details.
+    @State private var nextOpen = false
     struct Pick: Equatable { var key: String; var hour: Int }
 
     var body: some View {
@@ -666,52 +646,62 @@ struct WhenStrip: View {
         let rows = Self.rows(byHour: byHour, days: days)
         let next = Self.nextLine(rows: rows, hour: nowHour, days: days)
         VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .firstTextBaseline) {
-                SectionTitle(text: "When each type happens")
-                Spacer()
-                Text(useLive ? "\(days) days" : "31-day replay").font(.footnote).foregroundStyle(Theme.muted)
-            }
             // Next bet card, option A (Dec 10): the countdown, the likely type, a 7-day split bar and what each type bets.
             if let n = next {
                 let mix = Self.mix(rows: rows, hour: nowHour)
+                // Dec 14 (the owner: "Display a collapsed view & make it something that blends with black"): one row by default,
+                // a tap opens the 7-day split and the bet line. Near-black card with a hairline, no yellow-brown fill.
                 VStack(alignment: .leading, spacing: 12) {
-                    HStack(alignment: .firstTextBaseline) {
-                        // Dec 11 1:55 PM PT (the owner: "one says choppy the other says it's likely wild"): "NEXT BET · 2 PM" read as the bet
-                        // that settles at 2 PM (the 1:45 Choppy bet), not the 2:45 PM buy. Name the buy time.
-                        Text("NEXT BET · \(model.nextBetTime.map(Format.time) ?? Self.hourName(nowHour))").font(.footnote.weight(.bold)).foregroundStyle(Theme.nowText)
-                        Spacer()
-                        if let t = model.nextBetTime {
-                            Text(Self.countdown(to: t, now: model.now)).font(.footnote.weight(.semibold)).foregroundStyle(Theme.light).monospacedDigit()
+                    Button { withAnimation(.easeInOut(duration: 0.2)) { nextOpen.toggle() } } label: {
+                        HStack(alignment: .center, spacing: 12) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                // Dec 11 1:55 PM PT (the owner: "one says choppy the other says it's likely wild"): "NEXT BET · 2 PM" read as the bet
+                                // that settles at 2 PM (the 1:45 Choppy bet), not the 2:45 PM buy. Name the buy time.
+                                Text("NEXT BET · \(model.nextBetTime.map(Format.time) ?? Self.hourName(nowHour))").font(.caption.weight(.bold)).foregroundStyle(Theme.nowText)
+                                HStack(spacing: 8) {
+                                    Circle().fill(rows.first(where: { $0.key == n.key })?.color ?? Theme.kindColor(n.kind)).frame(width: 10, height: 10)
+                                    Text("Likely " + Self.likelyName(n.label, kind: n.kind)).font(.headline.weight(.bold)).foregroundStyle(Theme.text)
+                                }
+                            }
+                            Spacer()
+                            if let t = model.nextBetTime {
+                                Text(Self.countdown(to: t, now: model.now)).font(.footnote.weight(.semibold)).foregroundStyle(Theme.light).monospacedDigit()
+                            }
+                            Image(systemName: nextOpen ? "chevron.up" : "chevron.down").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
                         }
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                     }
-                    Text("Likely " + Self.likelyName(n.label, kind: n.kind)).font(.title2.weight(.bold)).foregroundStyle(Theme.text)
-                    HStack(spacing: 3) {
-                        ForEach(Array(mix.flatMap { m in Array(repeating: m.color, count: m.count) }.enumerated()), id: \.offset) { _, c in
-                            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                .fill(c)
-                                .frame(height: 14).frame(maxWidth: .infinity)
+                    .buttonStyle(.plain)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Next bet at \(Self.hourName(nowHour)). \(n.main). \(n.detail)")
+                    .accessibilityHint(nextOpen ? "Hides the details" : "Shows the details")
+                    if nextOpen {
+                        HStack(spacing: 3) {
+                            ForEach(Array(mix.flatMap { m in Array(repeating: m.color, count: m.count) }.enumerated()), id: \.offset) { _, c in
+                                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                    .fill(c)
+                                    .frame(height: 12).frame(maxWidth: .infinity)
+                            }
                         }
-                    }
-                    .accessibilityHidden(true)
-                    Self.mixText(mix, days: days)
-                    .font(.subheadline)
-                    .fixedSize(horizontal: false, vertical: true)
-                    if let rules = model.feed?.rules {
-                        let line = Self.betLine(mix: mix, rules: rules, balanceCents: model.feed?.balanceCents)
-                        if !line.isEmpty {
-                            Rectangle().fill(Theme.nowRing.opacity(0.18)).frame(height: 1)
-                            Text(line).font(.subheadline).foregroundStyle(Theme.light).fixedSize(horizontal: false, vertical: true)
+                        .accessibilityHidden(true)
+                        Self.mixText(mix, days: days)
+                            .font(.subheadline)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if let rules = model.feed?.rules {
+                            let line = Self.betLine(mix: mix, rules: rules, balanceCents: model.feed?.balanceCents)
+                            if !line.isEmpty {
+                                Rectangle().fill(Theme.hairline).frame(height: 1)
+                                Text(line).font(.subheadline).foregroundStyle(Theme.light).fixedSize(horizontal: false, vertical: true)
+                            }
                         }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(16)
-                .background(Theme.nowFill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel("Next bet at \(Self.hourName(nowHour)). \(n.main). \(n.detail)")
+                .padding(.horizontal, 16).padding(.vertical, 12)
+                .background(Theme.band, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.hairline, lineWidth: 1))
             }
-            Text("Each square is one hour; brighter means more days. Tap any square to read it.")
-                .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             ForEach(rows, id: \.key) { r in
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(alignment: .center, spacing: 8) {
@@ -952,14 +942,14 @@ struct TodayBetsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline) {
-                SectionTitle(text: "Today's bets")
-                Spacer()
-                Button("See all") { tab = .bets }
-                    .font(.body.weight(.semibold)).foregroundStyle(Theme.upText)
-                    .frame(minHeight: 44)
-            }
-            if let summary { Text(summary).font(.subheadline).foregroundStyle(Theme.muted) }
+            SectionTitle(text: "Today's bets")
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .overlay(alignment: .trailing) {
+                    Button("See all") { tab = .bets }
+                        .font(.body.weight(.semibold)).foregroundStyle(Theme.upText)
+                        .frame(minHeight: 44)
+                }
+            if let summary { Text(summary).font(.subheadline).foregroundStyle(Theme.muted).frame(maxWidth: .infinity) }
             if rows.isEmpty {
                 Text("No bets yet today").font(.subheadline).foregroundStyle(Theme.muted).padding(.vertical, 12)
             }
