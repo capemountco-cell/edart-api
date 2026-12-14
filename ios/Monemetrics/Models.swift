@@ -131,9 +131,14 @@ struct Trade: Codable, Equatable, Hashable, Identifiable {
     /// The calm raise size (cents) when the bot raised this bet, and who raised it: "auto" (the math) or "tap" (the owner).
     var raiseCents: Double? = nil
     var raiseBy: String? = nil
+    /// Bitcoin's move (%) toward the side bought over the 5 minutes before the buy, from the bot's log (Dec 14 on), and the
+    /// momentum test's extra cents on this bet (0 when the move was too small; nil when the bot didn't log a move).
+    var momentumPct: Double? = nil
+    var momentumExtraCents: Double? = nil
 
     var isOneTap: Bool { oneTapCents != nil }
     var isRaised: Bool { raiseCents != nil }
+    var isMomentumTest: Bool { (momentumExtraCents ?? 0) > 0 }
 
     var id: String { "\(ticker)|\(openedAt.timeIntervalSince1970)" }
     var won: Bool { profitCents > 0 }

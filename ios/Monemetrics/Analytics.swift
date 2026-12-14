@@ -785,3 +785,36 @@ extension Analytics {
         return run
     }
 }
+
+// MARK: Momentum test
+
+/// Dec 14 (the owner: "test this out with real money and just a small bet say $1"): the bot adds $1 to an hour's bet when
+/// Bitcoin moved more than 0.2% toward the side bought in the 5 minutes before the buy. Only bets with a logged move count.
+struct MomentumRecord: Equatable {
+    var testBets = 0
+    var testWins = 0
+    /// What the extra dollars made or lost: each test bet's profit times extra / cost.
+    var extraProfitCents = 0.0
+    var otherBets = 0
+    var otherWins = 0
+}
+
+extension Analytics {
+    /// Before the test (Nov 29 - Dec 14 replay): hours with Bitcoin already moving 0.2%+ away from the line won 51 of 51.
+    static let momentumReplay = (wins: 51, bets: 51)
+
+    static func momentumRecord(_ trades: [Trade]) -> MomentumRecord {
+        var r = MomentumRecord()
+        for t in trades where t.momentumExtraCents != nil {
+            if t.isMomentumTest {
+                r.testBets += 1
+                if t.won { r.testWins += 1 }
+                if t.costCents > 0 { r.extraProfitCents += t.profitCents * (t.momentumExtraCents ?? 0) / t.costCents }
+            } else {
+                r.otherBets += 1
+                if t.won { r.otherWins += 1 }
+            }
+        }
+        return r
+    }
+}

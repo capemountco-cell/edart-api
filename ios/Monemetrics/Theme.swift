@@ -226,25 +226,23 @@ struct Chip: View {
 }
 
 enum AppTab: String, CaseIterable, Identifiable {
-    case overview, bets, paper
+    case overview, bets
     var id: String { rawValue }
     var title: String {
         switch self {
         case .overview: return "Now"
         case .bets: return "History"
-        case .paper: return "Paper"
         }
     }
     var icon: String {
         switch self {
         case .overview: return "chart.line.uptrend.xyaxis"
         case .bets: return "list.bullet"
-        case .paper: return "doc.text.magnifyingglass"
         }
     }
 }
 
-/// Docked bottom tab bar: three equal tabs, icon over label. The open tab only changes colour (ink and bold),
+/// Docked bottom tab bar: equal tabs, icon over label. The open tab only changes colour (ink and bold),
 /// so nothing grows, shrinks or moves when you switch.
 struct DockTabBar: View {
     @Binding var selection: AppTab
