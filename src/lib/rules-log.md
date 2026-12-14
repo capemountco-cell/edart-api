@@ -801,3 +801,7 @@ shard back up to $1 from the crypto shard when it falls under 50c). Tests added.
 - 2026-12-14 04:15 UTC: **changed by hand (user asked)** hourlyFav.untilLoss.balanceShare.mild 0.25 → 0.15. The Dec 13 5:45 PM PT
   Mild bet (width 0.69%, bought at 96c) lost $52.29 at 25% of the balance; at 15% it would have been about $31. Mild had won
   29 of 29 in the week before the raise to 25%. Still 25%, Choppy 15%, flat $100 Sweet spot / Wild unchanged.
+
+- 2026-12-14 04:25 UTC: **changed by hand (user asked)** the money-maker's retry never pays above hiCents (95c); it used to
+  go to hiCents + retryUpCents (96c). Both Dec 13 losses (12:45 AM -$18.69, 5:45 PM -$52.29) were bought at 96c. Last 9 days:
+  96c fills won 8 of 10 (-$44.71), 94-95c won 48 of 48 (+$187). An unfilled 95c order is now skipped.
