@@ -876,6 +876,7 @@ struct WhenStrip: View {
     static func betPhrase(_ k: Analytics.HourKind, rules: Rules, balanceCents: Double?, withLow: Bool = true) -> String? {
         if k == .band, let jb = rules.jumpyBand {
             let v = [jb.cents, withLow ? jb.low?.cents : nil, jb.wide?.cents].compactMap { $0 }
+                .map { Analytics.shareCapped($0, kind: .band, rules: rules, balanceCents: balanceCents) }
             if let lo = v.min(), let hi = v.max(), lo != hi { return "\(Format.stake(lo)) to \(Format.stake(hi)), set by how wide the hour is" }
         }
         return Analytics.betCents(for: k, rules: rules, balanceCents: balanceCents).map(Format.stake)
