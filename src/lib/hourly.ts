@@ -88,6 +88,22 @@ async function btcMove5(): Promise<number | null> {
   return now > 0 && before > 0 ? Math.log(now / before) : null;
 }
 
+/**
+ * Momentum test (Dec 14 PM PT, the owner: "Yes test this out with real money and just a small bet say $1 or so"): when
+ * Bitcoin moved more than minMovePct away from the line, toward the side bought, over the last 5 complete minutes, the
+ * money-maker's bet gets an extra `cents`. Replay of 289 bets (Nov 29 - Dec 14): those hours won 51 of 51; every other
+ * bucket won 88-97%. The extra is real money, kept small until the live record says more.
+ */
+export const MOMENTUM_TEST = { minMovePct: 0.2, cents: 100 } as const;
+
+/** The extra cents for the momentum test, or 0: `move5` is Bitcoin's 5-minute log move, `side` the side bought. */
+export function momentumExtraCents(side: "yes" | "no", move5: number | null, balanceCents: number, betCents: number): number {
+  if (move5 === null || !Number.isFinite(move5)) return 0;
+  const toward = (side === "yes" ? move5 : -move5) * 100;
+  if (toward <= MOMENTUM_TEST.minMovePct) return 0;
+  return Math.max(0, Math.min(MOMENTUM_TEST.cents, Math.floor(balanceCents) - betCents));
+}
+
 /** The one-off hourly test step. Null outside its window; otherwise what it did or why it didn't buy. */
 export async function hourlyTest(creds: KalshiCredentials, nowMs: number): Promise<{ verdict: string; order?: Order; filled?: number } | null> {
   const T = HOURLY_TEST;
@@ -821,6 +837,14 @@ export async function hourlyFavStep(
     mood += chk.note;
     if (chk.skip) return { verdict: `hourly favourite: no buy this try (${pick.side.toUpperCase()} ${pick.m.ticker}${mood})` };
     if (chk.small && betCents > cfg.preBuy.smallCents) betCents = Math.min(cfg.preBuy.smallCents, Math.floor(ctx.balanceCents));
+  }
+  const move5 = await btcMove5().catch(() => null);
+  const extra = momentumExtraCents(pick.side, move5, ctx.balanceCents, betCents);
+  if (extra > 0) {
+    betCents += extra;
+    mood += `, momentum test: +${extra / 100} dollar (Bitcoin ${(((pick.side === "yes" ? 1 : -1) * move5!) * 100).toFixed(2)}% toward the side in 5 min)`;
+  } else if (move5 !== null) {
+    mood += `, momentum ${(((pick.side === "yes" ? 1 : -1) * move5) * 100).toFixed(2)}% in 5 min`;
   }
   const count = Math.floor((betCents / price) * 100) / 100;
   if (count < 0.01) return { verdict: "hourly favourite: bet too small" };

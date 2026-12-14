@@ -15,3 +15,16 @@ describe("hourlyTest", () => {
     expect((close - HOURLY_TEST.toMs) / 1000).toBeGreaterThanOrEqual(570);
   });
 });
+
+describe("momentumExtraCents", () => {
+  it("adds $1 only when Bitcoin moved more than 0.2% toward the side bought", async () => {
+    const { momentumExtraCents } = await import("./hourly");
+    expect(momentumExtraCents("yes", 0.0025, 10_000, 2_500)).toBe(100);
+    expect(momentumExtraCents("yes", 0.0015, 10_000, 2_500)).toBe(0);
+    expect(momentumExtraCents("yes", -0.003, 10_000, 2_500)).toBe(0); // away from the side
+    expect(momentumExtraCents("no", -0.003, 10_000, 2_500)).toBe(100);
+    expect(momentumExtraCents("no", 0.003, 10_000, 2_500)).toBe(0);
+    expect(momentumExtraCents("yes", null, 10_000, 2_500)).toBe(0);
+    expect(momentumExtraCents("yes", 0.003, 2_550, 2_500)).toBe(50); // never above the balance
+  });
+});

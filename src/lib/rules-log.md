@@ -815,3 +815,9 @@ shard back up to $1 from the crypto shard when it falls under 50c). Tests added.
   8:45:47 (93%) filled nothing and every retry until the window shut got "409: order already exists", because buys share one
   id per line per 15 seconds; the hour was skipped. Two callers still make the same id, so the double-buy guard is unchanged.
   No price, size or timing rule changed.
+
+- 2026-12-14 18:30 UTC: **changed by hand (user asked: "Yes test this out with real money and just a small bet say $1")**
+  momentum test: when Bitcoin moved more than 0.2% toward the side bought over the last 5 minutes, the money-maker's bet
+  gets an extra $1 (MOMENTUM_TEST). Replay of 289 bets Nov 29 - Dec 14: those hours won 51 of 51 (+$117), every other
+  5-minute-move bucket won 88-97%. Every buy now logs its 5-minute move so the live record can be read later. No other
+  size rule changed; the extra is never above the balance; safety stop and $5 floor unchanged.
