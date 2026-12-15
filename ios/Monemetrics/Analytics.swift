@@ -802,7 +802,7 @@ extension Analytics {
 struct MomentumRecord: Equatable {
     var testBets = 0
     var testWins = 0
-    /// What the extra dollars made or lost: each test bet's profit times extra / cost.
+    /// What the test money made or lost: each test bet's profit times extra / cost (a Dec 15+ $100 signal bet counts whole).
     var extraProfitCents = 0.0
     var otherBets = 0
     var otherWins = 0
@@ -818,7 +818,7 @@ extension Analytics {
             if t.isMomentumTest {
                 r.testBets += 1
                 if t.won { r.testWins += 1 }
-                if t.costCents > 0 { r.extraProfitCents += t.profitCents * (t.momentumExtraCents ?? 0) / t.costCents }
+                if t.costCents > 0 { r.extraProfitCents += t.profitCents * min(1, (t.momentumExtraCents ?? 0) / t.costCents) }
             } else {
                 r.otherBets += 1
                 if t.won { r.otherWins += 1 }

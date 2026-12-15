@@ -196,7 +196,7 @@ struct BetRow: View {
                         Tag(text: "RAISED BY TAP", fg: Theme.tapBlue, bg: Theme.infoFill)
                     }
                     if isMoneyMaker && trade.isMomentumTest {
-                        Tag(text: "+$1 TEST", fg: Theme.waitText, bg: Theme.waitFill)
+                        Tag(text: (trade.momentumExtraCents ?? 0) <= 100 ? "+$1 TEST" : "$\(Int(((trade.momentumExtraCents ?? 0) / 100).rounded())) TEST", fg: Theme.waitText, bg: Theme.waitFill)
                     }
                     if isMoneyMaker && trade.isSoldEarly {
                         Tag(text: "SOLD EARLY", fg: Theme.waitText, bg: Theme.waitFill)
