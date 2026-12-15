@@ -893,11 +893,6 @@ export async function hourlyFavStep(
       mood += `, jumpy hour after a ${mv === null ? "unknown" : mv.toFixed(2) + "%"} last-hour move: capped`;
     }
   }
-  const one = oneBetCents(cfg, closeSec);
-  if (one !== null) {
-    betCents = Math.min(one, Math.floor(ctx.balanceCents));
-    mood += ", one-off bet";
-  }
   // Dec 9 PM PT (the owner: "raise only when the math supports it ... automatically raise the bet too ... the rest don't
   // raise"): calm hours in the raise band bet the Kelly share on the trusted win rate (replay + live), never below the normal
   // calm bet; a calm hour under the band is raised the same way only when the owner tapped Raise. Near-calm, band and other
@@ -946,6 +941,14 @@ export async function hourlyFavStep(
   if (lt !== null) {
     betCents = lt;
     mood += `, live test: ${Math.round(betCents) / 100} dollar bet (${bs!.kind})`;
+  }
+  // One-off fixed bet for a single hour (cfg.oneBet), replacing every sizing rule above for that hour only. Dec 15 1:55 PM PT
+  // (the owner: "Can we raise this to $100", a Wild hour at $50): moved after the balance share and the live test, which
+  // used to overwrite it. The price checks below still apply.
+  const one = oneBetCents(cfg, closeSec);
+  if (one !== null) {
+    betCents = Math.min(one, Math.floor(ctx.balanceCents));
+    mood += ", one-off bet";
   }
   // Dec 11 (the owner: "Yes"): fair value and the live price right before the buy (cfg.preBuy; watch mode only logs them).
   let small = false;
