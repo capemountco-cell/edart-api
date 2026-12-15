@@ -113,7 +113,6 @@ struct NowView: View {
                 // Dec 15 (the owner, /design: "center this but improve it visually too"): a small BALANCE label, the
                 // balance, today's change as one coloured pill, then three centered stats split by thin lines.
                 VStack(alignment: .center, spacing: 12) {
-                    Text("BALANCE").font(.footnote.weight(.semibold)).tracking(2).foregroundStyle(Theme.muted)
                     Text(Format.money(balance, signed: false))
                         .font(.system(size: 52, weight: .bold)).monospacedDigit().tracking(-1.5)
                         .foregroundStyle(Theme.text)
