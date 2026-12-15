@@ -83,14 +83,14 @@ describe("jumpy bet $6 ceiling (Dec 3 11:05 PM PT)", () => {
 });
 
 describe("one-off $6 bet (Dec 4 12:00 AM PT, the user: lift the cap for one bet)", () => {
-  test("live rules: $6 for the hour closing 2:00 AM PT only", () => {
+  test("live rules: a one-off $100 for the hour closing 3 PM PT Dec 15 only", () => {
     const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
     const cfg = hourlyFavConfig(raw.hourlyFav)!;
-    // Dec 9 8:20 PM PT (the owner: "raise the next bid to $150"): $150 for the hour closing 9 PM PT only.
-    expect(cfg.oneBet).toEqual({ close: "2026-12-10T05:00:00Z", cents: 15000 });
-    expect(oneBetCents(cfg, Date.parse("2026-12-10T05:00:00Z") / 1000)).toBe(15000);
-    expect(oneBetCents(cfg, Date.parse("2026-12-10T04:00:00Z") / 1000)).toBeNull();
-    expect(oneBetCents(cfg, Date.parse("2026-12-10T06:00:00Z") / 1000)).toBeNull();
+    // Dec 15 1:55 PM PT (the owner: "Can we raise this to $100", a Wild hour at $50).
+    expect(cfg.oneBet).toEqual({ close: "2026-12-15T23:00:00Z", cents: 10000 });
+    expect(oneBetCents(cfg, Date.parse("2026-12-15T23:00:00Z") / 1000)).toBe(10000);
+    expect(oneBetCents(cfg, Date.parse("2026-12-15T22:00:00Z") / 1000)).toBeNull();
+    expect(oneBetCents(cfg, Date.parse("2026-12-16T00:00:00Z") / 1000)).toBeNull();
   });
   test("bad one-off settings are refused", () => {
     expect(hourlyFavConfig({ ...base, oneBet: { close: "2026-12-04T09:00:00Z", cents: 15001 } })).toBeNull();
