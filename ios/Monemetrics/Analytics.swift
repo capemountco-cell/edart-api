@@ -863,7 +863,10 @@ extension Analytics {
 /// Dec 14 (the owner): one week of the Dec 11 bet sizes once the cash is $400+ (src/lib/hourly.ts LIVE_TEST and liveTestCents).
 extension Analytics {
     static func liveTestCents(_ lt: Rules.LiveTest, kind: HourKind, widthPct: Double?, comeback: Bool, balanceCents: Double, now: Date = Date()) -> Double? {
-        guard let w = widthPct, now < lt.until, balanceCents >= lt.minCashCents else { return nil }
+        guard now < lt.until else { return nil }
+        // Dec 14 PM PT (the owner): under $400 cash, Choppy and Still bet $100 and the rest $50, even after a loss.
+        if balanceCents < lt.minCashCents { return min(kind == .band || kind == .calm ? 10_000 : 5_000, balanceCents.rounded(.down)) }
+        guard let w = widthPct else { return nil }
         let c: Double?
         switch kind {
         case .calmBest, .calm: c = 35_000
