@@ -237,11 +237,12 @@ enum AppTab: String, CaseIterable, Identifiable {
         case .paper: return "Paper"
         }
     }
+    /// Outline icons from the Dec 15 tab-bar design: a page for Paper, a clock for Now, lines for History.
     var icon: String {
         switch self {
-        case .overview: return "chart.line.uptrend.xyaxis"
-        case .bets: return "list.bullet"
-        case .paper: return "doc.text.magnifyingglass"
+        case .overview: return "clock"
+        case .bets: return "text.alignleft"
+        case .paper: return "doc.text"
         }
     }
 }
@@ -261,7 +262,7 @@ struct DockTabBar: View {
                     selection = tab
                 } label: {
                     VStack(spacing: 6) {
-                        Image(systemName: tab.icon).font(.system(size: 22, weight: .semibold))
+                        Image(systemName: tab.icon).font(.system(size: 23, weight: .medium))
                             .frame(height: 26)
                         Circle().fill(on ? Theme.upText : .clear).frame(width: 4, height: 4)
                     }
