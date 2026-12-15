@@ -282,7 +282,7 @@ async function btcSpot(): Promise<number | null> {
 /** Picks the strike and side: NO (100 - YES bid) or YES (YES ask) priced loCents-hiCents, strike within strikeBand
  * of spot, nearest the band's middle. Either side ("neighbouring versions agree": either side at 90-95c with 15 min
  * left, 71 trades, 98.6% won, +6.3c per $1). */
-export function pickFavourite(cfg: HourlyFav, ms: RawMarket[], spot: number): { m: RawMarket; side: "yes" | "no"; priceCents: number } | null {
+export function pickFavourite(cfg: HourlyFav, ms: RawMarket[], spot: number, onlySide?: "yes" | "no"): { m: RawMarket; side: "yes" | "no"; priceCents: number } | null {
   const mid = (cfg.loCents + cfg.hiCents) / 2;
   const c: { m: RawMarket; side: "yes" | "no"; priceCents: number }[] = [];
   for (const m of ms) {
@@ -291,7 +291,7 @@ export function pickFavourite(cfg: HourlyFav, ms: RawMarket[], spot: number): { 
     if (yb !== null && yb > 0) c.push({ m, side: "no", priceCents: Math.round((100 - yb) * 10) / 10 });
     if (ya !== null && ya < 100) c.push({ m, side: "yes", priceCents: ya });
   }
-  const ok = c.filter((x) => x.priceCents >= cfg.loCents && x.priceCents <= cfg.hiCents);
+  const ok = c.filter((x) => x.priceCents >= cfg.loCents && x.priceCents <= cfg.hiCents && (!onlySide || x.side === onlySide));
   ok.sort((a, b) => Math.abs(a.priceCents - mid) - Math.abs(b.priceCents - mid));
   return ok[0] ?? null;
 }
@@ -299,16 +299,33 @@ export function pickFavourite(cfg: HourlyFav, ms: RawMarket[], spot: number): { 
 /** Sticky line (cfg.stickyLine): after an unfilled try this hour, the pick is the first missed order's own line (same
  * ticker and side) if its price is still loCents to hiCents; null = no bet this hour; undefined = rule off
  * or no miss yet (pick normally). `missed` are this hour's unfilled money-maker orders, any order. */
-export function stickyPick(cfg: HourlyFav, ms: RawMarket[], missed: { ticker: string; outcome_side?: string; side?: string; created_time?: string }[]): { m: RawMarket; side: "yes" | "no"; priceCents: number } | null | undefined {
+export function stickyPick(
+  cfg: HourlyFav, ms: RawMarket[], missed: { ticker: string; outcome_side?: string; side?: string; created_time?: string }[],
+  spot: number | null = null, nowMs = Date.now(),
+): { m: RawMarket; side: "yes" | "no"; priceCents: number; switched?: true } | null | undefined {
   if (!cfg.stickyLine || missed.length === 0) return undefined;
   const first = [...missed].sort((a, b) => (a.created_time ?? "").localeCompare(b.created_time ?? ""))[0]!;
   const side = (first.outcome_side ?? first.side) === "no" ? "no" : "yes";
   const m = ms.find((x) => x.ticker === first.ticker);
   if (!m) return null;
   const yb = cents(m.yes_bid_dollars), ya = cents(m.yes_ask_dollars);
-  const priceCents = side === "no" ? (yb !== null && yb > 0 ? Math.round((100 - yb) * 10) / 10 : null) : (ya !== null && ya < 100 ? ya : null);
+  // A side priced at 100 (no YES bid, or no YES ask) counts as run up: nobody sells it below 100.
+  const priceCents = side === "no" ? (yb !== null ? (yb > 0 ? Math.round((100 - yb) * 10) / 10 : 100) : null) : (ya !== null ? (ya < 100 ? ya : 100) : null);
+  if (priceCents !== null && priceCents > cfg.hiCents && spot !== null && switchUpOn(cfg, nowMs)) {
+    // Dec 15 1:25 PM PT (the owner: "add that line-switch test"): the first line ran UP past hiCents, so the market moved
+    // our way. Switch to another line of the same side still priced loCents-hiCents. Never when it fell below loCents.
+    // Replay of Dec 11-15: 7 of 13 skipped hours had such a line at 90-92% a minute later and all 7 won; the one earlier
+    // switch (Dec 6 6:45 PM, 47,200 NO at 93%) lost. Ends at switchUp.until, or sooner by hand after a switched loss.
+    const alt = pickFavourite(cfg, ms.filter((x) => x.ticker !== m.ticker), spot, side);
+    return alt ? { ...alt, switched: true } : null;
+  }
   if (priceCents === null || priceCents < cfg.loCents || priceCents > cfg.hiCents) return null;
   return { m, side, priceCents };
+}
+
+/** The line-switch test (cfg.switchUp) is on until its end time. */
+export function switchUpOn(cfg: HourlyFav, nowMs: number): boolean {
+  return !!cfg.switchUp && nowMs < Date.parse(cfg.switchUp.until);
 }
 
 /** The strike where the YES mid-price ladder (sorted by strike, mids falling) crosses `lvl` (0-100), interpolated. */
@@ -771,8 +788,8 @@ export async function hourlyFavStep(
   // After an unfilled try this hour (the ask moved), pay retryUpCents more on the next one (cfg.retryUpCents).
   const missedOrders = (orders.orders ?? []).filter((o) => isHourlyFavFill(cfg, o) && Number(o.fill_count_fp ?? 0) === 0 && o.status !== "resting");
   const missed = missedOrders.length > 0;
-  const sticky = stickyPick(cfg, ms, missedOrders);
-  if (sticky === null) return { verdict: "hourly favourite: STICKY: first line moved out of range after an unfilled try; no switch to another line this hour" };
+  const sticky = stickyPick(cfg, ms, missedOrders, spot, nowMs);
+  if (sticky === null) return { verdict: `hourly favourite: STICKY: first line moved out of range after an unfilled try; no switch to another line this hour${switchUpOn(cfg, nowMs) ? " (it fell, or no other line at " + cfg.loCents + "-" + cfg.hiCents + "%)" : ""}` };
   const pick = sticky ?? pickFavourite(cfg, ms, spot);
   if (!pick) return { verdict: `hourly favourite: no strike within ${(cfg.strikeBand * 100).toFixed(0)}% with a side at ${cfg.loCents}-${cfg.hiCents}% (${ms.length} strikes)` };
   // Dec 13 PM PT (the owner, after both of the day's losses were bought at 96c): the retry never pays above hiCents. Over 9
@@ -964,7 +981,7 @@ export async function hourlyFavStep(
   // Each unfilled try on this line moves the next one to a fresh order id (see buyOrderId), so a retry in the same 15 seconds goes out.
   const attempt = missedOrders.filter((o) => o.ticker === pick.m.ticker).length;
   const placed = await place(creds, order, "hfav", attempt);
-  return { verdict: `hourly favourite: BUY ${pick.side.toUpperCase()} (${pick.side === "yes" ? "above" : "below"} ${pick.m.floor_strike}) ${pick.m.ticker} at ${price}%${missed && cfg.retryUpCents ? ` (retry +${cfg.retryUpCents})` : ""}${sticky ? " (sticky: same line)" : ""}, ${count} contracts${momentum} (Level ${level}${mood}), holding to the close`, order, filled: placed.filled };
+  return { verdict: `hourly favourite: BUY ${pick.side.toUpperCase()} (${pick.side === "yes" ? "above" : "below"} ${pick.m.floor_strike}) ${pick.m.ticker} at ${price}%${missed && cfg.retryUpCents ? ` (retry +${cfg.retryUpCents})` : ""}${sticky?.switched ? " (line-switch test: first line ran up, switched)" : sticky ? " (sticky: same line)" : ""}, ${count} contracts${momentum} (Level ${level}${mood}), holding to the close`, order, filled: placed.filled };
 }
 
 /** The timings the near-close favourite buys at: cfg.windows when set, else its single minLeft-maxLeft window. */
