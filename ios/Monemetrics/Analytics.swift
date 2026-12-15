@@ -404,9 +404,26 @@ enum Analytics {
     /// What each type would bet right now, at this balance. Dec 14 (the owner: the list said Wild $50 and Choppy $350
     /// while the forecast said $100): the list showed each type's old ceiling, not the flat bet or the share of the
     /// balance that actually sets the size. The after-a-loss small bet is not applied here.
-    static func betCents(for kind: HourKind, rules: Rules, balanceCents: Double? = nil) -> Double? {
+    static func betCents(for kind: HourKind, rules: Rules, balanceCents: Double? = nil, now: Date = Date()) -> Double? {
+        // Dec 15 (the owner: "It's $100 but why does it then say $19? Choppy"): this week's live test is the bot's last word
+        // on size (src/lib/hourly.ts liveTestCents), so the list shows it too; a typical width stands in for the hour's own.
+        if kind != .none, let lt = rules.liveTest, let b = balanceCents,
+           let c = liveTestCents(lt, kind: kind, widthPct: typicalWidth(kind), comeback: false, balanceCents: b, now: now) {
+            return c
+        }
         guard let base = baseBetCents(for: kind, rules: rules, balanceCents: balanceCents) else { return nil }
         return shareCapped(base, kind: kind, rules: rules, balanceCents: balanceCents)
+    }
+
+    /// A width inside each type's range (Choppy inside the 0.8-1.0% live-test band).
+    static func typicalWidth(_ kind: HourKind) -> Double {
+        switch kind {
+        case .calm: return 0.3
+        case .calmBest: return 0.45
+        case .nearCalm: return 0.6
+        case .band: return 0.9
+        default: return 1.3
+        }
     }
 
     /// `cents` after the type's flat bet or share-of-balance cap (mirrors nextBet).
