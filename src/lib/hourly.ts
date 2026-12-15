@@ -951,7 +951,9 @@ export async function hourlyFavStep(
     const big = nowMs < Date.parse(MOMENTUM_TEST.bigUntil);
     const extra = mt.betCents - betCents;
     betCents = mt.betCents;
-    momentum = big ? ` [momentum test: ${Math.round(betCents) / 100} dollar bet (Bitcoin ${(((pick.side === "yes" ? 1 : -1) * move5!) * 100).toFixed(2)}% toward the side in 5 min)]`
+    // This week the logged amount is the whole bet (the whole bet is the test), in the "+N dollar" form the app feed
+    // already reads as the test's money (ios/server/monemetrics-app momentumOf).
+    momentum = big ? ` [momentum test: +${Math.round(betCents) / 100} dollar (Bitcoin ${(((pick.side === "yes" ? 1 : -1) * move5!) * 100).toFixed(2)}% toward the side in 5 min)]`
       : ` [momentum test: +${extra / 100} dollar (Bitcoin ${(((pick.side === "yes" ? 1 : -1) * move5!) * 100).toFixed(2)}% toward the side in 5 min)]`;
   } else if (move5 !== null) {
     momentum = ` [momentum ${(((pick.side === "yes" ? 1 : -1) * move5) * 100).toFixed(2)}% in 5 min]`;

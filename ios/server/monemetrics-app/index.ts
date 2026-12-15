@@ -188,9 +188,6 @@ async function hourWidths(): Promise<Map<string, HourLog>> {
 }
 
 function momentumOf(v: string): { momentumPct: number | null; momentumExtraCents: number | null } {
-  // Dec 15: a signal hour this week bets $100 and logs "momentum test: 100 dollar bet (...)": the whole bet is the test.
-  const b = /momentum test: ([0-9.]+) dollar bet \(Bitcoin (-?[0-9.]+)% toward/i.exec(v);
-  if (b) return { momentumPct: Number(b[2]), momentumExtraCents: Math.round(Number(b[1]) * 100) };
   const t = /momentum test: \+([0-9.]+) dollar \(Bitcoin (-?[0-9.]+)% toward/i.exec(v);
   if (t) return { momentumPct: Number(t[2]), momentumExtraCents: Math.round(Number(t[1]) * 100) };
   const m = /momentum (-?[0-9.]+)% in 5 min/i.exec(v);
