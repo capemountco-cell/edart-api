@@ -103,44 +103,42 @@ struct NowView: View {
         let start = balance - t.moneyMakerCents
         let pct = start > 0 ? t.moneyMakerCents / start * 100 : 0
         let lost = t.moneyMakerBets - t.moneyMakerWins
-        // Dec 14 (the owner: "13 won · 2 lost · 3 wins in a row" was too confusing): the day's count is one sentence,
-        // and the streak is a separate tag that says it counts from the last loss.
+        // Dec 15: won today, lost today and the winning streak each get a labelled stat of their own.
         let bets = t.moneyMakerBets
-        let headline = bets == 0 ? "No bets yet today"
-            : bets == 1 ? (lost == 0 ? "1 bet today, won" : "1 bet today, lost")
-            : "\(t.moneyMakerWins) of \(bets) bets won"
-        let lostLine: String? = bets < 2 ? nil : (lost == 0 ? "None lost today" : "\(lost) lost today")
-        let streakTag: String? = model.streak > 1 ? "Last \(model.streak) won" : (model.streak == 1 ? "Last bet won" : nil)
         return VStack(alignment: .leading, spacing: 0) {
             // Dec 14 (the owner: "Center this at the top"): the status sits centered in its own short row above the
             // balance, outside the button so "retry" keeps its own tap.
             status.frame(maxWidth: .infinity).frame(height: 28)
             Button { showWorking = true } label: {
-                // Dec 14 (the owner: "center this"): the balance, today's line, the count and the streak are centered.
-                VStack(alignment: .center, spacing: 6) {
+                // Dec 15 (the owner, /design: "center this but improve it visually too"): a small BALANCE label, the
+                // balance, today's change as one coloured pill, then three centered stats split by thin lines.
+                VStack(alignment: .center, spacing: 12) {
+                    Text("BALANCE").font(.footnote.weight(.semibold)).tracking(2).foregroundStyle(Theme.muted)
                     Text(Format.money(balance, signed: false))
-                        .font(.system(size: 44, weight: .bold)).monospacedDigit().tracking(-1)
+                        .font(.system(size: 52, weight: .bold)).monospacedDigit().tracking(-1.5)
                         .foregroundStyle(Theme.text)
+                        .lineLimit(1).minimumScaleFactor(0.6)
                         .contentTransition(.numericText())
-                    (Text("\(Format.money(t.moneyMakerCents)) (\(pct >= 0 ? "+" : "−")\(String(format: "%.2f", abs(pct)))%) ")
-                        .foregroundColor(Theme.moneyText(t.moneyMakerCents))
-                     + Text("Today").foregroundColor(Theme.muted))
-                        .font(.body.weight(.semibold)).monospacedDigit()
-                    VStack(alignment: .center, spacing: 6) {
-                        (Text(headline).foregroundColor(Theme.text).fontWeight(.semibold)
-                         + Text(lostLine.map { " · \($0)" } ?? "").foregroundColor(Theme.muted))
-                            .font(.subheadline).monospacedDigit()
-                        if let streakTag {
-                            HStack(spacing: 8) {
-                                Text(streakTag).font(.caption.weight(.semibold)).monospacedDigit()
-                                    .foregroundStyle(Theme.upText)
-                                    .padding(.horizontal, 9).padding(.vertical, 4)
-                                    .background(Theme.upFill, in: Capsule())
-                                Text("since the last loss").font(.footnote).foregroundStyle(Theme.muted)
-                            }
-                        }
+                    HStack(spacing: 6) {
+                        Image(systemName: t.moneyMakerCents >= 0 ? "arrowtriangle.up.fill" : "arrowtriangle.down.fill")
+                            .font(.system(size: 10, weight: .bold))
+                        Text("\(Format.money(t.moneyMakerCents)) · \(pct >= 0 ? "+" : "−")\(String(format: "%.2f", abs(pct)))% today")
+                            .monospacedDigit()
                     }
-                    .padding(.top, 2)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(t.moneyMakerCents >= 0 ? Theme.upText : Theme.downText)
+                    .padding(.horizontal, 14).padding(.vertical, 7)
+                    .background(t.moneyMakerCents >= 0 ? Theme.upFill : Theme.downText.opacity(0.15), in: Capsule())
+                    HStack(spacing: 0) {
+                        stat(bets == 0 ? "—" : "\(t.moneyMakerWins) / \(bets)", "won today", Theme.text)
+                        Rectangle().fill(Theme.hairline).frame(width: 1, height: 36)
+                        stat("\(lost)", "lost today", lost > 0 ? Theme.downText : Theme.text)
+                        Rectangle().fill(Theme.hairline).frame(width: 1, height: 36)
+                        stat("\(model.streak)", "won in a row", model.streak > 0 ? Theme.upText : Theme.text)
+                    }
+                    .padding(.top, 14)
+                    .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
+                    .padding(.top, 6)
                 }
                 .padding(.horizontal, 20)
                 .multilineTextAlignment(.center)
@@ -153,6 +151,14 @@ struct NowView: View {
             balanceChart.padding(.top, 10).padding(.bottom, 16)
         }
         // Dec 15 (the owner: "remove the 1d 1 week icons & the default graph should display 1 week performance").
+    }
+
+    private func stat(_ value: String, _ label: String, _ color: Color) -> some View {
+        VStack(spacing: 4) {
+            Text(value).font(.title3.weight(.bold)).monospacedDigit().foregroundStyle(color)
+            Text(label).font(.caption).foregroundStyle(Theme.muted)
+        }
+        .frame(maxWidth: .infinity)
     }
 
     /// The balance over the last 7 days, from the bot's own results: one point per day, then now.
