@@ -36,11 +36,12 @@ struct NowView: View {
                         ThisHourSection(snap: snap, kind: model.hourKindNow) { await model.refresh() }
                     }
                     SectionBand()
+                    // Dec 15 (the owner: "Below this hour add today's bets"): the day's bets right under the hour card.
+                    TodayBetsSection(rows: betRows, summary: daySummary, tab: $tab)
+                    SectionBand()
                     HourTypesSection(tab: $tab)
                     SectionBand()
                     WhenStrip()
-                    SectionBand()
-                    TodayBetsSection(rows: betRows, summary: daySummary, tab: $tab)
                 }
             }
             .padding(.bottom, 24)
