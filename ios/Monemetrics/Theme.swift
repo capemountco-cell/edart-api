@@ -225,19 +225,23 @@ struct Chip: View {
     }
 }
 
+/// Dec 15 (the owner: "Bring paper trading back as an option and have Now be centered"): Paper, Now, History, so Now
+/// sits in the middle of the bar.
 enum AppTab: String, CaseIterable, Identifiable {
-    case overview, bets
+    case paper, overview, bets
     var id: String { rawValue }
     var title: String {
         switch self {
         case .overview: return "Now"
         case .bets: return "History"
+        case .paper: return "Paper"
         }
     }
     var icon: String {
         switch self {
         case .overview: return "chart.line.uptrend.xyaxis"
         case .bets: return "list.bullet"
+        case .paper: return "doc.text.magnifyingglass"
         }
     }
 }
