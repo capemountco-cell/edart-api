@@ -861,3 +861,9 @@ shard back up to $1 from the crypto shard when it falls under 50c). Tests added.
   price): the fill check (live price 2c+ under the order) flagged 4, 1 lost (the Dec 12 9 AM PT -$340.96), net -$302.98; the
   fair-value check (fair value 3+ points under the price) flagged 21, 3 lost, net -$144.17 (at $1 each about -$0.66). Now a
   fall of 2c+ skips the try and a weak fair value bets $1. Small samples; review again after a week.
+
+## 2026-12-15 05:40 UTC (Dec 14 9:40 PM PT): $100 on every hour until the deposit
+The owner: "let's bet the $100 right now to scale the account", then chose "$100 on every hour now" after being told one
+outright $100 loss would trip the safety stop. Under $400 cash, every hour type bets a flat $100 (capped at the cash), even
+right after a loss, until LIVE_TEST.until. From $400 the Dec 11 live-test sizes apply. Sell-at-70% covers every $99+ bet;
+safety stop and $5 floor stay on.

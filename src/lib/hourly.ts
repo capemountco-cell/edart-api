@@ -123,11 +123,15 @@ export function momentumExtraCents(side: "yes" | "no", move5: number | null, bal
  * 1.0-1.2% keep $1 (cut on data, not after a loss: 1.0-1.2% won 26 of 30, under break-even). Never above the cash, hard cap
  * $350. Selling at 70% (SELL_EARLY) covers every one of these bets. Safety stop and $5 floor unchanged.
  */
-export const LIVE_TEST = { until: "2026-12-21T21:45:00Z", minCashCents: 40000, sweetSpot: 35000, still: 35000, mild: 25000, choppyMid: { minWidthPct: 0.8, maxWidthPct: 1.0, cents: 35000 }, wild: 25000 } as const;
+export const LIVE_TEST = { until: "2026-12-21T21:45:00Z", minCashCents: 40000, sweetSpot: 35000, still: 35000, mild: 25000, choppyMid: { minWidthPct: 0.8, maxWidthPct: 1.0, cents: 35000 }, wild: 25000, belowCents: 10000 } as const;
 
 /** The live test's bet for this hour type, or null (test off, cash under $400, unreadable width, a $1 hour or the comeback). */
 export function liveTestCents(kind: string | null, widthPct: number | null, comeback: boolean, balanceCents: number, nowMs: number): number | null {
-  if (!kind || widthPct === null || nowMs >= Date.parse(LIVE_TEST.until) || balanceCents < LIVE_TEST.minCashCents) return null;
+  if (!kind || nowMs >= Date.parse(LIVE_TEST.until)) return null;
+  // Dec 15 9 PM PT (the owner: "let's bet the $100 right now to scale the account" ... "$100 on every hour now"): under $400
+  // cash every hour type bets a flat $100, even right after a loss, until the deposit brings the Dec 11 sizes below.
+  if (balanceCents < LIVE_TEST.minCashCents) return Math.min(LIVE_TEST.belowCents, Math.floor(balanceCents));
+  if (widthPct === null) return null;
   let c: number | null = null;
   if (kind === "Sweet spot" || kind === "Sweet spot after a loss") c = LIVE_TEST.sweetSpot;
   else if (kind === "Still") c = LIVE_TEST.still;
