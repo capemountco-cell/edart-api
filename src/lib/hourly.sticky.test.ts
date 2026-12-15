@@ -35,6 +35,37 @@ describe("sticky line after an unfilled try (Dec 6 8 PM PT)", () => {
   test("first line gone from the list: no bet", () => {
     expect(stickyPick(cfg, [mk(47199.99, "0.07", "0.08")], [{ ticker: "KXBTCD-26DEC0622-T47299.99", outcome_side: "no" }])).toBeNull();
   });
+  test("line-switch test (Dec 15, the owner): first line ran UP past hiCents, buy another line of the same side in range", () => {
+    const on = { ...cfg, strikeBand: 0.02, switchUp: { until: "2026-12-21T21:45:00Z" } } as HourlyFav;
+    const now = Date.parse("2026-12-15T22:46:00Z");
+    const miss = [{ ticker: "KXBTCD-26DEC0622-T47299.99", outcome_side: "no" }];
+    const ms = [mk(47299.99, "0.02", "0.03"), mk(47199.99, "0.07", "0.08"), mk(47099.99, "0.20", "0.21")];
+    const p = stickyPick(on, ms, miss, 47000, now);
+    expect(p?.m.floor_strike).toBe(47199.99);
+    expect(p?.side).toBe("no");
+    expect(p?.priceCents).toBe(93);
+    expect(p?.switched).toBe(true);
+    // A YES side priced in range on another line is never taken: same side only.
+    expect(stickyPick(on, [mk(47299.99, "0.02", "0.03"), mk(47199.99, "0.91", "0.92")], miss, 47000, now)).toBeNull();
+    // Ran up but no other line in range: no bet.
+    expect(stickyPick(on, [mk(47299.99, "0.02", "0.03"), mk(47199.99, "0.20", "0.21")], miss, 47000, now)).toBeNull();
+    // NO side with no YES bid at all (priced 100) also counts as run up.
+    expect(stickyPick(on, [mk(47299.99, "0", "0.01"), mk(47199.99, "0.07", "0.08")], miss, 47000, now)?.switched).toBe(true);
+  });
+  test("line-switch test never switches when the first line FELL below loCents, or after its end time", () => {
+    const on = { ...cfg, strikeBand: 0.02, switchUp: { until: "2026-12-21T21:45:00Z" } } as HourlyFav;
+    const miss = [{ ticker: "KXBTCD-26DEC0622-T47299.99", outcome_side: "no" }];
+    const fell = [mk(47299.99, "0.12", "0.13"), mk(47399.99, "0.07", "0.08")];
+    expect(stickyPick(on, fell, miss, 47000, Date.parse("2026-12-15T22:46:00Z"))).toBeNull();
+    const up = [mk(47299.99, "0.02", "0.03"), mk(47199.99, "0.07", "0.08")];
+    expect(stickyPick(on, up, miss, 47000, Date.parse("2026-12-21T21:45:00Z"))).toBeNull();
+    expect(stickyPick(on, up, miss, null, Date.parse("2026-12-15T22:46:00Z"))).toBeNull();
+  });
+  test("live rules carry the line-switch test until Dec 21; a bad value is refused", () => {
+    const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
+    expect(hourlyFavConfig(raw.hourlyFav)?.switchUp).toEqual({ until: "2026-12-21T21:45:00Z" });
+    expect(hourlyFavConfig({ ...raw.hourlyFav, switchUp: { until: "soon" } })).toBeNull();
+  });
   test("bad stickyLine value is refused", () => {
     const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
     expect(hourlyFavConfig({ ...raw.hourlyFav, stickyLine: "yes" })).toBeNull();
