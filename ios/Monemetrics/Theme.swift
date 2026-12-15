@@ -237,17 +237,20 @@ enum AppTab: String, CaseIterable, Identifiable {
         case .paper: return "Paper"
         }
     }
+    /// Outline icons from the Dec 15 tab-bar design: a page for Paper, a clock for Now, lines for History.
     var icon: String {
         switch self {
-        case .overview: return "chart.line.uptrend.xyaxis"
-        case .bets: return "list.bullet"
-        case .paper: return "doc.text.magnifyingglass"
+        case .overview: return "clock"
+        case .bets: return "text.alignleft"
+        case .paper: return "doc.text"
         }
     }
 }
 
-/// Docked bottom tab bar: equal tabs, icon over label. The open tab only changes colour (ink and bold),
-/// so nothing grows, shrinks or moves when you switch.
+/// Docked bottom tab bar: equal tabs, icons only (Dec 15, the owner: "Remove the text from the buttons & also make sure
+/// it's not too high up the navigation bar"). The open tab only changes colour and shows a small dot under its icon, so
+/// nothing grows, shrinks or moves when you switch. The icons sit lower, closer to the home indicator, instead of hugging
+/// the bar's top edge; VoiceOver still reads each tab's name.
 struct DockTabBar: View {
     @Binding var selection: AppTab
 
@@ -258,13 +261,13 @@ struct DockTabBar: View {
                 Button {
                     selection = tab
                 } label: {
-                    VStack(spacing: 4) {
-                        Image(systemName: tab.icon).font(.system(size: 20, weight: .semibold))
-                            .frame(height: 24)
-                        Text(tab.title).font(.caption2.weight(on ? .semibold : .medium)).lineLimit(1)
+                    VStack(spacing: 6) {
+                        Image(systemName: tab.icon).font(.system(size: 23, weight: .medium))
+                            .frame(height: 26)
+                        Circle().fill(on ? Theme.upText : .clear).frame(width: 4, height: 4)
                     }
                     .foregroundStyle(on ? Theme.upText : Theme.tabOff)
-                    .frame(maxWidth: .infinity, minHeight: 52)
+                    .frame(maxWidth: .infinity, minHeight: 48)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -273,7 +276,9 @@ struct DockTabBar: View {
             }
         }
         .padding(.horizontal, 8)
-        .padding(.top, 6)
+        .padding(.top, 14)
+        // Lets the icons sit partly in the home-indicator area, so the bar reads as one block, not icons at its top edge.
+        .padding(.bottom, -12)
         .background(Color(red: 0.020, green: 0.024, blue: 0.027).ignoresSafeArea(edges: .bottom))
         .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
     }
