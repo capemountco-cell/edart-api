@@ -110,7 +110,7 @@ struct NowView: View {
             // balance, outside the button so "retry" keeps its own tap.
             status.frame(maxWidth: .infinity).frame(height: 28)
             Button { showWorking = true } label: {
-                // Dec 15 (the owner, /design: "center this but improve it visually too"): a small BALANCE label, the
+                // Dec 15 (the owner, /design: "center this but improve it visually too"; Dec 15 later: "Remove the text balance"): the
                 // balance, today's change as one coloured pill, then three centered stats split by thin lines.
                 VStack(alignment: .center, spacing: 12) {
                     Text(Format.money(balance, signed: false))
