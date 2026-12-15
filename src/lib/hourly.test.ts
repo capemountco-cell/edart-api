@@ -16,6 +16,22 @@ describe("hourlyTest", () => {
   });
 });
 
+describe("momentumBetCents", () => {
+  it("bets $100 on a signal hour this week unless the chase cap or the pre-buy $1 wins", async () => {
+    const { momentumBetCents } = await import("./hourly");
+    const now = Date.parse("2026-12-15T13:00:00Z");
+    expect(momentumBetCents("no", -0.0027, 30_000, 5_000, false, false, now)).toEqual({ betCents: 10_000, test: true });
+    expect(momentumBetCents("yes", 0.0025, 30_000, 35_000, false, false, now)).toEqual({ betCents: 35_000, test: true }); // bigger kept
+    expect(momentumBetCents("yes", 0.0025, 6_000, 5_000, false, false, now)).toEqual({ betCents: 6_000, test: true }); // balance
+    expect(momentumBetCents("no", -0.0027, 30_000, 1_000, true, false, now)).toEqual({ betCents: 1_000, test: false }); // chased
+    expect(momentumBetCents("no", -0.0027, 30_000, 100, false, true, now)).toEqual({ betCents: 100, test: false }); // pre-buy $1
+    expect(momentumBetCents("yes", 0.0015, 30_000, 5_000, false, false, now)).toEqual({ betCents: 5_000, test: false });
+    expect(momentumBetCents("yes", null, 30_000, 5_000, false, false, now)).toEqual({ betCents: 5_000, test: false });
+    const after = Date.parse("2026-12-21T21:45:00Z");
+    expect(momentumBetCents("yes", 0.0025, 30_000, 5_000, false, false, after)).toEqual({ betCents: 5_100, test: true });
+  });
+});
+
 describe("momentumExtraCents", () => {
   it("adds $1 only when Bitcoin moved more than 0.2% toward the side bought", async () => {
     const { momentumExtraCents } = await import("./hourly");

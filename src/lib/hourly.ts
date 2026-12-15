@@ -94,7 +94,21 @@ async function btcMove5(): Promise<number | null> {
  * money-maker's bet gets an extra `cents`. Replay of 289 bets (Nov 29 - Dec 14): those hours won 51 of 51; every other
  * bucket won 88-97%. The extra is real money, kept small until the live record says more.
  */
-export const MOMENTUM_TEST = { minMovePct: 0.2, cents: 100 } as const;
+export const MOMENTUM_TEST = { minMovePct: 0.2, cents: 100, bigCents: 10_000, bigUntil: "2026-12-21T21:45:00Z" } as const;
+
+/**
+ * Dec 15 (the owner: "from now on bet $100 here let's test this out now, not wait"; "big bet only when the signal fires
+ * and the cap doesn't"): until bigUntil (the sell-at-70% week, which covers $99+ bets), a signal hour bets at least $100.
+ * The $10 jumpy-chase cap still wins (`chased`: no test at all), and so does the pre-buy check's $1 (`small`). A bigger
+ * bet from another rule is kept. Never above the balance. After bigUntil the test goes back to the $1 extra.
+ * Returns the bet and whether the hour counts as a test hour.
+ */
+export function momentumBetCents(side: "yes" | "no", move5: number | null, balanceCents: number, betCents: number, chased: boolean, small: boolean, nowMs: number): { betCents: number; test: boolean } {
+  if (chased || small || move5 === null || !Number.isFinite(move5)) return { betCents, test: false };
+  if ((side === "yes" ? move5 : -move5) * 100 <= MOMENTUM_TEST.minMovePct) return { betCents, test: false };
+  if (nowMs < Date.parse(MOMENTUM_TEST.bigUntil)) return { betCents: Math.max(betCents, Math.min(MOMENTUM_TEST.bigCents, Math.floor(balanceCents))), test: true };
+  return { betCents: betCents + momentumExtraCents(side, move5, balanceCents, betCents), test: true };
+}
 
 /** The extra cents for the momentum test, or 0: `move5` is Bitcoin's 5-minute log move, `side` the side bought. */
 export function momentumExtraCents(side: "yes" | "no", move5: number | null, balanceCents: number, betCents: number): number {
@@ -917,6 +931,7 @@ export async function hourlyFavStep(
     mood += `, live test: ${Math.round(betCents) / 100} dollar bet (${bs!.kind})`;
   }
   // Dec 11 (the owner: "Yes"): fair value and the live price right before the buy (cfg.preBuy; watch mode only logs them).
+  let small = false;
   if (cfg.preBuy) {
     const [live, fair] = await Promise.all([
       kalshi<{ market?: RawMarket }>(creds, "GET", `/markets/${encodeURIComponent(pick.m.ticker)}`).then((r) => sidePriceCents(r.market, pick.side)).catch(() => null),
@@ -925,15 +940,19 @@ export async function hourlyFavStep(
     const chk = preBuyCheck(cfg.preBuy, Math.ceil(pick.priceCents), live, fair);
     mood += chk.note;
     if (chk.skip) return { verdict: `hourly favourite: no buy this try (${pick.side.toUpperCase()} ${pick.m.ticker}${mood})` };
+    small = chk.small;
     if (chk.small && betCents > cfg.preBuy.smallCents) betCents = Math.min(cfg.preBuy.smallCents, Math.floor(ctx.balanceCents));
   }
   const move5 = await btcMove5().catch(() => null);
-  const extra = momentumExtraCents(pick.side, move5, ctx.balanceCents, betCents);
+  const mt = momentumBetCents(pick.side, move5, ctx.balanceCents, betCents, chased, small, nowMs);
   // Written right after the contract count, not at the end: the hour log keeps only the first 300 characters of a verdict.
   let momentum = "";
-  if (extra > 0) {
-    betCents += extra;
-    momentum = ` [momentum test: +${extra / 100} dollar (Bitcoin ${(((pick.side === "yes" ? 1 : -1) * move5!) * 100).toFixed(2)}% toward the side in 5 min)]`;
+  if (mt.test) {
+    const big = nowMs < Date.parse(MOMENTUM_TEST.bigUntil);
+    const extra = mt.betCents - betCents;
+    betCents = mt.betCents;
+    momentum = big ? ` [momentum test: ${Math.round(betCents) / 100} dollar bet (Bitcoin ${(((pick.side === "yes" ? 1 : -1) * move5!) * 100).toFixed(2)}% toward the side in 5 min)]`
+      : ` [momentum test: +${extra / 100} dollar (Bitcoin ${(((pick.side === "yes" ? 1 : -1) * move5!) * 100).toFixed(2)}% toward the side in 5 min)]`;
   } else if (move5 !== null) {
     momentum = ` [momentum ${(((pick.side === "yes" ? 1 : -1) * move5) * 100).toFixed(2)}% in 5 min]`;
   }

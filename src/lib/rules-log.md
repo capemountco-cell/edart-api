@@ -873,3 +873,11 @@ The owner: "let's bet the $100 right now to scale the account", then chose "$100
 outright $100 loss would trip the safety stop. Under $400 cash, every hour type bets a flat $100 (capped at the cash), even
 right after a loss, until LIVE_TEST.until. From $400 the Dec 11 live-test sizes apply. Sell-at-70% covers every $99+ bet;
 safety stop and $5 floor stay on.
+
+- 2026-12-15 12:45 UTC: **changed by hand (the owner: "from now on bet $100 here let's test this out now, not wait"; and on
+  the clash with the $10 chase cap: "Let's fix this", agreeing "big bet only when the signal fires and the cap doesn't")**
+  momentum test, bigger: a signal hour (Bitcoin more than 0.2% toward the side bought in the 5 minutes before the buy) now
+  bets at least $100 until 2026-12-21 21:45 UTC (the sell-at-70% week, which covers $99+ bets), instead of +$1
+  (momentumBetCents). The jumpy-chase $10 cap wins and makes the hour no test at all (the Dec 14 10:45 PM chased hour got
+  +$1; it would now stay $10). The pre-buy check's $1 also wins. A bigger bet from another rule is kept; never above the
+  balance. After the end date it goes back to +$1. Safety stop and $5 floor unchanged.
