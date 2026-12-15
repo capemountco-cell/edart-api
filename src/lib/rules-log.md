@@ -856,3 +856,8 @@ shard back up to $1 from the crypto shard when it falls under 50c). Tests added.
   the $1 comeback after a loss until 3 wins in a row. Choppy under 0.8% and 1.0-1.2% stay $1 (cut on data: 1.0-1.2% won 26
   of 30). Never above the cash, hard cap $350; the jumpy-chase $10 cap still wins. Every one of these bets is covered by the
   sell-at-70% test. Safety stop (60%) and $5 floor unchanged: at about $500, one $350 bet that loses outright would trip it.
+- 2026-12-15 02:40 UTC: pre-buy checks switched from watch to act (hourlyFav.preBuy.mode "act"). Review of Dec 11 20:10 UTC
+  to Dec 15 bets (54 money-maker bets; the hour log cuts verdicts at 300 characters, so 36 carried a fair value and 31 a live
+  price): the fill check (live price 2c+ under the order) flagged 4, 1 lost (the Dec 12 9 AM PT -$340.96), net -$302.98; the
+  fair-value check (fair value 3+ points under the price) flagged 21, 3 lost, net -$144.17 (at $1 each about -$0.66). Now a
+  fall of 2c+ skips the try and a weak fair value bets $1. Small samples; review again after a week.
