@@ -152,13 +152,14 @@ struct NowView: View {
             .accessibilityHint("Opens Is it working?")
             balanceChart.padding(.top, 10).padding(.bottom, 16)
         }
-        // Dec 14 (the owner): no 1D / 1W buttons, the chart shows today.
+        // Dec 15 (the owner: "remove the 1d 1 week icons & the default graph should display 1 week performance").
     }
 
-    /// The balance through the day (1D) or the week (1W), from the bot's own results: today's start plus each result.
+    /// The balance over the last 7 days, from the bot's own results: one point per day, then now.
     private var balanceChart: some View {
         let balance = model.feed?.balanceCents ?? 0
-        let pts: [Analytics.Point] = model.runningToday
+        let week = model.runningWeek
+        let pts: [Analytics.Point] = week.isEmpty ? [] : week + [Analytics.Point(date: model.now, cents: week.last!.cents)]
         let end = pts.last?.cents ?? 0
         let values = pts.map { Analytics.Point(date: $0.date, cents: balance - end + $0.cents) }
         let first = values.first?.cents ?? balance
@@ -185,7 +186,7 @@ struct NowView: View {
         .chartXAxis(.hidden)
         .chartYAxis(.hidden)
         .frame(height: 110)
-        .accessibilityLabel("Balance today")
+        .accessibilityLabel("Balance this week")
         .accessibilityValue("From \(Format.money(first, signed: false)) to \(Format.money(balance, signed: false))")
     }
 
@@ -345,15 +346,28 @@ extension Analytics.HourKind {
 
 /// The thick dark band between sections.
 struct SectionBand: View {
-    // Dec 14 (the owner: "Remove the weird gap filled with a grey like color, replace it with a divider"): a thin line.
-    var body: some View { Rectangle().fill(Theme.hairline).frame(height: 1).padding(.horizontal, 20).accessibilityHidden(true) }
+    // Dec 15 (the owner: "center with divider so remove the weird divider currently being used"): no line between
+    // sections any more; each section's centered title carries its own lines.
+    var body: some View { Color.clear.frame(height: 8).accessibilityHidden(true) }
 }
 
+/// Dec 15 (the owner, /design: the header should look like "── RESULTS ──"): a centered small-caps title with a thin
+/// line on each side.
 struct SectionTitle: View {
     var text: String
     var body: some View {
-        Text(text).font(.title2.weight(.bold)).foregroundStyle(Theme.text).accessibilityAddTraits(.isHeader)
+        HStack(spacing: 14) {
+            line
+            Text(text.uppercased())
+                .font(.footnote.weight(.semibold)).tracking(2)
+                .foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
+                .fixedSize(horizontal: true, vertical: false)
+                .accessibilityAddTraits(.isHeader)
+            line
+        }
+        .frame(maxWidth: .infinity)
     }
+    private var line: some View { Rectangle().fill(Theme.hairline).frame(height: 1).accessibilityHidden(true) }
 }
 
 struct KindDot: View {
@@ -573,6 +587,7 @@ struct HourTypesSection: View {
         let next = model.hourKindNow.map { $0 == .none ? Analytics.HourKind.other : $0 }
         let kinds = Self.order(Analytics.listedKinds(rules), today: today, next: next)
         VStack(alignment: .leading, spacing: 6) {
+            SectionTitle(text: "Hour types").padding(.bottom, 8)
             ForEach(kinds, id: \.self) { k in
                 row(k, day: today.first { $0.kind == k }, rules: rules, next: k == next)
             }
@@ -660,6 +675,7 @@ struct WhenStrip: View {
         let rows = Self.rows(byHour: byHour, days: days)
         let next = Self.nextLine(rows: rows, hour: nowHour, days: days)
         VStack(alignment: .leading, spacing: 16) {
+            SectionTitle(text: "When each type happens")
             // Next bet card, option A (Dec 10): the countdown, the likely type, a 7-day split bar and what each type bets.
             if let n = next {
                 let mix = Self.mix(rows: rows, hour: nowHour)
@@ -957,14 +973,14 @@ struct TodayBetsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            SectionTitle(text: "Today's bets")
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .overlay(alignment: .trailing) {
-                    Button("See all") { tab = .bets }
-                        .font(.body.weight(.semibold)).foregroundStyle(Theme.upText)
-                        .frame(minHeight: 44)
-                }
-            if let summary { Text(summary).font(.subheadline).foregroundStyle(Theme.muted).frame(maxWidth: .infinity) }
+            SectionTitle(text: "Today's bets").frame(minHeight: 32)
+            HStack(spacing: 8) {
+                if let summary { Text(summary).font(.subheadline).foregroundStyle(Theme.muted) }
+                Button("See all") { tab = .bets }
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.upText)
+                    .frame(minHeight: 44)
+            }
+            .frame(maxWidth: .infinity)
             if rows.isEmpty {
                 Text("No bets yet today").font(.subheadline).foregroundStyle(Theme.muted).padding(.vertical, 12)
             }
