@@ -531,3 +531,13 @@ Shipped (owner request): untilLoss.jumpyChase { minMovePct 0.5, maxCents 1000 } 
 - Next-bet win rate by wins in a row before it: 0-3 95.4% (n=130), 4-7 90.6% (n=96), 8-11 94.7% (n=75), 12+ 95.0% (n=298). Calm-only: 100 / 98.4 / 92.1 / 97.2%. No streak effect; hour type is the signal.
 - Sizing sims (31 days): calm $50 / else $1 +$534 (+$16.7/day, worst day -$50); live (calm $50, band $25, other $1) +$516; owner's streak plan ($1 wins 1-4, $75 wins 5-8, $5 after) -$239 (worst day -$125); same plan calm-only +$230; flat $50 +$134.
 Not shipped (sizing is the owner's call). Told the owner; suggested band back to $1 and any extra size on calm hours. Design: Insights cards (hour mix, streaks, next-win predictors, plans).
+
+## 2026-12-08 22:40 UTC: lower-confidence replay for the money-maker (the user, 10:26 AM PT: "can't we go after coins at slightly lower confidence ... paper trading to see")
+scripts/monitor/conf_band_scan.py: KXBTCD, every hour Nov 24 - Dec 8 16:00 UTC, the side nearest each band's middle 15 min before the close (Kalshi 1-min candles), held to settlement, flat stake, taker fees.
+| band | n | won | avg price | per $1 after fees | halves |
+|---|---|---|---|---|---|
+| 75-80% | 167 | 76.0% | 77.4% | -4.1c | +7.8 / -15.8 |
+| 80-85% | 191 | 79.6% | 82.5% | -5.4c | -1.2 / -9.5 |
+| 85-90% | 227 | 86.8% | 87.7% | -2.2c | +0.8 / -5.1 |
+| 90-95% | 287 | 90.9% | 92.6% | -2.8c | +0.2 / -5.7 |
+No band beats its price after fees; every band is negative in the newer half. Lower confidence: REJECTED (no 1-cent test). The live edge is the sizing by ladder width (big calm bets, small band bets, $1 comeback), not the price band.
