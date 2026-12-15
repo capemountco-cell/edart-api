@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { readFileSync } from "node:fs";
-import { hourlyFavConfig, stickyPick, type HourlyFav } from "./hourly";
+import { hourlyFavConfig, stickyPick, switchLate, type HourlyFav } from "./hourly";
 
 const cfg = { series: "KXBTCD", loCents: 90, hiCents: 95, retryUpCents: 1, stickyLine: true } as HourlyFav;
 const mk = (k: number, yb: string, ya: string) => ({ ticker: `KXBTCD-26DEC0622-T${k}`, close_time: "2026-12-07T03:00:00Z", open_time: "2026-12-07T02:00:00Z", strike_type: "greater", floor_strike: k, yes_bid_dollars: yb, yes_ask_dollars: ya }) as never;
@@ -61,9 +61,33 @@ describe("sticky line after an unfilled try (Dec 6 8 PM PT)", () => {
     expect(stickyPick(on, up, miss, 47000, Date.parse("2026-12-21T21:45:00Z"))).toBeNull();
     expect(stickyPick(on, up, miss, null, Date.parse("2026-12-15T22:46:00Z"))).toBeNull();
   });
+  test("ran up with no other line in range: buy the same line smaller (chase), up to maxCents only", () => {
+    const on = { ...cfg, strikeBand: 0.02, switchUp: { until: "2026-12-21T21:45:00Z", chase: { maxCents: 98, cents: 5000 } } } as HourlyFav;
+    const now = Date.parse("2026-12-15T22:46:00Z");
+    const miss = [{ ticker: "KXBTCD-26DEC0622-T47299.99", outcome_side: "no" }];
+    const p = stickyPick(on, [mk(47299.99, "0.03", "0.04"), mk(47199.99, "0.20", "0.21")], miss, 47000, now);
+    expect(p?.chased).toBe(true);
+    expect(p?.priceCents).toBe(97);
+    expect(p?.m.floor_strike).toBe(47299.99);
+    // Another line in range still wins over chasing.
+    expect(stickyPick(on, [mk(47299.99, "0.03", "0.04"), mk(47199.99, "0.07", "0.08")], miss, 47000, now)?.switched).toBe(true);
+    // Above maxCents (99%, or no YES bid): still no bet.
+    expect(stickyPick(on, [mk(47299.99, "0.01", "0.02"), mk(47199.99, "0.20", "0.21")], miss, 47000, now)).toBeNull();
+    // Fell below loCents: never chased.
+    expect(stickyPick(on, [mk(47299.99, "0.12", "0.13"), mk(47399.99, "0.07", "0.08")], miss, 47000, now)).toBeNull();
+  });
+  test("switchLate: past the window only while switchUp.minLeft allows", () => {
+    const on = { ...cfg, minLeft: 840, switchUp: { until: "2026-12-21T21:45:00Z", minLeft: 600 } } as HourlyFav;
+    const now = Date.parse("2026-12-15T22:48:00Z");
+    expect(switchLate(on, 720, now)).toBe(true);
+    expect(switchLate(on, 599, now)).toBe(false);
+    expect(switchLate(on, 850, now)).toBe(false);
+    expect(switchLate({ ...on, switchUp: { until: "2026-12-21T21:45:00Z" } } as HourlyFav, 720, now)).toBe(false);
+  });
   test("live rules carry the line-switch test until Dec 21; a bad value is refused", () => {
     const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
-    expect(hourlyFavConfig(raw.hourlyFav)?.switchUp).toEqual({ until: "2026-12-21T21:45:00Z" });
+    expect(hourlyFavConfig(raw.hourlyFav)?.switchUp).toEqual({ until: "2026-12-21T21:45:00Z", minLeft: 600, chase: { maxCents: 98, cents: 5000 } });
+    expect(hourlyFavConfig({ ...raw.hourlyFav, switchUp: { until: "2026-12-21T21:45:00Z", minLeft: 900 } })).toBeNull();
     expect(hourlyFavConfig({ ...raw.hourlyFav, switchUp: { until: "soon" } })).toBeNull();
   });
   test("bad stickyLine value is refused", () => {
