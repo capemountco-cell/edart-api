@@ -87,10 +87,10 @@ describe("one-off $6 bet (Dec 4 12:00 AM PT, the user: lift the cap for one bet)
     const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
     const cfg = hourlyFavConfig(raw.hourlyFav)!;
     // Dec 15 1:55 PM PT (the owner: "Can we raise this to $100", a Wild hour at $50).
-    expect(cfg.oneBet).toEqual({ close: "2026-12-15T23:00:00Z", cents: 10000 });
-    expect(oneBetCents(cfg, Date.parse("2026-12-15T23:00:00Z") / 1000)).toBe(10000);
-    expect(oneBetCents(cfg, Date.parse("2026-12-15T22:00:00Z") / 1000)).toBeNull();
-    expect(oneBetCents(cfg, Date.parse("2026-12-16T00:00:00Z") / 1000)).toBeNull();
+    expect(cfg.oneBet).toEqual({ close: "2026-12-16T00:00:00Z", cents: 10000 });
+    expect(oneBetCents(cfg, Date.parse("2026-12-16T00:00:00Z") / 1000)).toBe(10000);
+    expect(oneBetCents(cfg, Date.parse("2026-12-15T23:00:00Z") / 1000)).toBeNull();
+    expect(oneBetCents(cfg, Date.parse("2026-12-16T01:00:00Z") / 1000)).toBeNull();
   });
   test("bad one-off settings are refused", () => {
     expect(hourlyFavConfig({ ...base, oneBet: { close: "2026-12-04T09:00:00Z", cents: 15001 } })).toBeNull();
