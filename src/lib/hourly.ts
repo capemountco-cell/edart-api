@@ -303,7 +303,7 @@ export function pickFavourite(cfg: HourlyFav, ms: RawMarket[], spot: number, onl
 export function stickyPick(
   cfg: HourlyFav, ms: RawMarket[], missed: { ticker: string; outcome_side?: string; side?: string; created_time?: string }[],
   spot: number | null = null, nowMs = Date.now(),
-): { m: RawMarket; side: "yes" | "no"; priceCents: number; switched?: true } | null | undefined {
+): { m: RawMarket; side: "yes" | "no"; priceCents: number; switched?: true; chased?: true } | null | undefined {
   if (!cfg.stickyLine || missed.length === 0) return undefined;
   const first = [...missed].sort((a, b) => (a.created_time ?? "").localeCompare(b.created_time ?? ""))[0]!;
   const side = (first.outcome_side ?? first.side) === "no" ? "no" : "yes";
@@ -318,7 +318,13 @@ export function stickyPick(
     // Replay of Dec 11-15: 7 of 13 skipped hours had such a line at 90-92% a minute later and all 7 won; the one earlier
     // switch (Dec 6 6:45 PM, 47,200 NO at 93%) lost. Ends at switchUp.until, or sooner by hand after a switched loss.
     const alt = pickFavourite(cfg, ms.filter((x) => x.ticker !== m.ticker), spot, side);
-    return alt ? { ...alt, switched: true } : null;
+    if (alt) return { ...alt, switched: true };
+    // Dec 15 4 PM PT (the owner, after the 3:45 PM skip won: "All it has to do is bet less if it's truly unsure $100 could
+    // have been $50 and it would have been better then skipping"): no other line in range, so buy the same line anyway at
+    // up to chase.maxCents, at the smaller chase.cents bet, instead of skipping the hour.
+    const ch = cfg.switchUp?.chase;
+    if (ch && priceCents <= ch.maxCents) return { m, side, priceCents, chased: true };
+    return null;
   }
   if (priceCents === null || priceCents < cfg.loCents || priceCents > cfg.hiCents) return null;
   return { m, side, priceCents };
@@ -327,6 +333,15 @@ export function stickyPick(
 /** The line-switch test (cfg.switchUp) is on until its end time. */
 export function switchUpOn(cfg: HourlyFav, nowMs: number): boolean {
   return !!cfg.switchUp && nowMs < Date.parse(cfg.switchUp.until);
+}
+
+/** Past the normal buy window (under cfg.minLeft seconds left), the line-switch may still buy until switchUp.minLeft
+ * seconds are left. Dec 15 3:55 PM PT (the owner, after the 3:45 PM skip: "have it stop doing this"): the 44,599.99 NO
+ * line ran past 95% within seconds and the next line down only reached 94% at 3:48, two minutes after the window closed;
+ * it won. Only a switched pick (first line ran UP past hiCents) buys late; nothing else does. */
+export function switchLate(cfg: HourlyFav, left: number, nowMs: number): boolean {
+  const ml = cfg.switchUp?.minLeft;
+  return ml !== undefined && switchUpOn(cfg, nowMs) && left < cfg.minLeft && left >= ml;
 }
 
 /** The strike where the YES mid-price ladder (sorted by strike, mids falling) crosses `lvl` (0-100), interpolated. */
@@ -764,7 +779,8 @@ export async function hourlyFavStep(
   const closeSec = Math.ceil(nowMs / 3_600_000) * 3600;
   if (closeSec * 1000 > Date.parse(cfg.until) + 60_000) return null; // only markets closing by `until`
   const left = closeSec - nowMs / 1000;
-  if (left < cfg.minLeft || left > cfg.maxLeft) return null;
+  const late = switchLate(cfg, left, nowMs);
+  if ((left < cfg.minLeft && !late) || left > cfg.maxLeft) return null;
   // At most one trade an hour. Kalshi records a NO buy as action "sell" (outcome_side "no"), so the old check on
   // action === "buy" never matched and a second copy bought again in the next 15-second id bucket (Nov 30 6:45 PM:
   // 2.29 + 2.06 contracts). Now: any fill on the series this hour at the favourite's price, whatever its action, or
@@ -790,12 +806,15 @@ export async function hourlyFavStep(
   const missedOrders = (orders.orders ?? []).filter((o) => isHourlyFavFill(cfg, o) && Number(o.fill_count_fp ?? 0) === 0 && o.status !== "resting");
   const missed = missedOrders.length > 0;
   const sticky = stickyPick(cfg, ms, missedOrders, spot, nowMs);
+  // Past the normal window only a switched line buys (switchLate); otherwise stay quiet, the hour's verdict is already logged.
+  if (late && !(sticky && sticky.switched)) return null;
   if (sticky === null) return { verdict: `hourly favourite: STICKY: first line moved out of range after an unfilled try; no switch to another line this hour${switchUpOn(cfg, nowMs) ? " (it fell, or no other line at " + cfg.loCents + "-" + cfg.hiCents + "%)" : ""}` };
   const pick = sticky ?? pickFavourite(cfg, ms, spot);
   if (!pick) return { verdict: `hourly favourite: no strike within ${(cfg.strikeBand * 100).toFixed(0)}% with a side at ${cfg.loCents}-${cfg.hiCents}% (${ms.length} strikes)` };
   // Dec 13 PM PT (the owner, after both of the day's losses were bought at 96c): the retry never pays above hiCents. Over 9
   // days the 96c fills won 8 of 10 (-$44.71) while 94-95c won 48 of 48; an unfilled 95c order is skipped instead.
-  const price = Math.min(Math.ceil(pick.priceCents) + (missed && cfg.retryUpCents ? cfg.retryUpCents : 0), cfg.hiCents);
+  const price = sticky?.chased ? Math.min(Math.ceil(pick.priceCents), cfg.switchUp!.chase!.maxCents)
+    : Math.min(Math.ceil(pick.priceCents) + (missed && cfg.retryUpCents ? cfg.retryUpCents : 0), cfg.hiCents);
   const level = hourlyFavLevel(cfg, ctx.trades);
   // The user (Nov 30 6:50 PM: "I said bet low"): an optional hard cap per trade on top of the level.
   let betCents = Math.min(Math.floor(ctx.balanceCents * cfg.ladder[level - 1]!), hourlyFavCap(cfg, nowMs, ctx.trades));
@@ -951,6 +970,11 @@ export async function hourlyFavStep(
     betCents = Math.min(one, Math.floor(ctx.balanceCents));
     mood += ", one-off bet";
   }
+  // A chased line (priced above hiCents after the first try missed) bets the smaller switchUp.chase.cents, never more.
+  if (sticky?.chased) {
+    betCents = Math.min(betCents, cfg.switchUp!.chase!.cents, Math.floor(ctx.balanceCents));
+    mood += `, ran-up line: smaller ${Math.round(betCents) / 100} dollar bet instead of skipping`;
+  }
   // Dec 11 (the owner: "Yes"): fair value and the live price right before the buy (cfg.preBuy; watch mode only logs them).
   let small = false;
   if (cfg.preBuy) {
@@ -985,7 +1009,7 @@ export async function hourlyFavStep(
   // Each unfilled try on this line moves the next one to a fresh order id (see buyOrderId), so a retry in the same 15 seconds goes out.
   const attempt = missedOrders.filter((o) => o.ticker === pick.m.ticker).length;
   const placed = await place(creds, order, "hfav", attempt);
-  return { verdict: `hourly favourite: BUY ${pick.side.toUpperCase()} (${pick.side === "yes" ? "above" : "below"} ${pick.m.floor_strike}) ${pick.m.ticker} at ${price}%${missed && cfg.retryUpCents ? ` (retry +${cfg.retryUpCents})` : ""}${sticky?.switched ? " (line-switch test: first line ran up, switched)" : sticky ? " (sticky: same line)" : ""}, ${count} contracts${momentum} (Level ${level}${mood}), holding to the close`, order, filled: placed.filled };
+  return { verdict: `hourly favourite: BUY ${pick.side.toUpperCase()} (${pick.side === "yes" ? "above" : "below"} ${pick.m.floor_strike}) ${pick.m.ticker} at ${price}%${missed && cfg.retryUpCents ? ` (retry +${cfg.retryUpCents})` : ""}${sticky?.switched ? " (line-switch test: first line ran up, switched)" : sticky?.chased ? " (ran up past " + cfg.hiCents + "%: smaller bet instead of skipping)" : sticky ? " (sticky: same line)" : ""}, ${count} contracts${momentum} (Level ${level}${mood}), holding to the close`, order, filled: placed.filled };
 }
 
 /** The timings the near-close favourite buys at: cfg.windows when set, else its single minLeft-maxLeft window. */
