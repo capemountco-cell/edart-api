@@ -7,8 +7,8 @@ const watch = { mode: "watch" as const, maxDropCents: 2, minEdgeCents: 3, smallC
 const act = { ...watch, mode: "act" as const };
 
 describe("pre-buy checks: fair value and the live price (Dec 11, the owner: \"Yes\")", () => {
-  it("is on in the live rules, acting since Dec 14 (a review of Dec 11-14 bets)", () => {
-    expect(hourlyFavConfig(raw.hourlyFav)?.preBuy).toEqual(act);
+  it("is on in the live rules, acting since Dec 14; shrinks only at 8+ points under since Dec 15 (the owner)", () => {
+    expect(hourlyFavConfig(raw.hourlyFav)?.preBuy).toEqual({ ...act, minEdgeCents: 8 });
     expect(hourlyFavConfig({ ...raw.hourlyFav, preBuy: { ...watch, mode: "on" } })).toBeNull();
     expect(hourlyFavConfig({ ...raw.hourlyFav, preBuy: { ...watch, maxDropCents: 0 } })).toBeNull();
   });
