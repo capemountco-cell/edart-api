@@ -862,7 +862,13 @@ shard back up to $1 from the crypto shard when it falls under 50c). Tests added.
   fair-value check (fair value 3+ points under the price) flagged 21, 3 lost, net -$144.17 (at $1 each about -$0.66). Now a
   fall of 2c+ skips the try and a weak fair value bets $1. Small samples; review again after a week.
 
-## 2026-12-15 05:40 UTC (Dec 14 9:40 PM PT): $100 on every hour until the deposit
+## 2026-12-15 05:50 UTC (Dec 14 9:50 PM PT): $100 Choppy and Still, $50 the rest, until the deposit
+Changed before going live from the entry below: the owner asked "What do you think" and chose "Go with your version" (live
+record since Dec 9: Choppy 35/36, Still 4/4 above the 92-95% price; Mild 28/30, Sweet spot 21/23, Wild 8/10 at or below it).
+Under $400 cash: Choppy and Still $100, Mild, Sweet spot and Wild $50, even right after a loss. $50 bets are under the
+$99 sell-at-70% line.
+
+## 2026-12-15 05:40 UTC (Dec 14 9:40 PM PT): $100 on every hour until the deposit (superseded before release)
 The owner: "let's bet the $100 right now to scale the account", then chose "$100 on every hour now" after being told one
 outright $100 loss would trip the safety stop. Under $400 cash, every hour type bets a flat $100 (capped at the cash), even
 right after a loss, until LIVE_TEST.until. From $400 the Dec 11 live-test sizes apply. Sell-at-70% covers every $99+ bet;

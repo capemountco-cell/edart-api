@@ -660,7 +660,7 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(Analytics.liveTestCents(lt, kind: .band, widthPct: 0.9, comeback: false, balanceCents: 50_000, now: now), 35_000)
         XCTAssertNil(Analytics.liveTestCents(lt, kind: .band, widthPct: 1.1, comeback: false, balanceCents: 50_000, now: now))
         XCTAssertNil(Analytics.liveTestCents(lt, kind: .other, widthPct: 1.5, comeback: true, balanceCents: 50_000, now: now))
-        XCTAssertEqual(Analytics.liveTestCents(lt, kind: .calmBest, widthPct: 0.45, comeback: false, balanceCents: 39_999, now: now), 10_000)
+        XCTAssertEqual(Analytics.liveTestCents(lt, kind: .calmBest, widthPct: 0.45, comeback: false, balanceCents: 39_999, now: now), 5_000)
         XCTAssertEqual(Analytics.liveTestCents(lt, kind: .band, widthPct: 1.1, comeback: true, balanceCents: 13_000, now: now), 10_000)
         XCTAssertEqual(Analytics.liveTestCents(lt, kind: .other, widthPct: nil, comeback: true, balanceCents: 3_000, now: now), 3_000)
         XCTAssertNil(Analytics.liveTestCents(lt, kind: .calmBest, widthPct: 0.45, comeback: false, balanceCents: 50_000, now: d("2026-12-22T00:00:00Z")))
