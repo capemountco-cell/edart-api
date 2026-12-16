@@ -531,3 +531,24 @@ Shipped (owner request): untilLoss.jumpyChase { minMovePct 0.5, maxCents 1000 } 
 - Next-bet win rate by wins in a row before it: 0-3 95.4% (n=130), 4-7 90.6% (n=96), 8-11 94.7% (n=75), 12+ 95.0% (n=298). Calm-only: 100 / 98.4 / 92.1 / 97.2%. No streak effect; hour type is the signal.
 - Sizing sims (31 days): calm $50 / else $1 +$534 (+$16.7/day, worst day -$50); live (calm $50, band $25, other $1) +$516; owner's streak plan ($1 wins 1-4, $75 wins 5-8, $5 after) -$239 (worst day -$125); same plan calm-only +$230; flat $50 +$134.
 Not shipped (sizing is the owner's call). Told the owner; suggested band back to $1 and any extra size on calm hours. Design: Insights cards (hour mix, streaks, next-win predictors, plans).
+
+## 2026-12-13 ~2:20 AM PT: slice-scan flag "side up" on the money-maker (7 days)
+slice_scan.py 7 (143 KXBTCD bets): up 50 bets, 46 won (92%), -$216.36; down 93 bets, 86 won (92%), +$400.40.
+Same win rate on both sides; the dollar gap is one bet: the Dec 12 8:45 AM Sweet spot loss ($340.96, already handled by
+the owner's balance-share rules, rules-log Dec 12 ~9:55 AM). Without it up is +$124.60. Matches the Dec 4 31-day replay
+(no side edge). Other losses this week: 10, all $0.98-$23.85; Dec 13 12:45 AM up at 96c is the sticky retry (95 + 1).
+micro_tally.py 24: no live micro tests. Decision: no change, no new loss pattern.
+
+## 2026-12-13 ~6:15 PM PT: money-maker bets bought at 96% (the sticky retry, hiCents 95 + retryUpCents 1)
+Live KXBTCD bets since Nov 30 (activity historyDays=30), per $1 after fees: bought 85-90% 31 bets, 27 won, +7.4c;
+90-95% 229 bets, 216 won, +1.5c; 96% 11 bets, 9 won, -5.9c. Both losses were today (12:45 AM -$18.69, 5:45 PM -$52.29),
+both "up". At 96% break-even needs about 96.4% wins; 2 losses in 11 has about a 7% chance if the true rate is 96%.
+Weak evidence (small n), but the payoff is thin by design: a win pays ~4c per $1, a loss costs $1.
+Suggestion for the owner (not shipped, this session can't push): retryUpCents 1 -> 0 (retries stay at 95% max).
+
+## 2026-12-14 ~10:15 AM PT: money-maker up vs down, live 30 days (after the 9:45 AM up loss, -$24.62)
+Live KXBTCD bets bought 85%+ since Nov 30: up 100 bets, 91 won (91.0%) at 92.1% avg price, -6.9c per $1; down 182, 171
+won (94.0%) at 92.3%, +6.6c. Halves by time: up 91.5% / 90.6% (price 92.1% both), down 92.6% / 95.5%.
+Up runs about 1 point under its price in both halves, but the up-vs-down win-rate gap is z about 0.9 (not significant);
+the per-$1 gap is mostly bet size (big losses landed on up bets). The 31-day replay (599 hours, Dec 4/6) found no side
+edge. Decision: no change, keep watching; revisit at 200 live up bets.

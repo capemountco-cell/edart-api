@@ -517,7 +517,7 @@ export function hourlyFavConfig(raw: unknown): HourlyFav | null {
 export function validPreBuy(p: unknown): p is PreBuy {
   const num = (x: unknown, lo: number, hi: number) => typeof x === "number" && Number.isFinite(x) && x >= lo && x <= hi;
   const x = p as Partial<PreBuy> | null;
-  return !!x && typeof x === "object" && (x.mode === "watch" || x.mode === "act") && num(x.maxDropCents, 1, 20) && num(x.minEdgeCents, 0, 50) && num(x.smallCents, 1, 1000);
+  return !!x && typeof x === "object" && (x.mode === "watch" || x.mode === "act") && num(x.maxDropCents, 1, 20) && num(x.minEdgeCents, 0, 50) && num(x.smallCents, 1, 5000);
 }
 
 /** Near-close favourite trial (the user, Nov 30 9:20 AM PT: "Gold, oil and silver should also be tied to a live test right
