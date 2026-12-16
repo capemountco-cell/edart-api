@@ -2,6 +2,9 @@ import XCTest
 @testable import Monemetrics
 
 final class AnalyticsTests: XCTestCase {
+    // Most tests here check the older sizing; the always-on split is tested on its own.
+    override func setUp() { super.setUp(); Analytics.alwaysLiveTest = nil }
+    override func tearDown() { Analytics.alwaysLiveTest = Rules.LiveTest(until: .distantFuture, minCashCents: 30_000); super.tearDown() }
     private func d(_ s: String) -> Date { FeedDecoding.parseDate(s)! }
 
     private func trade(_ opened: String, _ profit: Double, ticker: String = "KXBTCD-26DEC0616-T46999.99", price: Double = 92, closed: String? = nil) -> Trade {
@@ -659,25 +662,34 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertFalse(d.isSoldEarly)
     }
 
-    func testLiveTestUsesTheDec11SizesFromFourHundredDollars() {
-        let now = d("2026-12-15T10:45:00Z"), lt = Rules.LiveTest(until: d("2026-12-21T21:45:00Z"), minCashCents: 40_000)
-        XCTAssertEqual(Analytics.liveTestCents(lt, kind: .calmBest, widthPct: 0.45, comeback: true, balanceCents: 50_000, now: now), 35_000)
-        XCTAssertEqual(Analytics.liveTestCents(lt, kind: .calm, widthPct: 0.3, comeback: false, balanceCents: 50_000, now: now), 35_000)
-        XCTAssertEqual(Analytics.liveTestCents(lt, kind: .nearCalm, widthPct: 0.6, comeback: false, balanceCents: 50_000, now: now), 25_000)
-        XCTAssertEqual(Analytics.liveTestCents(lt, kind: .band, widthPct: 0.9, comeback: false, balanceCents: 50_000, now: now), 35_000)
-        XCTAssertNil(Analytics.liveTestCents(lt, kind: .band, widthPct: 1.1, comeback: false, balanceCents: 50_000, now: now))
-        XCTAssertNil(Analytics.liveTestCents(lt, kind: .other, widthPct: 1.5, comeback: true, balanceCents: 50_000, now: now))
-        XCTAssertEqual(Analytics.liveTestCents(lt, kind: .calmBest, widthPct: 0.45, comeback: false, balanceCents: 39_999, now: now, priceCents: 94), 2_500)
-        XCTAssertEqual(Analytics.liveTestCents(lt, kind: .band, widthPct: 1.1, comeback: true, balanceCents: 13_000, now: now, priceCents: 93), 10_000)
-        XCTAssertEqual(Analytics.liveTestCents(lt, kind: .other, widthPct: nil, comeback: true, balanceCents: 3_000, now: now), 100)
-        XCTAssertEqual(Analytics.liveTestCents(lt, kind: .band, widthPct: 0.75, comeback: false, balanceCents: 13_000, now: now, priceCents: 95), 2_500)
-        XCTAssertEqual(Analytics.liveTestCents(lt, kind: .nearCalm, widthPct: 0.66, comeback: false, balanceCents: 13_000, now: now), 2_500)
-        XCTAssertEqual(Analytics.liveTestCents(lt, kind: .other, widthPct: 1.6, comeback: false, balanceCents: 13_000, now: now), 2_500)
-        XCTAssertNil(Analytics.liveTestCents(lt, kind: .calmBest, widthPct: 0.45, comeback: false, balanceCents: 50_000, now: d("2026-12-22T00:00:00Z")))
+    func testLiveTestBetsBigOnlyOnTheStrongPartOfEachHourType() {
+        let now = d("2026-12-16T08:45:00Z"), lt = Rules.LiveTest(until: d("2026-12-21T21:45:00Z"), minCashCents: 40_000)
+        func c(_ k: Analytics.HourKind, _ w: Double?, _ b: Double, _ p: Double? = nil) -> Double? {
+            Analytics.liveTestCents(lt, kind: k, widthPct: w, comeback: false, balanceCents: b, now: now, priceCents: p)
+        }
+        XCTAssertEqual(c(.calm, 0.3, 13_000, 95), 10_000)
+        XCTAssertEqual(c(.calmBest, 0.45, 13_000, 92), 10_000)
+        XCTAssertEqual(c(.calmBest, 0.45, 29_999, 94), 2_500)
+        XCTAssertEqual(c(.nearCalm, 0.6, 13_000, 92), 10_000)
+        XCTAssertEqual(c(.nearCalm, 0.6, 13_000, 94), 2_500)
+        XCTAssertEqual(c(.nearCalm, 0.66, 13_000), 2_500)
+        XCTAssertEqual(c(.band, 0.9, 13_000, 93), 10_000)
+        XCTAssertEqual(c(.band, 0.75, 13_000, 95), 2_500)
+        XCTAssertEqual(c(.other, 1.6, 13_000, 95), 10_000)
+        XCTAssertEqual(c(.other, 1.3, 13_000, 94), 2_500)
+        XCTAssertEqual(c(.other, 1.3, 13_000, 91), 10_000)
+        XCTAssertEqual(c(.band, 0.9, 2_000, 93), 2_000)
+        // From $300 cash: $300 / $150.
+        XCTAssertEqual(c(.calm, 0.3, 30_000, 95), 30_000)
+        XCTAssertEqual(c(.band, 0.75, 50_000, 95), 15_000)
+        XCTAssertEqual(Analytics.liveTestCents(lt, kind: .calmBest, widthPct: 0.45, comeback: false, balanceCents: 50_000, now: d("2027-01-22T00:00:00Z"), priceCents: 91), 30_000)
+        Analytics.alwaysLiveTest = Rules.LiveTest(until: .distantFuture, minCashCents: 30_000)
+        var noTest = rules; noTest.liveTest = nil
+        XCTAssertEqual(Analytics.betCents(for: .band, rules: noTest, balanceCents: 13_300, now: now), 10_000)
         // The Hour types list shows the same sizes (Dec 15: Choppy read $19.96 while the forecast said $100).
         var r = rules; r.liveTest = lt
         XCTAssertEqual(Analytics.betCents(for: .band, rules: r, balanceCents: 13_300, now: now), 10_000)
-        XCTAssertEqual(Analytics.betCents(for: .other, rules: r, balanceCents: 13_300, now: now), 100)
-        XCTAssertEqual(Analytics.betCents(for: .calmBest, rules: r, balanceCents: 50_000, now: now), 35_000)
+        XCTAssertEqual(Analytics.betCents(for: .other, rules: r, balanceCents: 13_300, now: now), 10_000)
+        XCTAssertEqual(Analytics.betCents(for: .calmBest, rules: r, balanceCents: 50_000, now: now), 30_000)
     }
 }

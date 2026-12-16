@@ -29,7 +29,7 @@ struct MomentumSection: View {
             .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.hairline, lineWidth: 1))
             .accessibilityElement(children: .combine)
 
-            Text("When Bitcoin is already moving away from the line, more than 0.2% in the 5 minutes before the bet, the hour bets $100 this week (it was an extra $1 before Dec 15). An hour sized at $25 or $1 stays there, and every bet is held to the close. Not after a big jump our way last hour. Before the test, \(Analytics.momentumReplay.wins) of \(Analytics.momentumReplay.bets) of those hours won.")
+            Text("When Bitcoin is already moving away from the line, more than 0.2% in the 5 minutes before the bet, the hour bets $100 this week (it was an extra $1 before Dec 15). An hour sized at $25 stays there, and every bet is held to the close. Not after a big jump our way last hour. Before the test, \(Analytics.momentumReplay.wins) of \(Analytics.momentumReplay.bets) of those hours won.")
                 .font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 12)
