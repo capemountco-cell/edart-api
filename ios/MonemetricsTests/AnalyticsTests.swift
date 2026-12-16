@@ -221,6 +221,11 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(WhenStrip.betLine(kinds: [.other, .band], rules: r, balanceCents: nil),
                        "If Wild, the bot bets $150. If Choppy, $1 to $300, set by how wide the hour is.")
         XCTAssertEqual(WhenStrip.betLine(kinds: [.other, .none], rules: r, balanceCents: nil), "If Wild, the bot bets $150. If it skips, no bet.")
+        // Dec 16: with the cash known, the strong/weak sizes (no $1).
+        XCTAssertEqual(WhenStrip.betLine(kinds: [.band, .calm, .none], rules: r, balanceCents: 12_000),
+                       "If Choppy, the bot bets $25 or $100, set by how wide the hour is and its price. If Still, $100. If it skips, no bet.")
+        XCTAssertEqual(WhenStrip.betLine(kinds: [.other], rules: r, balanceCents: 40_000),
+                       "If Wild, the bot bets $150 or $300, set by how wide the hour is and its price.")
         let now = d("2026-12-10T15:26:00Z")
         XCTAssertEqual(WhenStrip.countdown(to: d("2026-12-10T16:00:00Z"), now: now), "in 34 min")
         XCTAssertEqual(WhenStrip.countdown(to: d("2026-12-10T16:31:00Z"), now: now), "in 1 h 5 min")
