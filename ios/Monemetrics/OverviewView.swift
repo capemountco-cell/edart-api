@@ -248,7 +248,7 @@ struct OverviewView: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityHint(adv?.reason ?? "")
             }
-            Text("Today is since midnight, after fees. Changes can't go live from :44 to :47.")
+            Text("Today is since midnight, after fees. Changes can't go live from :44 to :47. App \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?").")
                 .font(.caption2).foregroundStyle(Theme.muted).padding(.horizontal, 10).padding(.top, 4)
         }
         .padding(.horizontal, 6).padding(.vertical, 10)
