@@ -101,14 +101,16 @@ export const MOMENTUM_TEST = { minMovePct: 0.2, cents: 100, bigCents: 10_000, bi
  * (against the side) in the 5 minutes before the buy, bet at most `cents`. Replay of 190 bets Dec 6-16: those hours won 14 of
  * 18 (78%) at 90-95% prices, -$153.
  */
-export const JUMP_AGAINST = { minMovePct: 0.25, cents: 2500 } as const;
+export const JUMP_AGAINST = { minMovePct: 0.25, cents: 2500, smallCashCents: 10_000, smallShare: 0.04 } as const;
 
 /** The capped bet when Bitcoin jumped toward the line in the last 5 minutes, or null. `move5` is the 5-minute log move. */
 export function jumpAgainstCapCents(side: "yes" | "no", move5: number | null, betCents: number, balanceCents: number): number | null {
   if (move5 === null || !Number.isFinite(move5)) return null;
   const against = (side === "yes" ? -move5 : move5) * 100;
-  if (against < JUMP_AGAINST.minMovePct || betCents <= JUMP_AGAINST.cents) return null;
-  return Math.min(JUMP_AGAINST.cents, Math.floor(balanceCents));
+  // Dec 16 (the owner: "it should be a % of the balance if the account is below $100"): under $100 cash, 4% of it (about $1 at $25).
+  const cap = balanceCents < JUMP_AGAINST.smallCashCents ? Math.max(1, Math.floor(balanceCents * JUMP_AGAINST.smallShare)) : JUMP_AGAINST.cents;
+  if (against < JUMP_AGAINST.minMovePct || betCents <= cap) return null;
+  return Math.min(cap, Math.floor(balanceCents));
 }
 
 /**
