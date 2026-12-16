@@ -883,6 +883,13 @@ extension Analytics {
     /// Tests of the older sizing set this to nil.
     static var alwaysLiveTest: Rules.LiveTest? = Rules.LiveTest(until: .distantFuture, minCashCents: 30_000)
 
+    /// The two sizes at this cash (src/lib/hourly.ts LIVE_TEST): the strong part's and the weak part's.
+    static func liveTestSizes(balanceCents b: Double) -> (full: Double, part: Double) {
+        let big = b >= 30_000
+        let cap = { (c: Double) in min(c, 35_000, b.rounded(.down)) }
+        return (cap(big ? 30_000 : 10_000), cap(big ? 15_000 : 2_500))
+    }
+
     static func liveTestCents(_ lt: Rules.LiveTest, kind: HourKind, widthPct: Double?, comeback: Bool, balanceCents: Double, now: Date = Date(), priceCents: Double? = nil) -> Double? {
         // Dec 15 (the owner: "no keep this indefinite"): no end date, whatever the server's `until` says.
         _ = lt; _ = now

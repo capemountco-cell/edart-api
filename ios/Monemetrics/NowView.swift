@@ -343,9 +343,7 @@ extension Analytics.HourKind {
             return "\(Format.pct2(n.minWidthPct))–\(Format.pct2(n.maxWidthPct))"
         case .band:
             guard let b = r?.jumpyBand else { return "" }
-            let low = b.low.map { " (\(Format.stake($0.cents)) under \(Format.pct2($0.maxWidthPct)))" } ?? ""
-            let wide = b.wide.map { " (\(Format.stake($0.cents)) from \(Format.pct2($0.minWidthPct)))" } ?? ""
-            return "\(Format.pct2(b.minWidthPct))–\(Format.pct2(b.maxWidthPct))\(low)\(wide)"
+            return "\(Format.pct2(b.minWidthPct))–\(Format.pct2(b.maxWidthPct))"
         case .other: return "\(Format.pct2(r?.jumpyBand?.maxWidthPct ?? 1.2)) and up"
         case .none: return ""
         }
@@ -909,6 +907,12 @@ struct WhenStrip: View {
 
     /// What each type bets: "$150", or Choppy's range "$1 to $300, set by how wide the hour is".
     static func betPhrase(_ k: Analytics.HourKind, rules: Rules, balanceCents: Double?, withLow: Bool = true) -> String? {
+        // Dec 16 (the owner: "I thought it didn't bet $1 anymore and $18?"): the old Choppy range ($1 to $18.51) came from
+        // rules the strong/weak sizes replaced. Every type but Still bets its strong or weak size; Still always the strong one.
+        if k != .none, let b = balanceCents {
+            let s = Analytics.liveTestSizes(balanceCents: b)
+            return k == .calm ? Format.stake(s.full) : "\(Format.stake(s.part)) or \(Format.stake(s.full)), set by how wide the hour is and its price"
+        }
         if k == .band, let jb = rules.jumpyBand {
             let v = [jb.cents, withLow ? jb.low?.cents : nil, jb.wide?.cents].compactMap { $0 }
                 .map { Analytics.shareCapped($0, kind: .band, rules: rules, balanceCents: balanceCents) }
@@ -925,7 +929,7 @@ struct WhenStrip: View {
             if m.kind == .none { parts.append("If it skips, no bet."); continue }
             let p: String?
             if m.label == Row.lowLabel {
-                p = rules.jumpyBand?.low.map { Format.stake($0.cents) }
+                p = balanceCents.map { Format.stake(Analytics.liveTestSizes(balanceCents: $0).part) } ?? rules.jumpyBand?.low.map { Format.stake($0.cents) }
             } else {
                 p = betPhrase(m.kind, rules: rules, balanceCents: balanceCents, withLow: !hasLow)
             }
