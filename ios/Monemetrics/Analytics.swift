@@ -881,8 +881,12 @@ extension Analytics {
 extension Analytics {
     static func liveTestCents(_ lt: Rules.LiveTest, kind: HourKind, widthPct: Double?, comeback: Bool, balanceCents: Double, now: Date = Date()) -> Double? {
         guard now < lt.until else { return nil }
-        // Under $400 cash every hour type bets $100, even after a loss (Dec 15, the owner: "All $50 bets should be $100").
-        if balanceCents < lt.minCashCents { return min(10_000, balanceCents.rounded(.down)) }
+        // Under $400 cash: $100 on Still, Sweet spot and Mild, even after a loss (Dec 15, the owner: "All $50 bets should be
+        // $100"); Choppy $25 and Wild $1 (Dec 15 6:20 PM PT, the owner: "Keeping losses small is key so yes").
+        if balanceCents < lt.minCashCents {
+            let c: Double = kind == .band ? 2_500 : kind == .other ? 100 : 10_000
+            return min(c, balanceCents.rounded(.down))
+        }
         guard let w = widthPct else { return nil }
         let c: Double?
         switch kind {
