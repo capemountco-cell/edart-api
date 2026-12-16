@@ -510,6 +510,12 @@ final class AnalyticsTests: XCTestCase {
 
     /// Dec 9 PM PT: raise advice follows the math the bot uses: best calm raises automatically, plain calm only on a tap,
     /// near-calm, band and other jumpy never (whatever this week's live record says).
+    func testWidthIsCutNotRounded() {
+        XCTAssertEqual(Format.width(0.797), "0.79%")
+        XCTAssertEqual(Format.width(0.8), "0.80%")
+        XCTAssertEqual(Format.width(0.93), "0.93%")
+    }
+
     func testRaiseAdviceFollowsTheMath() {
         var r = rules
         r.calmRaise = Rules.CalmRaise(minWidthPct: 0.4, maxWidthPct: 0.55, wins: 197, bets: 201, liveWins: 0, liveBets: 0,

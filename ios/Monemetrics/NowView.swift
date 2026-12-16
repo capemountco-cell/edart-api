@@ -205,7 +205,7 @@ struct NowView: View {
         var out: [JourneyStep] = []
         if let w = c?.forecastWidthPct {
             out.append(JourneyStep(when: "\(Format.time(p.closeTime.addingTimeInterval(-30 * 60))) · forecast", kind: Analytics.hourKind(widthPct: w, rules: f.rules),
-                                   note: "\(Format.pct2(w)) wide", tag: "Forecast", style: .plain))
+                                   note: "\(Format.width(w)) wide", tag: "Forecast", style: .plain))
         }
         let bw = c?.betWidthPct
         var bk = Analytics.hourKind(widthPct: bw, rules: f.rules)
@@ -422,7 +422,7 @@ struct ThisHourSection: View {
                     KindDot(kind: k)
                     Text("\(k.name) right now").font(.body.weight(.semibold)).foregroundStyle(Theme.text)
                     Spacer()
-                    if let w = snap.widthPct { Text("\(Format.pct2(w)) wide").font(.subheadline).foregroundStyle(Theme.muted) }
+                    if let w = snap.widthPct { Text("\(Format.width(w)) wide").font(.subheadline).foregroundStyle(Theme.muted) }
                 }
                 .padding(.horizontal, 14).frame(minHeight: 48)
                 .background(Theme.raised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))

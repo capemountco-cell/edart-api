@@ -198,7 +198,7 @@ enum BetPhase {
 
     func detail(_ s: BetSnapshot) -> String {
         switch self {
-        case .deciding: return s.raiseTapped ? "Raise set · " + s.kind : s.kind
+        case .deciding: return (s.raiseTapped ? "Raise set · " : "") + s.kind + (s.widthPct.map { " " + Format.width($0) } ?? "")
         case .inPlay, .settled:
             let tag = s.isOneTap ? "Raised by tap · " : (s.placed?.raiseBy == "auto" ? "Auto raise · " : "")
             return tag + (s.placedText ?? "")
