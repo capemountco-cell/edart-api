@@ -19,6 +19,10 @@ jobs:
     defaults:
       run:
         working-directory: ios
+    # Dec 16 (the owner: "start marking the ipa with version numbers this always just says \"1.0\""): every build is
+    # 1.<run number>, shown on the phone and in the app, and the download is named after it.
+    env:
+      APP_VERSION: "1.${{ github.run_number }}"
     steps:
       - uses: actions/checkout@v4
 
@@ -46,18 +50,20 @@ jobs:
           set -o pipefail
           xcodebuild build -project Monemetrics.xcodeproj -scheme Monemetrics -configuration Release \
             -sdk iphoneos -destination "generic/platform=iOS" -derivedDataPath build/release \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" | tee release.log | grep -E "error:|\*\* BUILD" || true
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            MARKETING_VERSION="$APP_VERSION" CURRENT_PROJECT_VERSION="${{ github.run_number }}" | tee release.log | grep -E "error:|\*\* BUILD" || true
           grep -q "\*\* BUILD SUCCEEDED \*\*" release.log
           rm -rf Payload && mkdir Payload
           cp -R build/release/Build/Products/Release-iphoneos/Monemetrics.app Payload/
-          zip -qry Monemetrics.ipa Payload
-          ls -la Monemetrics.ipa
+          zip -qry "Monemetrics-$APP_VERSION.ipa" Payload
+          ls -la "Monemetrics-$APP_VERSION.ipa"
+          echo "Version $APP_VERSION" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload .ipa
         uses: actions/upload-artifact@v4
         with:
-          name: Monemetrics-ipa
-          path: ios/Monemetrics.ipa
+          name: Monemetrics-${{ env.APP_VERSION }}-ipa
+          path: ios/Monemetrics-${{ env.APP_VERSION }}.ipa
           if-no-files-found: error
 
       - name: Upload logs on failure
