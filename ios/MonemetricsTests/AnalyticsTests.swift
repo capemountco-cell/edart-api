@@ -3,8 +3,9 @@ import XCTest
 
 final class AnalyticsTests: XCTestCase {
     // Most tests here check the older sizing; the always-on split is tested on its own.
-    override func setUp() { super.setUp(); Analytics.alwaysLiveTest = nil }
-    override func tearDown() { Analytics.alwaysLiveTest = Rules.LiveTest(until: .distantFuture, minCashCents: 30_000); super.tearDown() }
+    override func setUp() { super.setUp(); Analytics.alwaysLiveTest = nil
+        Analytics.shareCap = false }
+    override func tearDown() { Analytics.alwaysLiveTest = Rules.LiveTest(until: .distantFuture, minCashCents: 30_000); Analytics.shareCap = true; super.tearDown() }
     private func d(_ s: String) -> Date { FeedDecoding.parseDate(s)! }
 
     private func trade(_ opened: String, _ profit: Double, ticker: String = "KXBTCD-26DEC0616-T46999.99", price: Double = 92, closed: String? = nil) -> Trade {
@@ -687,6 +688,18 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(r.wouldHaveWon, 1)
         XCTAssertTrue(a.isSoldEarly)
         XCTAssertFalse(d.isSoldEarly)
+    }
+
+    /// Dec 16 (the owner: "Add this when the balance is past $100"): from $100 cash, at most 20% / 5% of it.
+    func testSharesOfTheCashFrom100() {
+        Analytics.shareCap = true
+        defer { Analytics.shareCap = false }
+        XCTAssertEqual(Analytics.liveTestSizes(balanceCents: 2_776).full, 2_776)
+        XCTAssertEqual(Analytics.liveTestSizes(balanceCents: 9_000).part, 2_500)
+        XCTAssertEqual(Analytics.liveTestSizes(balanceCents: 10_000).full, 2_000)
+        XCTAssertEqual(Analytics.liveTestSizes(balanceCents: 10_000).part, 500)
+        XCTAssertEqual(Analytics.liveTestSizes(balanceCents: 50_000).full, 10_000)
+        XCTAssertEqual(Analytics.liveTestSizes(balanceCents: 50_000).part, 2_500)
     }
 
     func testLiveTestBetsBigOnlyOnTheStrongPartOfEachHourType() {

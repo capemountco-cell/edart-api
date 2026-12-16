@@ -25,9 +25,9 @@ struct NowView: View {
                 } else {
                     if let w = model.botWarning {
                         BotQuietBar(text: w).padding(.horizontal, 16).padding(.top, 12)
-                    } else if let o = model.offlineNote {
-                        BotQuietBar(text: o).padding(.horizontal, 16).padding(.top, 12)
                     }
+                    // Dec 16 (the owner: "Remove this message please"): no "phone hasn't reached the server" bar; Claude says so
+                    // in chat if the feed is truly down for hours.
                     hero
                     SectionBand()
                     if let p = snap.placed {
