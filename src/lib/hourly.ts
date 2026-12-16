@@ -103,6 +103,25 @@ export const MOMENTUM_TEST = { minMovePct: 0.2, cents: 100, bigCents: 10_000, bi
  */
 export const JUMP_AGAINST = { minMovePct: 0.25, cents: 2500, smallCashCents: 10_000, smallShare: 0.04 } as const;
 
+/**
+ * Dec 16 (the owner: "Yes but instead of 4% make it 25% with one"): the three warning signs that predicted the losses in the
+ * 336-bet record (Nov 29 - Dec 16): a weak hour, Bitcoin jumping 0.25%+ toward the line in the last 5 minutes, and a line
+ * closer than 0.4x the hour's width. 0 signs lost 2 of 132 (1.5%), 1 sign 13 of 176 (7.4%), 2+ signs 7 of 28 (25%), and the
+ * split held in both halves of the record. 0 signs: full size; 1 sign: at most 25% of the cash; 2+: skip the hour.
+ */
+export const WARNING_SIGNS = { jumpPct: 0.25, closeRatio: 0.4, oneSignShare: 0.25 } as const;
+
+export function warningSigns(o: { weak: boolean; side: "yes" | "no"; move5: number | null; spot: number | null; strike: number | undefined; widthPct: number | null }): string[] {
+  const out: string[] = [];
+  if (o.weak) out.push("weak hour");
+  if (o.move5 !== null && Number.isFinite(o.move5) && (o.side === "yes" ? -o.move5 : o.move5) * 100 >= WARNING_SIGNS.jumpPct) out.push("Bitcoin jumped toward the line");
+  if (o.spot && o.strike && o.widthPct && o.widthPct > 0) {
+    const cushion = ((o.side === "yes" ? o.spot - o.strike : o.strike - o.spot) / o.spot) * 100;
+    if (cushion / o.widthPct < WARNING_SIGNS.closeRatio) out.push("line close for the width");
+  }
+  return out;
+}
+
 /** The capped bet when Bitcoin jumped toward the line in the last 5 minutes, or null. `move5` is the 5-minute log move. */
 export function jumpAgainstCapCents(side: "yes" | "no", move5: number | null, betCents: number, balanceCents: number): number | null {
   if (move5 === null || !Number.isFinite(move5)) return null;
@@ -1054,6 +1073,15 @@ export async function hourlyFavStep(
     betCents = jump;
     if (mt.test && move5 !== null) momentum = ` [momentum ${(((pick.side === "yes" ? 1 : -1) * move5) * 100).toFixed(2)}% in 5 min]`;
     momentum += ` (cut to ${Math.round(jump) / 100} dollar: Bitcoin jumped toward the line)`;
+  }
+  // Dec 16 (the owner): warning signs size the bet last: 2+ skip the hour, 1 caps it at 25% of the cash.
+  const spotNow = await btcSpot().catch(() => null);
+  const signs = warningSigns({ weak: bs?.kind ? !liveTestStrong(bs.kind, widthPct, price) : false, side: pick.side, move5, spot: spotNow, strike: pick.m.floor_strike, widthPct });
+  if (signs.length >= 2) return { verdict: `hourly favourite: no buy (${signs.length} warning signs: ${signs.join(", ")}) ${pick.side.toUpperCase()} ${pick.m.ticker} at ${price}%` };
+  if (signs.length === 1) {
+    const cap = Math.max(1, Math.floor(ctx.balanceCents * WARNING_SIGNS.oneSignShare));
+    if (betCents > cap) betCents = cap;
+    momentum += ` (1 warning sign: ${signs[0]}; at most 25% of the cash)`;
   }
   const count = Math.floor((betCents / price) * 100) / 100;
   if (count < 0.01) return { verdict: "hourly favourite: bet too small" };
