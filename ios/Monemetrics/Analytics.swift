@@ -507,6 +507,8 @@ enum Analytics {
                                  comeback: comebackWins(trades, rules: rules) != nil, balanceCents: balanceCents, now: now) {
             b.cents = c
             b.reason = "This week's live test: \(Format.stake(c)) bet"
+            // Dec 16: the live test ignores the old comeback, so its colour shouldn't show either.
+            if b.mood == .comeback { b.mood = .jumpy }
             return b
         }
         guard let s = rules.balanceShare else { return b }

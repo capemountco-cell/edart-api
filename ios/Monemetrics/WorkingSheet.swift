@@ -12,10 +12,7 @@ struct WorkingSheet: View {
                 header
                 verdictCard
                 kindRows
-                HStack(alignment: .top, spacing: 10) {
-                    comebackCard
-                    researchCard
-                }
+                researchCard
             }
             .padding(.horizontal, 20)
             .padding(.top, 18)
@@ -130,16 +127,7 @@ struct WorkingSheet: View {
         return d.losses == 0 ? "\(d.wins) of \(d.bets) won" : "\(d.wins) of \(d.bets) won · \(d.losses) lost"
     }
 
-    // MARK: Comeback and research (seen when pulled up)
-
-    private var comebackCard: some View {
-        let c = model.feed?.rules.comeback
-        let w = model.comebackWins
-        return smallCard(title: "Comeback", tag: w == nil ? "Off" : "On", tagFg: w == nil ? Theme.muted : Theme.nowRing,
-                         tagBg: w == nil ? Theme.surface2 : Theme.nowFill,
-                         value: w.map { "\($0) of \(c?.wins ?? 3) back" } ?? "\(model.streak) in a row",
-                         note: c.map { "\(Format.stake($0.smallCents)) jumpy bets after a loss until \($0.wins) wins (Still keeps its bet, Sweet spot bets 50%)" } ?? "Not set")
-    }
+    // MARK: Research (seen when pulled up). Dec 16: the Comeback card is gone; the strong/weak sizing and warning signs replaced the $1-after-a-loss rule.
 
     private var researchCard: some View {
         let t = model.today
