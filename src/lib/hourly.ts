@@ -666,7 +666,18 @@ export function calmRaiseShare(cfg: HourlyFav, priceCents: number, trades: { tic
 
 /** True when the owner tapped Raise in the app for the buy closing at closeSec (any one-tap row for that hour counts). */
 export function ownerRaiseTapped(closeSec: number, ov: { closeSec: number; cents: number } | null | undefined): boolean {
-  return !!ov && ov.closeSec === closeSec;
+  return !!ov && ov.closeSec === closeSec && ov.cents !== LOWER_TAP.marker;
+}
+
+/** Dec 16 (the owner: "if it's risky we want to be able to one tap lower a bet"): the app's Lower tap stores cents = marker
+ * in monemetrics.bet_override (a Raise tap stores 100). That hour's bet becomes a quarter of what the bot would bet (min $1),
+ * applied after every other sizing step, warning signs included. */
+export const LOWER_TAP = { marker: 200, share: 0.25 } as const;
+export function ownerLowerTapped(closeSec: number, ov: { closeSec: number; cents: number } | null | undefined): boolean {
+  return !!ov && ov.closeSec === closeSec && ov.cents === LOWER_TAP.marker;
+}
+export function loweredCents(betCents: number): number {
+  return Math.min(betCents, Math.max(100, Math.floor(betCents * LOWER_TAP.share)));
 }
 
 /** Dec 8 8:10 AM PT (the owner: "Make a bigger bet it should be 50% of calm as it's calm"): a jumpy hour whose ladder width
@@ -1082,6 +1093,11 @@ export async function hourlyFavStep(
     const cap = Math.max(1, Math.floor(ctx.balanceCents * WARNING_SIGNS.oneSignShare));
     if (betCents > cap) betCents = cap;
     momentum += ` (1 warning sign: ${signs[0]}; at most 25% of the cash)`;
+  }
+  if (ownerLowerTapped(closeSec, ctx.override)) {
+    const was = betCents;
+    betCents = loweredCents(betCents);
+    momentum += ` (owner lower tap: ${Math.round(was) / 100} -> ${Math.round(betCents) / 100} dollar bet)`;
   }
   const count = Math.floor((betCents / price) * 100) / 100;
   if (count < 0.01) return { verdict: "hourly favourite: bet too small" };

@@ -718,18 +718,18 @@ struct OneTapRow: View {
         VStack(alignment: .leading, spacing: 10) {
             if !hasPin {
                 Button { showPin = true } label: {
-                    Text("Set up raise").font(.body.weight(.bold)).frame(maxWidth: .infinity, minHeight: 52)
+                    Text("Set up Lower").font(.body.weight(.bold)).frame(maxWidth: .infinity, minHeight: 52)
                         .foregroundStyle(.black).background(Theme.upText, in: Capsule())
                 }
                 .buttonStyle(.plain)
             } else if Date() >= snap.deadline {
                 Text("Locked: the \(Format.time(snap.betTime)) bet goes through at \(snap.betText)").font(.footnote).foregroundStyle(Theme.muted)
             } else {
-                // Dec 9 PM PT (the owner): one Raise button; Undo only after a tap. Best calm hours raise by themselves.
+                // Dec 16 (the owner: "if it's risky we want to be able to one tap lower a bet"): Lower replaced Raise.
                 Group {
-                    if snap.raiseTapped {
+                    if snap.lowerTapped || snap.raiseTapped {
                         HStack(spacing: 8) {
-                            Label(snap.raiseSetText, systemImage: "checkmark.circle.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.upText)
+                            Label(snap.lowerTapped ? snap.lowerSetText : snap.raiseSetText, systemImage: "checkmark.circle.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.upText)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             Button { Task { await send(0) } } label: {
                                 Text("Undo").font(.body.weight(.semibold)).frame(minWidth: 88, minHeight: 48)
@@ -738,10 +738,16 @@ struct OneTapRow: View {
                             }
                             .buttonStyle(.plain)
                         }
+                    } else if let t = snap.lowerButtonText {
+                        Button { Task { await send(1) } } label: {
+                            Label(t, systemImage: "arrow.down.circle.fill").font(.body.weight(.bold)).frame(maxWidth: .infinity, minHeight: 52)
+                                .foregroundStyle(Theme.text).background(Theme.raised, in: Capsule())
+                                .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Cuts the \(Format.time(snap.betTime)) bet to a quarter. You can undo it until \(Format.time(snap.tapDeadline)).")
                     } else {
-                        SlideToRaise(title: "Slide to raise if Still at \(Format.time(snap.betTime))",
-                                     hint: "Only counts if the hour is Still at \(Format.time(snap.betTime)). Sweet spot hours raise on their own.",
-                                     disabled: busy) { Task { await send(1) } }
+                        Text("The bot skips this hour: 2 or more warning signs").font(.footnote).foregroundStyle(Theme.muted)
                     }
                 }
                 .disabled(busy)
@@ -757,7 +763,7 @@ struct OneTapRow: View {
                         Text("The same PIN you saved as MONEMETRICS_PIN in Supabase (Edge Functions › Secrets). It stays on this phone.")
                     }
                 }
-                .navigationTitle("Raise PIN")
+                .navigationTitle("Lower PIN")
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { showPin = false } }
                     ToolbarItem(placement: .confirmationAction) {
@@ -777,7 +783,7 @@ struct OneTapRow: View {
         busy = true
         defer { busy = false }
         switch await OneTapClient.send(cents: cents) {
-        case .success(let c): note = c == nil ? "Raise undone: the \(Format.time(snap.betTime)) bet follows the hour" : "Raise set for the \(Format.time(snap.betTime)) bet: only if the hour is Still at :45"
+        case .success(let c): note = c == nil ? "Lower undone: the \(Format.time(snap.betTime)) bet is back to its normal size" : "Lowered: the \(Format.time(snap.betTime)) bet goes in at a quarter"
         case .failure(let e):
             note = e.localizedDescription
             if note == "Wrong PIN" { OneTapPIN.set(nil); hasPin = false }

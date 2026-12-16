@@ -671,6 +671,108 @@ struct HourTypesSection: View {
     }
 }
 
+/// Dec 16 (the owner: "tied to our new confidence scoring, warning signs and so on as that's much more valuable info"): the
+/// next bet's risk from the bot's warning signs (src/lib/hourly.ts warningSigns): the level, which signs are on, what that
+/// does to the bet, and how bets with 0, 1 and 2+ signs have done.
+struct RiskCard: View {
+    var snap: BetSnapshot
+    var betTime: Date?
+
+    /// Live money-maker bets Nov 29 - Dec 16 (336 settled), sorted by the signs each had at the buy: bets, losses, and the
+    /// share of hours. 0 signs: 132 bets, 2 lost; 1 sign: 176, 13 lost; 2+: 28, 7 lost.
+    static let record: [(label: String, bets: Int, lost: Int)] = [("0 signs", 132, 2), ("1 sign", 176, 13), ("2+ signs", 28, 7)]
+    static let recordNote = "Live bets Nov 29 – Dec 16 (336), sorted by the signs at the buy."
+
+    /// The three signs as checks: the name when clear, and the bot's wording when it is on.
+    static let checks: [(on: String, clear: String)] = [
+        ("weak hour", "Strong hour for its type"),
+        ("Bitcoin jumped toward the line", "Bitcoin not racing toward the line"),
+        ("line close for the width", "Line has room for the hour's swings"),
+    ]
+
+    var body: some View {
+        let n = snap.signs?.count
+        VStack(alignment: .leading, spacing: 12) {
+            Text("NEXT BET · \(betTime.map(Format.time) ?? Format.time(snap.betTime))").font(.caption.weight(.bold)).foregroundStyle(Theme.nowText)
+            HStack(spacing: 8) {
+                Circle().fill(Self.color(n)).frame(width: 10, height: 10)
+                Text(Self.level(n)).font(.headline.weight(.bold)).foregroundStyle(Theme.text)
+                Spacer()
+                Text(snap.betText).font(.headline.weight(.bold).monospacedDigit()).foregroundStyle(Theme.text)
+            }
+            .accessibilityElement(children: .combine)
+            if let signs = snap.signs {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(Array(Self.checks.enumerated()), id: \.offset) { _, c in
+                        let on = signs.contains(c.on)
+                        HStack(spacing: 10) {
+                            Image(systemName: on ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                                .foregroundStyle(on ? Self.color(max(n ?? 1, 1)) : Theme.upText).accessibilityHidden(true)
+                            Text(on ? Self.onText(c.on) : c.clear).font(.subheadline).foregroundStyle(on ? Theme.text : Theme.light)
+                            Spacer(minLength: 0)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+                Text(Self.sizeLine(n ?? 0, lowered: snap.lowerTapped)).font(.footnote).foregroundStyle(Theme.light).fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text("The signs show once a line is priced 90–95%.").font(.footnote).foregroundStyle(Theme.light)
+            }
+            Rectangle().fill(Theme.hairline).frame(height: 1)
+            HStack(spacing: 8) {
+                ForEach(Array(Self.record.enumerated()), id: \.offset) { i, r in
+                    let here = n.map { min($0, 2) == i } ?? false
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(r.label).font(.caption.weight(.semibold)).foregroundStyle(here ? Theme.text : Theme.muted)
+                        Text(String(format: "%.1f%%", Double(r.bets - r.lost) / Double(r.bets) * 100)).font(.subheadline.weight(.bold).monospacedDigit())
+                            .foregroundStyle(here ? Self.color(i) : Theme.light)
+                        Text("won · \(Int((Double(r.bets) / 336 * 100).rounded()))% of bets").font(.caption2).foregroundStyle(Theme.muted)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(8)
+                    .background(here ? Theme.raised : Color.clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(here ? Self.color(i) : Theme.hairline, lineWidth: 1))
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            Text(Self.recordNote).font(.caption).foregroundStyle(Theme.muted)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 16).padding(.vertical, 14)
+        .background(Theme.band, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.hairline, lineWidth: 1))
+    }
+
+    static func level(_ n: Int?) -> String {
+        switch n {
+        case nil: return "Risk not known yet"
+        case 0: return "Low risk · no warning signs"
+        case 1: return "Medium risk · 1 warning sign"
+        default: return "High risk · \(n!) warning signs"
+        }
+    }
+    static func color(_ n: Int?) -> Color {
+        switch n { case nil: return Theme.muted; case 0: return Theme.upText; case 1: return .orange; default: return .red }
+    }
+    static func onText(_ sign: String) -> String {
+        switch sign {
+        case "weak hour": return "Weak hour for its type"
+        case "Bitcoin jumped toward the line": return "Bitcoin jumped 0.25%+ toward the line"
+        case "line close for the width": return "Line close for the hour's swings"
+        default: return sign
+        }
+    }
+    static func sizeLine(_ n: Int, lowered: Bool) -> String {
+        let base: String
+        switch n {
+        case 0: base = "Full size. The bot rechecks at the buy."
+        case 1: base = "The bot bets at most 25% of the cash. It rechecks at the buy."
+        default: base = "The bot skips this hour unless the signs clear by the buy."
+        }
+        return lowered ? base + " You lowered it to a quarter." : base
+    }
+}
+
 /// When each type happens: a heatmap with one row per hour type and one square per clock hour.
 /// The brighter the square, the more of the last days that hour was that type. The next bet's hour is outlined.
 struct WhenStrip: View {
@@ -679,6 +781,9 @@ struct WhenStrip: View {
     @State private var picked: Pick?
     /// The next bet card starts as one row; a tap opens the details.
     @State private var nextOpen = false
+    /// Dec 16 (the owner: "This can be collapsed and in its place be tied to our new confidence scoring, warning signs"):
+    /// the type heatmap starts folded under the risk card.
+    @State private var typesOpen = false
     struct Pick: Equatable { var key: String; var hour: Int }
 
     var body: some View {
@@ -690,7 +795,19 @@ struct WhenStrip: View {
         let rows = Self.rows(byHour: byHour, days: days)
         let next = Self.nextLine(rows: rows, hour: nowHour, days: days)
         VStack(alignment: .leading, spacing: 16) {
-            SectionTitle(text: "When each type happens")
+            SectionTitle(text: "Next bet's risk")
+            RiskCard(snap: BetSnapshot.make(feed: model.feed, now: model.now), betTime: model.nextBetTime)
+            Button { withAnimation(.easeInOut(duration: 0.2)) { typesOpen.toggle() } } label: {
+                HStack {
+                    Text("When each type happens").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.light)
+                    Spacer()
+                    Image(systemName: typesOpen ? "chevron.up" : "chevron.down").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
+                }
+                .frame(minHeight: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(typesOpen ? "Hides the hour-by-hour types" : "Shows which hour types come at which times")
+            if typesOpen {
             // Next bet card, option A (Dec 10): the countdown, the likely type, a 7-day split bar and what each type bets.
             if let n = next {
                 let mix = Self.mix(rows: rows, hour: nowHour)
@@ -812,6 +929,7 @@ struct WhenStrip: View {
             }
             Text("Yellow box: the next bet's hour. Las Vegas time.")
                 .font(.caption).foregroundStyle(Theme.muted)
+            }
         }
         .padding(.horizontal, 20).padding(.vertical, 22)
     }

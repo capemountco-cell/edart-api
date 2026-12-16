@@ -332,7 +332,7 @@ function samePin(a: string, b: string): boolean {
 async function setOverride(req: Request): Promise<Response> {
   const PIN = pinNow();
   if (PIN.length < 6) return out({ error: "One-tap isn't set up yet: add a MONEMETRICS_PIN secret (6+ characters) to this function in Supabase." }, 503);
-  let b: { pin?: string; cents?: number; clear?: boolean; raise?: boolean; pushToken?: string; sandbox?: boolean };
+  let b: { pin?: string; cents?: number; clear?: boolean; raise?: boolean; lower?: boolean; pushToken?: string; sandbox?: boolean };
   try { b = await req.json(); } catch { return out({ error: "invalid json" }, 400); }
   if (typeof b.pin !== "string" || !samePin(b.pin, PIN)) {
     await new Promise((r) => setTimeout(r, 1500)); // slow down guessing
@@ -347,6 +347,12 @@ async function setOverride(req: Request): Promise<Response> {
   if (b.clear) {
     await rpc("clear_bet_override", { p_close: close.toISOString() });
     return out({ ok: true, closeTime: close.toISOString(), cents: null });
+  }
+  // Dec 16 (the owner: "if it's risky we want to be able to one tap lower a bet"): a Lower tap stores 200, which the bot
+  // reads as "bet a quarter of what you would" (src/lib/hourly.ts LOWER_TAP).
+  if (b.lower === true) {
+    await rpc("set_bet_override", { p_close: close.toISOString(), p_cents: 200 });
+    return out({ ok: true, closeTime: close.toISOString(), buyAt: buyAt.toISOString(), lower: true, cents: 200 });
   }
   // Any tap (raise: true, or a size from an older app) is a Raise request; the stored cents are only a marker.
   if (b.raise !== true && !Number.isFinite(Number(b.cents))) return out({ error: "Nothing to set" }, 400);

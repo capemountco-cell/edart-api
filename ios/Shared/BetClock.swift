@@ -133,8 +133,27 @@ struct BetSnapshot: Codable, Hashable {
     /// True when the owner tapped Raise for this hour (or the bet in play was raised by the owner's tap).
     var isOneTap: Bool { placed.map { $0.raiseBy == "tap" || ($0.oneTapCents != nil && $0.raiseBy == nil) } ?? raiseTapped }
 
-    /// True when the owner tapped Raise for the next buy.
-    var raiseTapped: Bool { overrideCents != nil }
+    /// True when the owner tapped Raise for the next buy (an older app's tap; the Lower tap stores 200).
+    var raiseTapped: Bool { overrideCents != nil && overrideCents != Self.lowerMarker }
+
+    /// Dec 16 (the owner: "if it's risky we want to be able to one tap lower a bet"): the Lower tap, stored as cents 200
+    /// (src/lib/hourly.ts LOWER_TAP). The bot then bets a quarter of what it would bet, at least $1.
+    static let lowerMarker = 200.0
+    var lowerTapped: Bool { overrideCents == Self.lowerMarker }
+    static func lowered(_ c: Double) -> Double { min(c, max(100, (c * 0.25).rounded(.down))) }
+
+    /// The single size the bot is heading for before a Lower tap (the top of a range), nil when it skips.
+    var plannedCents: Double? {
+        if let n = signs?.count, n >= 2 { return nil }
+        if signs?.count == 1, let cap = signCapCents { return min(effectiveCents ?? cap, cap) }
+        return effectiveCents
+    }
+
+    /// The Lower button: what the bet becomes ("Lower to $6.90"); nil when there is nothing to lower (the bot skips).
+    var lowerButtonText: String? { plannedCents.map { "Lower to \(Format.stake(Self.lowered($0)))" } }
+
+    /// The line under a tapped Lower.
+    var lowerSetText: String { "Lowered for this hour: a quarter of the bet" }
 
     /// The size expected to go through: the Raise size when tapped and the hour looks plain Calm now, else the rules' size
     /// (which already includes the automatic raise in best calm hours). The bot decides at :45 from the hour as it is then.
@@ -150,6 +169,7 @@ struct BetSnapshot: Codable, Hashable {
     var betText: String {
         // Dec 16: the warning signs settle the size once the line is known: 2+ skip, 1 at most 25% of the cash.
         if let n = signs?.count, n >= 2 { return "Skip" }
+        if lowerTapped, let c = plannedCents { return Format.stake(Self.lowered(c)) }
         if signs?.count == 1, let cap = signCapCents { return Format.stake(min(effectiveCents ?? cap, cap)) }
         if let r = rangeText, !(raiseTapped && kind == "Still") { return r }
         return effectiveCents.map { Format.stake($0) } ?? "—"
@@ -215,7 +235,7 @@ enum BetPhase {
 
     func detail(_ s: BetSnapshot) -> String {
         switch self {
-        case .deciding: return (s.raiseTapped ? "Raise set · " : "") + s.kind + (s.widthPct.map { " " + Format.width($0) } ?? "") + (s.signs.map { $0.isEmpty ? "" : " · ⚠︎\($0.count)" } ?? "")
+        case .deciding: return (s.lowerTapped ? "Lowered · " : s.raiseTapped ? "Raise set · " : "") + s.kind + (s.widthPct.map { " " + Format.width($0) } ?? "") + (s.signs.map { $0.isEmpty ? "" : " · ⚠︎\($0.count)" } ?? "")
         case .inPlay, .settled:
             let tag = s.isOneTap ? "Raised by tap · " : (s.placed?.raiseBy == "auto" ? "Auto raise · " : "")
             return tag + (s.placedText ?? "")

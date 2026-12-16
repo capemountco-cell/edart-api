@@ -105,6 +105,21 @@ final class AnalyticsTests: XCTestCase {
     }
 
     /// Dec 16 (the owner: "show each hour's warning-sign count"): the signs settle the size on every screen.
+    func testLowerTapCutsTheBetToAQuarter() {
+        var s = BetSnapshot(betCents: 2760, kind: "Choppy", canRaise: false, widthPct: 0.89, deadline: Date(), betTime: Date(), streak: 0)
+        XCTAssertEqual(s.lowerButtonText, "Lower to $6.90")
+        s.overrideCents = BetSnapshot.lowerMarker
+        XCTAssertTrue(s.lowerTapped)
+        XCTAssertFalse(s.raiseTapped)
+        XCTAssertEqual(s.betText, "$6.90")
+        XCTAssertEqual(BetSnapshot.lowered(300), 100)
+        XCTAssertEqual(BetSnapshot.lowered(50), 50)
+        s.signs = ["weak hour", "line close for the width"]
+        XCTAssertNil(s.lowerButtonText)
+        XCTAssertEqual(RiskCard.level(0), "Low risk · no warning signs")
+        XCTAssertEqual(RiskCard.record.reduce(0) { $0 + $1.bets }, 336)
+    }
+
     func testWarningSignsSetTheForecast() throws {
         Analytics.alwaysLiveTest = Rules.LiveTest(until: .distantFuture, minCashCents: 30_000)
         func snap(_ warn: String) throws -> BetSnapshot {

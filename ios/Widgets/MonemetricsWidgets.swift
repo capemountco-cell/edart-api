@@ -61,9 +61,9 @@ private struct TapRow: View {
     var body: some View {
         if locked {
             Text("Locked: goes through at \(Format.time(snap.betTime))").font(.caption).foregroundStyle(W.faint)
-        } else if snap.raiseTapped {
+        } else if snap.lowerTapped || snap.raiseTapped {
             HStack(spacing: 6) {
-                Text(snap.raiseSetText).font(.caption.weight(.semibold)).foregroundStyle(W.yellow)
+                Text(snap.lowerTapped ? snap.lowerSetText : snap.raiseSetText).font(.caption.weight(.semibold)).foregroundStyle(W.yellow)
                     .lineLimit(2).minimumScaleFactor(0.8).frame(maxWidth: .infinity, alignment: .leading)
                 Button(intent: SetBetIntent(cents: 0)) {
                     Text("Undo").font(.subheadline.weight(.semibold)).frame(minWidth: 70, minHeight: 34)
@@ -71,15 +71,16 @@ private struct TapRow: View {
                 .buttonStyle(.plain).foregroundStyle(.white)
                 .background(W.card, in: RoundedRectangle(cornerRadius: 9))
             }
-        } else {
-            // Dec 9 PM PT (the owner: "slide to raise so accidental taps won't trigger it"): a widget can't take a slide,
-            // so this only opens the app at the slider; it never raises by itself.
-            Link(destination: URL(string: "monemetrics://raise")!) {
-                Label("Slide to raise in the app", systemImage: "chevron.right.2").font(.subheadline.weight(.bold))
+        } else if let t = snap.lowerButtonText {
+            // Dec 16 (the owner: "if it's risky we want to be able to one tap lower a bet"): one tap, straight from here.
+            Button(intent: SetBetIntent(cents: 1)) {
+                Label(t, systemImage: "arrow.down.circle.fill").font(.subheadline.weight(.bold))
                     .frame(maxWidth: .infinity, minHeight: 34)
             }
-            .foregroundStyle(.white)
+            .buttonStyle(.plain).foregroundStyle(.white)
             .background(W.card, in: RoundedRectangle(cornerRadius: 9))
+        } else {
+            Text("The bot skips this hour (2+ warning signs)").font(.caption).foregroundStyle(W.faint)
         }
     }
 }
@@ -209,7 +210,7 @@ private struct BetActivityLock: View {
                 }
                 TapRow(snap: s, locked: Date() >= s.deadline)
                 HStack {
-                    Text(s.note ?? s.lastResultText ?? "Slide to raise by \(Format.time(s.deadline))")
+                    Text(s.note ?? s.lastResultText ?? "Tap Lower by \(Format.time(s.deadline))")
                     Spacer()
                     Text("Goes through \(Format.time(s.betTime))")
                 }.font(.caption).foregroundStyle(W.faint)
@@ -278,7 +279,7 @@ struct BetLiveActivity: Widget {
                         switch phase {
                         case .deciding:
                             TapRow(snap: s, locked: Date() >= s.deadline)
-                            Text(s.note ?? "Slide to raise by \(Format.time(s.deadline)) · goes through \(Format.time(s.betTime))")
+                            Text(s.note ?? "Tap Lower by \(Format.time(s.deadline)) · goes through \(Format.time(s.betTime))")
                                 .font(.caption).foregroundStyle(W.faint)
                         case .inPlay:
                             Text((s.placedText ?? "") + " · held to \(Format.time(s.resultTime))").font(.caption).foregroundStyle(W.faint)
