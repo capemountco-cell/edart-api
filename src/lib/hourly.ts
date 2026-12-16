@@ -129,46 +129,34 @@ export function momentumExtraCents(side: "yes" | "no", move5: number | null, bal
  * the $341 Dec 12 loss: hold +$409.41, 70% +$308.35, 50% +$436.05. $90+ bets alone (31): hold +$161.38, 50% +$235.25 (fired
  * once), 70% +$244.28 (fired 3 times). $20-90 bets: hold -$93.86, 50% -$56.21; under $20: hold +$0.93, 50% -$10.08. Ends by itself at `until`.
  */
-/**
- * One-week live test of the Dec 11 bet sizes (Dec 14 ~3:15 PM PT, the owner: "once the deposit is in for this week only raise
- * it to where it was before as I want to test all of this live and gather live data"). From when the cash is minCashCents
- * ($400) or more, until `until`: Sweet spot and Still $350 (kept after a loss, as on Dec 11), Mild $250, Choppy 0.8-1.0% $350,
- * Wild $250; Mild, Choppy and Wild still bet the $1 comeback after a loss until 3 wins in a row. Choppy under 0.8% and
- * 1.0-1.2% keep $1 (cut on data, not after a loss: 1.0-1.2% won 26 of 30, under break-even). Never above the cash, hard cap
- * $350. Selling at 70% (SELL_EARLY) covers every one of these bets. Safety stop and $5 floor unchanged.
- */
-export const LIVE_TEST = { until: "2026-12-21T21:45:00Z", minCashCents: 40000, sweetSpot: 35000, still: 35000, mild: 25000, choppyMid: { minWidthPct: 0.8, maxWidthPct: 1.0, cents: 35000 }, wild: 25000, below: { full: 10000, part: 2500 } } as const;
+// One-week live test of bet sizes (Dec 14, the owner: "for this week only ... test all of this live and gather live data").
+// Dec 15 11:40 PM PT (the owner: "Do this", then picked "$300 line, $300/$150" and "Yes, make them"): every hour type bets the
+// big size only on its strong part and the small size on the rest. Under $300 cash: $100 / $25. From $300: $300 / $150.
+export const LIVE_TEST = { until: "2026-12-21T21:45:00Z", minCashCents: 30000, below: { full: 10000, part: 2500 }, above: { full: 30000, part: 15000 } } as const;
 
-/** The live test's bet for this hour type, or null (test off, cash under $400, unreadable width, a $1 hour or the comeback). */
+/**
+ * Whether this hour is the strong part of its type. Record since Nov 29, every bet, sold-early bets by how the hour closed:
+ * Still 6/6. Sweet spot under 93% 15/15, at 93%+ 9/11 ($5+ bets). Mild under 0.62% and under 93% 17/18; under 0.62% at 93%+
+ * 10/11; 0.62-0.7% 27/30. Choppy 0.8%+ at 93%+ 23/23, the rest 15/18 ($5+ bets). Wild 1.5%+ 47/47; 1.2-1.5% under 93% 18/19;
+ * 1.2-1.5% at 93%+ 16/18. An unknown width or price counts as the weak part.
+ */
+export function liveTestStrong(kind: string, widthPct: number | null, priceCents: number | null): boolean {
+  const w = widthPct, p = priceCents;
+  if (kind === "Still") return true;
+  if (kind === "Sweet spot" || kind === "Sweet spot after a loss") return p !== null && p < 93;
+  if (kind === "Mild") return w !== null && w < 0.62 && p !== null && p < 93;
+  if (kind === "Choppy") return w !== null && w >= 0.8 && p !== null && p >= 93;
+  if (kind === "Wild") return (w !== null && w >= 1.5) || (p !== null && p < 93);
+  return false;
+}
+
+/** The live test's bet for this hour (strong part: full size, else the smaller one), or null when the test is over. */
 export function liveTestCents(kind: string | null, widthPct: number | null, comeback: boolean, balanceCents: number, nowMs: number, priceCents: number | null = null): number | null {
+  void comeback; // Dec 15: the strong/weak split replaces the $1 comeback after a loss.
   if (!kind || nowMs >= Date.parse(LIVE_TEST.until)) return null;
-  // Dec 14 9:50 PM PT (the owner: "let's bet the $100 right now to scale the account", then "Go with your version"): under
-  // $400 cash, Choppy and Still (the types winning above the price) bet $100 and every other type $50, even right after a
-  // loss, until the deposit brings the Dec 11 sizes below. Dec 15 3:20 PM PT (the owner: "All $50 bets should be $100"):
-  // the other types bet $100 too.
-  if (balanceCents < LIVE_TEST.minCashCents) {
-    // Dec 15 6:30 PM PT (the owner: "Keeping losses small is key", then "Yes but do this for everything else too"): $100 only
-    // on the part of each hour type that has won, $25 on the rest, $1 on Wild under 1.5%. Record since Nov 29 ($5+ bets,
-    // sold-early bets by how the hour closed): Still 5/5; Sweet spot under 93% 15/15, at 93%+ 9/11; Mild under 0.62% 13/13,
-    // 0.62-0.7% 12/14; Choppy 0.8%+ at 93%+ 23/23, the rest 15/18; Wild 1.5%+ 8/8 (few bets: $25), under 1.5% 15/18.
-    const w = widthPct, p = priceCents;
-    let c: number = LIVE_TEST.below.full;
-    if (kind === "Sweet spot" || kind === "Sweet spot after a loss") c = p !== null && p < 93 ? LIVE_TEST.below.full : LIVE_TEST.below.part;
-    else if (kind === "Mild") c = w !== null && w < 0.62 ? LIVE_TEST.below.full : LIVE_TEST.below.part;
-    else if (kind === "Choppy") c = w !== null && w >= 0.8 && p !== null && p >= 93 ? LIVE_TEST.below.full : LIVE_TEST.below.part;
-    // Dec 15 11:25 PM PT (the owner: "for now place wild at $100"): counting every bet, Wild won 81 of 84 (96%).
-    else if (kind === "Wild") c = LIVE_TEST.below.full;
-    return Math.min(c, Math.floor(balanceCents));
-  }
-  if (widthPct === null) return null;
-  let c: number | null = null;
-  if (kind === "Sweet spot" || kind === "Sweet spot after a loss") c = LIVE_TEST.sweetSpot;
-  else if (kind === "Still") c = LIVE_TEST.still;
-  else if (comeback) return null;
-  else if (kind === "Mild") c = LIVE_TEST.mild;
-  else if (kind === "Choppy") c = widthPct >= LIVE_TEST.choppyMid.minWidthPct && widthPct < LIVE_TEST.choppyMid.maxWidthPct ? LIVE_TEST.choppyMid.cents : null;
-  else if (kind === "Wild") c = LIVE_TEST.wild;
-  return c === null ? null : Math.min(c, BOOST_HARD_CAP_CENTS, Math.floor(balanceCents));
+  const sizes = balanceCents < LIVE_TEST.minCashCents ? LIVE_TEST.below : LIVE_TEST.above;
+  const c = liveTestStrong(kind, widthPct, priceCents) ? sizes.full : sizes.part;
+  return Math.min(c, BOOST_HARD_CAP_CENTS, Math.floor(balanceCents));
 }
 
 // Dec 15 6 PM PT (the owner: "remove sell-early, if it turns out it cost me this time"): the 5:45 PM $99.59 bet was sold
@@ -1017,7 +1005,7 @@ export async function hourlyFavStep(
   }
   // Dec 15 (the owner: "Keeping losses small is key"): under $400 the live test's $25 and $1 sizes are a cap the momentum
   // test cannot lift back to $100 (a one-off bet still can).
-  const ltCap = lt !== null && one === null && ctx.balanceCents < LIVE_TEST.minCashCents && lt < LIVE_TEST.below.full ? lt : null;
+  const ltCap = lt !== null && one === null && !liveTestStrong(bs!.kind, widthPct, price) ? lt : null;
   if (ltCap !== null && betCents > ltCap) {
     betCents = ltCap;
     // Not a test bet any more: logged as a plain momentum reading, so the app shows no "$100 TEST" tag on a $25 bet.
