@@ -1019,6 +1019,8 @@ export async function hourlyFavStep(
   const ltCap = lt !== null && one === null && ctx.balanceCents < LIVE_TEST.minCashCents && lt < LIVE_TEST.below.full ? lt : null;
   if (ltCap !== null && betCents > ltCap) {
     betCents = ltCap;
+    // Not a test bet any more: logged as a plain momentum reading, so the app shows no "$100 TEST" tag on a $25 bet.
+    if (mt.test && move5 !== null) momentum = ` [momentum ${(((pick.side === "yes" ? 1 : -1) * move5) * 100).toFixed(2)}% in 5 min]`;
     momentum += ` (capped at ${Math.round(ltCap) / 100} dollar: ${bs!.kind})`;
   }
   const count = Math.floor((betCents / price) * 100) / 100;

@@ -637,6 +637,10 @@ final class AnalyticsTests: XCTestCase {
         // Dec 15+: a $100 signal bet logs its whole size; its whole profit is test money.
         var e = trade("2026-12-15T13:45:00Z", 600); e.costCents = 9_990; e.momentumPct = 0.27; e.momentumExtraCents = 10_000
         XCTAssertEqual(Analytics.momentumRecord([e]).extraProfitCents, 600, accuracy: 0.001)
+        XCTAssertTrue(e.isMomentumTest)
+        // A signal hour the live test capped at $25 is not a test bet.
+        var f = trade("2026-12-16T03:45:00Z", 176); f.costCents = 2_512; f.momentumPct = 0.22; f.momentumExtraCents = 10_000
+        XCTAssertFalse(f.isMomentumTest)
     }
 
     func testSellEarlyRecordComparesSalesWithHolding() {
