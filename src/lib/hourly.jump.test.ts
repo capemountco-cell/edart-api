@@ -23,3 +23,17 @@ describe("jumpAgainstCapCents (Dec 16)", () => {
     expect(jumpAgainstCapCents("no", 0.005, 2_500, 2_500)).toBe(100);
   });
 });
+
+import { liveTestCents } from "./hourly";
+describe("share of the cash from $100 (Dec 16)", () => {
+  it("under $100 keeps the sizes, capped at the cash", () => {
+    expect(liveTestCents("Choppy", 0.9, false, 2_776, 0, 93)).toBe(2_776);
+    expect(liveTestCents("Choppy", 0.75, false, 9_000, 0, 93)).toBe(2_500);
+  });
+  it("from $100 caps at 20% strong / 5% weak", () => {
+    expect(liveTestCents("Choppy", 0.9, false, 10_000, 0, 93)).toBe(2_000);
+    expect(liveTestCents("Choppy", 0.75, false, 10_000, 0, 93)).toBe(500);
+    expect(liveTestCents("Choppy", 0.9, false, 50_000, 0, 93)).toBe(10_000);
+    expect(liveTestCents("Choppy", 0.75, false, 50_000, 0, 93)).toBe(2_500);
+  });
+});
