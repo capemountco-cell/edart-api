@@ -187,22 +187,30 @@ struct BetRow: View {
         HStack(spacing: 12) {
             Circle().fill(kind.map(Theme.kindColor) ?? Theme.muted).frame(width: 10, height: 10).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
+                // Dec 15 (the owner: "look at this", a 5:45 PM row whose time and type wrapped into "5:4 / 5 / PM" and
+                // "Ch / op / py" beside two tags): the time and type never wrap, and tags sit on their own line under them.
                 HStack(spacing: 8) {
                     Text(Format.time(trade.openedAt)).font(.body.weight(.bold)).foregroundStyle(Theme.text)
+                        .lineLimit(1).fixedSize()
                     Text(isMoneyMaker ? (kind?.name ?? "") : "Research").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.light)
-                    if isMoneyMaker && trade.raiseBy == "auto" {
-                        Tag(text: "AUTO RAISE", fg: Theme.upText, bg: Theme.greenFill)
-                    } else if isMoneyMaker && trade.isOneTap {
-                        Tag(text: "RAISED BY TAP", fg: Theme.tapBlue, bg: Theme.infoFill)
-                    }
-                    if isMoneyMaker && trade.isMomentumTest {
-                        Tag(text: (trade.momentumExtraCents ?? 0) <= 100 ? "+$1 TEST" : "$\(Int(((trade.momentumExtraCents ?? 0) / 100).rounded())) TEST", fg: Theme.waitText, bg: Theme.waitFill)
-                    }
-                    if isMoneyMaker && trade.isSoldEarly {
-                        Tag(text: "SOLD EARLY", fg: Theme.waitText, bg: Theme.waitFill)
+                        .lineLimit(1).fixedSize()
+                }
+                if hasTags {
+                    HStack(spacing: 6) {
+                        if isMoneyMaker && trade.raiseBy == "auto" {
+                            Tag(text: "AUTO RAISE", fg: Theme.upText, bg: Theme.greenFill)
+                        } else if isMoneyMaker && trade.isOneTap {
+                            Tag(text: "RAISED BY TAP", fg: Theme.tapBlue, bg: Theme.infoFill)
+                        }
+                        if isMoneyMaker && trade.isMomentumTest {
+                            Tag(text: (trade.momentumExtraCents ?? 0) <= 100 ? "+$1 TEST" : "$\(Int(((trade.momentumExtraCents ?? 0) / 100).rounded())) TEST", fg: Theme.waitText, bg: Theme.waitFill)
+                        }
+                        if isMoneyMaker && trade.isSoldEarly {
+                            Tag(text: "SOLD EARLY", fg: Theme.waitText, bg: Theme.waitFill)
+                        }
                     }
                 }
-                Text(subtitle).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
+                Text(subtitle).font(.footnote).foregroundStyle(Theme.muted).lineLimit(2)
             }
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 3) {
@@ -221,6 +229,10 @@ struct BetRow: View {
     }
 
     private var subtitle: String { Self.subtitle(trade, isMoneyMaker: isMoneyMaker) }
+
+    private var hasTags: Bool {
+        isMoneyMaker && (trade.raiseBy == "auto" || trade.isOneTap || trade.isMomentumTest || trade.isSoldEarly)
+    }
 
     static func subtitle(_ t: Trade, isMoneyMaker: Bool) -> String {
         var parts: [String] = []
