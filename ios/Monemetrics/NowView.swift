@@ -438,10 +438,7 @@ struct ThisHourSection: View {
                 .background(Theme.raised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .accessibilityElement(children: .combine)
             }
-            if let w = model.comebackWins, let c = model.feed?.rules.comeback {
-                Text("After a loss: \(Format.stake(c.smallCents)) bets in Mild, Choppy and Wild hours until \(c.wins) wins in a row (\(w) so far; Still keeps its bet, Sweet spot bets 50%).")
-                    .font(.footnote).foregroundStyle(Theme.muted)
-            }
+            // Dec 16 (the owner: "$1? Bet?"): the $1 after a loss is gone (the strong/weak split replaced it), so its line is too.
             OneTapRow(snap: snap, refresh: refresh)
         }
         .padding(.horizontal, 20).padding(.vertical, 22)

@@ -151,10 +151,7 @@ struct OverviewView: View {
                     if let k = kindNow { Text(typeName(k)).font(.footnote).foregroundStyle(faint) }
                 }
             }
-            if let w = model.comebackWins, let c = model.feed?.rules.comeback {
-                Text("After a loss: \(Format.stake(c.smallCents)) bets in Mild, Choppy and Wild hours until \(c.wins) wins in a row (\(w) so far; Still keeps its bet, Sweet spot bets 50%)")
-                    .font(.footnote).foregroundStyle(faint)
-            }
+            // Dec 16 (the owner: "$1? Bet?"): the $1 after a loss is gone (the strong/weak split replaced it), so its line is too.
             if let k = kindNow {
                 let adv = model.raiseAdvice(k)
                 HStack(spacing: 8) {
