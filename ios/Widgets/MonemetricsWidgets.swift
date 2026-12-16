@@ -8,6 +8,20 @@ private enum W {
     static let onYellow = Color(red: 0.169, green: 0.129, blue: 0.0)
     static let faint = Color.white.opacity(0.72)
     static let card = Color(red: 0.137, green: 0.153, blue: 0.184)
+    /// Warning-sign colours: green with none, orange with one, red with two or more (the bot skips).
+    static func risk(_ n: Int) -> Color { n == 0 ? Color(red: 0.239, green: 0.863, blue: 0.592) : n == 1 ? .orange : Color(red: 1.0, green: 0.27, blue: 0.23) }
+}
+
+/// Dec 16 (the owner: "update the widgets to utilize the warning update"): the next bet's warning signs, coloured.
+private struct RiskBadge: View {
+    var s: BetSnapshot
+    var font: Font = .caption.weight(.semibold)
+    var body: some View {
+        if let t = s.riskShort, let n = s.signs?.count {
+            Label(t, systemImage: n == 0 ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                .font(font).foregroundStyle(W.risk(n)).lineLimit(1).minimumScaleFactor(0.7)
+        }
+    }
 }
 
 // MARK: Widget timeline
@@ -122,11 +136,12 @@ struct BetWidgetView: View {
             VStack(spacing: 0) {
                 PhaseTimer(s: s, phase: phase, size: 14)
                 Text(phase.sizeText(s)).font(.system(size: 10, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.5)
+                if phase == .deciding, let m = s.riskMark, m != "✓" { Text(m).font(.system(size: 9, weight: .bold)) }
             }
             .containerBackground(.fill.tertiary, for: .widget)
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 1) {
-                Text(phase.tag(s)).font(.caption2)
+                Text(phase.tag(s) + (phase == .deciding ? s.riskMark.map { " · " + $0 } ?? "" : "")).font(.caption2)
                 Text(phase.sizeText(s)).font(.headline).lineLimit(1).minimumScaleFactor(0.5)
                 HStack(spacing: 4) {
                     Text(phase.timerLabel)
@@ -135,14 +150,18 @@ struct BetWidgetView: View {
             }
             .containerBackground(.fill.tertiary, for: .widget)
         case .accessoryInline:
-            Text("\(phase.sizeText(s)) · \(phase.tag(s))")
+            Text("\(phase.sizeText(s)) · \(phase.tag(s))" + (phase == .deciding ? s.riskMark.map { " · " + $0 } ?? "" : ""))
                 .containerBackground(.fill.tertiary, for: .widget)
         default:
             VStack(alignment: .leading) {
                 ThisHourTag(text: phase.tag(s))
                 Spacer(minLength: 4)
                 PhaseTimer(s: s, phase: phase, size: 30)
-                Text(phase.timerLabel).font(.caption2).foregroundStyle(W.faint)
+                if phase == .deciding && s.signs != nil {
+                    RiskBadge(s: s, font: .caption2.weight(.semibold))
+                } else {
+                    Text(phase.timerLabel).font(.caption2).foregroundStyle(W.faint)
+                }
                 Spacer(minLength: 4)
                 HStack(alignment: .firstTextBaseline) {
                     Text(phase.detail(s)).font(.caption).foregroundStyle(W.faint).lineLimit(1).minimumScaleFactor(0.7)
@@ -175,7 +194,7 @@ struct NextBetWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "NextBet", provider: BetProvider()) { BetWidgetView(entry: $0) }
             .configurationDisplayName("Next bet")
-            .description("Countdown to :44, the last moment to raise the next bet, with its size and hour type.")
+            .description("Countdown to :44, the last moment to lower the next bet, with its size, hour type and warning signs.")
             .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline])
     }
 }
@@ -192,7 +211,8 @@ private struct BetActivityLock: View {
                 ThisHourTag(text: phase.tag(s))
                 if s.isOneTap && phase != .settled { OneTapMark(placed: s.placed != nil) }
                 Spacer()
-                if let w = s.streak { Text("\(w) wins in a row").font(.caption).foregroundStyle(W.faint) }
+                if phase == .deciding && s.signs != nil { RiskBadge(s: s) }
+                else if let w = s.streak { Text("\(w) wins in a row").font(.caption).foregroundStyle(W.faint) }
             }
             switch phase {
             case .deciding:
@@ -258,6 +278,7 @@ struct BetLiveActivity: Widget {
                         HStack(spacing: 3) {
                             if s.isOneTap && live { Image(systemName: "hand.tap.fill") }
                             Text(s.isOneTap && live ? (s.placed != nil ? "Raised" : "Raise set") : phase == .deciding ? s.kind : phase == .locked ? "Locked" : "In play")
+                            if phase == .deciding, let m = s.riskMark, let n = s.signs?.count { Text(m).foregroundStyle(W.risk(n)) }
                         }.font(.caption).foregroundStyle(W.faint)
                         Text(live ? size : "Done").font(.title3.weight(.heavy))
                     }
@@ -292,6 +313,7 @@ struct BetLiveActivity: Widget {
                 HStack(spacing: 2) {
                     if s.isOneTap && live { Image(systemName: "hand.tap.fill").foregroundStyle(W.yellow) }
                     Text(live ? size : "✓")
+                    if phase == .deciding, let n = s.signs?.count, n > 0 { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(W.risk(n)) }
                 }.font(.caption.weight(.bold))
             } compactTrailing: {
                 if live {

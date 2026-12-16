@@ -117,6 +117,11 @@ final class AnalyticsTests: XCTestCase {
         s.signs = ["weak hour", "line close for the width"]
         XCTAssertNil(s.lowerButtonText)
         XCTAssertEqual(RiskCard.level(0), "Low risk · no warning signs")
+        XCTAssertEqual(s.riskShort, "2 signs · skip")
+        XCTAssertEqual(s.riskMark, "⚠︎2")
+        s.signs = []
+        XCTAssertEqual(s.riskShort, "No warning signs")
+        XCTAssertEqual(s.riskMark, "✓")
         XCTAssertEqual(RiskCard.record.reduce(0) { $0 + $1.bets }, 336)
     }
 

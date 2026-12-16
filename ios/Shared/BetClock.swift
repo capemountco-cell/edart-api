@@ -152,6 +152,15 @@ struct BetSnapshot: Codable, Hashable {
     /// The Lower button: what the bet becomes ("Lower to $6.90"); nil when there is nothing to lower (the bot skips).
     var lowerButtonText: String? { plannedCents.map { "Lower to \(Format.stake(Self.lowered($0)))" } }
 
+    /// Dec 16 (the owner: "update the widgets to utilize the warning update"): short risk words for small spaces.
+    /// "No warning signs" / "1 warning sign" / "2 signs · skip"; nil until a line is priced 90-95%.
+    var riskShort: String? {
+        guard let n = signs?.count else { return nil }
+        return n == 0 ? "No warning signs" : n == 1 ? "1 warning sign" : "\(n) signs · skip"
+    }
+    /// The tightest form, for the lock screen and the Dynamic Island: "✓", "⚠︎1", "⚠︎2".
+    var riskMark: String? { signs.map { $0.isEmpty ? "✓" : "⚠︎\($0.count)" } }
+
     /// The line under a tapped Lower.
     var lowerSetText: String { "Lowered for this hour: a quarter of the bet" }
 
@@ -235,7 +244,7 @@ enum BetPhase {
 
     func detail(_ s: BetSnapshot) -> String {
         switch self {
-        case .deciding: return (s.lowerTapped ? "Lowered · " : s.raiseTapped ? "Raise set · " : "") + s.kind + (s.widthPct.map { " " + Format.width($0) } ?? "") + (s.signs.map { $0.isEmpty ? "" : " · ⚠︎\($0.count)" } ?? "")
+        case .deciding: return (s.lowerTapped ? "Lowered · " : s.raiseTapped ? "Raise set · " : "") + s.kind + (s.widthPct.map { " " + Format.width($0) } ?? "")
         case .inPlay, .settled:
             let tag = s.isOneTap ? "Raised by tap · " : (s.placed?.raiseBy == "auto" ? "Auto raise · " : "")
             return tag + (s.placedText ?? "")
