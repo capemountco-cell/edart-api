@@ -150,7 +150,7 @@ export function momentumExtraCents(side: "yes" | "no", move5: number | null, bal
 // Dec 15 11:40 PM PT (the owner: "Do this", then picked "$300 line, $300/$150" and "Yes, make them"): every hour type bets the
 // big size only on its strong part and the small size on the rest. Under $300 cash: $100 / $25. From $300: $300 / $150.
 // Dec 15 11:40 PM PT (the owner: "no keep this indefinite"): no end date.
-export const LIVE_TEST = { minCashCents: 30000, below: { full: 10000, part: 2500 }, above: { full: 30000, part: 15000 } } as const;
+export const LIVE_TEST = { minCashCents: 30000, below: { full: 10000, part: 2500 }, above: { full: 30000, part: 15000 }, shareFromCents: 10_000, strongShare: 0.2, weakShare: 0.05 } as const;
 
 /**
  * Whether this hour is the strong part of its type. Record since Nov 29, every bet, sold-early bets by how the hour closed:
@@ -174,8 +174,12 @@ export function liveTestCents(kind: string | null, widthPct: number | null, come
   void nowMs;
   if (!kind) return null;
   const sizes = balanceCents < LIVE_TEST.minCashCents ? LIVE_TEST.below : LIVE_TEST.above;
-  const c = liveTestStrong(kind, widthPct, priceCents) ? sizes.full : sizes.part;
-  return Math.min(c, BOOST_HARD_CAP_CENTS, Math.floor(balanceCents));
+  const strong = liveTestStrong(kind, widthPct, priceCents);
+  const c = strong ? sizes.full : sizes.part;
+  // Dec 16 (the owner: "Add this when the balance is past $100"): from $100 cash a bet is at most 20% of the cash in a strong
+  // hour and 5% in a weak one, so no single loss empties the account. Under $100 the sizes stay as they are (the owner's call).
+  const share = balanceCents >= LIVE_TEST.shareFromCents ? Math.floor(balanceCents * (strong ? LIVE_TEST.strongShare : LIVE_TEST.weakShare)) : Infinity;
+  return Math.min(c, share, BOOST_HARD_CAP_CENTS, Math.floor(balanceCents));
 }
 
 // Dec 15 6 PM PT (the owner: "remove sell-early, if it turns out it cost me this time"): the 5:45 PM $99.59 bet was sold
