@@ -68,32 +68,32 @@ describe("sell-early test", () => {
 import { liveTestCents } from "./hourly";
 describe("bet size: big size on the strong part of each hour type, small on the rest", () => {
   const now = Date.parse("2026-12-16T08:45:00Z");
-  it("under $300 cash: $100 strong / $25 weak, from $100 cash at most 20% / 5% of it (Dec 16)", () => {
-    expect(liveTestCents("Still", 0.3, false, 29999, now, 94)).toBe(5999);
-    expect(liveTestCents("Sweet spot", 0.45, false, 29999, now, 92)).toBe(5999);
+  it("under $300 cash: $100 strong / $25 weak, from $100 cash strong is half the cash until $1,500, weak 5% (Dec 16)", () => {
+    expect(liveTestCents("Still", 0.3, false, 29999, now, 94)).toBe(14999);
+    expect(liveTestCents("Sweet spot", 0.45, false, 29999, now, 92)).toBe(14999);
     expect(liveTestCents("Sweet spot after a loss", 0.45, true, 13178, now, 93)).toBe(658);
-    expect(liveTestCents("Mild", 0.6, true, 13178, now, 92)).toBe(2635);
+    expect(liveTestCents("Mild", 0.6, true, 13178, now, 92)).toBe(6589);
     expect(liveTestCents("Mild", 0.6, true, 13178, now, 95)).toBe(658);
     expect(liveTestCents("Mild", 0.66, false, 13178, now, 92)).toBe(658);
-    expect(liveTestCents("Choppy", 0.9, false, 13178, now, 93)).toBe(2635);
+    expect(liveTestCents("Choppy", 0.9, false, 13178, now, 93)).toBe(6589);
     expect(liveTestCents("Choppy", 0.75, false, 13178, now, 94)).toBe(658);
     expect(liveTestCents("Choppy", 0.9, false, 13178, now, 92)).toBe(658);
     expect(liveTestCents("Choppy", 0.9, false, 13178, now)).toBe(658);
-    expect(liveTestCents("Wild", 1.6, false, 13178, now, 94)).toBe(2635);
-    expect(liveTestCents("Wild", 1.3, false, 13178, now, 92)).toBe(2635);
+    expect(liveTestCents("Wild", 1.6, false, 13178, now, 94)).toBe(6589);
+    expect(liveTestCents("Wild", 1.3, false, 13178, now, 92)).toBe(6589);
     expect(liveTestCents("Wild", 1.3, false, 13178, now, 94)).toBe(658);
     expect(liveTestCents("Wild", null, true, 3000, now)).toBe(2500);
     expect(liveTestCents("Choppy", 1.0, true, 2000, now, 92)).toBe(2000);
   });
-  it("from $300 cash: $300 strong / $150 weak, at most 20% / 5% of the cash (Dec 16)", () => {
-    expect(liveTestCents("Still", 0.3, false, 30000, now, 94)).toBe(6000);
+  it("from $300 cash: strong half the cash (to $500) until $1,500, weak at most 5% (Dec 16)", () => {
+    expect(liveTestCents("Still", 0.3, false, 30000, now, 94)).toBe(15000);
     expect(liveTestCents("Sweet spot", 0.45, false, 50000, now, 94)).toBe(2500);
-    expect(liveTestCents("Choppy", 0.9, false, 50000, now, 93)).toBe(10000);
+    expect(liveTestCents("Choppy", 0.9, false, 50000, now, 93)).toBe(25000);
     expect(liveTestCents("Wild", 1.3, false, 50000, now, 94)).toBe(2500);
-    expect(liveTestCents("Mild", 0.6, false, 31000, now, 91)).toBe(6200);
+    expect(liveTestCents("Mild", 0.6, false, 31000, now, 91)).toBe(15500);
   });
   it("has no end date", () => {
-    expect(liveTestCents("Mild", 0.6, true, 13178, Date.parse("2027-03-01T22:45:00Z"), 91)).toBe(2635);
+    expect(liveTestCents("Mild", 0.6, true, 13178, Date.parse("2027-03-01T22:45:00Z"), 91)).toBe(6589);
     expect(liveTestCents(null, 0.6, true, 13178, now)).toBeNull();
   });
 });

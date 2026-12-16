@@ -30,10 +30,15 @@ describe("share of the cash from $100 (Dec 16)", () => {
     expect(liveTestCents("Choppy", 0.9, false, 2_776, 0, 93)).toBe(2_776);
     expect(liveTestCents("Choppy", 0.75, false, 9_000, 0, 93)).toBe(2_500);
   });
-  it("from $100 caps at 20% strong / 5% weak", () => {
-    expect(liveTestCents("Choppy", 0.9, false, 10_000, 0, 93)).toBe(2_000);
+  it("from $100: strong half the cash (to $500) until $1,500, then 20%; weak 5%", () => {
+    expect(liveTestCents("Choppy", 0.9, false, 10_000, 0, 93)).toBe(5_000);
     expect(liveTestCents("Choppy", 0.75, false, 10_000, 0, 93)).toBe(500);
-    expect(liveTestCents("Choppy", 0.9, false, 50_000, 0, 93)).toBe(10_000);
+    expect(liveTestCents("Choppy", 0.9, false, 50_000, 0, 93)).toBe(25_000);
+    // $1,000: $500 strong until $1,500 cash, then 20% (owner, Dec 16).
+    expect(liveTestCents("Choppy", 0.9, false, 100_000, 0, 93)).toBe(50_000);
+    expect(liveTestCents("Choppy", 0.9, false, 149_999, 0, 93)).toBe(50_000);
+    expect(liveTestCents("Choppy", 0.9, false, 150_000, 0, 93)).toBe(30_000);
+    expect(liveTestCents("Choppy", 0.75, false, 100_000, 0, 93)).toBe(5_000);
     expect(liveTestCents("Choppy", 0.75, false, 50_000, 0, 93)).toBe(2_500);
   });
 });
