@@ -137,20 +137,26 @@ export function momentumExtraCents(side: "yes" | "no", move5: number | null, bal
  * 1.0-1.2% keep $1 (cut on data, not after a loss: 1.0-1.2% won 26 of 30, under break-even). Never above the cash, hard cap
  * $350. Selling at 70% (SELL_EARLY) covers every one of these bets. Safety stop and $5 floor unchanged.
  */
-export const LIVE_TEST = { until: "2026-12-21T21:45:00Z", minCashCents: 40000, sweetSpot: 35000, still: 35000, mild: 25000, choppyMid: { minWidthPct: 0.8, maxWidthPct: 1.0, cents: 35000 }, wild: 25000, below: { strong: 10000, other: 10000, choppy: 2500, wild: 100 } } as const;
+export const LIVE_TEST = { until: "2026-12-21T21:45:00Z", minCashCents: 40000, sweetSpot: 35000, still: 35000, mild: 25000, choppyMid: { minWidthPct: 0.8, maxWidthPct: 1.0, cents: 35000 }, wild: 25000, below: { full: 10000, part: 2500, wild: 100 } } as const;
 
 /** The live test's bet for this hour type, or null (test off, cash under $400, unreadable width, a $1 hour or the comeback). */
-export function liveTestCents(kind: string | null, widthPct: number | null, comeback: boolean, balanceCents: number, nowMs: number): number | null {
+export function liveTestCents(kind: string | null, widthPct: number | null, comeback: boolean, balanceCents: number, nowMs: number, priceCents: number | null = null): number | null {
   if (!kind || nowMs >= Date.parse(LIVE_TEST.until)) return null;
   // Dec 14 9:50 PM PT (the owner: "let's bet the $100 right now to scale the account", then "Go with your version"): under
   // $400 cash, Choppy and Still (the types winning above the price) bet $100 and every other type $50, even right after a
   // loss, until the deposit brings the Dec 11 sizes below. Dec 15 3:20 PM PT (the owner: "All $50 bets should be $100"):
   // the other types bet $100 too.
   if (balanceCents < LIVE_TEST.minCashCents) {
-    // Dec 15 6:20 PM PT (the owner: "Keeping losses small is key so yes"): Choppy hours won 37 of 41 (90%) and Wild 23 of 26
-    // (88.5%), both under the ~92% price paid, so Choppy bets $25 and Wild $1. Still, Sweet spot and Mild keep $100.
-    const c = kind === "Choppy" ? LIVE_TEST.below.choppy : kind === "Wild" ? LIVE_TEST.below.wild
-      : kind === "Still" ? LIVE_TEST.below.strong : LIVE_TEST.below.other;
+    // Dec 15 6:30 PM PT (the owner: "Keeping losses small is key", then "Yes but do this for everything else too"): $100 only
+    // on the part of each hour type that has won, $25 on the rest, $1 on Wild under 1.5%. Record since Nov 29 ($5+ bets,
+    // sold-early bets by how the hour closed): Still 5/5; Sweet spot under 93% 15/15, at 93%+ 9/11; Mild under 0.62% 13/13,
+    // 0.62-0.7% 12/14; Choppy 0.8%+ at 93%+ 23/23, the rest 15/18; Wild 1.5%+ 8/8 (few bets: $25), under 1.5% 15/18.
+    const w = widthPct, p = priceCents;
+    let c: number = LIVE_TEST.below.full;
+    if (kind === "Sweet spot" || kind === "Sweet spot after a loss") c = p !== null && p < 93 ? LIVE_TEST.below.full : LIVE_TEST.below.part;
+    else if (kind === "Mild") c = w !== null && w < 0.62 ? LIVE_TEST.below.full : LIVE_TEST.below.part;
+    else if (kind === "Choppy") c = w !== null && w >= 0.8 && p !== null && p >= 93 ? LIVE_TEST.below.full : LIVE_TEST.below.part;
+    else if (kind === "Wild") c = w !== null && w >= 1.5 ? LIVE_TEST.below.part : LIVE_TEST.below.wild;
     return Math.min(c, Math.floor(balanceCents));
   }
   if (widthPct === null) return null;
@@ -962,7 +968,7 @@ export async function hourlyFavStep(
     }
   }
   // Dec 14 (the owner): this week's live test of the Dec 11 sizes, the last word on size once the cash is $400+.
-  const lt = chased ? null : liveTestCents(bs?.kind ?? null, widthPct, comebackSmallCents(cfg, ctx.trades) !== null, ctx.balanceCents, nowMs);
+  const lt = chased ? null : liveTestCents(bs?.kind ?? null, widthPct, comebackSmallCents(cfg, ctx.trades) !== null, ctx.balanceCents, nowMs, price);
   if (lt !== null) {
     betCents = lt;
     mood += `, live test: ${Math.round(betCents) / 100} dollar bet (${bs!.kind})`;
@@ -1008,9 +1014,9 @@ export async function hourlyFavStep(
   } else if (move5 !== null) {
     momentum = ` [momentum ${(((pick.side === "yes" ? 1 : -1) * move5) * 100).toFixed(2)}% in 5 min]`;
   }
-  // Dec 15 (the owner: "Keeping losses small is key"): under $400 the live test's smaller Choppy and Wild sizes are a cap
-  // the momentum test cannot lift back to $100 (a one-off bet still can).
-  const ltCap = lt !== null && one === null && ctx.balanceCents < LIVE_TEST.minCashCents && (bs?.kind === "Choppy" || bs?.kind === "Wild") ? lt : null;
+  // Dec 15 (the owner: "Keeping losses small is key"): under $400 the live test's $25 and $1 sizes are a cap the momentum
+  // test cannot lift back to $100 (a one-off bet still can).
+  const ltCap = lt !== null && one === null && ctx.balanceCents < LIVE_TEST.minCashCents && lt < LIVE_TEST.below.full ? lt : null;
   if (ltCap !== null && betCents > ltCap) {
     betCents = ltCap;
     momentum += ` (capped at ${Math.round(ltCap) / 100} dollar: ${bs!.kind})`;
