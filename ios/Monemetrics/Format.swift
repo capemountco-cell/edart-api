@@ -23,6 +23,10 @@ enum Format {
 
     static func pct(_ v: Double) -> String { String(format: "%.0f%%", v) }
     static func pct1(_ v: Double) -> String { String(format: "%.1f%%", v) }
+    /// A ladder width, cut (not rounded) to 2 decimals, so a width just under a line never shows as on it. Dec 16 (the owner:
+    /// "Inconsistent ..."): 0.797% showed as "0.80%" with a $25 bet, while Choppy bets big only from 0.80%.
+    static func width(_ v: Double) -> String { String(format: "%.2f%%", (v * 100).rounded(.down) / 100) }
+
     static func pct2(_ v: Double) -> String {
         let s = String(format: "%.2f", v)
         var t = s

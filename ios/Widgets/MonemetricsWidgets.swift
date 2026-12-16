@@ -45,7 +45,10 @@ struct BetProvider: TimelineProvider {
         var list = [BetEntry(date: now, snap: snap, stale: now >= staleAt)]
         if staleAt > now { list.append(BetEntry(date: staleAt, snap: snap, stale: true)) }
         let event = (snap.placed?.closeTime ?? snap.betTime).addingTimeInterval(90)
-        return (list, min(event > now ? event : now.addingTimeInterval(300), now.addingTimeInterval(1800)))
+        // Dec 16 (the owner: "Inconsistent ...", the home widget on $100 from a 12:01 reading while the lock screen showed $25
+        // at 12:19): while the size can still change, fetch again within 10 minutes, not 30.
+        let cap = snap.placed == nil && now < snap.deadline ? 600.0 : 1800.0
+        return (list, min(event > now ? event : now.addingTimeInterval(300), now.addingTimeInterval(cap)))
     }
 }
 
@@ -141,7 +144,7 @@ struct BetWidgetView: View {
                 Text(phase.timerLabel).font(.caption2).foregroundStyle(W.faint)
                 Spacer(minLength: 4)
                 HStack(alignment: .firstTextBaseline) {
-                    Text(phase.detail(s)).font(.caption).foregroundStyle(W.faint).lineLimit(1)
+                    Text(phase.detail(s)).font(.caption).foregroundStyle(W.faint).lineLimit(1).minimumScaleFactor(0.7)
                     Spacer()
                     Text(phase.sizeText(s)).font(.system(size: 18, weight: .heavy).monospacedDigit()).foregroundStyle(.white)
                 }
@@ -200,7 +203,7 @@ private struct BetActivityLock: View {
                     }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 2) {
-                        Text(s.kind + (s.widthPct.map { String(format: " · %.2f%%", $0) } ?? "")).font(.caption).foregroundStyle(W.faint)
+                        Text(s.kind + (s.widthPct.map { " · " + Format.width($0) } ?? "")).font(.caption).foregroundStyle(W.faint)
                         Text(s.betText).font(.system(size: 28, weight: .heavy).monospacedDigit()).foregroundStyle(.white)
                     }
                 }
