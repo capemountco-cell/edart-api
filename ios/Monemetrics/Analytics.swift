@@ -880,32 +880,23 @@ extension Analytics {
 /// Dec 14 (the owner): one week of the Dec 11 bet sizes once the cash is $400+ (src/lib/hourly.ts LIVE_TEST and liveTestCents).
 extension Analytics {
     static func liveTestCents(_ lt: Rules.LiveTest, kind: HourKind, widthPct: Double?, comeback: Bool, balanceCents: Double, now: Date = Date(), priceCents: Double? = nil) -> Double? {
-        guard now < lt.until else { return nil }
-        // Under $400 cash (Dec 15 6:30 PM PT, the owner: "Keeping losses small is key", "do this for everything else too"):
-        // $100 only on the winning part of each type, $25 on the rest; Wild $100 (src/lib/hourly.ts liveTestCents).
-        // The price is only known at the buy: without one the app shows the $100 a strong hour would bet ("up to").
-        if balanceCents < lt.minCashCents {
-            let p = priceCents ?? 100
-            let c: Double
-            switch kind {
-            case .calmBest: c = p < 93 ? 10_000 : 2_500
-            case .nearCalm: c = (widthPct ?? 1) < 0.62 ? 10_000 : 2_500
-            case .band: c = (widthPct ?? 0) >= 0.8 && p >= 93 ? 10_000 : 2_500
-            case .other: c = 10_000  // Dec 15 (the owner: "for now place wild at $100")
-            default: c = 10_000
-            }
-            return min(c, balanceCents.rounded(.down))
-        }
-        guard let w = widthPct else { return nil }
-        let c: Double?
+        guard now < lt.until, kind != .none else { return nil }
+        // Dec 15 11:40 PM PT (the owner: "$300 line, $300/$150", "Yes, make them"; src/lib/hourly.ts liveTestStrong): the big
+        // size only on each type's strong part. Under $300 cash $100 / $25, from $300 $300 / $150. The price is only known at
+        // the buy: without one the app shows what a strong hour would bet ("up to").
+        let w = widthPct
+        let under93 = priceCents.map { $0 < 93 } ?? true, atLeast93 = priceCents.map { $0 >= 93 } ?? true
+        let strong: Bool
         switch kind {
-        case .calmBest, .calm: c = 35_000
-        case _ where comeback: return nil
-        case .nearCalm: c = 25_000
-        case .band: c = (w >= 0.8 && w < 1.0) ? 35_000 : nil
-        case .other: c = 25_000
-        default: c = nil
+        case .calm: strong = true
+        case .calmBest: strong = under93
+        case .nearCalm: strong = (w ?? 1) < 0.62 && under93
+        case .band: strong = (w ?? 0) >= 0.8 && atLeast93
+        case .other: strong = (w ?? 0) >= 1.5 || under93
+        default: strong = false
         }
-        return c.map { min($0, 35_000, balanceCents.rounded(.down)) }
+        let big = balanceCents >= 30_000
+        let c: Double = strong ? (big ? 30_000 : 10_000) : (big ? 15_000 : 2_500)
+        return min(c, 35_000, balanceCents.rounded(.down))
     }
 }
