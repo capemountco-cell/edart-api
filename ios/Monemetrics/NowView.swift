@@ -1154,6 +1154,8 @@ struct TodayBetsSection: View {
     var rows: [TodayBetRow]
     var summary: String?
     @Binding var tab: AppTab
+    /// Dec 16 (the owner: "collapsed by default only showing the last bet"): one row until opened.
+    @State private var open = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -1168,7 +1170,7 @@ struct TodayBetsSection: View {
             if rows.isEmpty {
                 Text("No bets yet today").font(.subheadline).foregroundStyle(Theme.muted).padding(.vertical, 12)
             }
-            ForEach(rows) { r in
+            ForEach(open ? rows : Array((rows.first(where: { $0.amount != nil }) ?? rows.first).map { [$0] } ?? [])) { r in
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 10) {
                         Text(r.time).font(.subheadline.weight(.bold)).foregroundStyle(Theme.text).monospacedDigit()
@@ -1182,7 +1184,7 @@ struct TodayBetsSection: View {
                             .foregroundStyle(r.amount == nil ? Theme.muted : Theme.text)
                         if !r.result.isEmpty {
                             Text(r.result).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(r.resultColor)
-                                .frame(minWidth: 64, alignment: .trailing)
+                                .lineLimit(1).fixedSize().frame(minWidth: 64, alignment: .trailing)
                         }
                     }
                     Text([r.why, r.was].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · "))
@@ -1194,8 +1196,20 @@ struct TodayBetsSection: View {
                 .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
                 .accessibilityElement(children: .combine)
             }
-            Text("Type is how jumpy the hour was at :45, when the bet goes in. Results are after fees.")
-                .font(.caption).foregroundStyle(Theme.muted).padding(.top, 6)
+            if rows.count > 1 {
+                Button { withAnimation(.easeInOut(duration: 0.2)) { open.toggle() } } label: {
+                    HStack {
+                        Text(open ? "Show less" : "Show all \(rows.count) of today's hours").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.light)
+                        Spacer()
+                        Image(systemName: open ? "chevron.up" : "chevron.down").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted)
+                    }
+                    .frame(minHeight: 44).contentShape(Rectangle())
+                    .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
+                }
+                .buttonStyle(.plain)
+            }
+            if open { Text("Type is how jumpy the hour was at :45, when the bet goes in. Results are after fees.")
+                .font(.caption).foregroundStyle(Theme.muted).padding(.top, 6) }
         }
         .padding(.horizontal, 20).padding(.vertical, 22)
     }

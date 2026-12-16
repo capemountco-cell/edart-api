@@ -175,9 +175,22 @@ type HourLog = { signs: number | null; w: number | null; near: boolean; oneTap: 
 
 // Dec 9 8 PM PT (the owner: "I don't get what it's even telling me"): the bet size's reason in plain words, from the
 // bot's own verdict. Later rules in the bot override earlier ones, so the checks run from the last to the first.
-function whyOf(v: string): string | null {
+function whyOf(v: string, w: number | null = null): string | null {
   const $ = (n: string) => "$" + Math.round(Number(n));
   let m: RegExpExecArray | null;
+  // Dec 16 (the owner's Today's bets showed "Small bet after a loss" for a $25 live-test bet): the newest steps come last in
+  // the bot and win: the owner's Lower tap, a warning sign's 25% cap, the jump cap, then the live test's size.
+  if ((m = /owner lower tap: ([0-9.]+) -> ([0-9.]+) dollar bet/i.exec(v))) return `Lowered by your tap: ${$(m[1]!)} to $${Number(m[2]).toFixed(2)}`;
+  if ((m = /\(1 warning sign: ([^;]+); at most 25% of the cash\)/i.exec(v))) return `1 warning sign (${m[1]}): at most 25% of the cash`;
+  if (/Bitcoin jumped toward the line\)/i.test(v)) return "Cut: Bitcoin jumped toward the line";
+  if ((m = /live test(?: \(([^)]+)\) capped| : [0-9.]+ dollar bet \(([^)]+)\)|: [0-9.]+ dollar bet \(([^)]+)\))/i.exec(v))) {
+    const kind = m[1] ?? m[2] ?? m[3] ?? "";
+    const price = ((b) => b ? Number(b[1]) : null)(/ at ([0-9]+)%, /.exec(v));
+    const strong = w !== null && price !== null ? strongPart(w, price) : null;
+    const signs = /no warning signs/i.test(v) ? " · no warning signs" : "";
+    if (m[1]) return `${kind}: held to $10 after a big move last hour`;
+    return strong === null ? `${kind} hour: this week's size${signs}` : `${strong ? "Strong" : "Weak"} ${kind} hour: ${strong ? "full" : "smaller"} size${signs}`;
+  }
   // Dec 12: the share-of-balance cap is the bot's last sizing step, so it wins over every reason below.
   if ((m = /boost: flat bet \(([^)]+)\): ([0-9.]+) dollar bet/i.exec(v))) return `Flat ${$(m[2]!)} bet (${m[1]})`;
   if ((m = /([0-9]+)% of the balance \(([^)]+)\): ([0-9.]+) dollar bet/i.exec(v))) return `${m[1]}% of the balance (${m[2]}): $${Number(m[3]).toFixed(2)}`;
@@ -218,7 +231,7 @@ async function hourWidths(): Promise<Map<string, HourLog>> {
       out.set(row.event_ticker, { signs: /hourly favourite/i.test(v) ? signsOf(v, new Date(row.first_seen).toISOString()) : null, w: typeof row.width_pct === "number" ? row.width_pct : null, near: /near-calm hour/i.test(v),
         oneTap: tap ? Math.round(Number(tap[1]) * 100) : rz?.[1] ? raise : null, raise, raiseBy: rz ? (rz[1] ? "tap" : "auto") : null,
         // The buy is at :45, so the hour it bets on closes at the next top of the hour.
-        close: /hourly favourite/i.test(v) ? topOfNextHour(row.first_seen) : null, why: /hourly favourite/i.test(v) ? whyOf(v) : null,
+        close: /hourly favourite/i.test(v) ? topOfNextHour(row.first_seen) : null, why: /hourly favourite/i.test(v) ? whyOf(v, typeof row.width_pct === "number" ? row.width_pct : null) : null,
         // "BUY NO (...) at 92%, 10.86 contracts": what the buy cost, so the app can show a bet that is still settling.
         betCents: ((b) => b ? Math.round(Number(b[1]) * Number(b[2])) : null)(/ at ([0-9]+)%, ([0-9.]+) contracts/.exec(v)),
         // The order's price and the market's price when the bot looked (fair-value check), to say why an order didn't fill.
