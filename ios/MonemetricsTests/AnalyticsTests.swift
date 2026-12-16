@@ -2,6 +2,9 @@ import XCTest
 @testable import Monemetrics
 
 final class AnalyticsTests: XCTestCase {
+    // Most tests here check the older sizing; the always-on split is tested on its own.
+    override func setUp() { super.setUp(); Analytics.alwaysLiveTest = nil }
+    override func tearDown() { Analytics.alwaysLiveTest = Rules.LiveTest(until: .distantFuture, minCashCents: 30_000); super.tearDown() }
     private func d(_ s: String) -> Date { FeedDecoding.parseDate(s)! }
 
     private func trade(_ opened: String, _ profit: Double, ticker: String = "KXBTCD-26DEC0616-T46999.99", price: Double = 92, closed: String? = nil) -> Trade {
@@ -680,6 +683,7 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(c(.calm, 0.3, 30_000, 95), 30_000)
         XCTAssertEqual(c(.band, 0.75, 50_000, 95), 15_000)
         XCTAssertEqual(Analytics.liveTestCents(lt, kind: .calmBest, widthPct: 0.45, comeback: false, balanceCents: 50_000, now: d("2027-01-22T00:00:00Z"), priceCents: 91), 30_000)
+        Analytics.alwaysLiveTest = Rules.LiveTest(until: .distantFuture, minCashCents: 30_000)
         var noTest = rules; noTest.liveTest = nil
         XCTAssertEqual(Analytics.betCents(for: .band, rules: noTest, balanceCents: 13_300, now: now), 10_000)
         // The Hour types list shows the same sizes (Dec 15: Choppy read $19.96 while the forecast said $100).
