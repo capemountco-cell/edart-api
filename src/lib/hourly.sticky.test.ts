@@ -86,7 +86,7 @@ describe("sticky line after an unfilled try (Dec 6 8 PM PT)", () => {
   });
   test("live rules carry the line-switch test until Dec 21; a bad value is refused", () => {
     const raw = JSON.parse(readFileSync("src/lib/rules.json", "utf8"));
-    expect(hourlyFavConfig(raw.hourlyFav)?.switchUp).toEqual({ until: "2026-12-21T21:45:00Z", minLeft: 600, chase: { maxCents: 98, cents: 5000 } });
+    expect(hourlyFavConfig(raw.hourlyFav)?.switchUp).toEqual({ until: "2026-12-21T21:45:00Z", minLeft: 600 });
     expect(hourlyFavConfig({ ...raw.hourlyFav, switchUp: { until: "2026-12-21T21:45:00Z", minLeft: 900 } })).toBeNull();
     expect(hourlyFavConfig({ ...raw.hourlyFav, switchUp: { until: "soon" } })).toBeNull();
   });
