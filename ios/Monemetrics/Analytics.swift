@@ -883,11 +883,16 @@ extension Analytics {
     /// Tests of the older sizing set this to nil.
     static var alwaysLiveTest: Rules.LiveTest? = Rules.LiveTest(until: .distantFuture, minCashCents: 30_000)
 
+    /// Dec 16: from $100 cash a bet is at most 20% (strong) / 5% (weak) of it. Tests of the older sizing set this to false.
+    static var shareCap = true
+
     /// The two sizes at this cash (src/lib/hourly.ts LIVE_TEST): the strong part's and the weak part's.
     static func liveTestSizes(balanceCents b: Double) -> (full: Double, part: Double) {
         let big = b >= 30_000
-        let cap = { (c: Double) in min(c, 35_000, b.rounded(.down)) }
-        return (cap(big ? 30_000 : 10_000), cap(big ? 15_000 : 2_500))
+        // Dec 16 (src/lib/hourly.ts LIVE_TEST): from $100 cash at most 20% (strong) / 5% (weak) of it.
+        let share = { (f: Double) in shareCap && b >= 10_000 ? (b * f).rounded(.down) : .infinity }
+        let cap = { (c: Double, f: Double) in min(c, share(f), 35_000, b.rounded(.down)) }
+        return (cap(big ? 30_000 : 10_000, 0.2), cap(big ? 15_000 : 2_500, 0.05))
     }
 
     static func liveTestCents(_ lt: Rules.LiveTest, kind: HourKind, widthPct: Double?, comeback: Bool, balanceCents: Double, now: Date = Date(), priceCents: Double? = nil) -> Double? {
@@ -908,8 +913,7 @@ extension Analytics {
         case .other: strong = (w ?? 0) >= 1.5 || under93
         default: strong = false
         }
-        let big = balanceCents >= 30_000
-        let c: Double = strong ? (big ? 30_000 : 10_000) : (big ? 15_000 : 2_500)
-        return min(c, 35_000, balanceCents.rounded(.down))
+        let sz = liveTestSizes(balanceCents: balanceCents)
+        return strong ? sz.full : sz.part
     }
 }
