@@ -142,7 +142,12 @@ struct Trade: Codable, Equatable, Hashable, Identifiable {
 
     var isOneTap: Bool { oneTapCents != nil }
     var isRaised: Bool { raiseCents != nil }
-    var isMomentumTest: Bool { (momentumExtraCents ?? 0) > 0 }
+    /// Dec 15 (the owner, a $25.12 Mild bet tagged "$100 TEST"): a bet the live test capped below the test's $100 was not a test
+    /// bet, so the log's "+100 dollar" only counts when the bet really cost about that much (a +$1 extra always counts).
+    var isMomentumTest: Bool {
+        let extra = momentumExtraCents ?? 0
+        return extra > 0 && (extra <= 100 || costCents >= extra * 0.9)
+    }
     /// A money-maker bet the bot sold before the close (the sell-early test, Dec 14 on); other money-maker bets are held.
     var isSoldEarly: Bool { how == "sold" && ticker.hasPrefix("KXBTCD") }
 
