@@ -160,7 +160,18 @@ async function hourNow() {
   return { next, live };
 }
 
-type HourLog = { w: number | null; near: boolean; oneTap: number | null; raise: number | null; raiseBy: "auto" | "tap" | null; close: string | null; why: string | null; betCents: number | null; atCents: number | null; liveCents: number | null; momentumPct: number | null; momentumExtraCents: number | null };
+// Dec 16 (the owner: "when approx do these bets result in a loss ... a progress bar"): each bet's warning-sign count from the
+// bot's verdict ("(no warning signs)", "(1 warning sign: ...)"). From SIGNS_SINCE, when the bot started sizing by the signs,
+// a bet with neither text had none. Earlier bets: null (the app seeds them from the Nov 29 - Dec 16 record).
+const SIGNS_SINCE = "2026-12-16T21:00:00Z";
+function signsOf(v: string, firstSeen: string): number | null {
+  const m = /\(([0-9]+) warning signs?:/i.exec(v);
+  if (m) return Number(m[1]);
+  if (/no warning signs/i.test(v)) return 0;
+  return firstSeen >= SIGNS_SINCE ? 0 : null;
+}
+
+type HourLog = { signs: number | null; w: number | null; near: boolean; oneTap: number | null; raise: number | null; raiseBy: "auto" | "tap" | null; close: string | null; why: string | null; betCents: number | null; atCents: number | null; liveCents: number | null; momentumPct: number | null; momentumExtraCents: number | null };
 
 // Dec 9 8 PM PT (the owner: "I don't get what it's even telling me"): the bet size's reason in plain words, from the
 // bot's own verdict. Later rules in the bot override earlier ones, so the checks run from the last to the first.
@@ -204,7 +215,7 @@ async function hourWidths(): Promise<Map<string, HourLog>> {
       // Dec 9 PM PT: "calm raise: 236.5 dollar bet" (automatic) or "calm raise (owner tap): ..." (the owner's Raise tap).
       const rz = /calm raise( \(owner tap\))?: ([0-9.]+) dollar bet/i.exec(v);
       const raise = rz ? Math.round(Number(rz[2]) * 100) : null;
-      out.set(row.event_ticker, { w: typeof row.width_pct === "number" ? row.width_pct : null, near: /near-calm hour/i.test(v),
+      out.set(row.event_ticker, { signs: /hourly favourite/i.test(v) ? signsOf(v, new Date(row.first_seen).toISOString()) : null, w: typeof row.width_pct === "number" ? row.width_pct : null, near: /near-calm hour/i.test(v),
         oneTap: tap ? Math.round(Number(tap[1]) * 100) : rz?.[1] ? raise : null, raise, raiseBy: rz ? (rz[1] ? "tap" : "auto") : null,
         // The buy is at :45, so the hour it bets on closes at the next top of the hour.
         close: /hourly favourite/i.test(v) ? topOfNextHour(row.first_seen) : null, why: /hourly favourite/i.test(v) ? whyOf(v) : null,
@@ -680,7 +691,7 @@ Deno.serve(async (req) => {
     balanceCents: (act.balanceCents ?? 0) + openCents(act.positions ?? []),
     floorCents: r.balanceFloor?.cents ?? 500,
     openPositions: (act.positions ?? []).length,
-    trades: allTrades.filter((t) => t.openedAt >= recent).map((t) => ({ ticker: t.ticker, side: t.side, contracts: t.contracts, boughtAtCents: t.boughtAtCents, costCents: t.costCents, profitCents: t.profitCents, openedAt: t.openedAt, closedAt: t.closedAt, how: t.how, widthPct: tradeWidth(widths.get(t.ticker.split("-T")[0]), u.nearCalm), oneTapCents: widths.get(t.ticker.split("-T")[0])?.oneTap ?? null, raiseCents: widths.get(t.ticker.split("-T")[0])?.raise ?? null, raiseBy: widths.get(t.ticker.split("-T")[0])?.raiseBy ?? null, momentumPct: widths.get(t.ticker.split("-T")[0])?.momentumPct ?? null, momentumExtraCents: widths.get(t.ticker.split("-T")[0])?.momentumExtraCents ?? null, soldAtCents: t.how === "sold" ? t.soldAtCents ?? null : null, heldProfitCents: held.get(`${t.ticker}|${t.openedAt}`) ?? null })),
+    trades: allTrades.filter((t) => t.openedAt >= recent).map((t) => ({ ticker: t.ticker, side: t.side, contracts: t.contracts, boughtAtCents: t.boughtAtCents, costCents: t.costCents, profitCents: t.profitCents, openedAt: t.openedAt, closedAt: t.closedAt, how: t.how, widthPct: tradeWidth(widths.get(t.ticker.split("-T")[0]), u.nearCalm), oneTapCents: widths.get(t.ticker.split("-T")[0])?.oneTap ?? null, raiseCents: widths.get(t.ticker.split("-T")[0])?.raise ?? null, raiseBy: widths.get(t.ticker.split("-T")[0])?.raiseBy ?? null, momentumPct: widths.get(t.ticker.split("-T")[0])?.momentumPct ?? null, momentumExtraCents: widths.get(t.ticker.split("-T")[0])?.momentumExtraCents ?? null, signs: widths.get(t.ticker.split("-T")[0])?.signs ?? null, soldAtCents: t.how === "sold" ? t.soldAtCents ?? null : null, heldProfitCents: held.get(`${t.ticker}|${t.openedAt}`) ?? null })),
     rules: {
       series: hf.series ?? "KXBTCD",
       calmMaxWidthPct: hf.calm?.maxWidthPct ?? 0.55,

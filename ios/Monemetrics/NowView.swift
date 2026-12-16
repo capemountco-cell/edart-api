@@ -773,6 +773,50 @@ struct RiskCard: View {
     }
 }
 
+/// Dec 16 (the owner: "a progress bar tied to where we are, filling up to likely see a loss"): bets since each group's last
+/// loss against its average gap between losses (Analytics.lossClocks). The 2+ sign group isn't shown: the bot skips it.
+struct LossClockCard: View {
+    var clocks: [Analytics.LossClock]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("BETS SINCE THE LAST LOSS").font(.caption.weight(.bold)).foregroundStyle(Theme.nowText)
+            ForEach(Array(clocks.enumerated()), id: \.offset) { i, c in
+                let color: Color = i == 0 ? Theme.upText : .orange
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(c.label).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
+                        Spacer()
+                        Text("\(c.sinceLoss) of ~\(Int(c.gap.rounded()))").font(.subheadline.weight(.bold).monospacedDigit()).foregroundStyle(Theme.text)
+                    }
+                    GeometryReader { g in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Theme.raised)
+                            Capsule().fill(c.fill >= 1 ? Color.red : color).frame(width: max(8, g.size.width * c.fill))
+                        }
+                    }
+                    .frame(height: 10)
+                    Text(Self.note(c)).font(.footnote).foregroundStyle(Theme.light).fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(c.label): \(c.sinceLoss) bets since the last loss. \(Self.note(c))")
+            }
+            Text("A full bar doesn't make a loss due: every bet has the same chance. It shows how this run compares with the usual gap. Counts from \(clocks.first.map { "\($0.bets)" } ?? "") and \(clocks.dropFirst().first.map { "\($0.bets)" } ?? "") bets; they sharpen with each new one.")
+                .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 16).padding(.vertical, 14)
+        .background(Theme.band, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.hairline, lineWidth: 1))
+    }
+
+    static func note(_ c: Analytics.LossClock) -> String {
+        let gap = Int(c.gap.rounded())
+        let days = c.days < 1.5 ? "about a day" : "about \(Int(c.days.rounded())) days"
+        let base = "1 loss in about \(gap) bets (\(c.losses) in \(c.bets)), \(days) at ~\(Int(c.perDay.rounded())) of these a day."
+        return Double(c.sinceLoss) >= c.gap ? base + " This run is past the usual gap." : base
+    }
+}
+
 /// When each type happens: a heatmap with one row per hour type and one square per clock hour.
 /// The brighter the square, the more of the last days that hour was that type. The next bet's hour is outlined.
 struct WhenStrip: View {
@@ -797,6 +841,7 @@ struct WhenStrip: View {
         VStack(alignment: .leading, spacing: 16) {
             SectionTitle(text: "Next bet's risk")
             RiskCard(snap: BetSnapshot.make(feed: model.feed, now: model.now), betTime: model.nextBetTime)
+            LossClockCard(clocks: Analytics.lossClocks(model.feed?.trades ?? [], series: model.feed?.rules.series ?? "KXBTCD"))
             Button { withAnimation(.easeInOut(duration: 0.2)) { typesOpen.toggle() } } label: {
                 HStack {
                     Text("When each type happens").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.light)

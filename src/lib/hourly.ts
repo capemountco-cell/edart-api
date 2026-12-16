@@ -1089,6 +1089,8 @@ export async function hourlyFavStep(
   const spotNow = await btcSpot().catch(() => null);
   const signs = warningSigns({ weak: bs?.kind ? !liveTestStrong(bs.kind, widthPct, price) : false, side: pick.side, move5, spot: spotNow, strike: pick.m.floor_strike, widthPct });
   if (signs.length >= 2) return { verdict: `hourly favourite: no buy (${signs.length} warning signs: ${signs.join(", ")}) ${pick.side.toUpperCase()} ${pick.m.ticker} at ${price}%` };
+  // Dec 16: logged either way, so the app can count bets by sign count (its "bets since the last loss" bars).
+  if (signs.length === 0) momentum += " (no warning signs)";
   if (signs.length === 1) {
     const cap = Math.max(1, Math.floor(ctx.balanceCents * WARNING_SIGNS.oneSignShare));
     if (betCents > cap) betCents = cap;

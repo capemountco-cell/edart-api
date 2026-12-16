@@ -922,3 +922,51 @@ extension Analytics {
         return strong ? sz.full : sz.part
     }
 }
+
+// MARK: Bets since the last loss (Dec 16)
+
+/// Dec 16 (the owner: "when approx do these bets result in a loss ... a progress bar tied to where we are, filling up to
+/// likely see a loss"): for bets with no warning signs and bets with one, the bets since that group's last loss next to its
+/// average gap between losses. The record of Nov 29 - Dec 16 seeds it (bets sorted by the signs at the buy, as of the
+/// 12:45 PM Dec 16 bet); bets the feed tags with a sign count from then on add to it, so the gap keeps sharpening.
+extension Analytics {
+    struct LossClock: Equatable {
+        var label: String
+        var bets: Int
+        var losses: Int
+        var sinceLoss: Int
+        /// Bets of this group per day in the record.
+        var perDay: Double
+        /// Average bets between losses (bets / losses, at least 1 loss counted so a clean run isn't "never").
+        var gap: Double { Double(bets) / Double(max(losses, 1)) }
+        var fill: Double { min(Double(sinceLoss) / gap, 1) }
+        var days: Double { gap / perDay }
+    }
+
+    /// Seeds: [bets, losses, bets since the last loss, per day] for 0 and 1 signs, through the Dec 16 12:45 PM bet.
+    static let lossClockSeed: [(label: String, bets: Int, losses: Int, since: Int, perDay: Double)] = [
+        ("No warning signs", 132, 2, 37, 7.8),
+        ("1 warning sign", 179, 13, 1, 10.4),
+    ]
+    static let lossClockSince = Date(timeIntervalSince1970: 1_797_454_800) // 2026-12-16 21:00 UTC
+
+    static func lossClocks(_ trades: [Trade], series: String) -> [LossClock] {
+        // One bet per hour: a retry's trades share the hour's event.
+        var byEvent: [String: (at: Date, profit: Double, signs: Int?)] = [:]
+        for t in trades where t.ticker.hasPrefix(series + "-") && t.openedAt >= lossClockSince {
+            let ev = t.ticker.components(separatedBy: "-T").first ?? t.ticker
+            var e = byEvent[ev] ?? (t.openedAt, 0, t.signs)
+            e.at = min(e.at, t.openedAt); e.profit += t.profitCents; e.signs = e.signs ?? t.signs
+            byEvent[ev] = e
+        }
+        let live = byEvent.values.sorted { $0.at < $1.at }
+        return lossClockSeed.enumerated().map { i, s in
+            var c = LossClock(label: s.label, bets: s.bets, losses: s.losses, sinceLoss: s.since, perDay: s.perDay)
+            for b in live where b.signs.map({ min($0, 2) }) == i {
+                c.bets += 1
+                if b.profit < 0 { c.losses += 1; c.sinceLoss = 0 } else { c.sinceLoss += 1 }
+            }
+            return c
+        }
+    }
+}

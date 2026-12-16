@@ -105,6 +105,21 @@ final class AnalyticsTests: XCTestCase {
     }
 
     /// Dec 16 (the owner: "show each hour's warning-sign count"): the signs settle the size on every screen.
+    func testLossClocksStartFromTheRecordAndCountNewBets() {
+        var c = Analytics.lossClocks([], series: "KXBTCD")
+        XCTAssertEqual(c[0].sinceLoss, 37)
+        XCTAssertEqual(Int(c[0].gap.rounded()), 66)
+        XCTAssertEqual(c[1].sinceLoss, 1)
+        var win = trade("2026-12-16T21:45:00Z", 200, ticker: "KXBTCD-26DEC1614-T43000"); win.signs = 0
+        var loss = trade("2026-12-16T22:45:00Z", -2500, ticker: "KXBTCD-26DEC1615-T43000"); loss.signs = 1
+        var old = trade("2026-12-16T18:45:00Z", -10000, ticker: "KXBTCD-26DEC1611-T43000"); old.signs = 1 // already in the record
+        c = Analytics.lossClocks([win, loss, old], series: "KXBTCD")
+        XCTAssertEqual(c[0].sinceLoss, 38)
+        XCTAssertEqual(c[0].bets, 133)
+        XCTAssertEqual(c[1].sinceLoss, 0)
+        XCTAssertEqual(c[1].losses, 14)
+    }
+
     func testLowerTapCutsTheBetToAQuarter() {
         var s = BetSnapshot(betCents: 2760, kind: "Choppy", canRaise: false, widthPct: 0.89, deadline: Date(), betTime: Date(), streak: 0)
         XCTAssertEqual(s.lowerButtonText, "Lower to $6.90")

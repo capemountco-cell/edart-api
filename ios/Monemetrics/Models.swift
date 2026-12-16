@@ -139,6 +139,8 @@ struct Trade: Codable, Equatable, Hashable, Identifiable {
     /// the close would have made or lost instead (from how Kalshi settled the market; nil while unknown).
     var soldAtCents: Double? = nil
     var heldProfitCents: Double? = nil
+    /// Dec 16: the bet's warning-sign count from the bot's log (nil before the bot logged it).
+    var signs: Int? = nil
 
     var isOneTap: Bool { oneTapCents != nil }
     var isRaised: Bool { raiseCents != nil }
