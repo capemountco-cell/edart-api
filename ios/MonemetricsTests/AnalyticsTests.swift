@@ -104,6 +104,71 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(try snap(0.30).betText, "$100")
     }
 
+    /// Dec 16 (the owner: "show each hour's warning-sign count"): the signs settle the size on every screen.
+    func testPaperSummaryJudgesTheSkips() {
+        let won = SkippedHour.Paper(side: "below", ticker: "A", priceCents: 93, stakeCents: 2500, result: "won", profitCents: 188)
+        let lost = SkippedHour.Paper(side: "above", ticker: "B", priceCents: 92, stakeCents: 2500, result: "lost", profitCents: -2500)
+        let open = SkippedHour.Paper(side: "above", ticker: "C", priceCents: 92, stakeCents: 2500, result: nil, profitCents: nil)
+        let p = PaperSummary([SkippedHour(closeTime: Date(), paper: won), SkippedHour(closeTime: Date(), paper: lost), SkippedHour(closeTime: Date(), paper: open), SkippedHour(closeTime: Date())])!
+        XCTAssertEqual(p.settled, 2); XCTAssertEqual(p.won, 1); XCTAssertEqual(p.lost, 1); XCTAssertEqual(p.open, 1)
+        XCTAssertEqual(p.verdict, "Skipping saved $23.12 so far.")
+        XCTAssertNil(PaperSummary([SkippedHour(closeTime: Date())]))
+    }
+
+    func testLossClocksStartFromTheRecordAndCountNewBets() {
+        var c = Analytics.lossClocks([], series: "KXBTCD")
+        XCTAssertEqual(c[0].sinceLoss, 37)
+        XCTAssertEqual(Int(c[0].gap.rounded()), 66)
+        XCTAssertEqual(c[1].sinceLoss, 1)
+        var win = trade("2026-12-16T21:45:00Z", 200, ticker: "KXBTCD-26DEC1614-T43000"); win.signs = 0
+        var loss = trade("2026-12-16T22:45:00Z", -2500, ticker: "KXBTCD-26DEC1615-T43000"); loss.signs = 1
+        var old = trade("2026-12-16T18:45:00Z", -10000, ticker: "KXBTCD-26DEC1611-T43000"); old.signs = 1 // already in the record
+        c = Analytics.lossClocks([win, loss, old], series: "KXBTCD")
+        XCTAssertEqual(c[0].sinceLoss, 38)
+        XCTAssertEqual(c[0].bets, 133)
+        XCTAssertEqual(c[1].sinceLoss, 0)
+        XCTAssertEqual(c[1].losses, 14)
+    }
+
+    func testLowerTapCutsTheBetToAQuarter() {
+        var s = BetSnapshot(betCents: 2760, kind: "Choppy", canRaise: false, widthPct: 0.89, deadline: Date(), betTime: Date(), streak: 0)
+        XCTAssertEqual(s.lowerButtonText, "Lower to $6.90")
+        s.overrideCents = BetSnapshot.lowerMarker
+        XCTAssertTrue(s.lowerTapped)
+        XCTAssertFalse(s.raiseTapped)
+        XCTAssertEqual(s.betText, "$6.90")
+        XCTAssertEqual(BetSnapshot.lowered(300), 100)
+        XCTAssertEqual(BetSnapshot.lowered(50), 50)
+        s.signs = ["weak hour", "line close for the width"]
+        XCTAssertNil(s.lowerButtonText)
+        XCTAssertEqual(RiskCard.level(0), "Low risk · no warning signs")
+        XCTAssertEqual(s.riskShort, "2 signs · skip")
+        XCTAssertEqual(s.riskMark, "⚠︎2")
+        s.signs = []
+        XCTAssertEqual(s.riskShort, "No warning signs")
+        XCTAssertEqual(s.riskMark, "✓")
+        XCTAssertEqual(RiskCard.record.reduce(0) { $0 + $1.bets }, 336)
+    }
+
+    func testWarningSignsSetTheForecast() throws {
+        Analytics.alwaysLiveTest = Rules.LiveTest(until: .distantFuture, minCashCents: 30_000)
+        func snap(_ warn: String) throws -> BetSnapshot {
+            let json = """
+            {"generatedAt":"2026-12-16T18:30:00Z","balanceCents":20000,"floorCents":500,"openPositions":0,"trades":[],
+             "rules":{"series":"KXBTCD","calmMaxWidthPct":0.4,"fraction":0.25,"maxCents":5000,"jumpyCents":5000},
+             "hour":{"eventTicker":"KXBTCD-26DEC1611","closeTime":"2026-12-16T19:00:00Z","widthPct":0.9\(warn)},"problems":[]}
+            """
+            return BetSnapshot.make(feed: try FeedDecoding.decoder().decode(Feed.self, from: Data(json.utf8)), now: d("2026-12-16T18:30:00Z"))
+        }
+        XCTAssertNil(try snap("").signs)
+        let two = try snap(#","warn":{"signs":["weak hour","Bitcoin jumped toward the line"],"side":"below","strike":43200,"priceCents":93}"#)
+        XCTAssertEqual(two.betText, "Skip")
+        XCTAssertEqual(two.signsText, "2 warning signs: weak hour, Bitcoin jumped toward the line · the bot skips this hour")
+        let one = try snap(#","warn":{"signs":["weak hour"],"side":"below","strike":43200,"priceCents":93}"#)
+        XCTAssertEqual(one.betText, "$50")
+        XCTAssertEqual(try snap(#","warn":{"signs":[],"side":"below","strike":43200,"priceCents":93}"#).signsText, "No warning signs · full size")
+    }
+
     func testDecodesOneTapOnTradesAndInPlay() throws {
         let json = """
         {"generatedAt":"2026-12-09T15:50:00Z","balanceCents":60000,"floorCents":500,"openPositions":1,
@@ -466,7 +531,9 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(Format.money(0), "$0.00")
         XCTAssertEqual(Format.money(1234, signed: false), "$12.34")
         XCTAssertEqual(Format.stake(1000), "$10")
-        XCTAssertEqual(Format.stake(1430), "$14.30")
+        XCTAssertEqual(Format.stake(1430), "$14")
+        XCTAssertEqual(Format.stake(3002), "$30")
+        XCTAssertEqual(Format.stake(690), "$6.90")
         XCTAssertEqual(Format.pct2(0.55), "0.55%")
         XCTAssertEqual(Format.pct2(0.9), "0.9%")
     }

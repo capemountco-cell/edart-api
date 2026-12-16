@@ -101,6 +101,39 @@ async function heldResults(trades: Trade[], series: string): Promise<Map<string,
   return out;
 }
 
+// Dec 16 (the owner: "show each hour's warning-sign count"): the bot's three warning signs (src/lib/hourly.ts warningSigns)
+// for the line it would buy right now: a weak hour, Bitcoin 0.25%+ toward the line in the last 5 minutes, a line closer than
+// 0.4x the width. 0 signs: full size; 1: at most 25% of the cash; 2+: the bot skips. null when no line is priced 90-95% yet.
+function strongPart(w: number, p: number): boolean {
+  if (w < 0.4) return true;
+  if (w < 0.55) return p < 93;
+  if (w < 0.7) return w < 0.62 && p < 93;
+  if (w < 1.2) return w >= 0.8 && p >= 93;
+  return w >= 1.5 || p < 93;
+}
+async function hourSigns(ev: Market[], w: number | null): Promise<{ signs: string[]; side: string; strike: number; priceCents: number } | null> {
+  if (w === null || w <= 0) return null;
+  const c = await json<number[][]>("https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=60");
+  if (!Array.isArray(c) || c.length < 7) return null;
+  const spot = c[0]![4]!, move5 = Math.log(c[1]![4]! / c[6]![4]!);
+  let best: { side: "yes" | "no"; price: number; strike: number } | null = null;
+  for (const m of ev) {
+    if (typeof m.floor_strike !== "number" || Math.abs(m.floor_strike - spot) / spot > 0.02) continue;
+    const ya = cents(m.yes_ask_dollars), yb = cents(m.yes_bid_dollars);
+    const cand: { side: "yes" | "no"; price: number }[] = [];
+    if (ya !== null && ya >= 90 && ya <= 95) cand.push({ side: "yes", price: ya });
+    if (yb !== null && 100 - yb >= 90 && 100 - yb <= 95) cand.push({ side: "no", price: 100 - yb });
+    for (const x of cand) if (!best || Math.abs(x.price - 92.5) < Math.abs(best.price - 92.5)) best = { ...x, strike: m.floor_strike };
+  }
+  if (!best) return null;
+  const signs: string[] = [];
+  if (!strongPart(w, best.price)) signs.push("weak hour");
+  if ((best.side === "yes" ? -move5 : move5) * 100 >= 0.25) signs.push("Bitcoin jumped toward the line");
+  const cushion = ((best.side === "yes" ? spot - best.strike : best.strike - spot) / spot) * 100;
+  if (cushion / w < 0.4) signs.push("line close for the width");
+  return { signs, side: best.side === "yes" ? "above" : "below", strike: Math.round(best.strike), priceCents: best.price };
+}
+
 async function hourNow() {
   const d = await json<{ markets?: Market[] }>(`${KALSHI}/markets?series_ticker=KXBTCD&status=open&limit=1000`);
   const all = (d?.markets ?? []).filter((m) => m.strike_type === "greater");
@@ -119,19 +152,45 @@ async function hourNow() {
   // "Calm" while the real hour read 1.52%).
   // Kalshi opens the next hour's market around the top of the hour, so from :45 to :00 there may be none yet; then there
   // is no next reading (null), never a later market (Dec 9 3:57 PM PT: the daily 2 PM-next-day market read 10.46%, "Wild").
-  const next = atBuy(pick(all.filter((m) => left(m) > 15 * 60e3 && left(m) <= 75 * 60e3)));
+  const nextMs = all.filter((m) => left(m) > 15 * 60e3 && left(m) <= 75 * 60e3);
+  const nb = atBuy(pick(nextMs));
+  const next = nb && { ...nb, warn: await hourSigns(nextMs.filter((m) => m.close_time === nb.closeTime), nb.widthPct).catch(() => null) };
   // The hour in play (bought at :45, closing within 15 minutes): only for the "after the buy" line.
   const live = pick(all.filter((m) => left(m) > 30e3 && left(m) <= 15 * 60e3));
   return { next, live };
 }
 
-type HourLog = { w: number | null; near: boolean; oneTap: number | null; raise: number | null; raiseBy: "auto" | "tap" | null; close: string | null; why: string | null; betCents: number | null; atCents: number | null; liveCents: number | null; momentumPct: number | null; momentumExtraCents: number | null };
+// Dec 16 (the owner: "when approx do these bets result in a loss ... a progress bar"): each bet's warning-sign count from the
+// bot's verdict ("(no warning signs)", "(1 warning sign: ...)"). From SIGNS_SINCE, when the bot started sizing by the signs,
+// a bet with neither text had none. Earlier bets: null (the app seeds them from the Nov 29 - Dec 16 record).
+const SIGNS_SINCE = "2026-12-16T21:00:00Z";
+function signsOf(v: string, firstSeen: string): number | null {
+  const m = /\(([0-9]+) warning signs?:/i.exec(v);
+  if (m) return Number(m[1]);
+  if (/no warning signs/i.test(v)) return 0;
+  return firstSeen >= SIGNS_SINCE ? 0 : null;
+}
+
+type HourLog = { signs: number | null; w: number | null; near: boolean; oneTap: number | null; raise: number | null; raiseBy: "auto" | "tap" | null; close: string | null; why: string | null; betCents: number | null; atCents: number | null; liveCents: number | null; momentumPct: number | null; momentumExtraCents: number | null };
 
 // Dec 9 8 PM PT (the owner: "I don't get what it's even telling me"): the bet size's reason in plain words, from the
 // bot's own verdict. Later rules in the bot override earlier ones, so the checks run from the last to the first.
-function whyOf(v: string): string | null {
+function whyOf(v: string, w: number | null = null): string | null {
   const $ = (n: string) => "$" + Math.round(Number(n));
   let m: RegExpExecArray | null;
+  // Dec 16 (the owner's Today's bets showed "Small bet after a loss" for a $25 live-test bet): the newest steps come last in
+  // the bot and win: the owner's Lower tap, a warning sign's 25% cap, the jump cap, then the live test's size.
+  if ((m = /owner lower tap: ([0-9.]+) -> ([0-9.]+) dollar bet/i.exec(v))) return `Lowered by your tap: ${$(m[1]!)} to $${Number(m[2]).toFixed(2)}`;
+  if ((m = /\(1 warning sign: ([^;]+); at most 25% of the cash\)/i.exec(v))) return `1 warning sign (${m[1]}): at most 25% of the cash`;
+  if (/Bitcoin jumped toward the line\)/i.test(v)) return "Cut: Bitcoin jumped toward the line";
+  if ((m = /live test(?: \(([^)]+)\) capped| : [0-9.]+ dollar bet \(([^)]+)\)|: [0-9.]+ dollar bet \(([^)]+)\))/i.exec(v))) {
+    const kind = m[1] ?? m[2] ?? m[3] ?? "";
+    const price = ((b) => b ? Number(b[1]) : null)(/ at ([0-9]+)%, /.exec(v));
+    const strong = w !== null && price !== null ? strongPart(w, price) : null;
+    const signs = /no warning signs/i.test(v) ? " · no warning signs" : "";
+    if (m[1]) return `${kind}: held to $10 after a big move last hour`;
+    return strong === null ? `${kind} hour: this week's size${signs}` : `${strong ? "Strong" : "Weak"} ${kind} hour: ${strong ? "full" : "smaller"} size${signs}`;
+  }
   // Dec 12: the share-of-balance cap is the bot's last sizing step, so it wins over every reason below.
   if ((m = /boost: flat bet \(([^)]+)\): ([0-9.]+) dollar bet/i.exec(v))) return `Flat ${$(m[2]!)} bet (${m[1]})`;
   if ((m = /([0-9]+)% of the balance \(([^)]+)\): ([0-9.]+) dollar bet/i.exec(v))) return `${m[1]}% of the balance (${m[2]}): $${Number(m[3]).toFixed(2)}`;
@@ -169,10 +228,10 @@ async function hourWidths(): Promise<Map<string, HourLog>> {
       // Dec 9 PM PT: "calm raise: 236.5 dollar bet" (automatic) or "calm raise (owner tap): ..." (the owner's Raise tap).
       const rz = /calm raise( \(owner tap\))?: ([0-9.]+) dollar bet/i.exec(v);
       const raise = rz ? Math.round(Number(rz[2]) * 100) : null;
-      out.set(row.event_ticker, { w: typeof row.width_pct === "number" ? row.width_pct : null, near: /near-calm hour/i.test(v),
+      out.set(row.event_ticker, { signs: /hourly favourite/i.test(v) ? signsOf(v, new Date(row.first_seen).toISOString()) : null, w: typeof row.width_pct === "number" ? row.width_pct : null, near: /near-calm hour/i.test(v),
         oneTap: tap ? Math.round(Number(tap[1]) * 100) : rz?.[1] ? raise : null, raise, raiseBy: rz ? (rz[1] ? "tap" : "auto") : null,
         // The buy is at :45, so the hour it bets on closes at the next top of the hour.
-        close: /hourly favourite/i.test(v) ? topOfNextHour(row.first_seen) : null, why: /hourly favourite/i.test(v) ? whyOf(v) : null,
+        close: /hourly favourite/i.test(v) ? topOfNextHour(row.first_seen) : null, why: /hourly favourite/i.test(v) ? whyOf(v, typeof row.width_pct === "number" ? row.width_pct : null) : null,
         // "BUY NO (...) at 92%, 10.86 contracts": what the buy cost, so the app can show a bet that is still settling.
         betCents: ((b) => b ? Math.round(Number(b[1]) * Number(b[2])) : null)(/ at ([0-9]+)%, ([0-9.]+) contracts/.exec(v)),
         // The order's price and the market's price when the bot looked (fair-value check), to say why an order didn't fill.
@@ -217,6 +276,8 @@ function skipOf(verdicts: string[], h: HourLog | undefined): string | null {
     if (at !== null && h?.liveCents && h.liveCents > at) return `Price ran to ${h.liveCents}¢ before the ${at}¢ order filled`;
     return at !== null ? `The ${at}¢ order didn't fill before the price moved` : "The order didn't fill before the price moved";
   }
+  const ws = vs.map((v) => /^no buy \(([0-9]+) warning signs: ([^)]+)\)/.exec(v)).find(Boolean);
+  if (ws) return `Skipped: ${ws[1]} warning signs (${ws[2]})`;
   const band = vs.map((v) => /side at ([0-9]+)-([0-9]+)%/.exec(v)).find(Boolean);
   if (band) return `Skipped: no line was priced ${band[1]}–${band[2]}¢`;
   if (has(/drawdown|safety stop/i)) return "Skipped: the safety stop paused betting";
@@ -228,7 +289,27 @@ function skipOf(verdicts: string[], h: HourLog | undefined): string | null {
 }
 // Dec 13 (the owner: History needs a "Skipped" filter): `skipped` is every hour of the last 8 days with no trade and its
 // reason, for History; `changes` stays the last 24 hours.
-type Skipped = { closeTime: string; why: string | null };
+type Paper = { side: string; ticker: string; priceCents: number; stakeCents: number; result: "won" | "lost" | null; profitCents: number | null };
+type Skipped = { closeTime: string; why: string | null; paper?: Paper | null };
+
+// Dec 16 (the owner: "the bets we skip let's paper trade instead so we can assess if we should have skipped"): a warning-sign
+// skip's verdict names the bet it would have made ("... NO KXBTCD-...-T43899.99 at 93%, paper 25 dollar"); Kalshi's result
+// settles it. Profit is before fees, like a held bet: stake x (100 - price) / price on a win, minus the stake on a loss.
+function paperOf(verdicts: string[]): Omit<Paper, "result" | "profitCents"> | null {
+  for (const v of verdicts) {
+    const m = /warning signs: [^)]+\) (YES|NO) (KXBTCD-\S+) at ([0-9.]+)%(?:, paper ([0-9.]+) dollar)?/.exec(v);
+    if (m) return { side: m[1] === "YES" ? "above" : "below", ticker: m[2]!, priceCents: Number(m[3]), stakeCents: m[4] ? Math.round(Number(m[4]) * 100) : 2500 };
+  }
+  return null;
+}
+async function settlePaper(p: Omit<Paper, "result" | "profitCents">): Promise<Paper> {
+  const d = await json<{ market?: { result?: string } }>(`${KALSHI}/markets/${encodeURIComponent(p.ticker)}`);
+  const res = d?.market?.result;
+  if (res !== "yes" && res !== "no") return { ...p, result: null, profitCents: null };
+  const won = (res === "yes") === (p.side === "above");
+  return { ...p, result: won ? "won" : "lost", profitCents: won ? Math.round(p.stakeCents * (100 - p.priceCents) / p.priceCents) : -p.stakeCents };
+}
+const usd = (c: number) => `$${(Math.abs(c) / 100).toFixed(2)}`;
 async function hourChanges(widths: Map<string, HourLog>): Promise<{ changes: HourChange[]; skipped: Skipped[] }> {
   const since = new Date(Date.now() - 24 * 3600e3).toISOString();
   const since8 = new Date(Date.now() - 8 * 86400e3).toISOString();
@@ -257,8 +338,12 @@ async function hourChanges(widths: Map<string, HourLog>): Promise<{ changes: Hou
       for (const row of (await r.json()) as { close_time: string; last_verdict: string | null; verdicts: string[] | null; bought: boolean }[]) {
         if (row.bought) continue;
         const k = new Date(row.close_time).toISOString();
-        const why = skipOf([...(row.verdicts ?? []), row.last_verdict ?? ""].filter(Boolean), logs.get(k));
-        skipped.push({ closeTime: k, why });
+        const vs = [...(row.verdicts ?? []), row.last_verdict ?? ""].filter(Boolean);
+        const pp = paperOf(vs.map((v) => v.replace(/^hourly favourite: ?/i, "")));
+        const paper = pp ? await settlePaper(pp) : null;
+        const base = skipOf(vs, logs.get(k));
+        const why = paper ? `${base} · paper ${usd(paper.stakeCents)}: ${paper.result === null ? "waiting for the result" : paper.result === "won" ? `would have won ${usd(paper.profitCents!)}` : `would have lost ${usd(paper.profitCents!)}`}` : base;
+        skipped.push({ closeTime: k, why, paper });
         if (k < since) continue;
         const e = byClose.get(k) ?? { closeTime: k, forecastWidthPct: null, betWidthPct: null, near: false, decided: false, why: null, betCents: null, skip: null };
         e.skip = why;
@@ -297,7 +382,7 @@ function samePin(a: string, b: string): boolean {
 async function setOverride(req: Request): Promise<Response> {
   const PIN = pinNow();
   if (PIN.length < 6) return out({ error: "One-tap isn't set up yet: add a MONEMETRICS_PIN secret (6+ characters) to this function in Supabase." }, 503);
-  let b: { pin?: string; cents?: number; clear?: boolean; raise?: boolean; pushToken?: string; sandbox?: boolean };
+  let b: { pin?: string; cents?: number; clear?: boolean; raise?: boolean; lower?: boolean; pushToken?: string; sandbox?: boolean };
   try { b = await req.json(); } catch { return out({ error: "invalid json" }, 400); }
   if (typeof b.pin !== "string" || !samePin(b.pin, PIN)) {
     await new Promise((r) => setTimeout(r, 1500)); // slow down guessing
@@ -312,6 +397,12 @@ async function setOverride(req: Request): Promise<Response> {
   if (b.clear) {
     await rpc("clear_bet_override", { p_close: close.toISOString() });
     return out({ ok: true, closeTime: close.toISOString(), cents: null });
+  }
+  // Dec 16 (the owner: "if it's risky we want to be able to one tap lower a bet"): a Lower tap stores 200, which the bot
+  // reads as "bet a quarter of what you would" (src/lib/hourly.ts LOWER_TAP).
+  if (b.lower === true) {
+    await rpc("set_bet_override", { p_close: close.toISOString(), p_cents: 200 });
+    return out({ ok: true, closeTime: close.toISOString(), buyAt: buyAt.toISOString(), lower: true, cents: 200 });
   }
   // Any tap (raise: true, or a size from an older app) is a Raise request; the stored cents are only a marker.
   if (b.raise !== true && !Number.isFinite(Number(b.cents))) return out({ error: "Nothing to set" }, 400);
@@ -639,7 +730,7 @@ Deno.serve(async (req) => {
     balanceCents: (act.balanceCents ?? 0) + openCents(act.positions ?? []),
     floorCents: r.balanceFloor?.cents ?? 500,
     openPositions: (act.positions ?? []).length,
-    trades: allTrades.filter((t) => t.openedAt >= recent).map((t) => ({ ticker: t.ticker, side: t.side, contracts: t.contracts, boughtAtCents: t.boughtAtCents, costCents: t.costCents, profitCents: t.profitCents, openedAt: t.openedAt, closedAt: t.closedAt, how: t.how, widthPct: tradeWidth(widths.get(t.ticker.split("-T")[0]), u.nearCalm), oneTapCents: widths.get(t.ticker.split("-T")[0])?.oneTap ?? null, raiseCents: widths.get(t.ticker.split("-T")[0])?.raise ?? null, raiseBy: widths.get(t.ticker.split("-T")[0])?.raiseBy ?? null, momentumPct: widths.get(t.ticker.split("-T")[0])?.momentumPct ?? null, momentumExtraCents: widths.get(t.ticker.split("-T")[0])?.momentumExtraCents ?? null, soldAtCents: t.how === "sold" ? t.soldAtCents ?? null : null, heldProfitCents: held.get(`${t.ticker}|${t.openedAt}`) ?? null })),
+    trades: allTrades.filter((t) => t.openedAt >= recent).map((t) => ({ ticker: t.ticker, side: t.side, contracts: t.contracts, boughtAtCents: t.boughtAtCents, costCents: t.costCents, profitCents: t.profitCents, openedAt: t.openedAt, closedAt: t.closedAt, how: t.how, widthPct: tradeWidth(widths.get(t.ticker.split("-T")[0]), u.nearCalm), oneTapCents: widths.get(t.ticker.split("-T")[0])?.oneTap ?? null, raiseCents: widths.get(t.ticker.split("-T")[0])?.raise ?? null, raiseBy: widths.get(t.ticker.split("-T")[0])?.raiseBy ?? null, momentumPct: widths.get(t.ticker.split("-T")[0])?.momentumPct ?? null, momentumExtraCents: widths.get(t.ticker.split("-T")[0])?.momentumExtraCents ?? null, signs: widths.get(t.ticker.split("-T")[0])?.signs ?? null, soldAtCents: t.how === "sold" ? t.soldAtCents ?? null : null, heldProfitCents: held.get(`${t.ticker}|${t.openedAt}`) ?? null })),
     rules: {
       series: hf.series ?? "KXBTCD",
       calmMaxWidthPct: hf.calm?.maxWidthPct ?? 0.55,

@@ -8,6 +8,20 @@ private enum W {
     static let onYellow = Color(red: 0.169, green: 0.129, blue: 0.0)
     static let faint = Color.white.opacity(0.72)
     static let card = Color(red: 0.137, green: 0.153, blue: 0.184)
+    /// Warning-sign colours: green with none, orange with one, red with two or more (the bot skips).
+    static func risk(_ n: Int) -> Color { n == 0 ? Color(red: 0.239, green: 0.863, blue: 0.592) : n == 1 ? .orange : Color(red: 1.0, green: 0.27, blue: 0.23) }
+}
+
+/// Dec 16 (the owner: "update the widgets to utilize the warning update"): the next bet's warning signs, coloured.
+private struct RiskBadge: View {
+    var s: BetSnapshot
+    var font: Font = .caption.weight(.semibold)
+    var body: some View {
+        if let t = s.riskShort, let n = s.signs?.count {
+            Label(t, systemImage: n == 0 ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                .font(font).foregroundStyle(W.risk(n)).lineLimit(1).minimumScaleFactor(0.7)
+        }
+    }
 }
 
 // MARK: Widget timeline
@@ -61,9 +75,9 @@ private struct TapRow: View {
     var body: some View {
         if locked {
             Text("Locked: goes through at \(Format.time(snap.betTime))").font(.caption).foregroundStyle(W.faint)
-        } else if snap.raiseTapped {
+        } else if snap.lowerTapped || snap.raiseTapped {
             HStack(spacing: 6) {
-                Text(snap.raiseSetText).font(.caption.weight(.semibold)).foregroundStyle(W.yellow)
+                Text(snap.lowerTapped ? snap.lowerSetText : snap.raiseSetText).font(.caption.weight(.semibold)).foregroundStyle(W.yellow)
                     .lineLimit(2).minimumScaleFactor(0.8).frame(maxWidth: .infinity, alignment: .leading)
                 Button(intent: SetBetIntent(cents: 0)) {
                     Text("Undo").font(.subheadline.weight(.semibold)).frame(minWidth: 70, minHeight: 34)
@@ -71,15 +85,16 @@ private struct TapRow: View {
                 .buttonStyle(.plain).foregroundStyle(.white)
                 .background(W.card, in: RoundedRectangle(cornerRadius: 9))
             }
-        } else {
-            // Dec 9 PM PT (the owner: "slide to raise so accidental taps won't trigger it"): a widget can't take a slide,
-            // so this only opens the app at the slider; it never raises by itself.
-            Link(destination: URL(string: "monemetrics://raise")!) {
-                Label("Slide to raise in the app", systemImage: "chevron.right.2").font(.subheadline.weight(.bold))
+        } else if let t = snap.lowerButtonText {
+            // Dec 16 (the owner: "if it's risky we want to be able to one tap lower a bet"): one tap, straight from here.
+            Button(intent: SetBetIntent(cents: 1)) {
+                Label(t, systemImage: "arrow.down.circle.fill").font(.subheadline.weight(.bold))
                     .frame(maxWidth: .infinity, minHeight: 34)
             }
-            .foregroundStyle(.white)
+            .buttonStyle(.plain).foregroundStyle(.white)
             .background(W.card, in: RoundedRectangle(cornerRadius: 9))
+        } else {
+            Text("The bot skips this hour (2+ warning signs)").font(.caption).foregroundStyle(W.faint)
         }
     }
 }
@@ -121,11 +136,12 @@ struct BetWidgetView: View {
             VStack(spacing: 0) {
                 PhaseTimer(s: s, phase: phase, size: 14)
                 Text(phase.sizeText(s)).font(.system(size: 10, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.5)
+                if phase == .deciding, let m = s.riskMark, m != "✓" { Text(m).font(.system(size: 9, weight: .bold)) }
             }
             .containerBackground(.fill.tertiary, for: .widget)
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 1) {
-                Text(phase.tag(s)).font(.caption2)
+                Text(phase.tag(s) + (phase == .deciding ? s.riskMark.map { " · " + $0 } ?? "" : "")).font(.caption2)
                 Text(phase.sizeText(s)).font(.headline).lineLimit(1).minimumScaleFactor(0.5)
                 HStack(spacing: 4) {
                     Text(phase.timerLabel)
@@ -134,14 +150,18 @@ struct BetWidgetView: View {
             }
             .containerBackground(.fill.tertiary, for: .widget)
         case .accessoryInline:
-            Text("\(phase.sizeText(s)) · \(phase.tag(s))")
+            Text("\(phase.sizeText(s)) · \(phase.tag(s))" + (phase == .deciding ? s.riskMark.map { " · " + $0 } ?? "" : ""))
                 .containerBackground(.fill.tertiary, for: .widget)
         default:
             VStack(alignment: .leading) {
                 ThisHourTag(text: phase.tag(s))
                 Spacer(minLength: 4)
                 PhaseTimer(s: s, phase: phase, size: 30)
-                Text(phase.timerLabel).font(.caption2).foregroundStyle(W.faint)
+                if phase == .deciding && s.signs != nil {
+                    RiskBadge(s: s, font: .caption2.weight(.semibold))
+                } else {
+                    Text(phase.timerLabel).font(.caption2).foregroundStyle(W.faint)
+                }
                 Spacer(minLength: 4)
                 HStack(alignment: .firstTextBaseline) {
                     Text(phase.detail(s)).font(.caption).foregroundStyle(W.faint).lineLimit(1).minimumScaleFactor(0.7)
@@ -174,7 +194,7 @@ struct NextBetWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "NextBet", provider: BetProvider()) { BetWidgetView(entry: $0) }
             .configurationDisplayName("Next bet")
-            .description("Countdown to :44, the last moment to raise the next bet, with its size and hour type.")
+            .description("Countdown to :44, the last moment to lower the next bet, with its size, hour type and warning signs.")
             .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline])
     }
 }
@@ -191,7 +211,8 @@ private struct BetActivityLock: View {
                 ThisHourTag(text: phase.tag(s))
                 if s.isOneTap && phase != .settled { OneTapMark(placed: s.placed != nil) }
                 Spacer()
-                if let w = s.streak { Text("\(w) wins in a row").font(.caption).foregroundStyle(W.faint) }
+                if phase == .deciding && s.signs != nil { RiskBadge(s: s) }
+                else if let w = s.streak { Text("\(w) wins in a row").font(.caption).foregroundStyle(W.faint) }
             }
             switch phase {
             case .deciding:
@@ -209,7 +230,7 @@ private struct BetActivityLock: View {
                 }
                 TapRow(snap: s, locked: Date() >= s.deadline)
                 HStack {
-                    Text(s.note ?? s.lastResultText ?? "Slide to raise by \(Format.time(s.deadline))")
+                    Text(s.note ?? s.lastResultText ?? "Tap Lower by \(Format.time(s.deadline))")
                     Spacer()
                     Text("Goes through \(Format.time(s.betTime))")
                 }.font(.caption).foregroundStyle(W.faint)
@@ -257,6 +278,7 @@ struct BetLiveActivity: Widget {
                         HStack(spacing: 3) {
                             if s.isOneTap && live { Image(systemName: "hand.tap.fill") }
                             Text(s.isOneTap && live ? (s.placed != nil ? "Raised" : "Raise set") : phase == .deciding ? s.kind : phase == .locked ? "Locked" : "In play")
+                            if phase == .deciding, let m = s.riskMark, let n = s.signs?.count { Text(m).foregroundStyle(W.risk(n)) }
                         }.font(.caption).foregroundStyle(W.faint)
                         Text(live ? size : "Done").font(.title3.weight(.heavy))
                     }
@@ -278,7 +300,7 @@ struct BetLiveActivity: Widget {
                         switch phase {
                         case .deciding:
                             TapRow(snap: s, locked: Date() >= s.deadline)
-                            Text(s.note ?? "Slide to raise by \(Format.time(s.deadline)) · goes through \(Format.time(s.betTime))")
+                            Text(s.note ?? "Tap Lower by \(Format.time(s.deadline)) · goes through \(Format.time(s.betTime))")
                                 .font(.caption).foregroundStyle(W.faint)
                         case .inPlay:
                             Text((s.placedText ?? "") + " · held to \(Format.time(s.resultTime))").font(.caption).foregroundStyle(W.faint)
@@ -291,6 +313,7 @@ struct BetLiveActivity: Widget {
                 HStack(spacing: 2) {
                     if s.isOneTap && live { Image(systemName: "hand.tap.fill").foregroundStyle(W.yellow) }
                     Text(live ? size : "✓")
+                    if phase == .deciding, let n = s.signs?.count, n > 0 { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(W.risk(n)) }
                 }.font(.caption.weight(.bold))
             } compactTrailing: {
                 if live {

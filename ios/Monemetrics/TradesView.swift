@@ -86,6 +86,7 @@ struct BetsView: View {
                         Text(model.feed == nil ? "Loading…" : "No skipped hours in the last 8 days.")
                             .font(.subheadline).foregroundStyle(Theme.muted).padding(20)
                     }
+                    if let p = PaperSummary(skipped) { PaperSummaryCard(p: p).padding(.horizontal, 20).padding(.top, 16) }
                     ForEach(skippedDays, id: \.0) { day, hours in
                         skippedHeader(day, hours.count).padding(.top, 20)
                         ForEach(hours) { h in SkippedRow(hour: h) }.padding(.horizontal, 20)
@@ -250,5 +251,45 @@ struct BetRow: View {
     /// What the search box matches: the time, the line and the price.
     static func searchText(_ t: Trade) -> String {
         "\(Format.time(t.openedAt)) \(subtitle(t, isMoneyMaker: true)) \(t.ticker)"
+    }
+}
+
+
+/// Dec 16 (the owner: "paper trade [the skips] so we can assess if we should have skipped"): how the warning-sign skips
+/// would have done, so the 2+ sign rule can be judged on its own record.
+struct PaperSummary: Equatable {
+    var settled = 0, won = 0, lost = 0, open = 0
+    var netCents: Double = 0
+    init?(_ hours: [SkippedHour]) {
+        let ps = hours.compactMap(\.paper)
+        guard !ps.isEmpty else { return nil }
+        for p in ps {
+            guard let r = p.result, let c = p.profitCents else { open += 1; continue }
+            settled += 1; netCents += c
+            if r == "won" { won += 1 } else { lost += 1 }
+        }
+    }
+    var verdict: String {
+        if settled == 0 { return "No paper results yet." }
+        return netCents < 0 ? "Skipping saved \(Format.money(-netCents, signed: false)) so far."
+            : netCents > 0 ? "Skipping cost \(Format.money(netCents, signed: false)) so far." : "Skipping made no difference so far."
+    }
+}
+
+struct PaperSummaryCard: View {
+    var p: PaperSummary
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("SKIPS ON PAPER").font(.caption.weight(.bold)).foregroundStyle(Theme.nowText)
+            Text(p.verdict).font(.headline.weight(.bold)).foregroundStyle(Theme.text)
+            Text("\(p.settled) warning-sign skip\(p.settled == 1 ? "" : "s") settled: \(p.won) would have won, \(p.lost) would have lost (\(Format.money(p.netCents)) before fees)" + (p.open > 0 ? " · \(p.open) waiting" : "") + ".")
+                .font(.subheadline).foregroundStyle(Theme.light).fixedSize(horizontal: false, vertical: true)
+            Text("Each skipped hour is bet on paper at the size the bot would have used.").font(.caption).foregroundStyle(Theme.muted)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(Theme.band, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.hairline, lineWidth: 1))
+        .accessibilityElement(children: .combine)
     }
 }

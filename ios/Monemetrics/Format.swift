@@ -16,8 +16,11 @@ enum Format {
     }
 
     /// A bet size ("$10", "$1", "$14.30").
+    /// A bet size. Dec 16 (the owner: "Adding .02 isn't important and is breaking the widget"): whole dollars from $10;
+    /// cents only below $10, where they matter. Money won or lost uses money(_:), which keeps the cents.
     static func stake(_ cents: Double) -> String {
         let d = cents / 100
+        if d >= 10 { return String(format: "$%.0f", d.rounded()) }
         return d == d.rounded() ? String(format: "$%.0f", d) : String(format: "$%.2f", d)
     }
 

@@ -33,6 +33,10 @@ struct Feed: Codable, Equatable {
 struct SkippedHour: Codable, Equatable, Hashable, Identifiable {
     var closeTime: Date
     var why: String? = nil
+    /// Dec 16 (the owner: "the bets we skip let's paper trade instead"): the bet a warning-sign skip would have made, settled
+    /// on paper from Kalshi's result (profit before fees; nil result while the hour is open).
+    struct Paper: Codable, Equatable, Hashable { var side: String; var ticker: String; var priceCents: Double; var stakeCents: Double; var result: String?; var profitCents: Double? }
+    var paper: Paper? = nil
     var id: Date { closeTime }
 }
 
@@ -139,6 +143,8 @@ struct Trade: Codable, Equatable, Hashable, Identifiable {
     /// the close would have made or lost instead (from how Kalshi settled the market; nil while unknown).
     var soldAtCents: Double? = nil
     var heldProfitCents: Double? = nil
+    /// Dec 16: the bet's warning-sign count from the bot's log (nil before the bot logged it).
+    var signs: Int? = nil
 
     var isOneTap: Bool { oneTapCents != nil }
     var isRaised: Bool { raiseCents != nil }
@@ -248,6 +254,16 @@ struct Hour: Codable, Equatable {
     var eventTicker: String
     var closeTime: Date
     var widthPct: Double?
+    /// Dec 16: the bot's warning signs for the line it would buy now (server hourSigns); nil before a line is priced 90-95%.
+    var warn: HourWarn? = nil
+}
+
+/// Dec 16 (the owner: "show each hour's warning-sign count"): 0 signs full size, 1 at most 25% of the cash, 2+ the bot skips.
+struct HourWarn: Codable, Equatable, Hashable {
+    var signs: [String]
+    var side: String
+    var strike: Double
+    var priceCents: Double
 }
 
 /// One tap of "Cash out", kept on the device.

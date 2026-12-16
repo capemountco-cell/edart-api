@@ -672,7 +672,18 @@ export function calmRaiseShare(cfg: HourlyFav, priceCents: number, trades: { tic
 
 /** True when the owner tapped Raise in the app for the buy closing at closeSec (any one-tap row for that hour counts). */
 export function ownerRaiseTapped(closeSec: number, ov: { closeSec: number; cents: number } | null | undefined): boolean {
-  return !!ov && ov.closeSec === closeSec;
+  return !!ov && ov.closeSec === closeSec && ov.cents !== LOWER_TAP.marker;
+}
+
+/** Dec 16 (the owner: "if it's risky we want to be able to one tap lower a bet"): the app's Lower tap stores cents = marker
+ * in monemetrics.bet_override (a Raise tap stores 100). That hour's bet becomes a quarter of what the bot would bet (min $1),
+ * applied after every other sizing step, warning signs included. */
+export const LOWER_TAP = { marker: 200, share: 0.25 } as const;
+export function ownerLowerTapped(closeSec: number, ov: { closeSec: number; cents: number } | null | undefined): boolean {
+  return !!ov && ov.closeSec === closeSec && ov.cents === LOWER_TAP.marker;
+}
+export function loweredCents(betCents: number): number {
+  return Math.min(betCents, Math.max(100, Math.floor(betCents * LOWER_TAP.share)));
 }
 
 /** Dec 8 8:10 AM PT (the owner: "Make a bigger bet it should be 50% of calm as it's calm"): a jumpy hour whose ladder width
@@ -1083,11 +1094,20 @@ export async function hourlyFavStep(
   // Dec 16 (the owner): warning signs size the bet last: 2+ skip the hour, 1 caps it at 25% of the cash.
   const spotNow = await btcSpot().catch(() => null);
   const signs = warningSigns({ weak: bs?.kind ? !liveTestStrong(bs.kind, widthPct, price) : false, side: pick.side, move5, spot: spotNow, strike: pick.m.floor_strike, widthPct });
-  if (signs.length >= 2) return { verdict: `hourly favourite: no buy (${signs.length} warning signs: ${signs.join(", ")}) ${pick.side.toUpperCase()} ${pick.m.ticker} at ${price}%` };
+  // Dec 16 (the owner: "the bets we skip let's paper trade instead so we can assess if we should have skipped"): the skip
+  // logs the bet it would have made; the app's feed settles it on paper from Kalshi's result.
+  if (signs.length >= 2) return { verdict: `hourly favourite: no buy (${signs.length} warning signs: ${signs.join(", ")}) ${pick.side.toUpperCase()} ${pick.m.ticker} at ${price}%, paper ${Math.round(betCents) / 100} dollar` };
+  // Dec 16: logged either way, so the app can count bets by sign count (its "bets since the last loss" bars).
+  if (signs.length === 0) momentum += " (no warning signs)";
   if (signs.length === 1) {
     const cap = Math.max(1, Math.floor(ctx.balanceCents * WARNING_SIGNS.oneSignShare));
     if (betCents > cap) betCents = cap;
     momentum += ` (1 warning sign: ${signs[0]}; at most 25% of the cash)`;
+  }
+  if (ownerLowerTapped(closeSec, ctx.override)) {
+    const was = betCents;
+    betCents = loweredCents(betCents);
+    momentum += ` (owner lower tap: ${Math.round(was) / 100} -> ${Math.round(betCents) / 100} dollar bet)`;
   }
   const room = cashRoomCents(ctx.balanceCents, price);
   if (betCents > room) { betCents = room; momentum += ` (fee room: ${Math.round(room) / 100} dollar)`; }
