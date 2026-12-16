@@ -882,7 +882,7 @@ extension Analytics {
     static func liveTestCents(_ lt: Rules.LiveTest, kind: HourKind, widthPct: Double?, comeback: Bool, balanceCents: Double, now: Date = Date(), priceCents: Double? = nil) -> Double? {
         guard now < lt.until else { return nil }
         // Under $400 cash (Dec 15 6:30 PM PT, the owner: "Keeping losses small is key", "do this for everything else too"):
-        // $100 only on the winning part of each type, $25 on the rest, $1 on Wild under 1.5% (src/lib/hourly.ts liveTestCents).
+        // $100 only on the winning part of each type, $25 on the rest; Wild $100 (src/lib/hourly.ts liveTestCents).
         // The price is only known at the buy: without one the app shows the $100 a strong hour would bet ("up to").
         if balanceCents < lt.minCashCents {
             let p = priceCents ?? 100
@@ -891,7 +891,7 @@ extension Analytics {
             case .calmBest: c = p < 93 ? 10_000 : 2_500
             case .nearCalm: c = (widthPct ?? 1) < 0.62 ? 10_000 : 2_500
             case .band: c = (widthPct ?? 0) >= 0.8 && p >= 93 ? 10_000 : 2_500
-            case .other: c = (widthPct ?? 0) >= 1.5 ? 2_500 : 100
+            case .other: c = 10_000  // Dec 15 (the owner: "for now place wild at $100")
             default: c = 10_000
             }
             return min(c, balanceCents.rounded(.down))
