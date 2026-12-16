@@ -454,7 +454,7 @@ export function dailyCapCents(cfg: HourlyFav, trades: { ticker: string; profitCe
  * after the 10-win switch a loss must come first; in small mode `wins` wins in a row switch back to full. Returns the
  * small bet in cents while in small mode, else null. */
 /** Dec 12: the hard cap on a boosted bet ($350), whatever the balance. */
-export const BOOST_HARD_CAP_CENTS = 35000;
+export const BOOST_HARD_CAP_CENTS = 50000; // Dec 16 (the owner: "Yes raise it"): $500, was $350
 
 /** Dec 12: the boosted share (cfg.untilLoss.balanceShare.boost) for this hour, or null: only before `until`, only Sweet spot
  * and Wild hours with a readable width. Wild never while the comeback (small bets after a loss) runs; Sweet spot also during

@@ -891,7 +891,7 @@ extension Analytics {
         let big = b >= 30_000
         // Dec 16 (src/lib/hourly.ts LIVE_TEST): from $100 cash at most 20% (strong) / 5% (weak) of it.
         let share = { (f: Double) in shareCap && b >= 10_000 ? (b * f).rounded(.down) : .infinity }
-        let cap = { (c: Double, f: Double) in min(c, share(f), 35_000, b.rounded(.down)) }
+        let cap = { (c: Double, f: Double) in min(c, share(f), 50_000, b.rounded(.down)) } // Dec 16: $500 cap (was $350)
         return (cap(big ? 30_000 : 10_000, 0.2), cap(big ? 15_000 : 2_500, 0.05))
     }
 
