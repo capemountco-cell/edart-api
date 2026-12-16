@@ -501,7 +501,9 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(Format.money(0), "$0.00")
         XCTAssertEqual(Format.money(1234, signed: false), "$12.34")
         XCTAssertEqual(Format.stake(1000), "$10")
-        XCTAssertEqual(Format.stake(1430), "$14.30")
+        XCTAssertEqual(Format.stake(1430), "$14")
+        XCTAssertEqual(Format.stake(3002), "$30")
+        XCTAssertEqual(Format.stake(690), "$6.90")
         XCTAssertEqual(Format.pct2(0.55), "0.55%")
         XCTAssertEqual(Format.pct2(0.9), "0.9%")
     }

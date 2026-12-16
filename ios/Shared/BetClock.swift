@@ -63,7 +63,7 @@ struct BetSnapshot: Codable, Hashable {
 
     /// "Won $7.48" / "Lost $125.00" for the last result, if recent.
     var lastResultText: String? {
-        lastResultCents.map { $0 >= 0 ? "Last bet won \(Format.stake($0))" : "Last bet lost \(Format.stake(-$0))" }
+        lastResultCents.map { $0 >= 0 ? "Last bet won \(Format.money($0, signed: false))" : "Last bet lost \(Format.money(-$0, signed: false))" }
     }
 
     /// "$125 on above $47,300 at 94%" for the open bet.
