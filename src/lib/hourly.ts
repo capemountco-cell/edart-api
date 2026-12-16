@@ -99,7 +99,7 @@ export const MOMENTUM_TEST = { minMovePct: 0.2, cents: 100, bigCents: 10_000, bi
 /**
  * Dec 15 (the owner: "from now on bet $100 here let's test this out now, not wait"; "big bet only when the signal fires
  * and the cap doesn't"): until bigUntil (the sell-at-70% week, which covers $99+ bets), a signal hour bets at least $100.
- * The $10 jumpy-chase cap still wins (`chased`: no test at all), and so does the pre-buy check's $1 (`small`). A bigger
+ * The $10 jumpy-chase cap still wins (`chased`: no test at all; the live-test size is capped at it, Dec 16), and so does the pre-buy check's $1 (`small`). A bigger
  * bet from another rule is kept. Never above the balance. After bigUntil the test goes back to the $1 extra.
  * Returns the bet and whether the hour counts as a test hour.
  */
@@ -906,10 +906,12 @@ export async function hourlyFavStep(
   // side"): 31-day replay, jumpy hours after a 0.5%+ last-hour move toward the side lost 11.7% (60 bets, -6c per $1, both
   // halves) vs 6.1% against it; the Dec 6 4:45 PM $50 loss came right after a +1.4% hour.
   let chased = false;
+  let chaseCapCents: number | null = null;
+  let chaseMove: number | null = null;
   if (cfg.untilLoss?.jumpyChase && jumpy) {
     const mv = await btcLastHourMovePct(closeSec);
     const cap = jumpyChaseCap(cfg, jumpy, pick.side, mv);
-    if (cap !== null) chased = true;
+    if (cap !== null) { chased = true; chaseCapCents = cap; chaseMove = mv; }
     if (cap !== null && betCents > cap) {
       betCents = Math.min(cap, Math.floor(ctx.balanceCents));
       mood += `, jumpy hour after a ${mv === null ? "unknown" : mv.toFixed(2) + "%"} last-hour move: capped`;
@@ -959,10 +961,16 @@ export async function hourlyFavStep(
     }
   }
   // Dec 14 (the owner): this week's live test of the Dec 11 sizes, the last word on size once the cash is $400+.
-  const lt = chased ? null : liveTestCents(bs?.kind ?? null, widthPct, comebackSmallCents(cfg, ctx.trades) !== null, ctx.balanceCents, nowMs, price);
+  // Dec 16 (the owner: "yes", to "fix the bot so these hours bet $10"): a chased hour used to skip the live test and fall
+  // back to the old $1 comeback (Dec 15 11:45 PM: $0.99 on a strong Choppy hour). It now takes the live-test size, capped at
+  // the chase cap ($10).
+  const ltRaw = liveTestCents(bs?.kind ?? null, widthPct, comebackSmallCents(cfg, ctx.trades) !== null, ctx.balanceCents, nowMs, price);
+  const lt = ltRaw !== null && chaseCapCents !== null ? Math.min(ltRaw, chaseCapCents, Math.floor(ctx.balanceCents)) : ltRaw;
   if (lt !== null) {
     betCents = lt;
-    mood += `, live test: ${Math.round(betCents) / 100} dollar bet (${bs!.kind})`;
+    mood += chaseCapCents !== null
+      ? `, live test (${bs!.kind}) capped after a ${chaseMove === null ? "unknown" : chaseMove.toFixed(2) + "%"} last-hour move: ${Math.round(betCents) / 100} dollar bet`
+      : `, live test: ${Math.round(betCents) / 100} dollar bet (${bs!.kind})`;
   }
   // One-off fixed bet for a single hour (cfg.oneBet), replacing every sizing rule above for that hour only. Dec 15 1:55 PM PT
   // (the owner: "Can we raise this to $100", a Wild hour at $50): moved after the balance share and the live test, which
