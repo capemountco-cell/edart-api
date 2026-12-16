@@ -84,7 +84,7 @@ describe("live test of the Dec 11 sizes (one week from Dec 14)", () => {
     expect(liveTestCents("Sweet spot", 0.45, false, 50000, Date.parse("2026-12-21T22:45:00Z"))).toBeNull();
     expect(liveTestCents("Wild", null, false, 50000, now)).toBeNull();
   });
-  it("under $400 cash bets $100 only on the winning part of each hour type, $25 on the rest, $1 on most Wild hours", () => {
+  it("under $400 cash bets $100 only on the winning part of each hour type, $25 on the rest, $100 on Wild", () => {
     expect(liveTestCents("Still", 0.3, false, 39999, now, 94)).toBe(10000);
     expect(liveTestCents("Sweet spot", 0.45, false, 39999, now, 92)).toBe(10000);
     expect(liveTestCents("Sweet spot after a loss", 0.45, true, 13178, now, 93)).toBe(2500);
@@ -95,9 +95,9 @@ describe("live test of the Dec 11 sizes (one week from Dec 14)", () => {
     expect(liveTestCents("Choppy", 0.75, false, 13178, now, 94)).toBe(2500);
     expect(liveTestCents("Choppy", 0.9, false, 13178, now, 92)).toBe(2500);
     expect(liveTestCents("Choppy", 0.9, false, 13178, now)).toBe(2500);
-    expect(liveTestCents("Wild", 1.6, false, 39999, now, 94)).toBe(2500);
-    expect(liveTestCents("Wild", 1.3, false, 39999, now, 94)).toBe(100);
-    expect(liveTestCents("Wild", null, true, 3000, now)).toBe(100);
+    expect(liveTestCents("Wild", 1.6, false, 39999, now, 94)).toBe(10000);
+    expect(liveTestCents("Wild", 1.3, false, 39999, now, 94)).toBe(10000);
+    expect(liveTestCents("Wild", null, true, 3000, now)).toBe(3000);
     expect(liveTestCents("Choppy", 1.0, true, 2000, now, 92)).toBe(2000);
     expect(liveTestCents("Mild", 0.6, true, 13178, Date.parse("2026-12-21T22:45:00Z"))).toBeNull();
   });

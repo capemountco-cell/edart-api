@@ -137,7 +137,7 @@ export function momentumExtraCents(side: "yes" | "no", move5: number | null, bal
  * 1.0-1.2% keep $1 (cut on data, not after a loss: 1.0-1.2% won 26 of 30, under break-even). Never above the cash, hard cap
  * $350. Selling at 70% (SELL_EARLY) covers every one of these bets. Safety stop and $5 floor unchanged.
  */
-export const LIVE_TEST = { until: "2026-12-21T21:45:00Z", minCashCents: 40000, sweetSpot: 35000, still: 35000, mild: 25000, choppyMid: { minWidthPct: 0.8, maxWidthPct: 1.0, cents: 35000 }, wild: 25000, below: { full: 10000, part: 2500, wild: 100 } } as const;
+export const LIVE_TEST = { until: "2026-12-21T21:45:00Z", minCashCents: 40000, sweetSpot: 35000, still: 35000, mild: 25000, choppyMid: { minWidthPct: 0.8, maxWidthPct: 1.0, cents: 35000 }, wild: 25000, below: { full: 10000, part: 2500 } } as const;
 
 /** The live test's bet for this hour type, or null (test off, cash under $400, unreadable width, a $1 hour or the comeback). */
 export function liveTestCents(kind: string | null, widthPct: number | null, comeback: boolean, balanceCents: number, nowMs: number, priceCents: number | null = null): number | null {
@@ -156,7 +156,8 @@ export function liveTestCents(kind: string | null, widthPct: number | null, come
     if (kind === "Sweet spot" || kind === "Sweet spot after a loss") c = p !== null && p < 93 ? LIVE_TEST.below.full : LIVE_TEST.below.part;
     else if (kind === "Mild") c = w !== null && w < 0.62 ? LIVE_TEST.below.full : LIVE_TEST.below.part;
     else if (kind === "Choppy") c = w !== null && w >= 0.8 && p !== null && p >= 93 ? LIVE_TEST.below.full : LIVE_TEST.below.part;
-    else if (kind === "Wild") c = w !== null && w >= 1.5 ? LIVE_TEST.below.part : LIVE_TEST.below.wild;
+    // Dec 15 11:25 PM PT (the owner: "for now place wild at $100"): counting every bet, Wild won 81 of 84 (96%).
+    else if (kind === "Wild") c = LIVE_TEST.below.full;
     return Math.min(c, Math.floor(balanceCents));
   }
   if (widthPct === null) return null;
