@@ -87,6 +87,22 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(f.liveHour?.widthPct, 0.45)
     }
 
+    /// Dec 16 (the owner: "all should say the same thing"): outside Still, every screen shows both live-test sizes until :45.
+    func testForecastShowsBothSizesUntilTheBuy() throws {
+        Analytics.alwaysLiveTest = Rules.LiveTest(until: .distantFuture, minCashCents: 30_000)
+        func snap(_ w: Double) throws -> BetSnapshot {
+            let json = """
+            {"generatedAt":"2026-12-16T18:30:00Z","balanceCents":20000,"floorCents":500,"openPositions":0,"trades":[],
+             "rules":{"series":"KXBTCD","calmMaxWidthPct":0.4,"fraction":0.25,"maxCents":5000,"jumpyCents":5000},
+             "hour":{"eventTicker":"KXBTCD-26DEC1611","closeTime":"2026-12-16T19:00:00Z","widthPct":\(w)},"problems":[]}
+            """
+            return BetSnapshot.make(feed: try FeedDecoding.decoder().decode(Feed.self, from: Data(json.utf8)), now: d("2026-12-16T18:30:00Z"))
+        }
+        XCTAssertEqual(try snap(0.75).betText, "$25–$100")
+        XCTAssertEqual(try snap(0.80).betText, "$25–$100")
+        XCTAssertEqual(try snap(0.30).betText, "$100")
+    }
+
     func testDecodesOneTapOnTradesAndInPlay() throws {
         let json = """
         {"generatedAt":"2026-12-09T15:50:00Z","balanceCents":60000,"floorCents":500,"openPositions":1,
