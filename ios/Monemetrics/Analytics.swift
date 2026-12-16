@@ -892,7 +892,10 @@ extension Analytics {
         // Dec 16 (src/lib/hourly.ts LIVE_TEST): from $100 cash at most 20% (strong) / 5% (weak) of it.
         let share = { (f: Double) in shareCap && b >= 10_000 ? (b * f).rounded(.down) : .infinity }
         let cap = { (c: Double, f: Double) in min(c, share(f), 50_000, b.rounded(.down)) } // Dec 16: $500 cap (was $350)
-        return (cap(big ? 30_000 : 10_000, 0.2), cap(big ? 15_000 : 2_500, 0.05))
+        // Dec 16 (the owner): from $100 to $1,500 cash a strong hour bets half the cash (to $500), then 20% again.
+        let push = shareCap && b >= 10_000 && b < 150_000
+        let full = push ? min((b * 0.5).rounded(.down), 50_000, b.rounded(.down)) : cap(big ? 30_000 : 10_000, 0.2)
+        return (full, cap(big ? 15_000 : 2_500, 0.05))
     }
 
     static func liveTestCents(_ lt: Rules.LiveTest, kind: HourKind, widthPct: Double?, comeback: Bool, balanceCents: Double, now: Date = Date(), priceCents: Double? = nil) -> Double? {

@@ -150,7 +150,7 @@ export function momentumExtraCents(side: "yes" | "no", move5: number | null, bal
 // Dec 15 11:40 PM PT (the owner: "Do this", then picked "$300 line, $300/$150" and "Yes, make them"): every hour type bets the
 // big size only on its strong part and the small size on the rest. Under $300 cash: $100 / $25. From $300: $300 / $150.
 // Dec 15 11:40 PM PT (the owner: "no keep this indefinite"): no end date.
-export const LIVE_TEST = { minCashCents: 30000, below: { full: 10000, part: 2500 }, above: { full: 30000, part: 15000 }, shareFromCents: 10_000, strongShare: 0.2, weakShare: 0.05 } as const;
+export const LIVE_TEST = { minCashCents: 30000, below: { full: 10000, part: 2500 }, above: { full: 30000, part: 15000 }, shareFromCents: 10_000, strongShare: 0.2, weakShare: 0.05, pushStrongShare: 0.5, pushUntilCents: 150_000 } as const;
 
 /**
  * Whether this hour is the strong part of its type. Record since Nov 29, every bet, sold-early bets by how the hour closed:
@@ -178,6 +178,11 @@ export function liveTestCents(kind: string | null, widthPct: number | null, come
   const c = strong ? sizes.full : sizes.part;
   // Dec 16 (the owner: "Add this when the balance is past $100"): from $100 cash a bet is at most 20% of the cash in a strong
   // hour and 5% in a weak one, so no single loss empties the account. Under $100 the sizes stay as they are (the owner's call).
+  // Dec 16 (the owner: "we bet $500 then make the $500 back and then yes can do as you're saying"): from $100 to $1,500 cash a
+  // strong hour bets half the cash (up to the $500 cap); from $1,500 back to 20%. Weak hours stay at 5%.
+  if (strong && balanceCents >= LIVE_TEST.shareFromCents && balanceCents < LIVE_TEST.pushUntilCents) {
+    return Math.min(Math.floor(balanceCents * LIVE_TEST.pushStrongShare), BOOST_HARD_CAP_CENTS, Math.floor(balanceCents));
+  }
   const share = balanceCents >= LIVE_TEST.shareFromCents ? Math.floor(balanceCents * (strong ? LIVE_TEST.strongShare : LIVE_TEST.weakShare)) : Infinity;
   return Math.min(c, share, BOOST_HARD_CAP_CENTS, Math.floor(balanceCents));
 }

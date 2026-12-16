@@ -696,9 +696,11 @@ final class AnalyticsTests: XCTestCase {
         defer { Analytics.shareCap = false }
         XCTAssertEqual(Analytics.liveTestSizes(balanceCents: 2_776).full, 2_776)
         XCTAssertEqual(Analytics.liveTestSizes(balanceCents: 9_000).part, 2_500)
-        XCTAssertEqual(Analytics.liveTestSizes(balanceCents: 10_000).full, 2_000)
+        XCTAssertEqual(Analytics.liveTestSizes(balanceCents: 10_000).full, 5_000)
         XCTAssertEqual(Analytics.liveTestSizes(balanceCents: 10_000).part, 500)
-        XCTAssertEqual(Analytics.liveTestSizes(balanceCents: 50_000).full, 10_000)
+        XCTAssertEqual(Analytics.liveTestSizes(balanceCents: 50_000).full, 25_000)
+        XCTAssertEqual(Analytics.liveTestSizes(balanceCents: 100_000).full, 50_000)
+        XCTAssertEqual(Analytics.liveTestSizes(balanceCents: 150_000).full, 30_000)
         XCTAssertEqual(Analytics.liveTestSizes(balanceCents: 50_000).part, 2_500)
     }
 
