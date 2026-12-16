@@ -66,7 +66,7 @@ describe("sell-early test", () => {
 });
 
 import { liveTestCents } from "./hourly";
-describe("live test: big size on the strong part of each hour type, small on the rest", () => {
+describe("bet size: big size on the strong part of each hour type, small on the rest", () => {
   const now = Date.parse("2026-12-16T08:45:00Z");
   it("under $300 cash bets $100 on the strong part and $25 on the rest", () => {
     expect(liveTestCents("Still", 0.3, false, 29999, now, 94)).toBe(10000);
@@ -92,8 +92,8 @@ describe("live test: big size on the strong part of each hour type, small on the
     expect(liveTestCents("Wild", 1.3, false, 50000, now, 94)).toBe(15000);
     expect(liveTestCents("Mild", 0.6, false, 31000, now, 91)).toBe(30000);
   });
-  it("ends on Dec 21", () => {
-    expect(liveTestCents("Mild", 0.6, true, 13178, Date.parse("2026-12-21T22:45:00Z"))).toBeNull();
+  it("has no end date", () => {
+    expect(liveTestCents("Mild", 0.6, true, 13178, Date.parse("2027-03-01T22:45:00Z"), 91)).toBe(10000);
     expect(liveTestCents(null, 0.6, true, 13178, now)).toBeNull();
   });
 });

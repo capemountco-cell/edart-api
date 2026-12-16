@@ -132,7 +132,8 @@ export function momentumExtraCents(side: "yes" | "no", move5: number | null, bal
 // One-week live test of bet sizes (Dec 14, the owner: "for this week only ... test all of this live and gather live data").
 // Dec 15 11:40 PM PT (the owner: "Do this", then picked "$300 line, $300/$150" and "Yes, make them"): every hour type bets the
 // big size only on its strong part and the small size on the rest. Under $300 cash: $100 / $25. From $300: $300 / $150.
-export const LIVE_TEST = { until: "2026-12-21T21:45:00Z", minCashCents: 30000, below: { full: 10000, part: 2500 }, above: { full: 30000, part: 15000 } } as const;
+// Dec 15 11:40 PM PT (the owner: "no keep this indefinite"): no end date.
+export const LIVE_TEST = { minCashCents: 30000, below: { full: 10000, part: 2500 }, above: { full: 30000, part: 15000 } } as const;
 
 /**
  * Whether this hour is the strong part of its type. Record since Nov 29, every bet, sold-early bets by how the hour closed:
@@ -150,10 +151,11 @@ export function liveTestStrong(kind: string, widthPct: number | null, priceCents
   return false;
 }
 
-/** The live test's bet for this hour (strong part: full size, else the smaller one), or null when the test is over. */
+/** The bet for this hour type (strong part: full size, else the smaller one), or null without an hour type. */
 export function liveTestCents(kind: string | null, widthPct: number | null, comeback: boolean, balanceCents: number, nowMs: number, priceCents: number | null = null): number | null {
   void comeback; // Dec 15: the strong/weak split replaces the $1 comeback after a loss.
-  if (!kind || nowMs >= Date.parse(LIVE_TEST.until)) return null;
+  void nowMs;
+  if (!kind) return null;
   const sizes = balanceCents < LIVE_TEST.minCashCents ? LIVE_TEST.below : LIVE_TEST.above;
   const c = liveTestStrong(kind, widthPct, priceCents) ? sizes.full : sizes.part;
   return Math.min(c, BOOST_HARD_CAP_CENTS, Math.floor(balanceCents));
