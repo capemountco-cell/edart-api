@@ -679,7 +679,9 @@ final class AnalyticsTests: XCTestCase {
         // From $300 cash: $300 / $150.
         XCTAssertEqual(c(.calm, 0.3, 30_000, 95), 30_000)
         XCTAssertEqual(c(.band, 0.75, 50_000, 95), 15_000)
-        XCTAssertNil(Analytics.liveTestCents(lt, kind: .calmBest, widthPct: 0.45, comeback: false, balanceCents: 50_000, now: d("2026-12-22T00:00:00Z")))
+        XCTAssertEqual(Analytics.liveTestCents(lt, kind: .calmBest, widthPct: 0.45, comeback: false, balanceCents: 50_000, now: d("2027-01-22T00:00:00Z"), priceCents: 91), 30_000)
+        var noTest = rules; noTest.liveTest = nil
+        XCTAssertEqual(Analytics.betCents(for: .band, rules: noTest, balanceCents: 13_300, now: now), 10_000)
         // The Hour types list shows the same sizes (Dec 15: Choppy read $19.96 while the forecast said $100).
         var r = rules; r.liveTest = lt
         XCTAssertEqual(Analytics.betCents(for: .band, rules: r, balanceCents: 13_300, now: now), 10_000)

@@ -407,7 +407,7 @@ enum Analytics {
     static func betCents(for kind: HourKind, rules: Rules, balanceCents: Double? = nil, now: Date = Date()) -> Double? {
         // Dec 15 (the owner: "It's $100 but why does it then say $19? Choppy"): this week's live test is the bot's last word
         // on size (src/lib/hourly.ts liveTestCents), so the list shows it too; a typical width stands in for the hour's own.
-        if kind != .none, let lt = rules.liveTest, let b = balanceCents,
+        if kind != .none, let lt = Optional(rules.liveTest ?? Analytics.alwaysLiveTest), let b = balanceCents,
            let c = liveTestCents(lt, kind: kind, widthPct: typicalWidth(kind), comeback: false, balanceCents: b, now: now) {
             return c
         }
@@ -503,7 +503,7 @@ enum Analytics {
     static func nextBet(_ trades: [Trade], rules: Rules, balanceCents: Double, widthPct: Double?, now: Date = Date()) -> NextBet {
         var b = nextBetBeforeShare(trades, rules: rules, balanceCents: balanceCents, widthPct: widthPct)
         // Dec 14 (the owner: "for this week only raise it to where it was before"): src/lib/hourly.ts LIVE_TEST, the last word.
-        if let lt = rules.liveTest, let c = liveTestCents(lt, kind: hourKind(widthPct: widthPct, rules: rules), widthPct: widthPct,
+        if let lt = Optional(rules.liveTest ?? Analytics.alwaysLiveTest), let c = liveTestCents(lt, kind: hourKind(widthPct: widthPct, rules: rules), widthPct: widthPct,
                                  comeback: comebackWins(trades, rules: rules) != nil, balanceCents: balanceCents, now: now) {
             b.cents = c
             b.reason = "This week's live test: \(Format.stake(c)) bet"
@@ -879,8 +879,13 @@ extension Analytics {
 
 /// Dec 14 (the owner): one week of the Dec 11 bet sizes once the cash is $400+ (src/lib/hourly.ts LIVE_TEST and liveTestCents).
 extension Analytics {
+    /// The sizes when the server sends no live test (its old Dec 21 end date): they have no end (Dec 15).
+    static let alwaysLiveTest = Rules.LiveTest(until: .distantFuture, minCashCents: 30_000)
+
     static func liveTestCents(_ lt: Rules.LiveTest, kind: HourKind, widthPct: Double?, comeback: Bool, balanceCents: Double, now: Date = Date(), priceCents: Double? = nil) -> Double? {
-        guard now < lt.until, kind != .none else { return nil }
+        // Dec 15 (the owner: "no keep this indefinite"): no end date, whatever the server's `until` says.
+        _ = lt; _ = now
+        guard kind != .none else { return nil }
         // Dec 15 11:40 PM PT (the owner: "$300 line, $300/$150", "Yes, make them"; src/lib/hourly.ts liveTestStrong): the big
         // size only on each type's strong part. Under $300 cash $100 / $25, from $300 $300 / $150. The price is only known at
         // the buy: without one the app shows what a strong hour would bet ("up to").
