@@ -120,13 +120,13 @@ struct BetWidgetView: View {
         case .accessoryCircular:
             VStack(spacing: 0) {
                 PhaseTimer(s: s, phase: phase, size: 14)
-                Text(phase.sizeText(s)).font(.system(size: 10, weight: .semibold))
+                Text(phase.sizeText(s)).font(.system(size: 10, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.5)
             }
             .containerBackground(.fill.tertiary, for: .widget)
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 1) {
                 Text(phase.tag(s)).font(.caption2)
-                Text(phase.sizeText(s)).font(.headline)
+                Text(phase.sizeText(s)).font(.headline).lineLimit(1).minimumScaleFactor(0.5)
                 HStack(spacing: 4) {
                     Text(phase.timerLabel)
                     PhaseTimer(s: s, phase: phase, size: 12)
@@ -146,7 +146,7 @@ struct BetWidgetView: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text(phase.detail(s)).font(.caption).foregroundStyle(W.faint).lineLimit(1).minimumScaleFactor(0.7)
                     Spacer()
-                    Text(phase.sizeText(s)).font(.system(size: 18, weight: .heavy).monospacedDigit()).foregroundStyle(.white)
+                    Text(phase.sizeText(s)).font(.system(size: 18, weight: .heavy).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.5).foregroundStyle(.white)
                 }
             }
             .widgetURL(URL(string: "monemetrics://overview"))
@@ -204,7 +204,7 @@ private struct BetActivityLock: View {
                     Spacer()
                     VStack(alignment: .trailing, spacing: 2) {
                         Text(s.kind + (s.widthPct.map { " · " + Format.width($0) } ?? "")).font(.caption).foregroundStyle(W.faint)
-                        Text(s.betText).font(.system(size: 28, weight: .heavy).monospacedDigit()).foregroundStyle(.white)
+                        Text(s.betText).font(.system(size: 28, weight: .heavy).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(.white)
                     }
                 }
                 TapRow(snap: s, locked: Date() >= s.deadline)

@@ -95,7 +95,13 @@ struct BetSnapshot: Codable, Hashable {
             let c = min((f.balanceCents * r.share()).rounded(.down), 100000, f.balanceCents.rounded(.down))
             if c > normal { snap.raiseCents = c }
         }
-        if k == .band, let w = width { snap.rangeText = Self.bandRange(widthPct: w, cents: next.cents, rules: f.rules) }
+        // Dec 16 (the owner: "all should say the same thing"): outside Still, the live-test size is set at :45 by the width
+        // and the price then, so a single number flips between screens read a minute apart. Every screen shows both sizes.
+        let sz = Analytics.liveTestSizes(balanceCents: f.balanceCents)
+        if k != .calm, k != .none, (f.rules.liveTest ?? Analytics.alwaysLiveTest) != nil, sz.part < sz.full,
+           next.cents == sz.full || next.cents == sz.part {
+            snap.rangeText = "\(Format.stake(sz.part))–\(Format.stake(sz.full))"
+        } else if k == .band, let w = width { snap.rangeText = Self.bandRange(widthPct: w, cents: next.cents, rules: f.rules) }
         if let p = f.inPlay, p.closeTime > now { snap.placed = p }
         if let t = f.trades.filter({ $0.ticker.hasPrefix(f.rules.series + "-") }).max(by: { $0.closedAt < $1.closedAt }),
            now.timeIntervalSince(t.closedAt) < 20 * 60 { snap.lastResultCents = t.profitCents }
@@ -136,7 +142,11 @@ struct BetSnapshot: Codable, Hashable {
     /// The line under a tapped Raise.
     var raiseSetText: String { "Raise set: only if the hour is Still at :45" }
 
-    var betText: String { effectiveCents.map { Format.stake($0) } ?? "—" }
+    /// The forecast size: both sizes while :45 can still land on either, else the one size.
+    var betText: String {
+        if let r = rangeText, !(raiseTapped && kind == "Still") { return r }
+        return effectiveCents.map { Format.stake($0) } ?? "—"
+    }
 
     /// The one-tap deadline: the server takes changes until :44.
     var tapDeadline: Date { betTime.addingTimeInterval(-60) }
