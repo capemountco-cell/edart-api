@@ -61,6 +61,7 @@ describe("sell-early test", () => {
     expect(sellEarlyDue(at("2026-12-15T10:50:00Z"), 0, 9900)).toBe(false);
     expect(sellEarlyDue(at("2026-12-15T10:50:00Z"), null, 9900)).toBe(false);
     expect(sellEarlyDue(at("2026-12-21T22:50:00Z"), 30, 9900)).toBe(false);
+    expect(sellEarlyDue(at("2026-12-16T02:50:00Z"), 30, 9900)).toBe(false); // ended Dec 15 6:05 PM PT (the owner)
   });
 });
 
