@@ -438,6 +438,18 @@ struct ThisHourSection: View {
                 .background(Theme.raised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .accessibilityElement(children: .combine)
             }
+            // Dec 16 (the owner: "show each hour's warning-sign count"): how risky the line the bot would buy looks right now.
+            if kind != nil, let t = snap.signsText, let n = snap.signs?.count {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Image(systemName: n == 0 ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .foregroundStyle(n == 0 ? Theme.upText : n == 1 ? Color.orange : Color.red).accessibilityHidden(true)
+                    Text(t).font(.subheadline).foregroundStyle(Theme.text).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 14).padding(.vertical, 12)
+                .background(Theme.raised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .accessibilityElement(children: .combine)
+            }
             // Dec 16 (the owner: "$1? Bet?"): the $1 after a loss is gone (the strong/weak split replaced it), so its line is too.
             OneTapRow(snap: snap, refresh: refresh)
         }

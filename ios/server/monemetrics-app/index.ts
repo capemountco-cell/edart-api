@@ -101,6 +101,39 @@ async function heldResults(trades: Trade[], series: string): Promise<Map<string,
   return out;
 }
 
+// Dec 16 (the owner: "show each hour's warning-sign count"): the bot's three warning signs (src/lib/hourly.ts warningSigns)
+// for the line it would buy right now: a weak hour, Bitcoin 0.25%+ toward the line in the last 5 minutes, a line closer than
+// 0.4x the width. 0 signs: full size; 1: at most 25% of the cash; 2+: the bot skips. null when no line is priced 90-95% yet.
+function strongPart(w: number, p: number): boolean {
+  if (w < 0.4) return true;
+  if (w < 0.55) return p < 93;
+  if (w < 0.7) return w < 0.62 && p < 93;
+  if (w < 1.2) return w >= 0.8 && p >= 93;
+  return w >= 1.5 || p < 93;
+}
+async function hourSigns(ev: Market[], w: number | null): Promise<{ signs: string[]; side: string; strike: number; priceCents: number } | null> {
+  if (w === null || w <= 0) return null;
+  const c = await json<number[][]>("https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=60");
+  if (!Array.isArray(c) || c.length < 7) return null;
+  const spot = c[0]![4]!, move5 = Math.log(c[1]![4]! / c[6]![4]!);
+  let best: { side: "yes" | "no"; price: number; strike: number } | null = null;
+  for (const m of ev) {
+    if (typeof m.floor_strike !== "number" || Math.abs(m.floor_strike - spot) / spot > 0.02) continue;
+    const ya = cents(m.yes_ask_dollars), yb = cents(m.yes_bid_dollars);
+    const cand: { side: "yes" | "no"; price: number }[] = [];
+    if (ya !== null && ya >= 90 && ya <= 95) cand.push({ side: "yes", price: ya });
+    if (yb !== null && 100 - yb >= 90 && 100 - yb <= 95) cand.push({ side: "no", price: 100 - yb });
+    for (const x of cand) if (!best || Math.abs(x.price - 92.5) < Math.abs(best.price - 92.5)) best = { ...x, strike: m.floor_strike };
+  }
+  if (!best) return null;
+  const signs: string[] = [];
+  if (!strongPart(w, best.price)) signs.push("weak hour");
+  if ((best.side === "yes" ? -move5 : move5) * 100 >= 0.25) signs.push("Bitcoin jumped toward the line");
+  const cushion = ((best.side === "yes" ? spot - best.strike : best.strike - spot) / spot) * 100;
+  if (cushion / w < 0.4) signs.push("line close for the width");
+  return { signs, side: best.side === "yes" ? "above" : "below", strike: Math.round(best.strike), priceCents: best.price };
+}
+
 async function hourNow() {
   const d = await json<{ markets?: Market[] }>(`${KALSHI}/markets?series_ticker=KXBTCD&status=open&limit=1000`);
   const all = (d?.markets ?? []).filter((m) => m.strike_type === "greater");
@@ -119,7 +152,9 @@ async function hourNow() {
   // "Calm" while the real hour read 1.52%).
   // Kalshi opens the next hour's market around the top of the hour, so from :45 to :00 there may be none yet; then there
   // is no next reading (null), never a later market (Dec 9 3:57 PM PT: the daily 2 PM-next-day market read 10.46%, "Wild").
-  const next = atBuy(pick(all.filter((m) => left(m) > 15 * 60e3 && left(m) <= 75 * 60e3)));
+  const nextMs = all.filter((m) => left(m) > 15 * 60e3 && left(m) <= 75 * 60e3);
+  const nb = atBuy(pick(nextMs));
+  const next = nb && { ...nb, warn: await hourSigns(nextMs.filter((m) => m.close_time === nb.closeTime), nb.widthPct).catch(() => null) };
   // The hour in play (bought at :45, closing within 15 minutes): only for the "after the buy" line.
   const live = pick(all.filter((m) => left(m) > 30e3 && left(m) <= 15 * 60e3));
   return { next, live };

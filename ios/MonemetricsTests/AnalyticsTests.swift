@@ -104,6 +104,26 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(try snap(0.30).betText, "$100")
     }
 
+    /// Dec 16 (the owner: "show each hour's warning-sign count"): the signs settle the size on every screen.
+    func testWarningSignsSetTheForecast() throws {
+        Analytics.alwaysLiveTest = Rules.LiveTest(until: .distantFuture, minCashCents: 30_000)
+        func snap(_ warn: String) throws -> BetSnapshot {
+            let json = """
+            {"generatedAt":"2026-12-16T18:30:00Z","balanceCents":20000,"floorCents":500,"openPositions":0,"trades":[],
+             "rules":{"series":"KXBTCD","calmMaxWidthPct":0.4,"fraction":0.25,"maxCents":5000,"jumpyCents":5000},
+             "hour":{"eventTicker":"KXBTCD-26DEC1611","closeTime":"2026-12-16T19:00:00Z","widthPct":0.9\(warn)},"problems":[]}
+            """
+            return BetSnapshot.make(feed: try FeedDecoding.decoder().decode(Feed.self, from: Data(json.utf8)), now: d("2026-12-16T18:30:00Z"))
+        }
+        XCTAssertNil(try snap("").signs)
+        let two = try snap(#","warn":{"signs":["weak hour","Bitcoin jumped toward the line"],"side":"below","strike":43200,"priceCents":93}"#)
+        XCTAssertEqual(two.betText, "Skip")
+        XCTAssertEqual(two.signsText, "2 warning signs: weak hour, Bitcoin jumped toward the line · the bot skips this hour")
+        let one = try snap(#","warn":{"signs":["weak hour"],"side":"below","strike":43200,"priceCents":93}"#)
+        XCTAssertEqual(one.betText, "$50")
+        XCTAssertEqual(try snap(#","warn":{"signs":[],"side":"below","strike":43200,"priceCents":93}"#).signsText, "No warning signs · full size")
+    }
+
     func testDecodesOneTapOnTradesAndInPlay() throws {
         let json = """
         {"generatedAt":"2026-12-09T15:50:00Z","balanceCents":60000,"floorCents":500,"openPositions":1,
