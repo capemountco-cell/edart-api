@@ -242,10 +242,12 @@ struct NowView: View {
         let trades = f.trades.filter { $0.ticker.hasPrefix(f.rules.series + "-") }
         // Dec 10 (audit): a trade whose hour the server didn't log (no :45 verdict, no :30 forecast) still gets a row, so no
         // bet is ever missing from the list.
-        var changes = (f.hourChanges ?? []).filter { $0.closeTime > start && $0.closeTime.addingTimeInterval(-15 * 60) <= model.now }
+        // Dec 16 (the owner: "No bets yet their was a bet..."): the 11:45 PM bet closes at 12:00 AM, the day's start, and the
+        // count above includes it, so the list does too (>= start).
+        var changes = (f.hourChanges ?? []).filter { $0.closeTime >= start && $0.closeTime.addingTimeInterval(-15 * 60) <= model.now }
         for t in trades where t.closedAt > start {
             let close = Self.closeOf(t.openedAt)
-            if close > start, !changes.contains(where: { abs($0.closeTime.timeIntervalSince(close)) < 60 }) {
+            if close >= start, !changes.contains(where: { abs($0.closeTime.timeIntervalSince(close)) < 60 }) {
                 changes.append(HourChange(closeTime: close, forecastWidthPct: nil, betWidthPct: t.widthPct, near: nil, decided: true, why: nil))
             }
         }
@@ -438,10 +440,7 @@ struct ThisHourSection: View {
                 .background(Theme.raised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .accessibilityElement(children: .combine)
             }
-            if let w = model.comebackWins, let c = model.feed?.rules.comeback {
-                Text("After a loss: \(Format.stake(c.smallCents)) bets in Mild, Choppy and Wild hours until \(c.wins) wins in a row (\(w) so far; Still keeps its bet, Sweet spot bets 50%).")
-                    .font(.footnote).foregroundStyle(Theme.muted)
-            }
+            // Dec 16 (the owner: "$1? Bet?"): the $1 after a loss is gone (the strong/weak split replaced it), so its line is too.
             OneTapRow(snap: snap, refresh: refresh)
         }
         .padding(.horizontal, 20).padding(.vertical, 22)
