@@ -109,6 +109,12 @@ export const JUMP_AGAINST = { minMovePct: 0.25, cents: 2500, smallCashCents: 10_
  * closer than 0.4x the hour's width. 0 signs lost 2 of 132 (1.5%), 1 sign 13 of 176 (7.4%), 2+ signs 7 of 28 (25%), and the
  * split held in both halves of the record. 0 signs: full size; 1 sign: at most 25% of the cash; 2+: skip the hour.
  */
+/** Dec 16 (1:45 PM PT hour skipped: a $30.02 bet with $30.02 cash, Kalshi "insufficient balance"): the most a buy at
+ * `price` can cost and still leave room for Kalshi's fee (7% x contracts x P x (1 - P), rounded up) plus a cent. */
+export function cashRoomCents(balanceCents: number, price: number): number {
+  return Math.max(0, Math.floor((balanceCents - 2) / (1 + 0.07 * (100 - price) / 100)));
+}
+
 export const WARNING_SIGNS = { jumpPct: 0.25, closeRatio: 0.4, oneSignShare: 0.25 } as const;
 
 export function warningSigns(o: { weak: boolean; side: "yes" | "no"; move5: number | null; spot: number | null; strike: number | undefined; widthPct: number | null }): string[] {
@@ -1103,6 +1109,8 @@ export async function hourlyFavStep(
     betCents = loweredCents(betCents);
     momentum += ` (owner lower tap: ${Math.round(was) / 100} -> ${Math.round(betCents) / 100} dollar bet)`;
   }
+  const room = cashRoomCents(ctx.balanceCents, price);
+  if (betCents > room) { betCents = room; momentum += ` (fee room: ${Math.round(room) / 100} dollar)`; }
   const count = Math.floor((betCents / price) * 100) / 100;
   if (count < 0.01) return { verdict: "hourly favourite: bet too small" };
   const order: Order = { ticker: pick.m.ticker, outcome: pick.side, action: "buy", count, priceCents: price };
