@@ -97,6 +97,21 @@ async function btcMove5(): Promise<number | null> {
 export const MOMENTUM_TEST = { minMovePct: 0.2, cents: 100, bigCents: 10_000, bigUntil: "2026-12-21T21:45:00Z" } as const;
 
 /**
+ * Dec 16 (the owner: "Bet $25 instead", after the 10:45 AM PT $100 loss): when Bitcoin jumped `minMovePct`%+ toward the line
+ * (against the side) in the 5 minutes before the buy, bet at most `cents`. Replay of 190 bets Dec 6-16: those hours won 14 of
+ * 18 (78%) at 90-95% prices, -$153.
+ */
+export const JUMP_AGAINST = { minMovePct: 0.25, cents: 2500 } as const;
+
+/** The capped bet when Bitcoin jumped toward the line in the last 5 minutes, or null. `move5` is the 5-minute log move. */
+export function jumpAgainstCapCents(side: "yes" | "no", move5: number | null, betCents: number, balanceCents: number): number | null {
+  if (move5 === null || !Number.isFinite(move5)) return null;
+  const against = (side === "yes" ? -move5 : move5) * 100;
+  if (against < JUMP_AGAINST.minMovePct || betCents <= JUMP_AGAINST.cents) return null;
+  return Math.min(JUMP_AGAINST.cents, Math.floor(balanceCents));
+}
+
+/**
  * Dec 15 (the owner: "from now on bet $100 here let's test this out now, not wait"; "big bet only when the signal fires
  * and the cap doesn't"): until bigUntil (the sell-at-70% week, which covers $99+ bets), a signal hour bets at least $100.
  * The $10 jumpy-chase cap still wins (`chased`: no test at all; the live-test size is capped at it, Dec 16), and so does the pre-buy check's $1 (`small`). A bigger
@@ -1021,6 +1036,13 @@ export async function hourlyFavStep(
     // Not a test bet any more: logged as a plain momentum reading, so the app shows no "$100 TEST" tag on a $25 bet.
     if (mt.test && move5 !== null) momentum = ` [momentum ${(((pick.side === "yes" ? 1 : -1) * move5) * 100).toFixed(2)}% in 5 min]`;
     momentum += ` (capped at ${Math.round(ltCap) / 100} dollar: ${bs!.kind})`;
+  }
+  // Dec 16 (the owner: "Bet $25 instead"): a jump toward the line in the last 5 minutes caps the bet, after every raise.
+  const jump = jumpAgainstCapCents(pick.side, move5, betCents, ctx.balanceCents);
+  if (jump !== null) {
+    betCents = jump;
+    if (mt.test && move5 !== null) momentum = ` [momentum ${(((pick.side === "yes" ? 1 : -1) * move5) * 100).toFixed(2)}% in 5 min]`;
+    momentum += ` (cut to ${Math.round(jump) / 100} dollar: Bitcoin jumped toward the line)`;
   }
   const count = Math.floor((betCents / price) * 100) / 100;
   if (count < 0.01) return { verdict: "hourly favourite: bet too small" };
