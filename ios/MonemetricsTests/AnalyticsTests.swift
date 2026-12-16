@@ -105,6 +105,16 @@ final class AnalyticsTests: XCTestCase {
     }
 
     /// Dec 16 (the owner: "show each hour's warning-sign count"): the signs settle the size on every screen.
+    func testPaperSummaryJudgesTheSkips() {
+        let won = SkippedHour.Paper(side: "below", ticker: "A", priceCents: 93, stakeCents: 2500, result: "won", profitCents: 188)
+        let lost = SkippedHour.Paper(side: "above", ticker: "B", priceCents: 92, stakeCents: 2500, result: "lost", profitCents: -2500)
+        let open = SkippedHour.Paper(side: "above", ticker: "C", priceCents: 92, stakeCents: 2500, result: nil, profitCents: nil)
+        let p = PaperSummary([SkippedHour(closeTime: Date(), paper: won), SkippedHour(closeTime: Date(), paper: lost), SkippedHour(closeTime: Date(), paper: open), SkippedHour(closeTime: Date())])!
+        XCTAssertEqual(p.settled, 2); XCTAssertEqual(p.won, 1); XCTAssertEqual(p.lost, 1); XCTAssertEqual(p.open, 1)
+        XCTAssertEqual(p.verdict, "Skipping saved $23.12 so far.")
+        XCTAssertNil(PaperSummary([SkippedHour(closeTime: Date())]))
+    }
+
     func testLossClocksStartFromTheRecordAndCountNewBets() {
         var c = Analytics.lossClocks([], series: "KXBTCD")
         XCTAssertEqual(c[0].sinceLoss, 37)

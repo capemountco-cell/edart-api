@@ -33,6 +33,10 @@ struct Feed: Codable, Equatable {
 struct SkippedHour: Codable, Equatable, Hashable, Identifiable {
     var closeTime: Date
     var why: String? = nil
+    /// Dec 16 (the owner: "the bets we skip let's paper trade instead"): the bet a warning-sign skip would have made, settled
+    /// on paper from Kalshi's result (profit before fees; nil result while the hour is open).
+    struct Paper: Codable, Equatable, Hashable { var side: String; var ticker: String; var priceCents: Double; var stakeCents: Double; var result: String?; var profitCents: Double? }
+    var paper: Paper? = nil
     var id: Date { closeTime }
 }
 

@@ -1088,7 +1088,9 @@ export async function hourlyFavStep(
   // Dec 16 (the owner): warning signs size the bet last: 2+ skip the hour, 1 caps it at 25% of the cash.
   const spotNow = await btcSpot().catch(() => null);
   const signs = warningSigns({ weak: bs?.kind ? !liveTestStrong(bs.kind, widthPct, price) : false, side: pick.side, move5, spot: spotNow, strike: pick.m.floor_strike, widthPct });
-  if (signs.length >= 2) return { verdict: `hourly favourite: no buy (${signs.length} warning signs: ${signs.join(", ")}) ${pick.side.toUpperCase()} ${pick.m.ticker} at ${price}%` };
+  // Dec 16 (the owner: "the bets we skip let's paper trade instead so we can assess if we should have skipped"): the skip
+  // logs the bet it would have made; the app's feed settles it on paper from Kalshi's result.
+  if (signs.length >= 2) return { verdict: `hourly favourite: no buy (${signs.length} warning signs: ${signs.join(", ")}) ${pick.side.toUpperCase()} ${pick.m.ticker} at ${price}%, paper ${Math.round(betCents) / 100} dollar` };
   // Dec 16: logged either way, so the app can count bets by sign count (its "bets since the last loss" bars).
   if (signs.length === 0) momentum += " (no warning signs)";
   if (signs.length === 1) {

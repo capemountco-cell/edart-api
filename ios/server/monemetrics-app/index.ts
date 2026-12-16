@@ -276,6 +276,8 @@ function skipOf(verdicts: string[], h: HourLog | undefined): string | null {
     if (at !== null && h?.liveCents && h.liveCents > at) return `Price ran to ${h.liveCents}¢ before the ${at}¢ order filled`;
     return at !== null ? `The ${at}¢ order didn't fill before the price moved` : "The order didn't fill before the price moved";
   }
+  const ws = vs.map((v) => /^no buy \(([0-9]+) warning signs: ([^)]+)\)/.exec(v)).find(Boolean);
+  if (ws) return `Skipped: ${ws[1]} warning signs (${ws[2]})`;
   const band = vs.map((v) => /side at ([0-9]+)-([0-9]+)%/.exec(v)).find(Boolean);
   if (band) return `Skipped: no line was priced ${band[1]}–${band[2]}¢`;
   if (has(/drawdown|safety stop/i)) return "Skipped: the safety stop paused betting";
@@ -287,7 +289,27 @@ function skipOf(verdicts: string[], h: HourLog | undefined): string | null {
 }
 // Dec 13 (the owner: History needs a "Skipped" filter): `skipped` is every hour of the last 8 days with no trade and its
 // reason, for History; `changes` stays the last 24 hours.
-type Skipped = { closeTime: string; why: string | null };
+type Paper = { side: string; ticker: string; priceCents: number; stakeCents: number; result: "won" | "lost" | null; profitCents: number | null };
+type Skipped = { closeTime: string; why: string | null; paper?: Paper | null };
+
+// Dec 16 (the owner: "the bets we skip let's paper trade instead so we can assess if we should have skipped"): a warning-sign
+// skip's verdict names the bet it would have made ("... NO KXBTCD-...-T43899.99 at 93%, paper 25 dollar"); Kalshi's result
+// settles it. Profit is before fees, like a held bet: stake x (100 - price) / price on a win, minus the stake on a loss.
+function paperOf(verdicts: string[]): Omit<Paper, "result" | "profitCents"> | null {
+  for (const v of verdicts) {
+    const m = /warning signs: [^)]+\) (YES|NO) (KXBTCD-\S+) at ([0-9.]+)%(?:, paper ([0-9.]+) dollar)?/.exec(v);
+    if (m) return { side: m[1] === "YES" ? "above" : "below", ticker: m[2]!, priceCents: Number(m[3]), stakeCents: m[4] ? Math.round(Number(m[4]) * 100) : 2500 };
+  }
+  return null;
+}
+async function settlePaper(p: Omit<Paper, "result" | "profitCents">): Promise<Paper> {
+  const d = await json<{ market?: { result?: string } }>(`${KALSHI}/markets/${encodeURIComponent(p.ticker)}`);
+  const res = d?.market?.result;
+  if (res !== "yes" && res !== "no") return { ...p, result: null, profitCents: null };
+  const won = (res === "yes") === (p.side === "above");
+  return { ...p, result: won ? "won" : "lost", profitCents: won ? Math.round(p.stakeCents * (100 - p.priceCents) / p.priceCents) : -p.stakeCents };
+}
+const usd = (c: number) => `$${(Math.abs(c) / 100).toFixed(2)}`;
 async function hourChanges(widths: Map<string, HourLog>): Promise<{ changes: HourChange[]; skipped: Skipped[] }> {
   const since = new Date(Date.now() - 24 * 3600e3).toISOString();
   const since8 = new Date(Date.now() - 8 * 86400e3).toISOString();
@@ -316,8 +338,12 @@ async function hourChanges(widths: Map<string, HourLog>): Promise<{ changes: Hou
       for (const row of (await r.json()) as { close_time: string; last_verdict: string | null; verdicts: string[] | null; bought: boolean }[]) {
         if (row.bought) continue;
         const k = new Date(row.close_time).toISOString();
-        const why = skipOf([...(row.verdicts ?? []), row.last_verdict ?? ""].filter(Boolean), logs.get(k));
-        skipped.push({ closeTime: k, why });
+        const vs = [...(row.verdicts ?? []), row.last_verdict ?? ""].filter(Boolean);
+        const pp = paperOf(vs.map((v) => v.replace(/^hourly favourite: ?/i, "")));
+        const paper = pp ? await settlePaper(pp) : null;
+        const base = skipOf(vs, logs.get(k));
+        const why = paper ? `${base} · paper ${usd(paper.stakeCents)}: ${paper.result === null ? "waiting for the result" : paper.result === "won" ? `would have won ${usd(paper.profitCents!)}` : `would have lost ${usd(paper.profitCents!)}`}` : base;
+        skipped.push({ closeTime: k, why, paper });
         if (k < since) continue;
         const e = byClose.get(k) ?? { closeTime: k, forecastWidthPct: null, betWidthPct: null, near: false, decided: false, why: null, betCents: null, skip: null };
         e.skip = why;
