@@ -161,7 +161,9 @@ export function liveTestCents(kind: string | null, widthPct: number | null, come
   return c === null ? null : Math.min(c, BOOST_HARD_CAP_CENTS, Math.floor(balanceCents));
 }
 
-export const SELL_EARLY = { atCents: 70, minCostCents: 9900, until: "2026-12-21T21:45:00Z", slipCents: 3 } as const;
+// Dec 15 6 PM PT (the owner: "remove sell-early, if it turns out it cost me this time"): the 5:45 PM $99.59 bet was sold
+// at about 70% for -$24.91 and its side then won (holding: +$9.89). Ended here; every bet is held to the close again.
+export const SELL_EARLY = { atCents: 70, minCostCents: 9900, until: "2026-12-16T02:05:00Z", slipCents: 3 } as const;
 
 /** Our side's bid (cents) on a market: YES bid for an up position, 100 - YES ask for a down one. */
 export function sideBidCents(m: { yes_bid_dollars?: string; yes_ask_dollars?: string } | undefined, side: "up" | "down"): number | null {
