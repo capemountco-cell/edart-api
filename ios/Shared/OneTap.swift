@@ -64,12 +64,22 @@ struct SetBetIntent: LiveActivityIntent {
     init(cents: Int) { self.cents = cents }
 
     func perform() async throws -> some IntentResult {
+        // Dec 16 (the owner: "it did work but there is a delay"): show the tapped state on the Live Activity at once, then
+        // send; a failure puts the old state back with the reason.
+        var before: [String: BetSnapshot] = [:]
+        for activity in Activity<BetActivityAttributes>.activities {
+            var snap = activity.content.state.snapshot
+            before[activity.id] = snap
+            snap.overrideCents = cents > 0 ? BetSnapshot.lowerMarker : nil
+            snap.note = cents > 0 ? "Lowering…" : "Undoing…"
+            await activity.update(ActivityContent(state: .init(snapshot: snap), staleDate: snap.staleDate))
+        }
         let result = await OneTapClient.send(cents: cents)
         for activity in Activity<BetActivityAttributes>.activities {
             var snap = activity.content.state.snapshot
             switch result {
             case .success(let c): snap.overrideCents = c; snap.note = c == nil ? "Lower undone" : snap.lowerSetText
-            case .failure(let e): snap.note = e.localizedDescription
+            case .failure(let e): snap.overrideCents = before[activity.id]?.overrideCents; snap.note = e.localizedDescription
             }
             await activity.update(ActivityContent(state: .init(snapshot: snap), staleDate: snap.staleDate))
         }

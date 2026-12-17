@@ -713,8 +713,19 @@ struct OneTapRow: View {
     @State private var pin = ""
     @State private var busy = false
     @State private var note: String?
+    /// Dec 16 (the owner: "it did work but there is a delay"): the tapped state shows at once, before the server answers;
+    /// .some(nil) = undone, .some(200) = lowered. Cleared once the feed has caught up.
+    @State private var optimistic: Double??
+
+    private var shown: BetSnapshot {
+        guard let o = optimistic else { return snap }
+        var s = snap
+        s.overrideCents = o
+        return s
+    }
 
     var body: some View {
+        let snap = shown
         VStack(alignment: .leading, spacing: 10) {
             if !hasPin {
                 Button { showPin = true } label: {
@@ -786,12 +797,16 @@ struct OneTapRow: View {
     private func send(_ cents: Int) async {
         busy = true
         defer { busy = false }
+        withAnimation(.snappy) { optimistic = .some(cents > 0 ? BetSnapshot.lowerMarker : nil) }
+        note = cents > 0 ? "Lowering…" : "Undoing…"
         switch await OneTapClient.send(cents: cents) {
         case .success(let c): note = c == nil ? "Lower undone: the \(Format.time(snap.betTime)) bet is back to its normal size" : "Lowered: the \(Format.time(snap.betTime)) bet goes in at a quarter"
         case .failure(let e):
+            withAnimation(.snappy) { optimistic = nil }
             note = e.localizedDescription
             if note == "Wrong PIN" { OneTapPIN.set(nil); hasPin = false }
         }
         await refresh()
+        optimistic = nil
     }
 }
