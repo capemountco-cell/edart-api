@@ -19,7 +19,7 @@ import {
   type Candidate,
   type Position,
 } from "@/lib/apitrade";
-import { balanceCents, bestBidSince, COINS, credentialsFromEnv, fundCryptoShard, windowOpenMid, previousEfficiency, previousWinner, currentMarket, currentHourlyMarket, kalshi, liveQuote, ZEC_15M_SERIES, type Coin, type ZecMarket } from "@/lib/kalshi";
+import { balanceCents, bestBidSince, cryptoSpendableCents, COINS, credentialsFromEnv, fundCryptoShard, windowOpenMid, previousEfficiency, previousWinner, currentMarket, currentHourlyMarket, kalshi, liveQuote, ZEC_15M_SERIES, type Coin, type ZecMarket } from "@/lib/kalshi";
 import { paperOnly, RULES } from "@/lib/rules";
 import { hourlyTest, hourlyFavStep, hourlyFavSellEarly, untilLossLookbackDays, isHourlyFavPosition, closeFavStep, isCloseFavPosition, mergeTrades, modelEdgeStep, isModelEdgePosition } from "@/lib/hourly";
 import { fadeTest, isFadePosition } from "@/lib/fade";
@@ -240,7 +240,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
             ? hourlyFavSellEarly(creds, now, FAV, held0).catch((e: unknown) => `sell-early test error: ${message(e)}`)
             : Promise.resolve(null);
           const favP = fromRunner
-            ? recentTrades(creds, FAV ? untilLossLookbackDays(FAV, Date.now(), RULES.drawdownStop?.days ?? 7) : RULES.drawdownStop?.days ?? 7).catch(() => [] as Trade[]).then((recent) => hourlyFavStep(creds, now, FAV, { balanceCents: balance, trades: mergeTrades(recent, ledger.trades), blocked, held: [...held0], override: fromRunner ? body.betOverride ?? null : null, widths: fromRunner ? body.hourWidths ?? null : null })).catch((e: unknown) => ({ verdict: `hourly favourite error: ${message(e)}` }))
+            ? recentTrades(creds, FAV ? untilLossLookbackDays(FAV, Date.now(), RULES.drawdownStop?.days ?? 7) : RULES.drawdownStop?.days ?? 7).catch(() => [] as Trade[]).then((recent) => hourlyFavStep(creds, now, FAV, { balanceCents: cryptoSpendableCents(balance), trades: mergeTrades(recent, ledger.trades), blocked, held: [...held0], override: fromRunner ? body.betOverride ?? null : null, widths: fromRunner ? body.hourWidths ?? null : null })).catch((e: unknown) => ({ verdict: `hourly favourite error: ${message(e)}` }))
             : Promise.resolve(null);
           // Loss-cut grace timers survive between steps (each step may run on a fresh server instance).
           const timerKeys = [...held].flatMap(([t, p]) => { const k = `${t}|${p.side}|${p.contracts}|${Math.round(p.entryCents * 100)}`; return [k, `${k}|held`]; });
