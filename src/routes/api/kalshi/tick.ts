@@ -20,7 +20,7 @@ import {
   type Position,
 } from "@/lib/apitrade";
 import { balanceCents, bestBidSince, cryptoSpendableCents, COINS, credentialsFromEnv, fundCryptoShard, windowOpenMid, previousEfficiency, previousWinner, currentMarket, currentHourlyMarket, kalshi, liveQuote, ZEC_15M_SERIES, type Coin, type ZecMarket } from "@/lib/kalshi";
-import { paperOnly, RULES } from "@/lib/rules";
+import { liveResearchCents, paperOnly, RULES } from "@/lib/rules";
 import { hourlyTest, hourlyFavStep, hourlyFavSellEarly, untilLossLookbackDays, isHourlyFavPosition, closeFavStep, isCloseFavPosition, mergeTrades, modelEdgeStep, isModelEdgePosition } from "@/lib/hourly";
 import { fadeTest, isFadePosition } from "@/lib/fade";
 import { loadCutTimers, saveCutTimers } from "@/lib/cuttimer";
@@ -555,8 +555,20 @@ export const Route = createFileRoute("/api/kalshi/tick")({
                     toPlace = trimmed;
                   }
                 }
+                // One-hour live test (RULES.liveResearch): this coin's buy goes to Kalshi at the capped size, paying the ask
+                // (no fee-free wait, so it fills like the paper bets it is compared with), and is held to the close.
+                const liveCap = toPlace?.action === "buy" ? liveResearchCents(c.coin.coin, Date.now()) : null;
+                if (toPlace && liveCap !== null && held.has(mk.ticker)) {
+                  // One bet per market in the test: never top up.
+                  toPlace = null;
+                  errorHere = "live test: already holds this market; not sent";
+                } else if (toPlace && liveCap !== null) {
+                  const count = Math.floor((liveCap / toPlace.priceCents) * 100) / 100;
+                  if (count > 0) toPlace = { ...toPlace, count };
+                  else { toPlace = null; errorHere = "live test: under one hundredth of a contract; not sent"; }
+                }
                 // Research is paper only (RULES.paperResearch): log the buy, send nothing.
-                if (toPlace && paperOnly(toPlace)) {
+                if (toPlace && liveCap === null && paperOnly(toPlace)) {
                   errorHere = `PAPER: research buy logged, not sent (${toPlace.outcome} at ${toPlace.priceCents}¢)`;
                   toPlace = null;
                 }
@@ -564,6 +576,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
                 // often a winner) and the setup still holds, pay the ask instead.
                 const maker =
                   toPlace?.action === "buy" &&
+                  liveCap === null &&
                   !held.has(mk.ticker) &&
                   makerCoins.includes(c.coin.coin.toUpperCase()) &&
                   !(makerFallback && makerState.missed.has(mk.ticker) && !makerOpen.has(mk.ticker));
@@ -583,7 +596,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
                 }
                 // No tag on buys: it would make the two steps' ids differ, and the
                 // shared per-market id is what lets Kalshi refuse the second one.
-                if (toPlace) placedHere = await place(creds, toPlace);
+                if (toPlace) placedHere = await place(creds, toPlace, liveCap !== null ? "live15" : undefined);
               } catch (e) {
                 errorHere = message(e);
               }
