@@ -117,10 +117,18 @@ export function cashRoomCents(balanceCents: number, price: number): number {
 
 export const WARNING_SIGNS = { jumpPct: 0.25, closeRatio: 0.4, oneSignShare: 0.25 } as const;
 
+/** Dec 16 6 PM PT (the owner: "Yes" to skipping jump hours): 35 bets Nov 29 - Dec 16 where Bitcoin jumped 0.25%+ toward
+ * the line in the 5 minutes before the buy won 85.7% at an average price of 90.8% (-$45 at $25 each); the other 306 won
+ * 94.4%. So a jump alone skips the hour (traded on paper), as do any 2 signs. */
+export const JUMP_SIGN = "Bitcoin jumped toward the line";
+export function skipForSigns(signs: string[]): boolean {
+  return signs.length >= 2 || signs.includes(JUMP_SIGN);
+}
+
 export function warningSigns(o: { weak: boolean; side: "yes" | "no"; move5: number | null; spot: number | null; strike: number | undefined; widthPct: number | null }): string[] {
   const out: string[] = [];
   if (o.weak) out.push("weak hour");
-  if (o.move5 !== null && Number.isFinite(o.move5) && (o.side === "yes" ? -o.move5 : o.move5) * 100 >= WARNING_SIGNS.jumpPct) out.push("Bitcoin jumped toward the line");
+  if (o.move5 !== null && Number.isFinite(o.move5) && (o.side === "yes" ? -o.move5 : o.move5) * 100 >= WARNING_SIGNS.jumpPct) out.push(JUMP_SIGN);
   if (o.spot && o.strike && o.widthPct && o.widthPct > 0) {
     const cushion = ((o.side === "yes" ? o.spot - o.strike : o.strike - o.spot) / o.spot) * 100;
     if (cushion / o.widthPct < WARNING_SIGNS.closeRatio) out.push("line close for the width");
@@ -1096,7 +1104,11 @@ export async function hourlyFavStep(
   const signs = warningSigns({ weak: bs?.kind ? !liveTestStrong(bs.kind, widthPct, price) : false, side: pick.side, move5, spot: spotNow, strike: pick.m.floor_strike, widthPct });
   // Dec 16 (the owner: "the bets we skip let's paper trade instead so we can assess if we should have skipped"): the skip
   // logs the bet it would have made; the app's feed settles it on paper from Kalshi's result.
-  if (signs.length >= 2) return { verdict: `hourly favourite: no buy (${signs.length} warning signs: ${signs.join(", ")}) ${pick.side.toUpperCase()} ${pick.m.ticker} at ${price}%, paper ${Math.round(betCents) / 100} dollar` };
+  if (skipForSigns(signs)) {
+    // The paper size is what the bet would have been: a lone jump sign would have capped it at 25% of the cash.
+    const paper = signs.length === 1 ? Math.min(betCents, Math.max(1, Math.floor(ctx.balanceCents * WARNING_SIGNS.oneSignShare))) : betCents;
+    return { verdict: `hourly favourite: no buy (${signs.length} warning sign${signs.length === 1 ? "" : "s"}: ${signs.join(", ")}) ${pick.side.toUpperCase()} ${pick.m.ticker} at ${price}%, paper ${Math.round(paper) / 100} dollar` };
+  }
   // Dec 16: logged either way, so the app can count bets by sign count (its "bets since the last loss" bars).
   if (signs.length === 0) momentum += " (no warning signs)";
   if (signs.length === 1) {
