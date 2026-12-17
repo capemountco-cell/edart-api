@@ -12,4 +12,9 @@ describe("allInCents (Dec 17: under $25 the money-maker bets the whole balance)"
     expect(allInCents(329, true)).toBeNull();
     expect(allInCents(0, false)).toBeNull();
   });
+  it("drops to 25% of the cash after 18 wins in a row, until a loss", () => {
+    expect(allInCents(329, false, 17)).toBe(329);
+    expect(allInCents(329, false, 18)).toBe(82);
+    expect(allInCents(2000, false, 30)).toBe(500);
+  });
 });
