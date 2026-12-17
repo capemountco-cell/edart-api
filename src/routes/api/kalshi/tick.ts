@@ -23,6 +23,7 @@ import { balanceCents, bestBidSince, cryptoSpendableCents, COINS, credentialsFro
 import { liveResearchCents, paperOnly, RULES } from "@/lib/rules";
 import { hourlyTest, hourlyFavStep, hourlyFavSellEarly, untilLossLookbackDays, isHourlyFavPosition, closeFavStep, isCloseFavPosition, mergeTrades, modelEdgeStep, isModelEdgePosition } from "@/lib/hourly";
 import { fadeTest, isFadePosition } from "@/lib/fade";
+import { looseTest } from "@/lib/loose15";
 import { loadCutTimers, saveCutTimers } from "@/lib/cuttimer";
 import { bounceBetCents, breaker, breakerState, noteOrder, sellWithinHeld, withinSizeCap } from "@/lib/guards";
 import { record } from "@/lib/activity";
@@ -448,6 +449,10 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           const fadeP = fromRunner
             ? fadeTest(creds, Date.now(), open.map((o) => ({ coin: o.coin.coin, market: o.market })), openUp, aboveFloor && !blocked?.startsWith("safety stop"), new Set([...held.keys(), ...fadeHeld])).catch((e: unknown) => [`fade test error: ${message(e)}`])
             : Promise.resolve(null);
+          // Looser 15-minute live test (Dec 17): its own capped Bitcoin bets, held to the close; never blocks the bot.
+          const looseP = fromRunner
+            ? looseTest(creds, Date.now(), open.map((o) => ({ coin: o.coin.coin, market: o.market })), aboveFloor && !blocked, new Set(held0.map(([t]) => t))).catch((e: unknown) => [`looser 15-min test error: ${message(e)}`])
+            : Promise.resolve(null);
           const chosen = choose(pinned.length > 0 ? pinned : candidates, body.approve?.ticker);
           if (!chosen) return json({ error: "no exchange price right now" }, 502);
           const { coin, market, spot, sigma, drift, decision: d } = chosen;
@@ -736,6 +741,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
             closeFav: await cfavP,
             modelEdge: await medgeP,
             fade: await fadeP,
+            loose15: await looseP,
             buyProblems: [...actions.entries()]
               .filter(([c, a]) => c.decision.order?.action === "buy" && !a.placed && a.orderError)
               .map(([c, a]) => `${c.coin.coin}: ${a.orderError}`),
