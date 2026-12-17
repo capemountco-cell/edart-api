@@ -66,7 +66,10 @@ final class AppModel {
     var botWarning: String? {
         if let e = lastError, e.hasPrefix("The bot hasn't answered") { return e }
         guard let f = feed, let b = f.bot else { return nil }
-        return BotStatus.warning(quiet: b.quiet(generatedAt: f.generatedAt), backupRunning: b.backupRunning ?? false)
+        let q = b.quiet(generatedAt: f.generatedAt)
+        // Dec 17 (the owner: "what's up with kalshi?"): with no Bitcoin hour listed, the quiet bot is Kalshi's pause, not ours.
+        if q >= 10, f.hour == nil { return BotStatus.kalshiPaused }
+        return BotStatus.warning(quiet: q, backupRunning: b.backupRunning ?? false)
     }
 
     /// Dec 12: the phone hasn't reached the server for 3+ minutes. That is not the bot going quiet (the bot runs on the

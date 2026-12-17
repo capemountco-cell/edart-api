@@ -641,6 +641,11 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertNil(BotStatus.warning(quiet: 9, backupRunning: false))
         XCTAssertEqual(BotStatus.warning(quiet: 12, backupRunning: false), "The bot hasn't answered for 12 min. Bets may be missed.")
         XCTAssertEqual(BotStatus.warning(quiet: 125, backupRunning: true), "The bot hasn't answered for 2 h 5 min. The backup is trying to reach it.")
+        // Dec 17: no Bitcoin hour listed 5+ minutes after the hour is Kalshi's pause; from :45 to :00 it is normal.
+        let bet = Date(timeIntervalSince1970: 1_797_500_700) // a :45 buy
+        XCTAssertTrue(BetSnapshot.noMarket(hourListed: false, betTime: bet, now: bet.addingTimeInterval(-30 * 60)))
+        XCTAssertFalse(BetSnapshot.noMarket(hourListed: false, betTime: bet, now: bet.addingTimeInterval(-50 * 60)))
+        XCTAssertFalse(BetSnapshot.noMarket(hourListed: true, betTime: bet, now: bet.addingTimeInterval(-30 * 60)))
         let made = Date(timeIntervalSince1970: 1_000_000)
         let b = BotStatus(lastOkAt: made.addingTimeInterval(-660), quietMinutes: 11, backupRunning: false, lastFail: nil)
         XCTAssertEqual(b.quiet(generatedAt: made), 11)

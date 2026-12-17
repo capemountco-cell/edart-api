@@ -54,6 +54,9 @@ struct BetSnapshot: Codable, Hashable {
     /// Dec 16: the warning signs for this hour's likely line (nil until a line is priced 90-95%), and the 1-sign cap (25% of the cash).
     var signs: [String]? = nil
     var signCapCents: Double? = nil
+    /// Dec 17 (the owner, a 12:54 AM card showing "Wild $25–$37" while Kalshi listed no Bitcoin hour): true when Kalshi
+    /// hasn't listed this hour's market 5+ minutes after the hour, so there is nothing to bet on yet.
+    var noMarket: Bool? = nil
 
     /// When the card stops being true as is: the :44 lock while deciding, the open bet's close while in play.
     var staleDate: Date { placed?.closeTime ?? deadline }
@@ -106,10 +109,19 @@ struct BetSnapshot: Codable, Hashable {
             snap.rangeText = "\(Format.stake(sz.part))–\(Format.stake(sz.full))"
         } else if k == .band, let w = width { snap.rangeText = Self.bandRange(widthPct: w, cents: next.cents, rules: f.rules) }
         if let w = f.hour?.warn { snap.signs = w.signs; snap.signCapCents = max(1, (f.balanceCents * 0.25).rounded(.down)) }
+        if Self.noMarket(hourListed: f.hour != nil, betTime: bet, now: now) {
+            snap.noMarket = true; snap.kind = "No market"; snap.betCents = nil; snap.rangeText = nil; snap.signs = nil
+        }
         if let p = f.inPlay, p.closeTime > now { snap.placed = p }
         if let t = f.trades.filter({ $0.ticker.hasPrefix(f.rules.series + "-") }).max(by: { $0.closedAt < $1.closedAt }),
            now.timeIntervalSince(t.closedAt) < 20 * 60 { snap.lastResultCents = t.profitCents }
         return snap
+    }
+
+    /// Kalshi opens the next hour's market around the top of the hour; with none 5+ minutes later (more than 40 minutes
+    /// before the :45 buy) it hasn't listed this hour, as on Thursday nights about midnight to 2 AM PT (Dec 3, 10 and 17).
+    static func noMarket(hourListed: Bool, betTime: Date, now: Date) -> Bool {
+        !hourListed && betTime.timeIntervalSince(now) <= 40 * 60 && betTime > now
     }
 
     /// Choppy's sizes step with the width (e.g. $1 under 0.80%, $300 to 1.00%, $250 to 1.20%). Near a step, the width at :45

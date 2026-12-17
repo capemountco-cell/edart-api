@@ -453,9 +453,10 @@ struct ThisHourSection: View {
                 // listed the next hour's prices yet, so there is no type. Say so instead of showing nothing.
                 HStack(spacing: 10) {
                     Circle().stroke(Theme.muted, lineWidth: 2).frame(width: 12, height: 12).accessibilityHidden(true)
-                    Text("Type not set yet").font(.body.weight(.semibold)).foregroundStyle(Theme.text)
+                    Text(snap.noMarket == true ? "No market yet" : "Type not set yet").font(.body.weight(.semibold)).foregroundStyle(Theme.text)
                     Spacer()
-                    Text("Waiting for prices").font(.subheadline).foregroundStyle(Theme.muted)
+                    // Dec 17: Kalshi lists no Bitcoin hour on Thursday nights (about midnight to 2 AM PT); say so.
+                    Text(snap.noMarket == true ? "Kalshi hasn't listed this hour" : "Waiting for prices").font(.subheadline).foregroundStyle(Theme.muted)
                 }
                 .padding(.horizontal, 14).frame(minHeight: 48)
                 .background(Theme.raised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
