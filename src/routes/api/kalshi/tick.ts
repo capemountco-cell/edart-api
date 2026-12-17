@@ -23,7 +23,8 @@ import { balanceCents, bestBidSince, cryptoSpendableCents, COINS, credentialsFro
 import { liveResearchCents, paperOnly, RULES } from "@/lib/rules";
 import { hourlyTest, hourlyFavStep, hourlyFavSellEarly, untilLossLookbackDays, isHourlyFavPosition, closeFavStep, isCloseFavPosition, mergeTrades, modelEdgeStep, isModelEdgePosition } from "@/lib/hourly";
 import { fadeTest, isFadePosition } from "@/lib/fade";
-import { looseTest } from "@/lib/loose15";
+import { looseTest, pacificMidnightSec } from "@/lib/loose15";
+import { hourly70Step, isHourly70Position } from "@/lib/hourly70";
 import { loadCutTimers, saveCutTimers } from "@/lib/cuttimer";
 import { bounceBetCents, breaker, breakerState, noteOrder, sellWithinHeld, withinSizeCap } from "@/lib/guards";
 import { record } from "@/lib/activity";
@@ -191,7 +192,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           // Hourly coins look at the strike already held (so it's always managed), else the one nearest 68c.
           const heldP = positions(creds);
           const marketFor = (c: Coin) =>
-            c.hourly ? heldP.then((h) => currentHourlyMarket(c.series, [...h].find(([t, p]) => t.startsWith(`${c.series}-`) && !isHourlyFavPosition(FAV, t, p))?.[0] ?? null, now)) : currentMarket(c.series, now);
+            c.hourly ? heldP.then((h) => currentHourlyMarket(c.series, [...h].find(([t, p]) => t.startsWith(`${c.series}-`) && !isHourlyFavPosition(FAV, t, p) && !isHourly70Position(t, p))?.[0] ?? null, now)) : currentMarket(c.series, now);
           const [found, held, balance, ledger] = await Promise.all([
             Promise.all(LOOKED.map((c) => marketFor(c).catch((e: unknown) => (e instanceof Error ? e : new Error(String(e)))))),
             heldP,
@@ -226,6 +227,8 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           // The hourly favourite trial's positions are held to the close too (sell-early test for a week: a $100 bet is sold if its bid falls to 70%) (and don't count as the hourly trial's strike).
           const held0 = [...held]; // before the favourite trial's positions are set aside (its one-a-hour check reads them)
           for (const [t, p] of held) if (isHourlyFavPosition(FAV, t, p)) held.delete(t);
+          // The Hourly70 live test's positions (KXBTCD at 60-80%) are held to the close: the main bot leaves them alone.
+          for (const [t, p] of held) if (isHourly70Position(t, p)) held.delete(t);
           const cfAll = [RULES.closeFav, ...(RULES.closeFavExtra ?? [])];
           for (const [t, p] of held) if (cfAll.some((c) => isCloseFavPosition(c, t, p))) held.delete(t);
           // The 1-cent model-edge test's positions are held to the close: the main bot leaves them alone.
@@ -241,7 +244,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
             ? hourlyFavSellEarly(creds, now, FAV, held0).catch((e: unknown) => `sell-early test error: ${message(e)}`)
             : Promise.resolve(null);
           const favP = fromRunner
-            ? recentTrades(creds, FAV ? untilLossLookbackDays(FAV, Date.now(), RULES.drawdownStop?.days ?? 7) : RULES.drawdownStop?.days ?? 7).catch(() => [] as Trade[]).then((recent) => hourlyFavStep(creds, now, FAV, { balanceCents: cryptoSpendableCents(balance), trades: mergeTrades(recent, ledger.trades), blocked, held: [...held0], override: fromRunner ? body.betOverride ?? null : null, widths: fromRunner ? body.hourWidths ?? null : null })).catch((e: unknown) => ({ verdict: `hourly favourite error: ${message(e)}` }))
+            ? recentTrades(creds, FAV ? untilLossLookbackDays(FAV, Date.now(), RULES.drawdownStop?.days ?? 7) : RULES.drawdownStop?.days ?? 7).catch(() => [] as Trade[]).then((recent) => hourlyFavStep(creds, now, FAV, { balanceCents: cryptoSpendableCents(balance), trades: mergeTrades(recent, ledger.trades).filter((t) => !isHourly70Position(t.ticker, { side: "yes", entryCents: t.boughtAtCents })), blocked, held: [...held0], override: fromRunner ? body.betOverride ?? null : null, widths: fromRunner ? body.hourWidths ?? null : null })).catch((e: unknown) => ({ verdict: `hourly favourite error: ${message(e)}` }))
             : Promise.resolve(null);
           // Loss-cut grace timers survive between steps (each step may run on a fresh server instance).
           const timerKeys = [...held].flatMap(([t, p]) => { const k = `${t}|${p.side}|${p.contracts}|${Math.round(p.entryCents * 100)}`; return [k, `${k}|held`]; });
@@ -452,6 +455,10 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           // Looser 15-minute live test (Dec 17): its own capped Bitcoin bets, held to the close; never blocks the bot.
           const looseP = fromRunner
             ? looseTest(creds, Date.now(), open.map((o) => ({ coin: o.coin.coin, market: o.market })), aboveFloor && !blocked, new Set(held0.map(([t]) => t))).catch((e: unknown) => [`looser 15-min test error: ${message(e)}`])
+            : Promise.resolve(null);
+          // Hourly70 live test (Dec 17, $0.25 at :30 on the hourly ladder), held to the close; never blocks the bot.
+          const h70P = fromRunner
+            ? hourly70Step(creds, Date.now(), aboveFloor && !blocked, pacificMidnightSec(Date.now())).catch((e: unknown) => [`hourly70 test error: ${message(e)}`])
             : Promise.resolve(null);
           const chosen = choose(pinned.length > 0 ? pinned : candidates, body.approve?.ticker);
           if (!chosen) return json({ error: "no exchange price right now" }, 502);
@@ -742,6 +749,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
             modelEdge: await medgeP,
             fade: await fadeP,
             loose15: await looseP,
+            hourly70: await h70P,
             buyProblems: [...actions.entries()]
               .filter(([c, a]) => c.decision.order?.action === "buy" && !a.placed && a.orderError)
               .map(([c, a]) => `${c.coin.coin}: ${a.orderError}`),
