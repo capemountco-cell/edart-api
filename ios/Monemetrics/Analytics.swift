@@ -970,3 +970,81 @@ extension Analytics {
         }
     }
 }
+
+// MARK: Skipped bets on paper
+
+/// Dec 16 (the owner: "the bets we skip let's paper trade instead so we can assess if we should have skipped"; Dec 17:
+/// "You still haven't updated paper trading"): the Paper tab's record of the skip rule (2+ warning signs). Before the rule
+/// (Nov 29 - Dec 16) the bot placed these bets for real; they are replayed at a flat $25 so every hour counts the same.
+/// From Dec 16 1 PM PT the bot skips them and logs the bet it would have made (the feed's skipped[].paper).
+struct SkipLedger: Equatable {
+    struct Entry: Equatable, Identifiable {
+        var date: Date
+        var priceCents: Double
+        var stakeCents: Double
+        /// nil while the hour is still open.
+        var won: Bool?
+        var profitCents: Double?
+        var live: Bool
+        var line: String = ""
+        var id: Date { date }
+    }
+
+    static let seedStakeCents = 2500.0
+    /// The 31 bets Nov 29 - Dec 16 that had 2+ warning signs (buy time UTC, price, won), from the bot's hour log, Coinbase
+    /// one-minute prices and Kalshi's results.
+    static let seed: [(String, Double, Bool)] = [
+        ("2026-11-30T20:45:00Z", 89, true), ("2026-12-01T14:45:00Z", 90, false), ("2026-12-02T02:45:00Z", 93, false),
+        ("2026-12-03T04:45:00Z", 92, true), ("2026-12-03T13:45:00Z", 73, true), ("2026-12-03T14:45:00Z", 91, true),
+        ("2026-12-05T07:45:00Z", 90, true), ("2026-12-05T08:45:00Z", 91, true), ("2026-12-05T12:45:00Z", 93, true),
+        ("2026-12-05T20:45:00Z", 93, true), ("2026-12-06T02:45:00Z", 92, true), ("2026-12-06T09:45:00Z", 88, false),
+        ("2026-12-06T17:45:00Z", 84, true), ("2026-12-06T23:45:00Z", 91, true), ("2026-12-07T17:45:00Z", 78, true),
+        ("2026-12-08T05:45:00Z", 91, true), ("2026-12-08T08:45:00Z", 93, false), ("2026-12-08T10:45:00Z", 92, true),
+        ("2026-12-08T11:45:00Z", 93, true), ("2026-12-09T01:45:00Z", 91, false), ("2026-12-09T03:45:00Z", 92, false),
+        ("2026-12-09T11:45:00Z", 90, true), ("2026-12-10T23:45:00Z", 93, true), ("2026-12-11T01:45:00Z", 91, true),
+        ("2026-12-11T06:45:00Z", 90, true), ("2026-12-11T12:45:00Z", 91, true), ("2026-12-11T21:45:00Z", 90, true),
+        ("2026-12-14T21:45:00Z", 90, true), ("2026-12-14T22:45:00Z", 93, false), ("2026-12-14T23:45:00Z", 92, true),
+        ("2026-12-16T17:45:00Z", 91, true),
+    ]
+
+    var entries: [Entry] = []
+
+    init(_ skipped: [SkippedHour]) {
+        for (t, p, w) in Self.seed {
+            guard let d = FeedDecoding.parseDate(t) else { continue }
+            let s = Self.seedStakeCents
+            entries.append(Entry(date: d, priceCents: p, stakeCents: s, won: w, profitCents: w ? s * (100 - p) / p : -s, live: false))
+        }
+        for h in skipped {
+            guard let p = h.paper else { continue }
+            let line = (p.side == "above" ? "Above" : "Below") + (p.ticker.components(separatedBy: "-T").last.flatMap(Double.init).map { " " + Format.dollars0($0.rounded()) } ?? "")
+            entries.append(Entry(date: h.closeTime.addingTimeInterval(-15 * 60), priceCents: p.priceCents, stakeCents: p.stakeCents,
+                                 won: p.result.map { $0 == "won" }, profitCents: p.profitCents, live: true, line: line))
+        }
+        entries.sort { $0.date < $1.date }
+    }
+
+    struct Tally: Equatable { var bets = 0, won = 0, lost = 0, open = 0; var netCents = 0.0 }
+    func tally(live: Bool?) -> Tally {
+        var t = Tally()
+        for e in entries where live == nil || e.live == live! {
+            guard let w = e.won, let c = e.profitCents else { t.open += 1; continue }
+            t.bets += 1; t.netCents += c
+            if w { t.won += 1 } else { t.lost += 1 }
+        }
+        return t
+    }
+    /// What skipping has saved (+) or cost (-): the opposite of what the skipped bets made.
+    var savedCents: Double { -tally(live: nil).netCents }
+    /// Running total saved, settled bets only.
+    var points: [Analytics.Point] {
+        var total = 0.0, out: [Analytics.Point] = []
+        for e in entries { guard let c = e.profitCents else { continue }; total -= c; out.append(.init(date: e.date, cents: total)) }
+        return out
+    }
+    /// The skip rule is worth keeping while the skipped bets win less often than their price says they should.
+    var averagePrice: Double {
+        let s = entries.filter { $0.won != nil }
+        return s.isEmpty ? 0 : s.reduce(0) { $0 + $1.priceCents } / Double(s.count)
+    }
+}
