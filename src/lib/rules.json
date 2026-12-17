@@ -161,12 +161,12 @@
     "betScale": 1
   },
   "balanceFloor": {
-    "cents": 500
+    "cents": 100
   },
   "drawdownStop": {
     "fraction": 0.6,
     "days": 7,
-    "since": "2026-12-16T19:50:00Z"
+    "since": "2026-12-17T18:30:00Z"
   },
   "cutGrace": {
     "graceSeconds": 0,
