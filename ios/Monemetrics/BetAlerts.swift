@@ -26,8 +26,11 @@ final class BetAlerts {
         if let done = quietNotified, done == since { return }
         quietNotified = .some(since)
         let c = UNMutableNotificationContent()
-        c.title = "Bot is quiet"
-        c.body = text
+        // Dec 17 (the owner: "also change this push notification too"): during Kalshi's weekly crypto break the bot isn't
+        // broken, so the alert names the break instead of "Bot is quiet".
+        let paused = text == BotStatus.kalshiPaused
+        c.title = paused ? "Kalshi's crypto markets are closed" : "Bot is quiet"
+        c.body = paused ? "Their weekly break (Thursday nights, midnight to 2 AM). The bot bets again when they reopen." : text
         c.sound = .default
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "bot-quiet", content: c, trigger: nil))
     }
