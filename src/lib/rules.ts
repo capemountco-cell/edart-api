@@ -113,7 +113,7 @@ export type Rules = {
   paperResearch?: boolean;
   /** Dec 16 7:55 PM PT (the owner: "try 15 min bets now just like you said at $0.25"): a one-hour live test that lets the
    * 15-minute bot's buys on these coins reach Kalshi despite paperResearch, each capped at maxBetCents, until `until`. */
-  liveResearch?: { coins: string[]; until: string; maxBetCents: number };
+  liveResearch?: { coins: string[]; until: string; maxBetCents: number; maker?: boolean };
   /**
    * Busy hours (US stock market hours, when crypto swings hardest): between
    * fromMinutePT and toMinutePT (minutes after midnight, Pacific time), on
@@ -257,6 +257,8 @@ export function parseRules(value: unknown): Rules {
   if (lr && typeof lr === "object" && Array.isArray(lr["coins"]) && (lr["coins"] as unknown[]).every((x) => typeof x === "string")
     && typeof lr["until"] === "string" && Number.isFinite(Date.parse(lr["until"] as string)) && inRange(lr["maxBetCents"], [1, 100])) {
     out.liveResearch = { coins: (lr["coins"] as string[]).map((x) => x.toUpperCase()), until: lr["until"] as string, maxBetCents: lr["maxBetCents"] as number };
+    // Dec 17 (the owner: yes to "the next 20 ... as waiting orders"): the test's buys rest just under the ask, fee-free, never paying it.
+    if (lr["maker"] === true) out.liveResearch.maker = true;
   }
   const bf = v["balanceFloor"] as Record<string, unknown> | null | undefined;
   if (bf && typeof bf === "object" && inRange(bf["cents"], [100, 10_000_000])) out.balanceFloor = { cents: bf["cents"] as number };

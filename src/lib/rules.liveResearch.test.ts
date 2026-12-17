@@ -16,6 +16,11 @@ describe("liveResearch", () => {
     expect(paperOnly({ action: "buy" }, undefined, rules)).toBe(true);
     expect(paperOnly({ action: "buy" }, "hfav", rules)).toBe(false);
   });
+  it("reads waiting-order mode only when it is switched on", () => {
+    const base = { coins: ["BTC"], until: "2026-12-21T04:00:00Z", maxBetCents: 25 };
+    expect(parseRules({ liveResearch: base }).liveResearch?.maker).toBeUndefined();
+    expect(parseRules({ liveResearch: { ...base, maker: true } }).liveResearch?.maker).toBe(true);
+  });
   it("is parsed from rules.json, with high trades held to the close", () => {
     const real = parseRules(JSON.parse(readFileSync(join(__dirname, "rules.json"), "utf8")));
     expect(real.liveResearch?.coins).toEqual(["BTC"]);
