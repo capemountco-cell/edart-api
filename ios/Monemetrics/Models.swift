@@ -157,6 +157,9 @@ struct Trade: Codable, Equatable, Hashable, Identifiable {
     /// A money-maker bet the bot sold before the close (the sell-early test, Dec 14 on); other money-maker bets are held.
     var isSoldEarly: Bool { how == "sold" && ticker.hasPrefix("KXBTCD") }
 
+    /// Dec 16 (the owner: "build it into the app label as \"15 min\""): a bet on a 15-minute Bitcoin market (the live test).
+    var isFifteenMin: Bool { ticker.hasPrefix("KXBTC15M-") }
+
     var id: String { "\(ticker)|\(openedAt.timeIntervalSince1970)" }
     var won: Bool { profitCents > 0 }
 
