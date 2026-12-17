@@ -32,7 +32,7 @@ export function loosePick(m: Pick<ZecMarket, "secondsLeft" | "upAsk" | "downAsk"
 }
 
 /** Contracts for a bet of betCents at priceCents, to 0.01. */
-export function looseCount(priceCents: number, betCents = LOOSE15.betCents): number {
+export function looseCount(priceCents: number, betCents: number = LOOSE15.betCents): number {
   return Math.floor((betCents / priceCents) * 100) / 100;
 }
 
