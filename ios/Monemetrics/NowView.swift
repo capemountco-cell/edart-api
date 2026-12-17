@@ -36,6 +36,9 @@ struct NowView: View {
                         ThisHourSection(snap: snap, kind: model.hourKindNow) { await model.refresh() }
                     }
                     SectionBand()
+                    // Dec 16 6:09 PM PT (the owner: "Show this after 'this hour'"): the next bet's risk right under the hour.
+                    NextRiskSection()
+                    SectionBand()
                     // Dec 15 (the owner: "Below this hour add today's bets"): the day's bets right under the hour card.
                     TodayBetsSection(rows: betRows, summary: daySummary, tab: $tab)
                     SectionBand()
@@ -819,6 +822,19 @@ struct LossClockCard: View {
 
 /// When each type happens: a heatmap with one row per hour type and one square per clock hour.
 /// The brighter the square, the more of the last days that hour was that type. The next bet's hour is outlined.
+/// The next bet's warning signs and the bets-since-the-last-loss bars (moved up from the bottom of Now, Dec 16).
+struct NextRiskSection: View {
+    @Environment(AppModel.self) private var model
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            SectionTitle(text: "Next bet's risk")
+            RiskCard(snap: BetSnapshot.make(feed: model.feed, now: model.now), betTime: model.nextBetTime)
+            LossClockCard(clocks: Analytics.lossClocks(model.feed?.trades ?? [], series: model.feed?.rules.series ?? "KXBTCD"))
+        }
+        .padding(.horizontal, 20).padding(.vertical, 22)
+    }
+}
+
 struct WhenStrip: View {
     @Environment(AppModel.self) private var model
     /// The square the owner tapped (type and hour); nil shows the next bet's square.
@@ -839,9 +855,6 @@ struct WhenStrip: View {
         let rows = Self.rows(byHour: byHour, days: days)
         let next = Self.nextLine(rows: rows, hour: nowHour, days: days)
         VStack(alignment: .leading, spacing: 16) {
-            SectionTitle(text: "Next bet's risk")
-            RiskCard(snap: BetSnapshot.make(feed: model.feed, now: model.now), betTime: model.nextBetTime)
-            LossClockCard(clocks: Analytics.lossClocks(model.feed?.trades ?? [], series: model.feed?.rules.series ?? "KXBTCD"))
             Button { withAnimation(.easeInOut(duration: 0.2)) { typesOpen.toggle() } } label: {
                 HStack {
                     Text("When each type happens").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.light)
