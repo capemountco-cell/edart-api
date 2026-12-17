@@ -17,7 +17,7 @@ export const LOOSE15 = {
   toCents: 72,
   minSecondsLeft: 300,
   maxSecondsLeft: 600,
-  betCents: 25,
+  betCents: 100,
   maxDayLossBets: 3,
 } as const;
 
