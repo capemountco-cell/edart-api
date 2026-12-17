@@ -38,9 +38,9 @@ describe("looser 15-minute test", () => {
 
 describe("looser 15-minute test, live again Dec 17 2:15 PM PT", () => {
   const buy = (ticker: string, price: string) => ({ ticker, action: "buy", outcome_side: "yes", count_fp: "1", yes_price_dollars: price, fee_cost: "0" });
-  it("runs from 2:15 PM PT Dec 17 to the end of Dec 24 PT", () => {
+  it("ran live from 2:15 PM PT to 3:15 PM PT Dec 17, then back to paper", () => {
     expect(new Date(LOOSE15.since).toISOString()).toBe("2026-12-17T22:15:00.000Z");
-    expect(new Date(LOOSE15.until).toISOString()).toBe("2026-12-25T08:00:00.000Z");
+    expect(new Date(LOOSE15.until).toISOString()).toBe("2026-12-17T23:15:00.000Z");
   });
   it("bets $1 until the test has been down $1, then $0.25 for good", () => {
     const fills = [buy("KXBTC15M-A", "0.70"), buy("KXBTC15M-B", "0.70"), buy("KXBTC15M-C", "0.70"), buy("KXBTC15M-D", "0.70")];

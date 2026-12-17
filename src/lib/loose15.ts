@@ -14,8 +14,9 @@ export const LOOSE15 = {
   // Dec 17 7:10 AM PT ended (paper only). Dec 17 2:15 PM PT (the owner: "Put looser 15 rule live"): live again from `since`
   // until Dec 24 midnight PT. $1 a round until the test's real results since `since` have been down $1 at any point, then
   // $0.25 a round for the rest of the test. No new bets once the day is down $3.
+  // Dec 17 3:15 PM PT (the owner: "let's simply keep 15 min to paper trading for now"): ended again; paper only.
   since: Date.parse("2026-12-17T22:15:00Z"),
-  until: Date.parse("2026-12-25T08:00:00Z"),
+  until: Date.parse("2026-12-17T23:15:00Z"),
   series: "KXBTC15M-",
   fromCents: 65,
   toCents: 72,
