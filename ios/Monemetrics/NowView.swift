@@ -151,7 +151,9 @@ struct NowView: View {
             .buttonStyle(.plain)
             .accessibilityElement(children: .combine)
             .accessibilityHint("Opens Is it working?")
-            balanceChart.padding(.top, 10).padding(.bottom, 16)
+            // Dec 16 (the owner, /design: "more balanced ... the graph"): the chart sits inside the same 20-point margins as
+            // every other element instead of running edge to edge, and shorter, so This hour and its button fit above the fold.
+            balanceChart.padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 4)
         }
         // Dec 15 (the owner: "remove the 1d 1 week icons & the default graph should display 1 week performance").
     }
@@ -194,7 +196,7 @@ struct NowView: View {
         .chartYScale(domain: (lo - pad)...(hi + pad))
         .chartXAxis(.hidden)
         .chartYAxis(.hidden)
-        .frame(height: 110)
+        .frame(height: 84)
         .accessibilityLabel("Balance this week")
         .accessibilityValue("From \(Format.money(first, signed: false)) to \(Format.money(balance, signed: false))")
     }
@@ -395,30 +397,35 @@ struct ThisHourSection: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 12) {
             // Dec 14 (the owner: "each title should be centered"): the title is centered, the bet time sits under it.
             VStack(spacing: 4) {
                 SectionTitle(text: "This hour · \(Format.hourLabel(snap.betTime))")
                 Text("Bet at \(Format.time(snap.betTime))").font(.subheadline).foregroundStyle(Theme.muted)
             }
             .frame(maxWidth: .infinity)
-            HStack(alignment: .bottom) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Taps close in").font(.footnote).foregroundStyle(Theme.muted)
-                    Text(timerInterval: model.now...max(snap.deadline, model.now), countsDown: true)
-                        .font(.system(size: 48, weight: .bold)).monospacedDigit().tracking(-1)
-                        .foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.6)
+            .padding(.bottom, 4)
+            // Dec 16 (the owner, /design: "perfectly aligned"): the two figures share one label row and one baseline, at
+            // the same size, so neither column floats above the other.
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 2) {
+                GridRow {
+                    Text("Taps close in")
+                    Text("Forecast bet").gridColumnAlignment(.trailing)
                 }
-                Spacer()
-                VStack(alignment: .trailing, spacing: 4) {
-                    Text("Forecast bet").font(.footnote).foregroundStyle(Theme.muted)
+                .font(.footnote).foregroundStyle(Theme.muted)
+                GridRow(alignment: .lastTextBaseline) {
+                    Text(timerInterval: model.now...max(snap.deadline, model.now), countsDown: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     // Dec 14 (the owner: "Yes show a dash"): with no type yet the amount was only a placeholder, so show a dash.
-                    Text(kind == nil ? "—" : snap.betText).font(.system(size: 32, weight: .bold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(Theme.text)
+                    Text(kind == nil ? "—" : snap.betText)
                         .accessibilityLabel(kind == nil ? "not set yet" : snap.betText)
                 }
+                .font(.system(size: 40, weight: .bold)).monospacedDigit().tracking(-1)
+                .foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.6)
             }
             .accessibilityElement(children: .combine)
             if let k = kind {
+                VStack(spacing: 0) {
                 HStack(spacing: 10) {
                     KindDot(kind: k)
                     Text("\(k.name) right now").font(.body.weight(.semibold)).foregroundStyle(Theme.text)
@@ -426,8 +433,21 @@ struct ThisHourSection: View {
                     if let w = snap.widthPct { Text("\(Format.width(w)) wide").font(.subheadline).foregroundStyle(Theme.muted) }
                 }
                 .padding(.horizontal, 14).frame(minHeight: 48)
-                .background(Theme.raised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .accessibilityElement(children: .combine)
+                // Dec 16 (the owner, /design): the hour's type and its warning signs are one card, split by a hairline.
+                if let t = snap.signsText, let n = snap.signs?.count {
+                    Rectangle().fill(Theme.hairline).frame(height: 1).padding(.leading, 14)
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Image(systemName: n == 0 ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                            .foregroundStyle(n == 0 ? Theme.upText : n == 1 ? Color.orange : Color.red).accessibilityHidden(true)
+                        Text(t).font(.subheadline).foregroundStyle(Theme.text).fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 12)
+                    .accessibilityElement(children: .combine)
+                }
+                }
+                .background(Theme.raised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             } else {
                 // Dec 14 (the owner: "First time I don't see anything selected"): right after a buy window Kalshi has not
                 // listed the next hour's prices yet, so there is no type. Say so instead of showing nothing.
@@ -438,18 +458,6 @@ struct ThisHourSection: View {
                     Text("Waiting for prices").font(.subheadline).foregroundStyle(Theme.muted)
                 }
                 .padding(.horizontal, 14).frame(minHeight: 48)
-                .background(Theme.raised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .accessibilityElement(children: .combine)
-            }
-            // Dec 16 (the owner: "show each hour's warning-sign count"): how risky the line the bot would buy looks right now.
-            if kind != nil, let t = snap.signsText, let n = snap.signs?.count {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Image(systemName: n == 0 ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                        .foregroundStyle(n == 0 ? Theme.upText : n == 1 ? Color.orange : Color.red).accessibilityHidden(true)
-                    Text(t).font(.subheadline).foregroundStyle(Theme.text).fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, 14).padding(.vertical, 12)
                 .background(Theme.raised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .accessibilityElement(children: .combine)
             }
