@@ -801,4 +801,19 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(Analytics.betCents(for: .other, rules: r, balanceCents: 13_300, now: now), 10_000)
         XCTAssertEqual(Analytics.betCents(for: .calmBest, rules: r, balanceCents: 50_000, now: now), 30_000)
     }
+
+    func testSkipLedgerSeedAndLiveSkips() {
+        let none = SkipLedger([])
+        let t = none.tally(live: false)
+        XCTAssertEqual(t.bets, 31); XCTAssertEqual(t.won, 24); XCTAssertEqual(t.lost, 7)
+        XCTAssertEqual(none.savedCents, 10_343, accuracy: 50)
+        let live = [SkippedHour(closeTime: d("2026-12-17T03:00:00Z"), why: "x",
+                                paper: .init(side: "below", ticker: "KXBTCD-26DEC1619-T44599.99", priceCents: 92, stakeCents: 2500, result: "won", profitCents: 217)),
+                    SkippedHour(closeTime: d("2026-12-17T04:00:00Z"), why: "y",
+                                paper: .init(side: "above", ticker: "KXBTCD-26DEC1620-T44000", priceCents: 91, stakeCents: 2500, result: nil, profitCents: nil))]
+        let l = SkipLedger(live)
+        XCTAssertEqual(l.tally(live: true).won, 1); XCTAssertEqual(l.tally(live: true).open, 1)
+        XCTAssertEqual(l.entries.last?.line, "Above $44,000")
+        XCTAssertEqual(l.savedCents, none.savedCents - 217, accuracy: 0.01)
+    }
 }
