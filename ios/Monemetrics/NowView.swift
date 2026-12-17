@@ -439,7 +439,7 @@ struct ThisHourSection: View {
                 .accessibilityElement(children: .combine)
             }
             // Dec 16 (the owner: "show each hour's warning-sign count"): how risky the line the bot would buy looks right now.
-            if kind != nil, let t = snap.signsText, let n = snap.signs?.count {
+            if kind != nil, let t = snap.signsText, let n = snap.riskLevel {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Image(systemName: n == 0 ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                         .foregroundStyle(n == 0 ? Theme.upText : n == 1 ? Color.orange : Color.red).accessibilityHidden(true)
@@ -691,7 +691,7 @@ struct RiskCard: View {
     ]
 
     var body: some View {
-        let n = snap.signs?.count
+        let n = snap.riskLevel
         VStack(alignment: .leading, spacing: 12) {
             Text("NEXT BET · \(betTime.map(Format.time) ?? Format.time(snap.betTime))").font(.caption.weight(.bold)).foregroundStyle(Theme.nowText)
             HStack(spacing: 8) {
@@ -748,7 +748,7 @@ struct RiskCard: View {
         case nil: return "Risk not known yet"
         case 0: return "Low risk · no warning signs"
         case 1: return "Medium risk · 1 warning sign"
-        default: return "High risk · \(n!) warning signs"
+        default: return "High risk · the bot skips"
         }
     }
     static func color(_ n: Int?) -> Color {

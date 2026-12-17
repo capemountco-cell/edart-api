@@ -276,8 +276,8 @@ function skipOf(verdicts: string[], h: HourLog | undefined): string | null {
     if (at !== null && h?.liveCents && h.liveCents > at) return `Price ran to ${h.liveCents}¢ before the ${at}¢ order filled`;
     return at !== null ? `The ${at}¢ order didn't fill before the price moved` : "The order didn't fill before the price moved";
   }
-  const ws = vs.map((v) => /^no buy \(([0-9]+) warning signs: ([^)]+)\)/.exec(v)).find(Boolean);
-  if (ws) return `Skipped: ${ws[1]} warning signs (${ws[2]})`;
+  const ws = vs.map((v) => /^no buy \(([0-9]+) warning signs?: ([^)]+)\)/.exec(v)).find(Boolean);
+  if (ws) return ws[1] === "1" ? `Skipped: ${ws[2]}` : `Skipped: ${ws[1]} warning signs (${ws[2]})`;
   const band = vs.map((v) => /side at ([0-9]+)-([0-9]+)%/.exec(v)).find(Boolean);
   if (band) return `Skipped: no line was priced ${band[1]}–${band[2]}¢`;
   if (has(/drawdown|safety stop/i)) return "Skipped: the safety stop paused betting";
@@ -297,7 +297,7 @@ type Skipped = { closeTime: string; why: string | null; paper?: Paper | null };
 // settles it. Profit is before fees, like a held bet: stake x (100 - price) / price on a win, minus the stake on a loss.
 function paperOf(verdicts: string[]): Omit<Paper, "result" | "profitCents"> | null {
   for (const v of verdicts) {
-    const m = /warning signs: [^)]+\) (YES|NO) (KXBTCD-\S+) at ([0-9.]+)%(?:, paper ([0-9.]+) dollar)?/.exec(v);
+    const m = /warning signs?: [^)]+\) (YES|NO) (KXBTCD-\S+) at ([0-9.]+)%(?:, paper ([0-9.]+) dollar)?/.exec(v);
     if (m) return { side: m[1] === "YES" ? "above" : "below", ticker: m[2]!, priceCents: Number(m[3]), stakeCents: m[4] ? Math.round(Number(m[4]) * 100) : 2500 };
   }
   return null;

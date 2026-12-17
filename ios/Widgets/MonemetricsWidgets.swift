@@ -17,7 +17,7 @@ private struct RiskBadge: View {
     var s: BetSnapshot
     var font: Font = .caption.weight(.semibold)
     var body: some View {
-        if let t = s.riskShort, let n = s.signs?.count {
+        if let t = s.riskShort, let n = s.riskLevel {
             Label(t, systemImage: n == 0 ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                 .font(font).foregroundStyle(W.risk(n)).lineLimit(1).minimumScaleFactor(0.7)
         }
@@ -278,7 +278,7 @@ struct BetLiveActivity: Widget {
                         HStack(spacing: 3) {
                             if s.isOneTap && live { Image(systemName: "hand.tap.fill") }
                             Text(s.isOneTap && live ? (s.placed != nil ? "Raised" : "Raise set") : phase == .deciding ? s.kind : phase == .locked ? "Locked" : "In play")
-                            if phase == .deciding, let m = s.riskMark, let n = s.signs?.count { Text(m).foregroundStyle(W.risk(n)) }
+                            if phase == .deciding, let m = s.riskMark, let n = s.riskLevel { Text(m).foregroundStyle(W.risk(n)) }
                         }.font(.caption).foregroundStyle(W.faint)
                         Text(live ? size : "Done").font(.title3.weight(.heavy))
                     }
@@ -313,7 +313,7 @@ struct BetLiveActivity: Widget {
                 HStack(spacing: 2) {
                     if s.isOneTap && live { Image(systemName: "hand.tap.fill").foregroundStyle(W.yellow) }
                     Text(live ? size : "✓")
-                    if phase == .deciding, let n = s.signs?.count, n > 0 { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(W.risk(n)) }
+                    if phase == .deciding, let n = s.riskLevel, n > 0 { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(W.risk(n)) }
                 }.font(.caption.weight(.bold))
             } compactTrailing: {
                 if live {

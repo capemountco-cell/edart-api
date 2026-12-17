@@ -144,7 +144,7 @@ struct BetSnapshot: Codable, Hashable {
 
     /// The single size the bot is heading for before a Lower tap (the top of a range), nil when it skips.
     var plannedCents: Double? {
-        if let n = signs?.count, n >= 2 { return nil }
+        if willSkip { return nil }
         if signs?.count == 1, let cap = signCapCents { return min(effectiveCents ?? cap, cap) }
         return effectiveCents
     }
@@ -155,11 +155,19 @@ struct BetSnapshot: Codable, Hashable {
     /// Dec 16 (the owner: "update the widgets to utilize the warning update"): short risk words for small spaces.
     /// "No warning signs" / "1 warning sign" / "2 signs · skip"; nil until a line is priced 90-95%.
     var riskShort: String? {
-        guard let n = signs?.count else { return nil }
-        return n == 0 ? "No warning signs" : n == 1 ? "1 warning sign" : "\(n) signs · skip"
+        guard let s = signs else { return nil }
+        if s.count == 1, willSkip { return "Jump · skip" }
+        return s.isEmpty ? "No warning signs" : s.count == 1 ? "1 warning sign" : "\(s.count) signs · skip"
     }
     /// The tightest form, for the lock screen and the Dynamic Island: "✓", "⚠︎1", "⚠︎2".
     var riskMark: String? { signs.map { $0.isEmpty ? "✓" : "⚠︎\($0.count)" } }
+
+    /// Dec 16 6 PM PT (the owner: "Switch to skip"): Bitcoin jumping toward the line skips the hour on its own, as do any
+    /// 2 signs (src/lib/hourly.ts skipForSigns).
+    static let jumpSign = "Bitcoin jumped toward the line"
+    var willSkip: Bool { signs.map { $0.count >= 2 || $0.contains(Self.jumpSign) } ?? false }
+    /// 0 no signs, 1 one sign (bet capped), 2 the bot skips: for colours and the record tiles.
+    var riskLevel: Int? { signs.map { willSkip ? 2 : $0.count } }
 
     /// The line under a tapped Lower.
     var lowerSetText: String { "Lowered for this hour: a quarter of the bet" }
@@ -177,7 +185,7 @@ struct BetSnapshot: Codable, Hashable {
     /// The forecast size: both sizes while :45 can still land on either, else the one size.
     var betText: String {
         // Dec 16: the warning signs settle the size once the line is known: 2+ skip, 1 at most 25% of the cash.
-        if let n = signs?.count, n >= 2 { return "Skip" }
+        if willSkip { return "Skip" }
         if lowerTapped, let c = plannedCents { return Format.stake(Self.lowered(c)) }
         if signs?.count == 1, let cap = signCapCents { return Format.stake(min(effectiveCents ?? cap, cap)) }
         if let r = rangeText, !(raiseTapped && kind == "Still") { return r }
@@ -259,7 +267,7 @@ extension BetSnapshot {
         guard let s = signs else { return nil }
         switch s.count {
         case 0: return "No warning signs · full size"
-        case 1: return "1 warning sign: \(s[0]) · at most 25% of the cash"
+        case 1: return willSkip ? "1 warning sign: \(s[0]) · the bot skips this hour" : "1 warning sign: \(s[0]) · at most 25% of the cash"
         default: return "\(s.count) warning signs: \(s.joined(separator: ", ")) · the bot skips this hour"
         }
     }
