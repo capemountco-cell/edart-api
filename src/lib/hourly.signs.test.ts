@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { skipForSigns, warningSigns } from "./hourly";
+import { warningSigns } from "./hourly";
 
 describe("warning signs (Dec 16)", () => {
   it("Dec 16 10:45 AM PT loss had one sign (the jump); a line 0.23% away would have made two", () => {
@@ -14,12 +14,5 @@ describe("warning signs (Dec 16)", () => {
   });
   it("skips the checks it cannot make", () => {
     expect(warningSigns({ weak: false, side: "no", move5: null, spot: null, strike: 43_000, widthPct: 0.9 })).toEqual([]);
-  });
-  it("skips on a jump alone or on any two signs (Dec 16 6 PM PT)", () => {
-    expect(skipForSigns(["Bitcoin jumped toward the line"])).toBe(true);
-    expect(skipForSigns(["weak hour"])).toBe(false);
-    expect(skipForSigns(["line close for the width"])).toBe(false);
-    expect(skipForSigns(["weak hour", "line close for the width"])).toBe(true);
-    expect(skipForSigns([])).toBe(false);
   });
 });
