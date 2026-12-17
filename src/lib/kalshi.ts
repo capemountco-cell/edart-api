@@ -329,6 +329,22 @@ export function shardTransfers(breakdown: ShardBalance[], shard: number, minCent
   return out;
 }
 
+/**
+ * Dec 16 (4:45 PM PT: a $33.62 money-maker order refused "insufficient balance", then a $8 bet on a retry): the cash an
+ * order on `shard` can use once fundCryptoShard has run. Each other shard keeps `reserveCents` (or all of its cash when
+ * too little is above the reserve to move), so the total balance overstates it by about a dollar per shard. Pure.
+ */
+export function spendableCents(breakdown: ShardBalance[], totalCents: number, shard: number, minCents = 50, reserveCents = 0): number {
+  if (breakdown.length === 0) return totalCents;
+  let held = 0;
+  for (const b of breakdown) {
+    if (b.exchange_index === shard) continue;
+    const c = shardCents(b);
+    held += c - reserveCents >= minCents ? reserveCents : Math.max(c, 0);
+  }
+  return Math.max(0, totalCents - held);
+}
+
 /** Cash kept on each non-crypto shard for the 1-cent tests there. */
 export const SHARD_RESERVE_CENTS = 100;
 
@@ -370,6 +386,11 @@ export async function fundCryptoShard(creds: KalshiCredentials, nowMs = Date.now
   }
   balanceCache = null;
   return moves;
+}
+
+/** The cash a crypto-shard order can use, from the last balance read (the total when Kalshi sent no breakdown). */
+export function cryptoSpendableCents(totalCents: number): number {
+  return spendableCents(balanceCache?.breakdown ?? [], totalCents, CRYPTO_SHARD, 50, SHARD_RESERVE_CENTS);
 }
 
 export async function balanceCents(creds: KalshiCredentials, nowMs = Date.now()): Promise<number> {
