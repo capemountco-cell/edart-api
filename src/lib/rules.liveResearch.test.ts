@@ -21,10 +21,9 @@ describe("liveResearch", () => {
     expect(parseRules({ liveResearch: base }).liveResearch?.maker).toBeUndefined();
     expect(parseRules({ liveResearch: { ...base, maker: true } }).liveResearch?.maker).toBe(true);
   });
-  it("is parsed from rules.json, with high trades held to the close", () => {
+  it("is off in rules.json since Dec 17 (15-minute bets are paper again), with high trades held to the close", () => {
     const real = parseRules(JSON.parse(readFileSync(join(__dirname, "rules.json"), "utf8")));
-    expect(real.liveResearch?.coins).toEqual(["BTC"]);
-    expect(real.liveResearch?.maxBetCents).toBe(25);
+    expect(real.liveResearch).toBeUndefined();
     expect(real.bounce?.confidence?.highHoldToSettle).toBe(true);
   });
 });
