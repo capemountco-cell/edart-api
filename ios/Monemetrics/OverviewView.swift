@@ -713,13 +713,24 @@ struct OneTapRow: View {
     @State private var pin = ""
     @State private var busy = false
     @State private var note: String?
+    /// Dec 16 (the owner: "it did work but there is a delay"): the tapped state shows at once, before the server answers;
+    /// .some(nil) = undone, .some(200) = lowered. Cleared once the feed has caught up.
+    @State private var optimistic: Double??
+
+    private var shown: BetSnapshot {
+        guard let o = optimistic else { return snap }
+        var s = snap
+        s.overrideCents = o
+        return s
+    }
 
     var body: some View {
+        let snap = shown
         VStack(alignment: .leading, spacing: 10) {
             if !hasPin {
                 Button { showPin = true } label: {
                     Text("Set up Lower").font(.body.weight(.bold)).frame(maxWidth: .infinity, minHeight: 52)
-                        .foregroundStyle(.black).background(Theme.upText, in: Capsule())
+                        .foregroundStyle(.black).background(Theme.upText, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
                 .buttonStyle(.plain)
             } else if Date() >= snap.deadline {
@@ -733,16 +744,20 @@ struct OneTapRow: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             Button { Task { await send(0) } } label: {
                                 Text("Undo").font(.body.weight(.semibold)).frame(minWidth: 88, minHeight: 48)
-                                    .foregroundStyle(Theme.text).background(Theme.raised, in: Capsule())
-                                    .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 1))
+                                    .foregroundStyle(Theme.text).background(Theme.raised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
                             }
                             .buttonStyle(.plain)
                         }
                     } else if let t = snap.lowerButtonText {
                         Button { Task { await send(1) } } label: {
+                            // Dec 16 (the owner, /design: "tied to every other element"): the same 14-point corners as the cards
+                            // above it, tinted with the hour's risk colour so it reads as the answer to the warning.
+                            let risky = (snap.signs?.count ?? 0) > 0
                             Label(t, systemImage: "arrow.down.circle.fill").font(.body.weight(.bold)).frame(maxWidth: .infinity, minHeight: 52)
-                                .foregroundStyle(Theme.text).background(Theme.raised, in: Capsule())
-                                .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 1))
+                                .foregroundStyle(risky ? Theme.downText : Theme.text)
+                                .background(risky ? Theme.downText.opacity(0.14) : Theme.raised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(risky ? Theme.downText.opacity(0.45) : Theme.hairline, lineWidth: 1))
                         }
                         .buttonStyle(.plain)
                         .accessibilityHint("Cuts the \(Format.time(snap.betTime)) bet to a quarter. You can undo it until \(Format.time(snap.tapDeadline)).")
@@ -782,12 +797,16 @@ struct OneTapRow: View {
     private func send(_ cents: Int) async {
         busy = true
         defer { busy = false }
+        withAnimation(.snappy) { optimistic = .some(cents > 0 ? BetSnapshot.lowerMarker : nil) }
+        note = cents > 0 ? "Lowering…" : "Undoing…"
         switch await OneTapClient.send(cents: cents) {
         case .success(let c): note = c == nil ? "Lower undone: the \(Format.time(snap.betTime)) bet is back to its normal size" : "Lowered: the \(Format.time(snap.betTime)) bet goes in at a quarter"
         case .failure(let e):
+            withAnimation(.snappy) { optimistic = nil }
             note = e.localizedDescription
             if note == "Wrong PIN" { OneTapPIN.set(nil); hasPin = false }
         }
         await refresh()
+        optimistic = nil
     }
 }
