@@ -10,12 +10,13 @@ struct PaperView: View {
     @Environment(AppModel.self) private var model
     @AppStorage("paper.startCents") private var startCents: Double = PaperSettings().startCents
     @State private var range: Range = .today
-    @AppStorage("paper.mode") private var mode: Mode = .skips
+    @AppStorage("paper.mode.v2") private var mode: Mode = .rules
 
-    /// Dec 17 (the owner: "You still haven't updated paper trading"): the tab opens on the skipped bets traded on paper;
-    /// the copy of the real account stays one tap away.
+    /// Dec 17 (the owner: "You still haven't updated paper trading"): the skipped bets traded on paper; the copy of the real
+    /// account stays one tap away. Dec 17 PM (the owner: "it needs to operate like live trading"): the tab opens on the
+    /// test rules, each its own $3 paper account.
     enum Mode: String, CaseIterable, Identifiable {
-        case skips = "Skipped bets", copy = "Copy of real"
+        case rules = "Test rules", skips = "Skipped bets", copy = "Copy of real"
         var id: String { rawValue }
     }
     @State private var editing: Field?
@@ -50,7 +51,9 @@ struct PaperView: View {
             }
             .pickerStyle(.segmented)
             .padding(.horizontal, 20).padding(.top, 12)
-            if mode == .skips {
+            if mode == .rules {
+                PaperRulesView(rules: model.feed?.paperRules ?? [], now: model.now)
+            } else if mode == .skips {
                 SkipsOnPaper(ledger: SkipLedger(model.feed?.skipped ?? []))
             } else {
                 copyView
@@ -307,5 +310,163 @@ struct SkipsOnPaper: View {
         .padding(.vertical, 10)
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Dec 17 (the owner: "update the paper trading app side to showcase all of this ... it needs to operate like live trading"):
+/// the paper rules, each its own $3 account betting $1 (or what's left), with its balance, line, open bet and bets.
+struct PaperRulesView: View {
+    var rules: [PaperRule]
+    var now: Date
+    @AppStorage("paper.rule") private var pick: String = "looser"
+
+    var body: some View {
+        if rules.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Waiting for the paper accounts").font(.headline).foregroundStyle(Theme.text)
+                Text("Pull to refresh in a moment. The paper rules come from the server with the rest of the feed.")
+                    .font(.subheadline).foregroundStyle(Theme.muted)
+            }
+            .padding(20)
+            Spacer(minLength: 0)
+        } else {
+            let r = rules.first { $0.id == pick } ?? rules[0]
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    chips(r).padding(.top, 12)
+                    summary(r).padding(.top, 14)
+                    chart(r).padding(.top, 12)
+                    if let o = r.open { openCard(o).padding(.top, 12) }
+                    list(r).padding(.top, 16)
+                    Text("Paper only: no real money. \(r.what). Starts at $3.00, bets $1 (or what's left under $1), Kalshi's fee taken off wins. Settled with Kalshi's results.")
+                        .font(.caption).foregroundStyle(Theme.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 24)
+                }
+            }
+        }
+    }
+
+    private func chips(_ sel: PaperRule) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(rules) { r in
+                    let on = r.id == sel.id
+                    let up = r.balanceCents - r.startCents
+                    Button { withAnimation(.snappy) { pick = r.id } } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(r.name).font(.caption.weight(.bold)).foregroundStyle(on ? Theme.text : Theme.muted)
+                            Text(Format.money(r.balanceCents, signed: false)).font(.subheadline.weight(.bold)).monospacedDigit()
+                                .foregroundStyle(r.wins + r.losses == 0 ? Theme.muted : Theme.moneyText(up))
+                        }
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                        .background(on ? Theme.surface2 : Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(on ? Theme.upText.opacity(0.6) : .clear, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+            .padding(.horizontal, 20)
+        }
+    }
+
+    private func summary(_ r: PaperRule) -> some View {
+        let p = r.balanceCents - r.startCents
+        let pct = r.startCents > 0 ? p / r.startCents * 100 : 0
+        let n = r.wins + r.losses
+        let line = n == 0 ? (r.open == nil ? "No bets yet" : "First bet in play")
+            : "\(n) bets · \(r.wins) won" + (r.losses > 0 ? " · \(r.losses) lost" : "") + (r.bust ? " · out of money" : "")
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(Format.money(r.balanceCents, signed: false))
+                .font(.system(size: 44, weight: .bold)).monospacedDigit().tracking(-1)
+                .foregroundStyle(Theme.text).minimumScaleFactor(0.6).lineLimit(1)
+            (Text("\(Format.money(p)) (\(pct >= 0 ? "+" : "−")\(String(format: "%.1f", abs(pct)))%) ").foregroundColor(Theme.moneyText(p))
+             + Text("since \(Format.money(r.startCents, signed: false)) start").foregroundColor(Theme.muted))
+                .font(.body.weight(.semibold)).monospacedDigit()
+            Text(line).font(.footnote).foregroundStyle(Theme.muted)
+        }
+        .padding(.horizontal, 20)
+        .accessibilityElement(children: .combine)
+    }
+
+    private struct Pt: Identifiable { var i: Int; var cents: Double; var id: Int { i } }
+
+    private func chart(_ r: PaperRule) -> some View {
+        var bal = r.startCents
+        var pts = [Pt(i: 0, cents: bal)]
+        for b in r.bets.reversed() { if let c = b.profitCents { bal += c; pts.append(Pt(i: pts.count, cents: bal)) } }
+        let up = bal >= r.startCents
+        let color = up ? Theme.upText : Theme.downText
+        let lo = (pts.map(\.cents).min() ?? 0) / 100, hi = (pts.map(\.cents).max() ?? 0) / 100
+        let pad = max((hi - lo) * 0.15, 0.25)
+        return Chart {
+            RuleMark(y: .value("Start", r.startCents / 100)).foregroundStyle(Theme.hairline)
+                .lineStyle(StrokeStyle(lineWidth: 1, dash: [2, 4]))
+            ForEach(pts) { p in
+                LineMark(x: .value("Bet", p.i), y: .value("Balance", p.cents / 100))
+                    .foregroundStyle(color).lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+            }
+            if let last = pts.last {
+                PointMark(x: .value("Bet", last.i), y: .value("Balance", last.cents / 100)).foregroundStyle(color).symbolSize(60)
+            }
+        }
+        .chartYScale(domain: (lo - pad)...(hi + pad))
+        .chartXScale(domain: 0...max(1, pts.count - 1))
+        .chartXAxis(.hidden).chartYAxis(.hidden)
+        .frame(height: 96)
+        .padding(.horizontal, 20)
+        .accessibilityLabel("Paper balance after each bet")
+    }
+
+    private func openCard(_ o: PaperRule.Bet) -> some View {
+        let mins = max(0, Int(ceil(o.closeTime.timeIntervalSince(now) / 60)))
+        return HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(mins > 0 ? "OPEN PAPER BET · \(mins) MIN LEFT" : "OPEN PAPER BET · WAITING FOR THE RESULT")
+                    .font(.caption.weight(.bold)).foregroundStyle(Theme.nowText)
+                Text(o.label).font(.headline.weight(.bold)).foregroundStyle(Theme.text)
+                Text("\(Format.money(o.stakeCents, signed: false)) bet · wins \(Format.money(payout(o), signed: false)) · result at \(Format.time(o.closeTime))")
+                    .font(.caption).foregroundStyle(Theme.muted)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(14)
+        .background(Theme.nowFill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .padding(.horizontal, 20)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// What the open bet makes if it wins: contracts x (100 - price), before the fee.
+    private func payout(_ b: PaperRule.Bet) -> Double {
+        guard b.priceCents > 0 else { return 0 }
+        let c = (b.stakeCents / b.priceCents * 100).rounded(.down) / 100
+        return c * (100 - b.priceCents)
+    }
+
+    @ViewBuilder private func list(_ r: PaperRule) -> some View {
+        let done = r.bets.filter { $0.result != nil }
+        if !done.isEmpty {
+            Text("PAPER BETS").font(.caption.weight(.bold)).foregroundStyle(Theme.muted).padding(.horizontal, 20)
+            VStack(spacing: 0) {
+                ForEach(done) { b in
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(Format.time(b.closeTime)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
+                            Text("\(b.label) · bet \(Format.money(b.stakeCents, signed: false))").font(.caption).foregroundStyle(Theme.muted)
+                        }
+                        Spacer()
+                        let c = b.profitCents ?? 0
+                        Text(Format.money(c)).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(Theme.moneyText(c))
+                    }
+                    .padding(.vertical, 10)
+                    .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .padding(.horizontal, 16)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .padding(.horizontal, 20).padding(.top, 8)
+        }
     }
 }
