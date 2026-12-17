@@ -128,6 +128,29 @@ export function warningSigns(o: { weak: boolean; side: "yes" | "no"; move5: numb
   return out;
 }
 
+/**
+ * Dec 17 (the owner, after the 6 AM PT loss of $33.47 on $36.84 cash: "Cap each hourly bet at 25% of the cash while the
+ * account is under $100" and "Bet $1 in very jumpy hours (ladder width 1.0% or more)"): the last word on size, after every
+ * other rule. 30-day replay of the real bets (Kalshi settlements, widths from hourly_log): wide hours won 111 of 120 but
+ * netted -$114.39 ($118.51 won, $232.90 lost); at $1 they net -$0.53. An owner one-off bet keeps its size.
+ */
+export const SMALL_ACCOUNT = { underCents: 10_000, share: 0.25, wideWidthPct: 1.0, wideCents: 100 } as const;
+
+/** The capped bet and why, or null when neither cap lowers it. */
+export function smallAccountCapCents(betCents: number, balanceCents: number, widthPct: number | null): { cents: number; why: string } | null {
+  let cents = betCents;
+  const why: string[] = [];
+  if (widthPct !== null && Number.isFinite(widthPct) && widthPct >= SMALL_ACCOUNT.wideWidthPct && cents > SMALL_ACCOUNT.wideCents) {
+    cents = SMALL_ACCOUNT.wideCents;
+    why.push(`very jumpy hour (width ${widthPct.toFixed(2)}%): $1`);
+  }
+  if (balanceCents < SMALL_ACCOUNT.underCents) {
+    const cap = Math.max(1, Math.floor(balanceCents * SMALL_ACCOUNT.share));
+    if (cents > cap) { cents = cap; why.push("under $100 cash: at most 25% of it"); }
+  }
+  return cents < betCents ? { cents, why: why.join("; ") } : null;
+}
+
 /** The capped bet when Bitcoin jumped toward the line in the last 5 minutes, or null. `move5` is the 5-minute log move. */
 export function jumpAgainstCapCents(side: "yes" | "no", move5: number | null, betCents: number, balanceCents: number): number | null {
   if (move5 === null || !Number.isFinite(move5)) return null;
@@ -1103,6 +1126,11 @@ export async function hourlyFavStep(
     const cap = Math.max(1, Math.floor(ctx.balanceCents * WARNING_SIGNS.oneSignShare));
     if (betCents > cap) betCents = cap;
     momentum += ` (1 warning sign: ${signs[0]}; at most 25% of the cash)`;
+  }
+  const acct = one === null ? smallAccountCapCents(betCents, ctx.balanceCents, widthPct) : null;
+  if (acct) {
+    betCents = acct.cents;
+    momentum += ` (${acct.why})`;
   }
   if (ownerLowerTapped(closeSec, ctx.override)) {
     const was = betCents;
