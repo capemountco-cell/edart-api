@@ -474,7 +474,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           // Fee-free buys (the rules' makerCoins): which markets already have one waiting.
           const makerCoins = !RULES.manualMode ? (RULES.bounce?.makerCoins ?? []) : [];
           // ...and where one just ran out of time unfilled: there (with makerFallback) the next buy pays the ask.
-          const makerState = makerCoins.length > 0 ? await makerBuyState(creds).catch(() => ({ open: new Set<string>(), missed: new Set<string>(), openSide: new Map<string, "up" | "down">() })) : { open: new Set<string>(), missed: new Set<string>(), openSide: new Map<string, "up" | "down">() };
+          const makerState = makerCoins.length > 0 || RULES.liveResearch?.maker === true ? await makerBuyState(creds).catch(() => ({ open: new Set<string>(), missed: new Set<string>(), openSide: new Map<string, "up" | "down">() })) : { open: new Set<string>(), missed: new Set<string>(), openSide: new Map<string, "up" | "down">() };
           const makerOpen = makerState.open;
           const makerFallback = RULES.bounce?.makerFallback === true;
           // One driver trades: while the rules say the server timer drives
@@ -574,12 +574,15 @@ export const Route = createFileRoute("/api/kalshi/tick")({
                 }
                 // Fee-free first; where one just went unfilled (the price ran away,
                 // often a winner) and the setup still holds, pay the ask instead.
+                // The live test in waiting-order mode (liveResearch.maker): always rest, never fall back to paying the ask.
+                const liveMaker = liveCap !== null && RULES.liveResearch?.maker === true;
                 const maker =
                   toPlace?.action === "buy" &&
-                  liveCap === null &&
                   !held.has(mk.ticker) &&
-                  makerCoins.includes(c.coin.coin.toUpperCase()) &&
-                  !(makerFallback && makerState.missed.has(mk.ticker) && !makerOpen.has(mk.ticker));
+                  (liveMaker ||
+                    (liveCap === null &&
+                      makerCoins.includes(c.coin.coin.toUpperCase()) &&
+                      !(makerFallback && makerState.missed.has(mk.ticker) && !makerOpen.has(mk.ticker))));
                 if (toPlace && maker) {
                   // Fee-free buy: rest just under the ask and let a seller come;
                   // it cancels itself after makerWaitSeconds if no one does.
