@@ -684,7 +684,7 @@ struct RiskCard: View {
     /// Live money-maker bets Nov 29 - Dec 16 (336 settled), sorted by the signs each had at the buy: bets, losses, and the
     /// share of hours. 0 signs: 132 bets, 2 lost; 1 sign: 176, 13 lost; 2+: 28, 7 lost.
     static let record: [(label: String, bets: Int, lost: Int)] = [("0 signs", 132, 2), ("1 sign", 176, 13), ("2+ signs", 28, 7)]
-    static let recordNote = "Live bets Nov 29 – Dec 16 (336), sorted by the signs at the buy."
+    static let recordNote = "How often bets won, by the warning signs at the buy. Live bets Nov 29 – Dec 16."
 
     /// The three signs as checks: the name when clear, and the bot's wording when it is on.
     static let checks: [(on: String, clear: String)] = [
@@ -727,9 +727,11 @@ struct RiskCard: View {
                     let here = n.map { min($0, 2) == i } ?? false
                     VStack(alignment: .leading, spacing: 2) {
                         Text(r.label).font(.caption.weight(.semibold)).foregroundStyle(here ? Theme.text : Theme.muted)
-                        Text(String(format: "%.1f%%", Double(r.bets - r.lost) / Double(r.bets) * 100)).font(.subheadline.weight(.bold).monospacedDigit())
-                            .foregroundStyle(here ? Self.color(i) : Theme.light)
-                        Text("won · \(Int((Double(r.bets) / 336 * 100).rounded()))% of bets").font(.caption2).foregroundStyle(Theme.muted)
+                        // Dec 16 (the owner: "it won 92.6% or 52%"): one percentage only, the win rate, labelled as such; the
+                        // sample is counted in bets, not as a second percentage.
+                        Text(String(format: "%.1f%% won", Double(r.bets - r.lost) / Double(r.bets) * 100)).font(.subheadline.weight(.bold).monospacedDigit())
+                            .foregroundStyle(here ? Self.color(i) : Theme.light).lineLimit(1).minimumScaleFactor(0.8)
+                        Text("\(r.lost) lost of \(r.bets)").font(.caption2.monospacedDigit()).foregroundStyle(Theme.muted)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(8)
