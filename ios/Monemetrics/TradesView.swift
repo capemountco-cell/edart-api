@@ -9,6 +9,7 @@ struct BetsView: View {
     /// Dec 14 (the owner): the momentum test's results, in place of the Paper tab.
     @State private var showMomentum = false
     @State private var showSold = false
+    @State private var showFifteen = false
 
     private var all: [Trade] {
         model.trades
@@ -68,16 +69,19 @@ struct BetsView: View {
                 .padding(.horizontal, 20).padding(.top, 16)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        chip("All", on: filter == nil && !showSkipped && !showMomentum && !showSold) { filter = nil; showSkipped = false; showMomentum = false; showSold = false }
-                        chip("Skipped", on: showSkipped) { filter = nil; showSkipped = true; showMomentum = false; showSold = false }
-                        chip("Momentum test", on: showMomentum) { filter = nil; showSkipped = false; showMomentum = true; showSold = false }
-                        chip("Sold early", on: showSold) { filter = nil; showSkipped = false; showMomentum = false; showSold = true }
-                        ForEach(filters, id: \.self) { k in chip(k.name, on: filter == k && !showSkipped && !showMomentum && !showSold) { filter = k; showSkipped = false; showMomentum = false; showSold = false } }
+                        chip("All", on: filter == nil && !showSkipped && !showMomentum && !showSold && !showFifteen) { filter = nil; showSkipped = false; showMomentum = false; showSold = false; showFifteen = false }
+                        chip("Skipped", on: showSkipped) { filter = nil; showSkipped = true; showMomentum = false; showSold = false; showFifteen = false }
+                        chip("15 min", on: showFifteen) { filter = nil; showSkipped = false; showMomentum = false; showSold = false; showFifteen = true }
+                        chip("Momentum test", on: showMomentum) { filter = nil; showSkipped = false; showMomentum = true; showSold = false; showFifteen = false }
+                        chip("Sold early", on: showSold) { filter = nil; showSkipped = false; showMomentum = false; showSold = true; showFifteen = false }
+                        ForEach(filters, id: \.self) { k in chip(k.name, on: filter == k && !showSkipped && !showMomentum && !showSold && !showFifteen) { filter = k; showSkipped = false; showMomentum = false; showSold = false; showFifteen = false } }
                     }
                     .padding(.horizontal, 20)
                 }
                 .padding(.top, 16)
-                if showSold {
+                if showFifteen {
+                    FifteenMinSection(trades: model.trades.filter(\.isFifteenMin).sorted { $0.closedAt > $1.closedAt })
+                } else if showSold {
                     SellEarlySection(trades: all)
                 } else if showMomentum {
                     MomentumSection(trades: all)
@@ -193,7 +197,7 @@ struct BetRow: View {
                 HStack(spacing: 8) {
                     Text(Format.time(trade.openedAt)).font(.body.weight(.bold)).foregroundStyle(Theme.text)
                         .lineLimit(1).fixedSize()
-                    Text(isMoneyMaker ? (kind?.name ?? "") : "Research").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.light)
+                    Text(isMoneyMaker ? (kind?.name ?? "") : trade.isFifteenMin ? "15 min" : "Research").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.light)
                         .lineLimit(1).fixedSize()
                 }
                 if hasTags {
@@ -225,7 +229,7 @@ struct BetRow: View {
         .frame(minHeight: 44)
         .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(Format.time(trade.openedAt)), \(kind?.name ?? ""), \(trade.won ? "won" : "lost") \(Format.money(trade.profitCents))")
+        .accessibilityLabel("\(Format.time(trade.openedAt)), \(isMoneyMaker ? (kind?.name ?? "") : trade.isFifteenMin ? "15 min" : "Research"), \(trade.won ? "won" : "lost") \(Format.money(trade.profitCents))")
         .accessibilityValue(subtitle)
     }
 
@@ -237,7 +241,9 @@ struct BetRow: View {
 
     static func subtitle(_ t: Trade, isMoneyMaker: Bool) -> String {
         var parts: [String] = []
-        if let k = t.strike, isMoneyMaker { parts.append("\(t.direction) \(Format.dollars0(k))") } else { parts.append(t.ticker) }
+        if let k = t.strike, isMoneyMaker { parts.append("\(t.direction) \(Format.dollars0(k))") }
+        else if t.isFifteenMin { parts.append((t.side == "up" || t.side == "yes") ? "Bitcoin up" : "Bitcoin down") }
+        else { parts.append(t.ticker) }
         if isMoneyMaker {
             let move = t.isMomentumTest ? t.momentumPct.map { String(format: " · Bitcoin %.2f%% our way", $0) } ?? "" : ""
             let sold = t.how != "sold" ? "" : t.soldAtCents.map { " · sold at \(Format.pct($0))" } ?? " · sold early"
@@ -291,5 +297,31 @@ struct PaperSummaryCard: View {
         .background(Theme.band, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.hairline, lineWidth: 1))
         .accessibilityElement(children: .combine)
+    }
+}
+
+
+/// Dec 16 (the owner: "try 15 min bets now just like you said at $0.25" and "label as \"15 min\""): the 15-minute Bitcoin
+/// live test, $0.25 a bet, one per market, held to the close, until about 20 bets.
+struct FifteenMinSection: View {
+    var trades: [Trade]
+    private var won: Int { trades.filter(\.won).count }
+    private var net: Double { trades.reduce(0) { $0 + $1.profitCents } }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(trades.isEmpty ? "No 15-minute bets yet" : "\(won) of \(trades.count) won · \(Format.money(net))")
+                    .font(.title3.weight(.bold)).foregroundStyle(trades.isEmpty ? Theme.text : Theme.moneyText(net)).monospacedDigit()
+                Text("Live test on Bitcoin's 15-minute markets: $0.25 a bet, held to the close, until about 20 bets.")
+                    .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.raised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .padding(.horizontal, 20).padding(.top, 16)
+            ForEach(trades) { t in BetRow(trade: t, isMoneyMaker: false, kind: nil) }
+                .padding(.horizontal, 20).padding(.top, 8)
+        }
     }
 }
