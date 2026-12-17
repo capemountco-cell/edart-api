@@ -134,6 +134,18 @@ export function warningSigns(o: { weak: boolean; side: "yes" | "no"; move5: numb
  * other rule. 30-day replay of the real bets (Kalshi settlements, widths from hourly_log): wide hours won 111 of 120 but
  * netted -$114.39 ($118.51 won, $232.90 lost); at $1 they net -$0.53. An owner one-off bet keeps its size.
  */
+/**
+ * Dec 17 11:00 AM PT (the owner, at $3.29 after the 6:45 AM loss: "Yes only because it's $3 - any balance under $25 should
+ * bet this way"): under $25 of cash the money-maker bets the whole balance every hour it buys, with no size caps and no
+ * warning-sign skip (the signs are still logged). The owner's Lower tap and the fee room still apply; at $25 and over the
+ * usual sizes, caps and skips come back.
+ */
+export const ALL_IN = { underCents: 2500 } as const;
+export function allInCents(balanceCents: number, oneOff: boolean): number | null {
+  if (oneOff || !(balanceCents > 0) || balanceCents >= ALL_IN.underCents) return null;
+  return Math.floor(balanceCents);
+}
+
 export const SMALL_ACCOUNT = { underCents: 10_000, share: 0.25, wideWidthPct: 1.0, wideCents: 100 } as const;
 
 /** The capped bet and why, or null when neither cap lowers it. */
@@ -1119,15 +1131,20 @@ export async function hourlyFavStep(
   const signs = warningSigns({ weak: bs?.kind ? !liveTestStrong(bs.kind, widthPct, price) : false, side: pick.side, move5, spot: spotNow, strike: pick.m.floor_strike, widthPct });
   // Dec 16 (the owner: "the bets we skip let's paper trade instead so we can assess if we should have skipped"): the skip
   // logs the bet it would have made; the app's feed settles it on paper from Kalshi's result.
-  if (signs.length >= 2) return { verdict: `hourly favourite: no buy (${signs.length} warning signs: ${signs.join(", ")}) ${pick.side.toUpperCase()} ${pick.m.ticker} at ${price}%, paper ${Math.round(betCents) / 100} dollar` };
+  const allIn = allInCents(ctx.balanceCents, one !== null);
+  if (allIn !== null) {
+    betCents = allIn;
+    momentum += ` (under $25: whole balance${signs.length ? `; ${signs.length} warning sign${signs.length > 1 ? "s" : ""} ignored: ${signs.join(", ")}` : ", no warning signs"})`;
+  }
+  if (allIn === null && signs.length >= 2) return { verdict: `hourly favourite: no buy (${signs.length} warning signs: ${signs.join(", ")}) ${pick.side.toUpperCase()} ${pick.m.ticker} at ${price}%, paper ${Math.round(betCents) / 100} dollar` };
   // Dec 16: logged either way, so the app can count bets by sign count (its "bets since the last loss" bars).
-  if (signs.length === 0) momentum += " (no warning signs)";
-  if (signs.length === 1) {
+  if (allIn === null && signs.length === 0) momentum += " (no warning signs)";
+  if (allIn === null && signs.length === 1) {
     const cap = Math.max(1, Math.floor(ctx.balanceCents * WARNING_SIGNS.oneSignShare));
     if (betCents > cap) betCents = cap;
     momentum += ` (1 warning sign: ${signs[0]}; at most 25% of the cash)`;
   }
-  const acct = one === null ? smallAccountCapCents(betCents, ctx.balanceCents, widthPct) : null;
+  const acct = one === null && allIn === null ? smallAccountCapCents(betCents, ctx.balanceCents, widthPct) : null;
   if (acct) {
     betCents = acct.cents;
     momentum += ` (${acct.why})`;
