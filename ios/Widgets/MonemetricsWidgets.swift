@@ -230,9 +230,9 @@ private struct BetActivityLock: View {
                 }
                 TapRow(snap: s, locked: Date() >= s.deadline)
                 HStack {
-                    Text(s.note ?? s.lastResultText ?? "Tap Lower by \(Format.time(s.deadline))")
+                    Text(s.noMarket == true ? "Kalshi hasn't listed this hour yet" : s.note ?? s.lastResultText ?? "Tap Lower by \(Format.time(s.deadline))")
                     Spacer()
-                    Text("Goes through \(Format.time(s.betTime))")
+                    Text(s.noMarket == true ? "No bet yet" : "Goes through \(Format.time(s.betTime))")
                 }.font(.caption).foregroundStyle(W.faint)
             case .inPlay:
                 HStack(alignment: .bottom) {

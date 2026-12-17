@@ -55,6 +55,10 @@ struct BotStatus: Codable, Equatable {
         return quietMinutes ?? 0
     }
 
+    /// Kalshi stops listing Bitcoin markets on Thursday nights (Dec 3, 10 and 17, about 11:58 PM to 2:01 AM PT) and
+    /// refuses the bot's calls meanwhile; nothing can be bet until it's back.
+    static let kalshiPaused = "Kalshi has paused its Bitcoin markets (it does this Thursday nights, about midnight to 2 AM). The bot bets again when they're back."
+
     /// The warning shown from 10 quiet minutes, or nil.
     static func warning(quiet: Int, backupRunning: Bool) -> String? {
         guard quiet >= 10 else { return nil }
