@@ -348,6 +348,15 @@ export function spendableCents(breakdown: ShardBalance[], totalCents: number, sh
 /** Cash kept on each non-crypto shard for the 1-cent tests there. */
 export const SHARD_RESERVE_CENTS = 100;
 
+/**
+ * Dec 17 10:45 AM PT (the owner: "please trade the $3"): with $3.37 left, the three $1 reserves held $3 of it and the
+ * money-maker could only use $0.37 (a $0.08 bet). Under $50 in all, no shard keeps a reserve: every dollar goes to the
+ * crypto shard, and the 1-cent tests on other markets wait until the account is back over $50. Pure.
+ */
+export function shardReserveCents(totalCents: number): number {
+  return totalCents < 5000 ? 0 : SHARD_RESERVE_CENTS;
+}
+
 /** The shard the crypto markets trade on. */
 export const CRYPTO_SHARD = 2;
 let lastFundAt = 0;
@@ -371,7 +380,7 @@ export async function fundCryptoShard(creds: KalshiCredentials, nowMs = Date.now
     }
     throw e;
   }
-  const moves = shardTransfers(balanceCache?.breakdown ?? [], CRYPTO_SHARD, 50, SHARD_RESERVE_CENTS);
+  const moves = shardTransfers(balanceCache?.breakdown ?? [], CRYPTO_SHARD, 50, shardReserveCents(balanceCache?.cents ?? 0));
   if (moves.length === 0) return null;
   lastFundAt = nowMs;
   for (const m of moves) {
@@ -390,7 +399,7 @@ export async function fundCryptoShard(creds: KalshiCredentials, nowMs = Date.now
 
 /** The cash a crypto-shard order can use, from the last balance read (the total when Kalshi sent no breakdown). */
 export function cryptoSpendableCents(totalCents: number): number {
-  return spendableCents(balanceCache?.breakdown ?? [], totalCents, CRYPTO_SHARD, 50, SHARD_RESERVE_CENTS);
+  return spendableCents(balanceCache?.breakdown ?? [], totalCents, CRYPTO_SHARD, 50, shardReserveCents(totalCents));
 }
 
 export async function balanceCents(creds: KalshiCredentials, nowMs = Date.now()): Promise<number> {
