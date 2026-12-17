@@ -697,12 +697,14 @@ async function paperRules(): Promise<PaperRule[] | null> {
     json<{ markets?: { ticker: string; close_time: string; result?: string }[] }>(`${KALSHI}/markets?series_ticker=KXBTC15M&min_close_ts=${Math.floor(Date.parse(since15) / 1000)}&limit=1000`),
   ]);
   const m15 = new Map((k15?.markets ?? []).map((m) => [m.ticker, m]));
-  // Hourly70: fill any missed :30 (at most 6 a call, oldest first), then settle each saved pick on Kalshi's result.
+  // Hourly70: fill any missed :30 in the last 3 hours, then settle each saved pick on Kalshi's result.
   const have = new Set(saved.filter((s) => s.rule === "hourly70").map((s) => Date.parse(s.close_time)));
   const missing: Date[] = [];
-  for (let t = Date.parse(PAPER_RULES[2].since); t - 1800e3 <= Date.now(); t += 3600e3) if (!have.has(t)) missing.push(new Date(t));
+  // Only the last 3 hours: an hour with no line at 65-74% saves no pick, so older gaps would be re-checked on every call.
+  const from = Math.max(Date.parse(PAPER_RULES[2].since), Math.ceil((Date.now() - 3 * 3600e3) / 3600e3) * 3600e3);
+  for (let t = from; t - 1800e3 <= Date.now(); t += 3600e3) if (!have.has(t)) missing.push(new Date(t));
   if (missing.length) {
-    for (const t of missing.slice(0, 6)) await paperHourlyBackfill(t);
+    await Promise.all(missing.slice(0, 4).map((t) => paperHourlyBackfill(t).catch(() => {})));
     const again = await fetch(`${SB_URL}/rest/v1/paper_bets?select=rule,ticker,side,price_cents,placed_at,close_time&rule=eq.hourly70&order=close_time.asc&limit=2000`, { headers: sbHeaders(), signal: AbortSignal.timeout(10000) })
       .then((r) => r.ok ? r.json() : null).catch(() => null);
     if (again) { saved.splice(0, saved.length, ...saved.filter((s) => s.rule !== "hourly70"), ...again); }
