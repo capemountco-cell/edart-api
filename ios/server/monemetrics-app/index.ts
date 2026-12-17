@@ -603,12 +603,166 @@ async function pushAll(title: string, body: string): Promise<{ sent: number; fai
   return { sent, failed };
 }
 
+// Dec 17 (the owner: "update the paper trading app side to showcase all of this ... it needs to operate like live trading"):
+// each paper rule is its own $3 account that bets like the real bot ($1 a bet, or what's left under $1; bust at 5c or less),
+// shows its open bet while the round runs, and settles on Kalshi's result. 15-minute picks come from the bot's own price log
+// (public.paper15_picks over public.tick_log); the hourly rule's pick is saved in public.paper_bets at :30 (the forecast
+// job, from Kalshi's live prices) or, if that run was missed, from Kalshi's 1-minute candles. Paper only: nothing is sent.
+type PaperRuleBet = { ticker: string; side: "yes" | "no"; label: string; priceCents: number; stakeCents: number; placedAt: string; closeTime: string; result: "won" | "lost" | null; profitCents: number | null };
+type PaperRule = { id: string; name: string; what: string; startCents: number; startedAt: string; balanceCents: number; wins: number; losses: number; bust: boolean; open: PaperRuleBet | null; bets: PaperRuleBet[] };
+const PAPER_RULES = [
+  { id: "looser", name: "Looser 15-min", what: "Buys the side at 65–72% with 5–10 min left", since: "2026-12-17T16:00:00Z" },
+  { id: "fav72", name: "Fav72 15-min", what: "Buys the side at 72–79% with 9 min left", since: "2026-12-17T17:30:00Z" },
+  { id: "hourly70", name: "Hourly70", what: "At :30, buys the hourly line nearest 70%", since: "2026-12-17T18:00:00Z" },
+  { id: "strict", name: "Strict 15-min", what: "The bot's own 15-minute rule (rarely fires)", since: "2026-12-17T16:00:00Z" },
+] as const;
+const PAPER_START_CENTS = 300;
+const sbHeaders = () => ({ apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` });
+const MON3 = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+
+/** Kalshi's hourly event ticker for an hour closing at `close` (named by the close hour in New York time). */
+function hourEvent(close: Date): string {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "2-digit", month: "numeric", day: "2-digit", hour: "2-digit", hourCycle: "h23" })
+    .formatToParts(close).filter((x) => x.type !== "literal").map((x) => [x.type, x.value]));
+  return `KXBTCD-${p.year}${MON3[Number(p.month) - 1]}${p.day}${p.hour}`;
+}
+
+/** The Hourly70 pick: of each line's YES at its ask and NO at 100 - its bid, the one priced 65-74% nearest 70%. */
+function pick70(quotes: { ticker: string; strike: number | null; yb: number | null; ya: number | null }[]) {
+  let best: { ticker: string; side: "yes" | "no"; priceCents: number; strike: number | null } | null = null;
+  for (const q of quotes) {
+    const c: { side: "yes" | "no"; p: number | null }[] = [{ side: "yes", p: q.ya }, { side: "no", p: q.yb === null ? null : 100 - q.yb }];
+    for (const { side, p } of c) {
+      if (p === null || p < 65 || p >= 75 || (q.yb ?? 0) <= 0 || (q.ya ?? 100) >= 100) continue;
+      if (!best || Math.abs(p - 70) < Math.abs(best.priceCents - 70)) best = { ticker: q.ticker, side, priceCents: p, strike: q.strike };
+    }
+  }
+  return best;
+}
+
+async function savePaperBet(rule: string, b: { ticker: string; side: string; priceCents: number }, placedAt: string, closeTime: string) {
+  if (!SB_URL || !SB_KEY) return;
+  await fetch(`${SB_URL}/rest/v1/paper_bets?on_conflict=rule,ticker`, { method: "POST", headers: { ...sbHeaders(), "Content-Type": "application/json", Prefer: "resolution=ignore-duplicates" },
+    body: JSON.stringify({ rule, ticker: b.ticker, side: b.side, price_cents: b.priceCents, placed_at: placedAt, close_time: closeTime }), signal: AbortSignal.timeout(10000) }).catch(() => {});
+}
+
+/** At :30 (the forecast job): save this hour's Hourly70 pick from Kalshi's live prices. */
+async function paperHourlyNow(): Promise<unknown> {
+  const close = nextClose();
+  if (close.getTime() - Date.now() > 31 * 60e3 || close.getTime() - Date.now() < 25 * 60e3) return { skipped: "not :30" };
+  const ev = hourEvent(close);
+  const d = await json<{ markets?: Market[] & { ticker: string }[] }>(`${KALSHI}/markets?event_ticker=${ev}&limit=300`);
+  const ms = (d?.markets ?? []) as (Market & { ticker: string })[];
+  const p = pick70(ms.map((m) => ({ ticker: m.ticker, strike: m.floor_strike ?? null, yb: cents(m.yes_bid_dollars), ya: cents(m.yes_ask_dollars) })));
+  if (p) await savePaperBet("hourly70", p, new Date().toISOString(), close.toISOString());
+  return p;
+}
+
+/** A missed :30 (no saved row): the pick from Kalshi's 1-minute candles ending at close - 30 min, lines within 1.5% of Bitcoin then. */
+async function paperHourlyBackfill(close: Date): Promise<void> {
+  const at = Math.floor(close.getTime() / 1000) - 1800;
+  const sp = await fetch(`${SB_URL}/rest/v1/tick_log?select=spot&ticker=like.KXBTC15M-*&ts=lte.${new Date(at * 1000).toISOString()}&spot=not.is.null&order=ts.desc&limit=1`, { headers: sbHeaders(), signal: AbortSignal.timeout(10000) })
+    .then((r) => r.ok ? r.json() : []).catch(() => []) as { spot: number }[];
+  const spot = sp[0]?.spot;
+  if (!spot) return;
+  const d = await json<{ markets?: { ticker: string; floor_strike?: number }[] }>(`${KALSHI}/markets?event_ticker=${hourEvent(close)}&limit=300`);
+  const near = (d?.markets ?? []).filter((m) => m.floor_strike && Math.abs(m.floor_strike - spot) / spot < 0.015);
+  if (!near.length) return;
+  const c = await json<{ markets?: { market_ticker?: string; ticker?: string; candlesticks?: { end_period_ts: number; yes_bid?: { close_dollars?: string }; yes_ask?: { close_dollars?: string } }[] }[] }>(
+    `${KALSHI}/markets/candlesticks?market_tickers=${near.slice(0, 100).map((m) => m.ticker).join(",")}&start_ts=${at - 180}&end_ts=${at}&period_interval=1`);
+  const quotes = (c?.markets ?? []).map((m) => {
+    const k = (m.candlesticks ?? []).filter((x) => x.end_period_ts <= at).sort((a, b) => b.end_period_ts - a.end_period_ts)[0];
+    const tk = (m.market_ticker ?? m.ticker)!;
+    return { ticker: tk, strike: near.find((n) => n.ticker === tk)?.floor_strike ?? null, yb: cents(k?.yes_bid?.close_dollars), ya: cents(k?.yes_ask?.close_dollars) };
+  });
+  const p = pick70(quotes);
+  if (p) await savePaperBet("hourly70", p, new Date(at * 1000).toISOString(), close.toISOString());
+}
+
+/** C contracts at P: won = C*(100-P) minus Kalshi's fee (ceil 7% * C * P * (1-P)), lost = C*P. */
+function paperProfit(stakeCents: number, priceCents: number, won: boolean): number {
+  const c = Math.floor(stakeCents / priceCents * 100) / 100;
+  if (!won) return -Math.round(c * priceCents * 100) / 100;
+  const fee = Math.ceil(7 * c * (priceCents / 100) * (1 - priceCents / 100) - 1e-9);
+  return Math.round((c * (100 - priceCents) - fee) * 100) / 100;
+}
+
+async function paperRules(): Promise<PaperRule[] | null> {
+  if (!SB_URL || !SB_KEY) return null;
+  const since15 = "2026-12-17T16:00:00Z";
+  const [picks, saved, k15] = await Promise.all([
+    rpc<{ ticker: string; loose_ts: string | null; loose_up_ask: number | null; loose_down_ask: number | null; fav_ts: string | null; fav_up_ask: number | null; fav_down_ask: number | null; strict_ts: string | null; strict_side: string | null; strict_price: number | null }[]>("paper15_picks", { p_since: since15 }).catch(() => []),
+    fetch(`${SB_URL}/rest/v1/paper_bets?select=rule,ticker,side,price_cents,placed_at,close_time&order=close_time.asc&limit=2000`, { headers: sbHeaders(), signal: AbortSignal.timeout(10000) })
+      .then((r) => r.ok ? r.json() : []).catch(() => []) as Promise<{ rule: string; ticker: string; side: "yes" | "no"; price_cents: number; placed_at: string; close_time: string }[]>,
+    json<{ markets?: { ticker: string; close_time: string; result?: string }[] }>(`${KALSHI}/markets?series_ticker=KXBTC15M&min_close_ts=${Math.floor(Date.parse(since15) / 1000)}&limit=1000`),
+  ]);
+  const m15 = new Map((k15?.markets ?? []).map((m) => [m.ticker, m]));
+  // Hourly70: fill any missed :30 (at most 6 a call, oldest first), then settle each saved pick on Kalshi's result.
+  const have = new Set(saved.filter((s) => s.rule === "hourly70").map((s) => Date.parse(s.close_time)));
+  const missing: Date[] = [];
+  for (let t = Date.parse(PAPER_RULES[2].since); t - 1800e3 <= Date.now(); t += 3600e3) if (!have.has(t)) missing.push(new Date(t));
+  if (missing.length) {
+    for (const t of missing.slice(0, 6)) await paperHourlyBackfill(t);
+    const again = await fetch(`${SB_URL}/rest/v1/paper_bets?select=rule,ticker,side,price_cents,placed_at,close_time&rule=eq.hourly70&order=close_time.asc&limit=2000`, { headers: sbHeaders(), signal: AbortSignal.timeout(10000) })
+      .then((r) => r.ok ? r.json() : null).catch(() => null);
+    if (again) { saved.splice(0, saved.length, ...saved.filter((s) => s.rule !== "hourly70"), ...again); }
+  }
+  const hourlyRes = new Map<string, string | undefined>();
+  await Promise.all(saved.filter((s) => s.rule === "hourly70" && Date.parse(s.close_time) <= Date.now()).map(async (s) => {
+    const d = await json<{ market?: { result?: string } }>(`${KALSHI}/markets/${encodeURIComponent(s.ticker)}`);
+    hourlyRes.set(s.ticker, d?.market?.result);
+  }));
+  const raw: Record<string, { ticker: string; side: "yes" | "no"; label: string; priceCents: number; placedAt: string; closeTime: string; res?: string }[]> = { looser: [], fav72: [], strict: [], hourly70: [] };
+  const upDown = (s: "yes" | "no") => s === "yes" ? "Up" : "Down";
+  for (const p of picks) {
+    const m = m15.get(p.ticker);
+    if (!m) continue;
+    const res = m.result === "yes" || m.result === "no" ? m.result : undefined;
+    if (p.loose_ts) {
+      const side = p.loose_up_ask !== null && p.loose_up_ask >= 65 && p.loose_up_ask <= 72 ? "yes" : "no";
+      const px = side === "yes" ? p.loose_up_ask! : p.loose_down_ask!;
+      raw.looser.push({ ticker: p.ticker, side, label: `${upDown(side)} at ${Math.round(px)}%`, priceCents: px, placedAt: p.loose_ts, closeTime: m.close_time, res });
+    }
+    if (p.fav_ts) {
+      const side = p.fav_up_ask !== null && p.fav_up_ask >= 72 && p.fav_up_ask < 80 ? "yes" : p.fav_down_ask !== null && p.fav_down_ask >= 72 && p.fav_down_ask < 80 ? "no" : null;
+      if (side && Date.parse(m.close_time) >= Date.parse(PAPER_RULES[1].since) + 15 * 60e3) {
+        const px = side === "yes" ? p.fav_up_ask! : p.fav_down_ask!;
+        raw.fav72.push({ ticker: p.ticker, side, label: `${upDown(side)} at ${Math.round(px)}%`, priceCents: px, placedAt: p.fav_ts, closeTime: m.close_time, res });
+      }
+    }
+    if (p.strict_ts && (p.strict_side === "yes" || p.strict_side === "no") && p.strict_price) {
+      raw.strict.push({ ticker: p.ticker, side: p.strict_side, label: `${upDown(p.strict_side)} at ${Math.round(p.strict_price)}%`, priceCents: p.strict_price, placedAt: p.strict_ts, closeTime: m.close_time, res });
+    }
+  }
+  for (const s of saved.filter((s) => s.rule === "hourly70")) {
+    const strike = /-T([0-9.]+)$/.exec(s.ticker)?.[1];
+    const line = strike ? `$${Math.round(Number(strike)).toLocaleString("en-US")}` : s.ticker;
+    raw.hourly70.push({ ticker: s.ticker, side: s.side, label: `${s.side === "yes" ? "Above" : "Below"} ${line} at ${Math.round(s.price_cents)}%`, priceCents: s.price_cents, placedAt: s.placed_at, closeTime: s.close_time, res: hourlyRes.get(s.ticker) });
+  }
+  return PAPER_RULES.map((r) => {
+    let bal = PAPER_START_CENTS, wins = 0, losses = 0, bust = false, open: PaperRuleBet | null = null;
+    const bets: PaperRuleBet[] = [];
+    for (const b of raw[r.id].sort((a, z) => a.placedAt.localeCompare(z.placedAt))) {
+      if (bal <= 5) { bust = true; break; }
+      const stake = Math.min(100, bal);
+      const settled = b.res === "yes" || b.res === "no";
+      const won = settled && b.res === b.side;
+      const profit = settled ? paperProfit(stake, b.priceCents, won) : null;
+      const bet: PaperRuleBet = { ticker: b.ticker, side: b.side, label: b.label, priceCents: b.priceCents, stakeCents: stake, placedAt: b.placedAt, closeTime: b.closeTime, result: settled ? (won ? "won" : "lost") : null, profitCents: profit };
+      if (settled) { bal = Math.round((bal + profit!) * 100) / 100; if (won) wins++; else losses++; } else open = open ?? bet;
+      bets.push(bet);
+    }
+    return { id: r.id, name: r.name, what: r.what, startCents: PAPER_START_CENTS, startedAt: r.since, balanceCents: bal, wins, losses, bust: bust || bal <= 5, open, bets: bets.reverse().slice(0, 100) };
+  });
+}
+
 // :30 (cron): remember the hour's width as the :30 alert saw it (scaled to :45, see widthAtBuy), to compare with the type at :45.
 async function jobForecast(): Promise<Response> {
   const h = (await hourNow()).next;
   if (!h) return out({ ok: false, error: "no hour" });
   await rpc("save_hour_forecast", { p_close: h.closeTime, p_width: h.widthPct });
-  return out({ ok: true, closeTime: h.closeTime, widthPct: h.widthPct });
+  const paper = await paperHourlyNow().catch((e) => ({ error: String(e).slice(0, 120) }));
+  return out({ ok: true, closeTime: h.closeTime, widthPct: h.widthPct, paper });
 }
 
 // :46 and :48 (cron): once per hour, push what went in at :45 and whether the type changed since :30 (good or bad).
@@ -719,7 +873,7 @@ Deno.serve(async (req) => {
   const hf = r.hourlyFav ?? {};
   const u = hf.untilLoss ?? {};
   const allTrades = act.history?.trades ?? [];
-  const hc = await hourChanges(widths);
+  const [hc, paper] = await Promise.all([hourChanges(widths), paperRules().catch(() => null)]);
   const held = await heldResults(allTrades.filter((t) => t.openedAt >= new Date(Date.now() - 8 * 86400e3).toISOString()), hf.series ?? "KXBTCD");
   // The app gets the last 8 days of trades as before; the longer history only feeds the win rates.
   const recent = new Date(Date.now() - 8 * 86400e3).toISOString();
@@ -763,6 +917,7 @@ Deno.serve(async (req) => {
     liveHour: hours.live,
     hourChanges: hc.changes,
     skipped: hc.skipped,
+    paperRules: paper,
     inPlay: await winChance(withOneTap(inPlay(act.positions ?? [], hf.series ?? "KXBTCD"), widths)),
     override,
     oneTapReady: pinNow().length >= 6,

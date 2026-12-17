@@ -27,6 +27,36 @@ struct Feed: Codable, Equatable {
     var bot: BotStatus? = nil
     /// Every hour of the last 8 days with no trade, newest first, with the bot's reason (Dec 13, History's Skipped filter).
     var skipped: [SkippedHour]? = nil
+    /// Dec 17 (the owner: "update the paper trading app side ... it needs to operate like live trading"): each paper rule's
+    /// own $3 account, its open bet and its bets, newest first (from the server, settled on Kalshi's results).
+    var paperRules: [PaperRule]? = nil
+}
+
+/// One paper rule's account: $1 bets (or what's left under $1), settled on Kalshi's results. Paper only: nothing is sent.
+struct PaperRule: Codable, Equatable, Hashable, Identifiable {
+    struct Bet: Codable, Equatable, Hashable, Identifiable {
+        var ticker: String
+        var side: String
+        var label: String
+        var priceCents: Double
+        var stakeCents: Double
+        var placedAt: Date
+        var closeTime: Date
+        var result: String?
+        var profitCents: Double?
+        var id: String { ticker + "|" + side }
+    }
+    var id: String
+    var name: String
+    var what: String
+    var startCents: Double
+    var startedAt: Date
+    var balanceCents: Double
+    var wins: Int
+    var losses: Int
+    var bust: Bool
+    var open: Bet?
+    var bets: [Bet]
 }
 
 /// An hour the bot placed no trade in, and why (from its buy-window log).
@@ -346,5 +376,6 @@ extension Feed {
         kindRates = try? c.decodeIfPresent(KindRates.self, forKey: .kindRates)
         bot = try? c.decodeIfPresent(BotStatus.self, forKey: .bot)
         skipped = (try? c.decodeIfPresent([Lossy<SkippedHour>].self, forKey: .skipped))?.compactMap(\.value)
+        paperRules = (try? c.decodeIfPresent([Lossy<PaperRule>].self, forKey: .paperRules))?.compactMap(\.value)
     }
 }
