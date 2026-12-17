@@ -11,15 +11,20 @@ import { markHighBuy, place, type Order } from "@/lib/apitrade";
  * the balance floor or during a safety stop. Bought inside the high-confidence window, so the main bot holds it to the close.
  */
 export const LOOSE15 = {
-  // Dec 17 7:10 AM PT (the owner: "Let's switch to paper trading for 15 min bets"): ended; the nightly check paper-scores it.
-  until: Date.parse("2026-12-17T15:10:00Z"),
+  // Dec 17 7:10 AM PT ended (paper only). Dec 17 2:15 PM PT (the owner: "Put looser 15 rule live"): live again from `since`
+  // until Dec 24 midnight PT. $1 a round until the test's real results since `since` have been down $1 at any point, then
+  // $0.25 a round for the rest of the test. No new bets once the day is down $3.
+  since: Date.parse("2026-12-17T22:15:00Z"),
+  until: Date.parse("2026-12-25T08:00:00Z"),
   series: "KXBTC15M-",
   fromCents: 65,
   toCents: 72,
   minSecondsLeft: 300,
   maxSecondsLeft: 600,
   betCents: 100,
-  maxDayLossBets: 3,
+  smallBetCents: 25,
+  dropAfterCents: 100,
+  dayStopCents: 300,
 } as const;
 
 /** The side to buy, if any: the one whose ask sits in the band, with the round in the 5-10 minute window. */
@@ -65,6 +70,51 @@ export function dayNetCents(fills: Fill[], settlements: Settlement[], series = L
   return net;
 }
 
+/**
+ * The test's real results since it went live: settled Bitcoin 15-minute rounds in time order. `day` is the net of rounds
+ * settled since dayStartSec; `dropped` is true once the running net has ever been down dropAfterCents (then it stays $0.25).
+ */
+export function runNet(fills: Fill[], settlements: Settlement[], dayStartSec: number, t = LOOSE15): { total: number; day: number; dropped: boolean } {
+  const cost = new Map<string, number>();
+  for (const f of fills) {
+    const tk = f.ticker ?? f.market_ticker ?? "";
+    if (!tk.startsWith(t.series) || f.action !== "buy") continue;
+    const price = Number(f.outcome_side === "no" ? f.no_price_dollars : f.yes_price_dollars);
+    cost.set(tk, (cost.get(tk) ?? 0) + Number(f.count_fp ?? 0) * price * 100 + Number(f.fee_cost ?? 0) * 100);
+  }
+  const done = settlements
+    .filter((s) => (s.ticker ?? "").startsWith(t.series) && cost.has(s.ticker ?? ""))
+    .sort((a, b) => Date.parse(a.settled_time ?? "") - Date.parse(b.settled_time ?? ""));
+  let total = 0;
+  let day = 0;
+  let dropped = false;
+  for (const s of done) {
+    const n = Number(s.revenue ?? 0) - cost.get(s.ticker!)!;
+    total += n;
+    if (Date.parse(s.settled_time ?? "") / 1000 >= dayStartSec) day += n;
+    if (total <= -t.dropAfterCents) dropped = true;
+  }
+  return { total, day, dropped };
+}
+
+/** The bet size now: $1 until the test has been down $1, then $0.25. */
+export function looseBetCents(dropped: boolean, t = LOOSE15): number {
+  return dropped ? t.smallBetCents : t.betCents;
+}
+
+/** Every page (up to 5 x 200) of a Kalshi portfolio list. */
+async function readAll<T>(creds: KalshiCredentials, path: string, key: string): Promise<T[]> {
+  const out: T[] = [];
+  let cursor = "";
+  for (let i = 0; i < 5; i++) {
+    const r = await kalshi<Record<string, unknown>>(creds, "GET", cursor ? `${path}&cursor=${encodeURIComponent(cursor)}` : path);
+    out.push(...((r[key] as T[] | undefined) ?? []));
+    cursor = (r["cursor"] as string | undefined) ?? "";
+    if (!cursor) break;
+  }
+  return out;
+}
+
 // Kalshi rate-limits hard, so today's fills and results are read at most every 30 s, and a round is tried at most every 20 s.
 let cache: { ms: number; since: number; fills: Fill[]; setts: Settlement[] } | null = null;
 const tried = new Map<string, number>();
@@ -78,7 +128,7 @@ export async function looseTest(
   heldTickers: Set<string>,
 ): Promise<string[] | null> {
   const T = LOOSE15;
-  if (nowMs >= T.until) return null;
+  if (nowMs < T.since || nowMs >= T.until) return null;
   const picks = markets
     .filter((x) => x.market.ticker.startsWith(T.series) && !heldTickers.has(x.market.ticker))
     .map((x) => ({ ...x, pick: loosePick(x.market) }))
@@ -88,24 +138,25 @@ export async function looseTest(
   for (const [t, ms] of tried) if (nowMs - ms > 1_200_000) tried.delete(t);
   const fresh = picks.filter((p) => nowMs - (tried.get(p.market.ticker) ?? 0) >= 20_000);
   if (!fresh.length) return null;
-  const since = pacificMidnightSec(nowMs);
-  if (!cache || cache.since !== since || nowMs - cache.ms >= 30_000) {
+  const since = Math.floor(T.since / 1000);
+  if (!cache || nowMs - cache.ms >= 30_000) {
     const [f, s] = await Promise.all([
-      kalshi<{ fills?: Fill[] }>(creds, "GET", `/portfolio/fills?min_ts=${since}&limit=200`),
-      kalshi<{ settlements?: Settlement[] }>(creds, "GET", `/portfolio/settlements?min_ts=${since}&limit=200`),
+      readAll<Fill>(creds, `/portfolio/fills?min_ts=${since}&limit=200`, "fills"),
+      readAll<Settlement>(creds, `/portfolio/settlements?min_ts=${since}&limit=200`, "settlements"),
     ]);
-    cache = { ms: nowMs, since, fills: f.fills ?? [], setts: s.settlements ?? [] };
+    cache = { ms: nowMs, since, fills: f, setts: s };
   }
   const fills = { fills: cache.fills };
-  const net = dayNetCents(cache.fills, cache.setts);
-  if (net <= -T.maxDayLossBets * T.betCents) return [`looser 15-min test: today is down ${(-net / 100).toFixed(2)}; no more bets until tomorrow`];
+  const run = runNet(cache.fills, cache.setts, Math.max(since, pacificMidnightSec(nowMs)));
+  if (run.day <= -T.dayStopCents) return [`looser 15-min test: today is down ${(-run.day / 100).toFixed(2)}; no more bets until tomorrow`];
+  const betCents = looseBetCents(run.dropped);
   // One bet per round: a round already bought today (by either test) is skipped.
   const bought = new Set((fills.fills ?? []).filter((f) => f.action === "buy").map((f) => f.ticker ?? f.market_ticker ?? ""));
   const out: string[] = [];
   for (const p of fresh) {
     if (bought.has(p.market.ticker)) continue;
     tried.set(p.market.ticker, nowMs);
-    const count = looseCount(p.pick!.priceCents);
+    const count = looseCount(p.pick!.priceCents, betCents);
     if (count <= 0) continue;
     const order: Order = { ticker: p.market.ticker, outcome: p.pick!.outcome, action: "buy", count, priceCents: p.pick!.priceCents };
     const placed = await place(creds, order, "loose15");
@@ -113,7 +164,7 @@ export async function looseTest(
       markHighBuy(order.ticker, order.outcome === "yes" ? "up" : "down", nowMs);
       cache = null; // read the new fill next time
     }
-    out.push(`looser 15-min test: BUY ${p.coin} ${order.outcome === "yes" ? "Up" : "Down"} at ${order.priceCents}c (${order.ticker}), filled ${placed.filled}, holding to the close`);
+    out.push(`looser 15-min test: BUY ${p.coin} ${order.outcome === "yes" ? "Up" : "Down"} at ${order.priceCents}c (${order.ticker}), $${(betCents / 100).toFixed(2)}, filled ${placed.filled}, holding to the close`);
   }
   return out.length ? out : null;
 }
