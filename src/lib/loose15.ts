@@ -11,7 +11,8 @@ import { markHighBuy, place, type Order } from "@/lib/apitrade";
  * the balance floor or during a safety stop. Bought inside the high-confidence window, so the main bot holds it to the close.
  */
 export const LOOSE15 = {
-  until: Date.parse("2026-12-24T08:00:00Z"),
+  // Dec 17 7:10 AM PT (the owner: "Let's switch to paper trading for 15 min bets"): ended; the nightly check paper-scores it.
+  until: Date.parse("2026-12-17T15:10:00Z"),
   series: "KXBTC15M-",
   fromCents: 65,
   toCents: 72,
