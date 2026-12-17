@@ -140,9 +140,16 @@ export function warningSigns(o: { weak: boolean; side: "yes" | "no"; move5: numb
  * warning-sign skip (the signs are still logged). The owner's Lower tap and the fee room still apply; at $25 and over the
  * usual sizes, caps and skips come back.
  */
-export const ALL_IN = { underCents: 2500 } as const;
-export function allInCents(balanceCents: number, oneOff: boolean): number | null {
+export const ALL_IN = { underCents: 2500, streakWins: 18, streakShare: 0.25 } as const;
+/**
+ * Dec 17 11:05 AM PT (the owner: "1 loss every 20 bets at 18 or so we simply bet lower ... Loss isn't the issue it's how
+ * much we lose"): once the money-maker has won streakWins in a row, the all-in bet drops to streakShare of the cash until a
+ * loss restarts the count, so a loss late in a long run costs a quarter of the account, not all of it. Note: past streaks
+ * did not predict losses (Dec 6: losses came after 14, 12, 2, 4, 9, 39 and 34 wins), so this caps a loss, it can't time one.
+ */
+export function allInCents(balanceCents: number, oneOff: boolean, streak = 0): number | null {
   if (oneOff || !(balanceCents > 0) || balanceCents >= ALL_IN.underCents) return null;
+  if (streak >= ALL_IN.streakWins) return Math.max(1, Math.floor(balanceCents * ALL_IN.streakShare));
   return Math.floor(balanceCents);
 }
 
@@ -1131,10 +1138,11 @@ export async function hourlyFavStep(
   const signs = warningSigns({ weak: bs?.kind ? !liveTestStrong(bs.kind, widthPct, price) : false, side: pick.side, move5, spot: spotNow, strike: pick.m.floor_strike, widthPct });
   // Dec 16 (the owner: "the bets we skip let's paper trade instead so we can assess if we should have skipped"): the skip
   // logs the bet it would have made; the app's feed settles it on paper from Kalshi's result.
-  const allIn = allInCents(ctx.balanceCents, one !== null);
+  const wins = winStreak(cfg, ctx.trades);
+  const allIn = allInCents(ctx.balanceCents, one !== null, wins);
   if (allIn !== null) {
     betCents = allIn;
-    momentum += ` (under $25: whole balance${signs.length ? `; ${signs.length} warning sign${signs.length > 1 ? "s" : ""} ignored: ${signs.join(", ")}` : ", no warning signs"})`;
+    momentum += ` (under $25: ${wins >= ALL_IN.streakWins ? `${wins} wins in a row, 25% of the cash until a loss` : "whole balance"}${signs.length ? `; ${signs.length} warning sign${signs.length > 1 ? "s" : ""} ignored: ${signs.join(", ")}` : ", no warning signs"})`;
   }
   if (allIn === null && signs.length >= 2) return { verdict: `hourly favourite: no buy (${signs.length} warning signs: ${signs.join(", ")}) ${pick.side.toUpperCase()} ${pick.m.ticker} at ${price}%, paper ${Math.round(betCents) / 100} dollar` };
   // Dec 16: logged either way, so the app can count bets by sign count (its "bets since the last loss" bars).
