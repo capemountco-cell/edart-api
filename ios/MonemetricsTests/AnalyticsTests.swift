@@ -415,9 +415,9 @@ final class AnalyticsTests: XCTestCase {
         // 25% of $600 = $150: capped at $100 in the 0.4-0.55% band, $50 under 0.4%.
         XCTAssertEqual(Analytics.nextBet([], rules: rules, balanceCents: 60000, widthPct: 0.45).cents, 10000)
         XCTAssertEqual(Analytics.nextBet([], rules: rules, balanceCents: 60000, widthPct: 0.3).cents, 5000)
-        // Small account: the 25% share is the limit.
+        // Small account: the 20%-of-the-cash cap (Dec 18 11:55 AM) is the limit.
         let nb = Analytics.nextBet([], rules: rules, balanceCents: 6000, widthPct: 0.45)
-        XCTAssertEqual(nb.cents, 1500)
+        XCTAssertEqual(nb.cents, 1200)
         XCTAssertEqual(nb.mood, .calm)
     }
 
@@ -559,7 +559,8 @@ final class AnalyticsTests: XCTestCase {
     func testCalmFixedBetsTheFixedAmount() {
         var r = rules
         r.calmFixedCents = 10000
-        XCTAssertEqual(Analytics.nextBet([], rules: r, balanceCents: 30000, widthPct: 0.3).cents, 10000)
+        // Capped at 20% of the cash ($60 of $300) since Dec 18 11:55 AM.
+        XCTAssertEqual(Analytics.nextBet([], rules: r, balanceCents: 30000, widthPct: 0.3).cents, 6000)
         XCTAssertEqual(Analytics.betCents(for: .calm, rules: r), 10000)
         XCTAssertEqual(Analytics.betCents(for: .other, rules: r), 100)
     }
