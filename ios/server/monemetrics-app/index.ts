@@ -611,7 +611,8 @@ async function pushAll(title: string, body: string): Promise<{ sent: number; fai
 type PaperRuleBet = { ticker: string; side: "yes" | "no"; label: string; priceCents: number; stakeCents: number; placedAt: string; closeTime: string; result: "won" | "lost" | null; profitCents: number | null };
 type PaperRule = { id: string; name: string; what: string; startCents: number; startedAt: string; balanceCents: number; wins: number; losses: number; bust: boolean; open: PaperRuleBet | null; bets: PaperRuleBet[] };
 const PAPER_RULES = [
-  { id: "looser", name: "Looser 15-min", what: "Buys the side at 65–72% with 5–10 min left", since: "2026-12-17T16:00:00Z" },
+  // Looser was reset to $3 on Dec 18 at 1:15 AM PT (the owner): only its rounds from `since` count.
+  { id: "looser", name: "Looser 15-min", what: "Buys the side at 65–72% with 5–10 min left", since: "2026-12-18T09:15:00Z" },
   { id: "fav72", name: "Fav72 15-min", what: "Buys the side at 72–79% with 9 min left", since: "2026-12-17T17:30:00Z" },
   { id: "hourly70", name: "Hourly70", what: "At :30, buys the hourly line nearest 70%", since: "2026-12-17T18:00:00Z" },
   { id: "strict", name: "Strict 15-min", what: "The bot's own 15-minute rule (rarely fires)", since: "2026-12-17T16:00:00Z" },
@@ -744,7 +745,7 @@ async function paperRules(): Promise<PaperRule[] | null> {
   return PAPER_RULES.map((r) => {
     let bal = PAPER_START_CENTS, wins = 0, losses = 0, bust = false, open: PaperRuleBet | null = null;
     const bets: PaperRuleBet[] = [];
-    for (const b of raw[r.id].sort((a, z) => a.placedAt.localeCompare(z.placedAt))) {
+    for (const b of raw[r.id].filter((b) => Date.parse(b.placedAt) >= Date.parse(r.since)).sort((a, z) => a.placedAt.localeCompare(z.placedAt))) {
       if (bal <= 5) { bust = true; break; }
       const stake = Math.min(100, bal);
       const settled = b.res === "yes" || b.res === "no";
