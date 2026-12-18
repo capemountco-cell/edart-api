@@ -719,6 +719,12 @@ export function ownPriceAt(product: string, ms: number): number | null {
   for (let i = h.length - 1; i >= 0; i--) if (h[i]![0] <= ms) return ms - h[i]![0] <= 60_000 ? h[i]![1] : null;
   return null;
 }
+/** The bot's own recorded price nearest before `ms`, if it is at most tolMs older than `ms`. */
+export function priceNear(product: string, ms: number, tolMs: number): number | null {
+  const h = SPOT_HIST.get(product) ?? [];
+  for (let i = h.length - 1; i >= 0; i--) if (h[i]![0] <= ms) return ms - h[i]![0] <= tolMs ? h[i]![1] : null;
+  return null;
+}
 /** High-confidence buys made by this server copy (ticker|side -> when), so their positions hold to the close. */
 const HIGH_BUYS = new Map<string, number>();
 export function markHighBuy(ticker: string, side: "up" | "down", ms: number): void {
