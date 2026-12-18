@@ -7,7 +7,7 @@ import { ladderWidthPct } from "@/lib/hourly";
  * The paper rule Hourly70 made real at $0.25 a bet: at :30 (30 minutes before the close) on Bitcoin's hourly ladder
  * (KXBTCD), buy the side priced 65-74% nearest 70% (YES at its ask, NO at 100 - the YES bid) and hold it to the close.
  * One bet an hour. Paper so far: 2 of 2 won ($3.00 -> $3.92); far too few to know it wins, hence the small size.
- * Limited risk: no new bets once today's (Pacific) Hourly70 results are down maxDayLossBets bets' worth, never under the
+ * Limited risk: no new bets once today's (Pacific) Hourly70 results are down dayStopCents, never under the
  * balance floor or during a safety stop. Its positions (entry 60-80% on KXBTCD) are left alone by the main bot.
  */
 export const HOURLY70 = {
@@ -18,7 +18,13 @@ export const HOURLY70 = {
   toCents: 74,
   target: 70,
   betCents: 25,
-  maxDayLossBets: 4,
+  // Dec 18 2:10 AM PT (the owner: "Yes" to $1 in calm hours): under calmWidthPct (the hour's 90%-to-10% ladder width at
+  // the buy) the bet is calmCents. Replay Nov 18 - Dec 18 at :30: under 0.8% wide 84-90% won at a ~70% price (119 bets),
+  // 0.8% and wider 69-70% won (416 bets).
+  calmWidthPct: 0.8,
+  calmCents: 100,
+  // No new bets once today's Hourly70 results are down this much (the owner's "$1 down a day").
+  dayStopCents: 100,
   // Positions and fills priced in this band on the series are this test's (the money-maker buys at 85%+). Wide on the
   // low side: a fill can come in well under the order's price (Dec 17 6:30 PM: ordered 65%, filled 59%).
   ownLo: 30,
@@ -44,6 +50,11 @@ export function hourly70Signs(o: { outcome: "yes" | "no"; strike: number | null;
     if (cushion / o.widthPct < HOURLY70_SIGNS.minCushionShare) out.push(`line close for the width (${cushion.toFixed(2)}% of ${o.widthPct.toFixed(2)}%)`);
   }
   return out;
+}
+
+/** The bet: calmCents in an hour under calmWidthPct wide, betCents otherwise (and when the width can't be read). */
+export function hourly70BetCents(widthPct: number | null, t = HOURLY70): number {
+  return widthPct !== null && widthPct > 0 && widthPct < t.calmWidthPct ? t.calmCents : t.betCents;
 }
 
 /** Bitcoin now (last complete minute) and its log move over the 5 minutes before, from Coinbase 1-minute closes. */
@@ -140,7 +151,7 @@ export async function hourly70Step(creds: KalshiCredentials, nowMs: number, okTo
   // Already bought this hour: by its orders' time (any fill price), or by a fill in its price band.
   if (boughtThisHour(orders.orders ?? [], closeSec) || (hour.fills ?? []).some(isHourly70Fill)) { boughtHours.add(closeSec); return null; }
   const net = dayNet70(day.fills ?? [], setts.settlements ?? []);
-  if (net <= -T.maxDayLossBets * T.betCents) return [`hourly70 test: today is down ${(-net / 100).toFixed(2)}; no more bets until tomorrow`];
+  if (net <= -T.dayStopCents) return [`hourly70 test: today is down ${(-net / 100).toFixed(2)}; no more bets until tomorrow`];
   const [list, btc] = await Promise.all([
     kalshi<{ markets?: { ticker: string; close_time: string; open_time: string; strike_type?: string; floor_strike?: number; yes_bid_dollars?: string; yes_ask_dollars?: string }[] }>(
       creds, "GET", `/markets?series_ticker=${T.series}&status=open&limit=1000`),
@@ -154,10 +165,11 @@ export async function hourly70Step(creds: KalshiCredentials, nowMs: number, okTo
   const widthPct = ladderWidthPct(hourMs.filter((m) => m.strike_type === "greater"));
   const signs = hourly70Signs({ outcome: p.outcome, strike, spot: btc.spot, move5: btc.move5, widthPct });
   if (signs.length) { boughtHours.add(closeSec); return [`hourly70 test: no buy (loss sign: ${signs.join("; ")}) ${p.outcome.toUpperCase()} ${p.ticker} at ${p.priceCents}c`]; }
-  const count = Math.floor((T.betCents / p.priceCents) * 100) / 100;
+  const betCents = hourly70BetCents(widthPct);
+  const count = Math.floor((betCents / p.priceCents) * 100) / 100;
   if (count < 0.01) return null;
   const order: Order = { ticker: p.ticker, outcome: p.outcome, action: "buy", count, priceCents: p.priceCents };
   const placed = await place(creds, order, "hourly70");
   if (placed.filled > 0) { boughtHours.add(closeSec); markHighBuy(order.ticker, order.outcome === "yes" ? "up" : "down", nowMs); }
-  return [`hourly70 test: BUY ${order.outcome.toUpperCase()} ${order.ticker} at ${order.priceCents}c, ${count} contracts, filled ${placed.filled}, holding to the close`];
+  return [`hourly70 test: BUY ${order.outcome.toUpperCase()} ${order.ticker} at ${order.priceCents}c, ${count} contracts (${betCents / 100} dollar, ${widthPct === null ? "width unknown" : `${widthPct.toFixed(2)}% wide`}), filled ${placed.filled}, holding to the close`];
 }
