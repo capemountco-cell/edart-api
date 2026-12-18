@@ -313,7 +313,7 @@ struct FifteenMinSection: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(trades.isEmpty ? "No 15-minute bets yet" : "\(won) of \(trades.count) won · \(Format.money(net))")
                     .font(.title3.weight(.bold)).foregroundStyle(trades.isEmpty ? Theme.text : Theme.moneyText(net)).monospacedDigit()
-                Text("Live 15-minute rules, each row named by its rule: Band55 (55–80%, 5–10 min left), Late60 (55–70%, 1–3 min left), Fav80 (81–85%, 7½–10 min left) and any paper rule the bot promoted at 3 wins. All held to the close. Earlier rows are past 15-minute tests.")
+                Text("Live 15-minute rules, each row named by its rule: Band55 (55–80%, 5–10 min left), Late60 (55–70%, 1–3 min left), Fav80 (81–85%, 7½–10 min left) and any paper rule the bot promoted at 2 wins. All held to the close. Earlier rows are past 15-minute tests.")
                     .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
             .padding(16)

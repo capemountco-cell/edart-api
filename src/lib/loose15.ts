@@ -109,7 +109,7 @@ export type TestCfg = { since: number; until: number; series: string; fromCents:
 /**
  * AUTO-PROMOTED PAPER RULES (the owner, Dec 18 1:25 PM PT: "Any that has 3 wins should automatically go live at $0.25 bets
  * until enough data is in to lift it to $1"). Each is a paper account in the app feed (monemetrics-app PAPER_RULES, same
- * band, window and momentum). Once its paper account has 3+ wins and is ahead of its $3 start, the feed's promote job
+ * band, window and momentum). Once its paper account has 2+ wins (3 until Dec 18 2:40 PM PT) and is ahead of its $3 start, the feed's promote job
  * records it (monemetrics.rule_promotions) and the Supabase timer passes it to the bot (body.promoted: id -> since ms);
  * from then the bot bets it for real: $0.25 a round, $1 once it has PROMO_LIFT_ROUNDS settled live rounds and its live total
  * is ahead (back to $0.25 whenever behind). Day stop $1 at $0.25, $2 at $1. Ends PROMO_UNTIL unless renewed.
