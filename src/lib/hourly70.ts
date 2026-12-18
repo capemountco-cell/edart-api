@@ -1,3 +1,4 @@
+import { dayBraked } from "@/lib/daybrake";
 import { btcLive } from "./btcprice";
 import { balanceCents, cryptoSpendableCents, kalshi, type KalshiCredentials } from "@/lib/kalshi";
 import { markHighBuy, place, type Order } from "@/lib/apitrade";
@@ -158,11 +159,14 @@ export async function hourly70Step(creds: KalshiCredentials, nowMs: number, okTo
   if (boughtHours.has(closeSec) || nowMs - lastTry < 20_000) return null;
   lastTry = nowMs;
   if (!okToBuy) return ["hourly70 test: buys are paused (safety stop or balance floor)"];
-  const [hour, orders, day, setts] = await Promise.all([
+  const [hour, orders, day, setts, dayY, settsY] = await Promise.all([
     kalshi<{ fills?: Fill[] }>(creds, "GET", `/portfolio/fills?min_ts=${closeSec - 3600}&limit=200`),
     kalshi<{ orders?: OrderRow[] }>(creds, "GET", `/portfolio/orders?min_ts=${closeSec - 3600}&limit=200`),
     kalshi<{ fills?: Fill[] }>(creds, "GET", `/portfolio/fills?min_ts=${sinceSec}&limit=200`),
     kalshi<{ settlements?: Settlement[] }>(creds, "GET", `/portfolio/settlements?min_ts=${sinceSec}&limit=200`),
+    // Dec 18 (the owner): yesterday too, for the day brake (src/lib/daybrake.ts).
+    kalshi<{ fills?: Fill[] }>(creds, "GET", `/portfolio/fills?min_ts=${sinceSec - 86400}&limit=200`).catch(() => ({ fills: [] as Fill[] })),
+    kalshi<{ settlements?: Settlement[] }>(creds, "GET", `/portfolio/settlements?min_ts=${sinceSec - 86400}&limit=200`).catch(() => ({ settlements: [] as Settlement[] })),
   ]);
   // Already bought this hour: by its orders' time (any fill price), or by a fill in its price band.
   if (boughtThisHour(orders.orders ?? [], closeSec) || (hour.fills ?? []).some(isHourly70Fill)) { boughtHours.add(closeSec); return null; }
@@ -183,7 +187,11 @@ export async function hourly70Step(creds: KalshiCredentials, nowMs: number, okTo
   const signs = hourly70Signs({ outcome: p.outcome, strike, spot: btc.spot, move5: btc.move5, widthPct });
   if (signs.length) { boughtHours.add(closeSec); return [`hourly70 test: no buy (loss sign: ${signs.join("; ")}) ${p.outcome.toUpperCase()} ${p.ticker} at ${p.priceCents}c`]; }
   const sized = hourly70BetCents(widthPct, cash, hourly70CushionShare({ outcome: p.outcome, strike, spot: btc.spot, widthPct }), p.priceCents);
-  const betCents = sized.cents;
+  // Dec 18 (the owner): the day brake, half size the day after Hourly70 lost money (yesterday = since yesterday's start
+  // minus today, Las Vegas time).
+  const brake = dayBraked(sized.cents, dayNet70(dayY.fills ?? [], settsY.settlements ?? []) - net);
+  const betCents = brake.cents;
+  sized.note += brake.note;
   const count = Math.floor((betCents / p.priceCents) * 100) / 100;
   if (count < 0.01) return null;
   const order: Order = { ticker: p.ticker, outcome: p.outcome, action: "buy", count, priceCents: p.priceCents };
