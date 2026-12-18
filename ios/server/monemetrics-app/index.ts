@@ -103,7 +103,7 @@ async function heldResults(trades: Trade[], series: string): Promise<Map<string,
 
 // Dec 16 (the owner: "show each hour's warning-sign count"): the bot's three warning signs (src/lib/hourly.ts warningSigns)
 // for the line it would buy right now: a weak hour, Bitcoin 0.25%+ toward the line in the last 5 minutes, a line closer than
-// 0.4x the width. 0 signs: full size; 1: at most 25% of the cash; 2+: the bot skips. null when no line is priced 90-95% yet.
+// 0.5x the width (0.4 until Dec 18). 0 signs: full size; 1: at most 10% of the cash (25% until Dec 18); 2+: the bot skips. null when no line is priced 90-95% yet.
 function strongPart(w: number, p: number): boolean {
   if (w < 0.4) return true;
   if (w < 0.55) return p < 93;
@@ -130,7 +130,7 @@ async function hourSigns(ev: Market[], w: number | null): Promise<{ signs: strin
   if (!strongPart(w, best.price)) signs.push("weak hour");
   if ((best.side === "yes" ? -move5 : move5) * 100 >= 0.25) signs.push("Bitcoin jumped toward the line");
   const cushion = ((best.side === "yes" ? spot - best.strike : best.strike - spot) / spot) * 100;
-  if (cushion / w < 0.4) signs.push("line close for the width");
+  if (cushion / w < 0.5) signs.push("line close for the width");
   return { signs, side: best.side === "yes" ? "above" : "below", strike: Math.round(best.strike), priceCents: best.price };
 }
 
@@ -181,7 +181,7 @@ function whyOf(v: string, w: number | null = null): string | null {
   // Dec 16 (the owner's Today's bets showed "Small bet after a loss" for a $25 live-test bet): the newest steps come last in
   // the bot and win: the owner's Lower tap, a warning sign's 25% cap, the jump cap, then the live test's size.
   if ((m = /owner lower tap: ([0-9.]+) -> ([0-9.]+) dollar bet/i.exec(v))) return `Lowered by your tap: ${$(m[1]!)} to $${Number(m[2]).toFixed(2)}`;
-  if ((m = /\(1 warning sign: ([^;]+); at most 25% of the cash\)/i.exec(v))) return `1 warning sign (${m[1]}): at most 25% of the cash`;
+  if ((m = /\(1 warning sign: ([^;]+); at most (\d+)% of the cash\)/i.exec(v))) return `1 warning sign (${m[1]}): at most ${m[2]}% of the cash`;
   if (/Bitcoin jumped toward the line\)/i.test(v)) return "Cut: Bitcoin jumped toward the line";
   if ((m = /live test(?: \(([^)]+)\) capped| : [0-9.]+ dollar bet \(([^)]+)\)|: [0-9.]+ dollar bet \(([^)]+)\))/i.exec(v))) {
     const kind = m[1] ?? m[2] ?? m[3] ?? "";
