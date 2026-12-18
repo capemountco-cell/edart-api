@@ -83,7 +83,10 @@ describe("Band55 live test (Dec 18)", () => {
   });
   it("$0.25 for the first hour, then $1 while ahead, $0.25 when not", () => {
     expect(band55BetCents(BAND55.since + 30 * 60e3, 500)).toBe(25);
-    expect(band55BetCents(BAND55.since + 61 * 60e3, 5)).toBe(100);
+    expect(band55BetCents(BAND55.since + 61 * 60e3, 5)).toBe(25); // ahead, but not yet up $1
+    expect(band55BetCents(BAND55.since + 61 * 60e3, 99)).toBe(25);
+    expect(band55BetCents(BAND55.since + 61 * 60e3, 100)).toBe(50); // up $1: $0.50 a round
+    expect(band55BetCents(BAND55.since + 30 * 60e3, 150)).toBe(25); // never in its first hour
     expect(band55BetCents(BAND55.since + 61 * 60e3, 0)).toBe(25);
     expect(band55BetCents(BAND55.since + 61 * 60e3, -40)).toBe(25);
   });
