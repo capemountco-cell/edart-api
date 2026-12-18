@@ -117,6 +117,18 @@ export function cashRoomCents(balanceCents: number, price: number): number {
 
 export const WARNING_SIGNS = { jumpPct: 0.25, closeRatio: 0.4, oneSignShare: 0.25 } as const;
 
+/**
+ * Dec 18 1:40 AM PT (the owner: "it doesn't matter the balance anymore it always never ignores the warning signs"): how
+ * the warning signs size a bet, at every balance (until then the under-$25 all-in ignored them). 2+ signs: null (skip the
+ * hour); 1 sign: at most WARNING_SIGNS.oneSignShare of the cash; none: unchanged. The note goes into the bot's verdict.
+ */
+export function signSizedCents(betCents: number, balanceCents: number, signs: string[]): { cents: number; note: string } | null {
+  if (signs.length >= 2) return null;
+  if (signs.length === 0) return { cents: betCents, note: " (no warning signs)" };
+  const cap = Math.max(1, Math.floor(balanceCents * WARNING_SIGNS.oneSignShare));
+  return { cents: Math.min(betCents, cap), note: ` (1 warning sign: ${signs[0]}; at most ${Math.round(WARNING_SIGNS.oneSignShare * 100)}% of the cash)` };
+}
+
 export function warningSigns(o: { weak: boolean; side: "yes" | "no"; move5: number | null; spot: number | null; strike: number | undefined; widthPct: number | null }): string[] {
   const out: string[] = [];
   if (o.weak) out.push("weak hour");
@@ -136,8 +148,8 @@ export function warningSigns(o: { weak: boolean; side: "yes" | "no"; move5: numb
  */
 /**
  * Dec 17 11:00 AM PT (since Dec 18 1 AM PT capped at half the cash by HALF_CASH_CAP) (the owner, at $3.29 after the 6:45 AM loss: "Yes only because it's $3 - any balance under $25 should
- * bet this way"): under $25 of cash the money-maker bets the whole balance every hour it buys, with no size caps and no
- * warning-sign skip (the signs are still logged). The owner's Lower tap and the fee room still apply; at $25 and over the
+ * bet this way"): under $25 of cash the money-maker bets the whole balance every hour it buys, with no size caps. Since
+ * Dec 18 1:40 AM PT the warning signs apply here too (signSizedCents): 1 sign caps it at 25% of the cash, 2+ skip. The owner's Lower tap and the fee room still apply; at $25 and over the
  * usual sizes, caps and skips come back.
  */
 export const ALL_IN = { underCents: 2500 } as const;
@@ -1167,16 +1179,15 @@ export async function hourlyFavStep(
   const allIn = allInCents(ctx.balanceCents, one !== null);
   if (allIn !== null) {
     betCents = allIn;
-    momentum += ` (under $25: whole balance${signs.length ? `; ${signs.length} warning sign${signs.length > 1 ? "s" : ""} ignored: ${signs.join(", ")}` : ", no warning signs"})`;
+    momentum += " (under $25: whole balance)";
   }
-  if (allIn === null && signs.length >= 2) return { verdict: `hourly favourite: no buy (${signs.length} warning signs: ${signs.join(", ")}) ${pick.side.toUpperCase()} ${pick.m.ticker} at ${price}%, paper ${Math.round(betCents) / 100} dollar` };
+  // Dec 18 1:40 AM PT (the owner: "it doesn't matter the balance anymore it always never ignores the warning signs"): the
+  // signs size the bet at every balance, the all-in included (signSizedCents).
+  const sized = signSizedCents(betCents, ctx.balanceCents, signs);
+  if (sized === null) return { verdict: `hourly favourite: no buy (${signs.length} warning signs: ${signs.join(", ")}) ${pick.side.toUpperCase()} ${pick.m.ticker} at ${price}%, paper ${Math.round(betCents) / 100} dollar` };
   // Dec 16: logged either way, so the app can count bets by sign count (its "bets since the last loss" bars).
-  if (allIn === null && signs.length === 0) momentum += " (no warning signs)";
-  if (allIn === null && signs.length === 1) {
-    const cap = Math.max(1, Math.floor(ctx.balanceCents * WARNING_SIGNS.oneSignShare));
-    if (betCents > cap) betCents = cap;
-    momentum += ` (1 warning sign: ${signs[0]}; at most 25% of the cash)`;
-  }
+  betCents = sized.cents;
+  momentum += sized.note;
   const acct = one === null && allIn === null ? smallAccountCapCents(betCents, ctx.balanceCents, widthPct) : null;
   if (acct) {
     betCents = acct.cents;
