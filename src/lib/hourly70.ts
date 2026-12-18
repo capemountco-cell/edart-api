@@ -1,5 +1,6 @@
 import { kalshi, type KalshiCredentials } from "@/lib/kalshi";
 import { markHighBuy, place, type Order } from "@/lib/apitrade";
+import { ladderWidthPct } from "@/lib/hourly";
 
 /**
  * HOURLY70 LIVE TEST (the owner, Dec 17 12:30 PM PT: "Let's focus on this tied to real money with the min being $0.25").
@@ -23,6 +24,40 @@ export const HOURLY70 = {
   ownLo: 30,
   ownHi: 80,
 } as const;
+
+/**
+ * Dec 18 2 AM PT (the owner: "Forecast when that would occur and reduce the net"): Hourly70's loss signs, from a replay of
+ * 549 :30 bets over Nov 18 - Dec 18 (Kalshi 1-minute prices, Coinbase Bitcoin). Bets with either sign won 55-68% at a
+ * ~70% price (-5 to -22c per $1); the rest won 75-76% (+6c per $1), in the first 20 days and in the last 10 alike, and at
+ * :25 and :35 too. With a sign the test skips the hour.
+ * - against: Bitcoin moved againstPct% or more away from our side over the last 5 complete minutes.
+ * - close: Bitcoin is less than minCushionShare of the hour's width (90%-to-10% ladder) from the line, or past it.
+ */
+export const HOURLY70_SIGNS = { againstPct: 0.15, minCushionShare: 0.1 } as const;
+
+export function hourly70Signs(o: { outcome: "yes" | "no"; strike: number | null; spot: number | null; move5: number | null; widthPct: number | null }): string[] {
+  const out: string[] = [];
+  const sg = o.outcome === "yes" ? 1 : -1;
+  if (o.move5 !== null && Number.isFinite(o.move5) && sg * o.move5 * 100 <= -HOURLY70_SIGNS.againstPct) out.push(`Bitcoin moved ${Math.abs(o.move5 * 100).toFixed(2)}% against the side in 5 min`);
+  if (o.strike !== null && o.spot && o.widthPct && o.widthPct > 0) {
+    const cushion = (sg * (o.spot - o.strike) / o.spot) * 100;
+    if (cushion / o.widthPct < HOURLY70_SIGNS.minCushionShare) out.push(`line close for the width (${cushion.toFixed(2)}% of ${o.widthPct.toFixed(2)}%)`);
+  }
+  return out;
+}
+
+/** Bitcoin now (last complete minute) and its log move over the 5 minutes before, from Coinbase 1-minute closes. */
+async function btcNow(): Promise<{ spot: number | null; move5: number | null }> {
+  try {
+    const r = await fetch("https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=60", { headers: { "User-Agent": "edart-api" } });
+    const rows = r.ok ? ((await r.json()) as number[][]) : [];
+    if (!Array.isArray(rows) || rows.length < 7) return { spot: null, move5: null };
+    const now = rows[1]![4]!, before = rows[6]![4]!;
+    return { spot: now > 0 ? now : null, move5: now > 0 && before > 0 ? Math.log(now / before) : null };
+  } catch {
+    return { spot: null, move5: null };
+  }
+}
 
 type Quote = { ticker: string; yb: number | null; ya: number | null };
 
@@ -106,13 +141,19 @@ export async function hourly70Step(creds: KalshiCredentials, nowMs: number, okTo
   if (boughtThisHour(orders.orders ?? [], closeSec) || (hour.fills ?? []).some(isHourly70Fill)) { boughtHours.add(closeSec); return null; }
   const net = dayNet70(day.fills ?? [], setts.settlements ?? []);
   if (net <= -T.maxDayLossBets * T.betCents) return [`hourly70 test: today is down ${(-net / 100).toFixed(2)}; no more bets until tomorrow`];
-  const list = await kalshi<{ markets?: { ticker: string; close_time: string; yes_bid_dollars?: string; yes_ask_dollars?: string }[] }>(
-    creds, "GET", `/markets?series_ticker=${T.series}&status=open&limit=1000`);
-  const quotes = (list.markets ?? [])
-    .filter((m) => Date.parse(m.close_time) / 1000 === closeSec)
-    .map((m) => ({ ticker: m.ticker, yb: cents(m.yes_bid_dollars), ya: cents(m.yes_ask_dollars) }));
+  const [list, btc] = await Promise.all([
+    kalshi<{ markets?: { ticker: string; close_time: string; open_time: string; strike_type?: string; floor_strike?: number; yes_bid_dollars?: string; yes_ask_dollars?: string }[] }>(
+      creds, "GET", `/markets?series_ticker=${T.series}&status=open&limit=1000`),
+    btcNow(),
+  ]);
+  const hourMs = (list.markets ?? []).filter((m) => Date.parse(m.close_time) / 1000 === closeSec);
+  const quotes = hourMs.map((m) => ({ ticker: m.ticker, yb: cents(m.yes_bid_dollars), ya: cents(m.yes_ask_dollars) }));
   const p = pick70(quotes);
   if (!p) return ["hourly70 test: no line priced 65-74% right now"];
+  const strike = hourMs.find((m) => m.ticker === p.ticker)?.floor_strike ?? null;
+  const widthPct = ladderWidthPct(hourMs.filter((m) => m.strike_type === "greater"));
+  const signs = hourly70Signs({ outcome: p.outcome, strike, spot: btc.spot, move5: btc.move5, widthPct });
+  if (signs.length) { boughtHours.add(closeSec); return [`hourly70 test: no buy (loss sign: ${signs.join("; ")}) ${p.outcome.toUpperCase()} ${p.ticker} at ${p.priceCents}c`]; }
   const count = Math.floor((T.betCents / p.priceCents) * 100) / 100;
   if (count < 0.01) return null;
   const order: Order = { ticker: p.ticker, outcome: p.outcome, action: "buy", count, priceCents: p.priceCents };
