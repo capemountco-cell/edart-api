@@ -636,6 +636,17 @@ const PAPER_RULES = [
   { id: "late60", name: "Late60 15-min", what: "55–70%, 1–3 min left, Bitcoin moving its way", since: "2026-12-18T19:30:00Z", lo: 55, hi: 70, smin: 60, smax: 179, mom: 60 },
   { id: "fav80", name: "Fav80 15-min", what: "80–85%, 7½–10 min left, Bitcoin moving its way", since: "2026-12-18T19:30:00Z", lo: 80, hi: 85, smin: 450, smax: 599, mom: 120 },
   { id: "early50", name: "Early50 15-min", what: "50–60%, 10–14 min left, Bitcoin moving its way", since: "2026-12-18T19:30:00Z", lo: 50, hi: 60, smin: 600, smax: 869, mom: 120 },
+  // Dec 18 12:35 PM PT (the owner: "shouldn't we be paper trading other coins too - see if we can get an edge there"): the
+  // same 819-rule backtest on 7 other coins' 15-minute rounds (Nov 28 - Dec 18, ~1,800-1,900 rounds each). Per coin, the
+  // rule with the best worse-half (80+ bets in each half), or Bitcoin's own Late60/Early50 where it held up on that coin.
+  // Backtest profit per $1 after fees, first half / second half, in each `what`'s comment. Paper only, from 1 PM PT.
+  { id: "eth_early50", name: "ETH Early50", what: "ETH 50–60%, 10–14 min left, ETH moving its way", since: "2026-12-18T21:00:00Z", series: "KXETH15M", lo: 50, hi: 60, smin: 600, smax: 869, mom: 120 }, // +5.6c / +5.6c, 864 bets
+  { id: "eth_mid65", name: "ETH Mid65", what: "ETH 65–70%, 5–7½ min left, ETH moving its way", since: "2026-12-18T21:00:00Z", series: "KXETH15M", lo: 65, hi: 70, smin: 300, smax: 449, mom: 60 }, // +7.6c / +7.8c, 384
+  { id: "hype_mid50", name: "HYPE Mid50", what: "HYPE 50–60%, 5–7½ min left, HYPE moving its way", since: "2026-12-18T21:00:00Z", series: "KXHYPE15M", lo: 50, hi: 60, smin: 300, smax: 449, mom: 60 }, // +5.3c / +13.9c, 395
+  { id: "bnb_late65", name: "BNB Late65", what: "BNB 65–70%, 2–5 min left, BNB moving its way", since: "2026-12-18T21:00:00Z", series: "KXBNB15M", lo: 65, hi: 70, smin: 120, smax: 299, mom: 120 }, // +6.1c / +6.1c, 261
+  { id: "doge_late60", name: "DOGE Late60", what: "DOGE 55–70%, 1–3 min left, DOGE moving its way", since: "2026-12-18T21:00:00Z", series: "KXDOGE15M", lo: 55, hi: 70, smin: 60, smax: 179, mom: 60 }, // +4.4c / +6.8c, 274
+  { id: "xrp_late60", name: "XRP Late60", what: "XRP 55–70%, 1–3 min left, XRP moving its way", since: "2026-12-18T21:00:00Z", series: "KXXRP15M", lo: 55, hi: 70, smin: 60, smax: 179, mom: 60 }, // +4.2c / +6.4c, 268
+  { id: "sol_early50", name: "SOL Early50", what: "SOL 50–55%, 10–14 min left, SOL moving its way", since: "2026-12-18T21:00:00Z", series: "KXSOL15M", lo: 50, hi: 55, smin: 600, smax: 869, mom: 120 }, // +5.5c / +3.6c, 588
 ] as const;
 const ruleSince = (id: string) => PAPER_RULES.find((r) => r.id === id)!.since;
 const PAPER_START_CENTS = 300;
@@ -712,16 +723,25 @@ function paperProfit(stakeCents: number, priceCents: number, won: boolean): numb
 async function paperRules(): Promise<PaperRule[] | null> {
   if (!SB_URL || !SB_KEY) return null;
   const since15 = "2026-12-17T16:00:00Z";
-  const momRules = PAPER_RULES.filter((r) => "mom" in r) as unknown as { id: string; since: string; lo: number; hi: number; smin: number; smax: number; mom: number }[];
-  const [picks, saved, k15, b55, momPicks] = await Promise.all([
+  const momRules = PAPER_RULES.filter((r) => "mom" in r) as unknown as { id: string; since: string; series?: string; lo: number; hi: number; smin: number; smax: number; mom: number }[];
+  // Other coins' rounds (and results) for the coin rules, read from each one's start.
+  const coinSeries = [...new Set(momRules.filter((r) => r.series && r.series !== "KXBTC15M").map((r) => r.series!))];
+  const coinMarkets = Promise.all(coinSeries.map((cs) => {
+    const from = Math.min(...momRules.filter((r) => r.series === cs).map((r) => Date.parse(r.since)));
+    return json<{ markets?: { ticker: string; close_time: string; result?: string }[] }>(`${KALSHI}/markets?series_ticker=${cs}&min_close_ts=${Math.floor(from / 1000)}&limit=1000`).catch(() => null);
+  }));
+  const [picks, saved, k15, b55, momPicks, coinK] = await Promise.all([
     rpc<{ ticker: string; loose_ts: string | null; loose_up_ask: number | null; loose_down_ask: number | null; fav_ts: string | null; fav_up_ask: number | null; fav_down_ask: number | null; strict_ts: string | null; strict_side: string | null; strict_price: number | null }[]>("paper15_picks", { p_since: since15 }).catch(() => []),
     fetch(`${SB_URL}/rest/v1/paper_bets?select=rule,ticker,side,price_cents,placed_at,close_time&order=close_time.asc&limit=2000`, { headers: sbHeaders(), signal: AbortSignal.timeout(10000) })
       .then((r) => r.ok ? r.json() : []).catch(() => []) as Promise<{ rule: string; ticker: string; side: "yes" | "no"; price_cents: number; placed_at: string; close_time: string }[]>,
     json<{ markets?: { ticker: string; close_time: string; result?: string }[] }>(`${KALSHI}/markets?series_ticker=KXBTC15M&min_close_ts=${Math.floor(Date.parse(since15) / 1000)}&limit=1000`),
     rpc<{ ticker: string; ts: string; up_ask: number | null; down_ask: number | null }[]>("paper15_band55", { p_since: ruleSince("band55") }).catch(() => []),
-    Promise.all(momRules.map((r) => rpc<{ ticker: string; ts: string; side: string; price: number }[]>("paper15_rule", { p_since: r.since, p_lo: r.lo, p_hi: r.hi, p_smin: r.smin, p_smax: r.smax, p_mom_s: r.mom }).catch(() => []))),
+    Promise.all(momRules.map((r) => (r.series && r.series !== "KXBTC15M"
+      ? rpc<{ ticker: string; ts: string; side: string; price: number }[]>("paper15_rule_s", { p_series: r.series, p_since: r.since, p_lo: r.lo, p_hi: r.hi, p_smin: r.smin, p_smax: r.smax, p_mom_s: r.mom })
+      : rpc<{ ticker: string; ts: string; side: string; price: number }[]>("paper15_rule", { p_since: r.since, p_lo: r.lo, p_hi: r.hi, p_smin: r.smin, p_smax: r.smax, p_mom_s: r.mom })).catch(() => []))),
+    coinMarkets,
   ]);
-  const m15 = new Map((k15?.markets ?? []).map((m) => [m.ticker, m]));
+  const m15 = new Map([...(k15?.markets ?? []), ...coinK.flatMap((k) => k?.markets ?? [])].map((m) => [m.ticker, m]));
   // Hourly70: fill any missed :30 in the last 3 hours, then settle each saved pick on Kalshi's result.
   const have = new Set(saved.filter((s) => s.rule === "hourly70").map((s) => Date.parse(s.close_time)));
   const missing: Date[] = [];
