@@ -10,7 +10,139 @@ enum Analytics {
         return c
     }
 
-    static func isMoneyMaker(_ t: Trade, series: String) -> Bool { t.ticker.hasPrefix(series + "-") }
+    /// Dec 18: the Hourly70 test buys the same series at 30-80% (src/lib/hourly70.ts ownLo/ownHi), so its bets are left out:
+    /// the money-maker buys at 85%+.
+    static func isMoneyMaker(_ t: Trade, series: String) -> Bool { t.ticker.hasPrefix(series + "-") && t.boughtAtCents > 80 }
+
+    // MARK: Bet grades (Dec 18)
+
+    /// Dec 18 (the owner: "Aren't we going to modify hour types now that we have new names"): since Dec 18 the warning signs
+    /// size the money-maker's bet (src/lib/hourly.ts signSizedCents), so bets are graded by them: Clean (0 signs, full size,
+    /// at most half the cash), Caution (1 sign, at most 10% of the cash), Skip (2+ signs, no bet).
+    enum Grade: String, CaseIterable, Identifiable {
+        case clean, caution, skip
+        var id: String { rawValue }
+        init(signs n: Int) { self = n <= 0 ? .clean : n == 1 ? .caution : .skip }
+        var name: String {
+            switch self {
+            case .clean: return "Clean"
+            case .caution: return "Caution"
+            case .skip: return "Skip"
+            }
+        }
+        var signsText: String {
+            switch self {
+            case .clean: return "No warning signs"
+            case .caution: return "1 warning sign"
+            case .skip: return "2+ warning signs"
+            }
+        }
+        var sizeText: String {
+            switch self {
+            case .clean: return "up to half the cash"
+            case .caution: return "at most 10% of the cash"
+            case .skip: return "no bet"
+            }
+        }
+    }
+
+    struct GradeDay: Equatable, Identifiable {
+        var grade: Grade
+        var bets = 0
+        var wins = 0
+        var profitCents: Double = 0
+        var id: String { grade.rawValue }
+    }
+
+    /// Money-maker bets closed since `start`, by the warning signs the bot logged at the buy (bets with no logged count are left out).
+    static func grades(_ trades: [Trade], series: String, since start: Date) -> [GradeDay] {
+        var out = Dictionary(uniqueKeysWithValues: Grade.allCases.map { ($0, GradeDay(grade: $0)) })
+        for t in trades where isMoneyMaker(t, series: series) && t.closedAt >= start {
+            guard let n = t.signs else { continue }
+            let g = Grade(signs: n)
+            out[g]!.bets += 1
+            if t.won { out[g]!.wins += 1 }
+            out[g]!.profitCents += t.profitCents
+        }
+        return Grade.allCases.map { out[$0]! }
+    }
+
+    // MARK: Money makers (Dec 18)
+
+    /// Dec 18 (the owner: "We have some real potential money makers now hope this is reflected in the app now"): the live
+    /// rules. Hourly70 buys the hourly line priced 55-80% at :30 (src/lib/hourly70.ts); Band55 buys a 15-minute round's side
+    /// priced 55-80% with 5-10 min left (src/lib/loose15.ts BAND55), live from Dec 18 6:20 AM PT at $0.25 a round.
+    static func isHourly70(_ t: Trade, series: String) -> Bool {
+        t.ticker.hasPrefix(series + "-") && t.boughtAtCents >= 55 && t.boughtAtCents <= 80
+    }
+    static let band55Since = Date(timeIntervalSince1970: 1_797_603_600) // 2026-12-18T14:20:00Z
+    /// Rounds the live Band55 test needs before its raise check (the owner's daily check: 60+ rounds, 5+ points over break-even).
+    static let band55CheckRounds = 60
+    static func isBand55(_ t: Trade) -> Bool { t.isFifteenMin && t.openedAt >= band55Since }
+
+    enum LiveRule: String, CaseIterable, Identifiable {
+        case moneyMaker, hourly70, band55
+        var id: String { rawValue }
+        var name: String {
+            switch self {
+            case .moneyMaker: return "Money-maker"
+            case .hourly70: return "Hourly70"
+            case .band55: return "Band55"
+            }
+        }
+        var isTest: Bool { self != .moneyMaker }
+        var whenText: String {
+            switch self {
+            case .moneyMaker: return ":45 · line priced 90–95%"
+            case .hourly70: return ":30 · line nearest 70%"
+            case .band55: return "15 min · side priced 55–80%, 5–10 min left"
+            }
+        }
+        var sizeText: String {
+            switch self {
+            case .moneyMaker: return "Clean up to half the cash · Caution at most 10% · Skip no bet"
+            case .hourly70: return "Calm hours 50% (far) or 10% (close) of the cash · other hours $0.25"
+            case .band55: return "$0.25 a round"
+            }
+        }
+    }
+
+    struct LiveRuleDay: Equatable, Identifiable {
+        var rule: LiveRule
+        var bets = 0
+        var wins = 0
+        var profitCents: Double = 0
+        /// Band55 only: every live round since the test started, with the win rate its prices needed after Kalshi's fee.
+        var allRounds = 0
+        var allWins = 0
+        var breakEvenPct: Double? = nil
+        var id: String { rule.rawValue }
+    }
+
+    /// Today's live record for each rule (closed since midnight), plus Band55's whole-test progress toward its raise check.
+    static func liveRules(_ trades: [Trade], series: String, since start: Date) -> [LiveRuleDay] {
+        var out = LiveRule.allCases.map { LiveRuleDay(rule: $0) }
+        func add(_ i: Int, _ t: Trade) {
+            guard t.closedAt >= start else { return }
+            out[i].bets += 1
+            if t.won { out[i].wins += 1 }
+            out[i].profitCents += t.profitCents
+        }
+        var be: [Double] = []
+        for t in trades {
+            if isMoneyMaker(t, series: series) { add(0, t) }
+            else if isHourly70(t, series: series) { add(1, t) }
+            else if isBand55(t) {
+                add(2, t)
+                out[2].allRounds += 1
+                if t.won { out[2].allWins += 1 }
+                let p = t.boughtAtCents / 100
+                be.append((p + 0.07 * p * (1 - p)) * 100)
+            }
+        }
+        if !be.isEmpty { out[2].breakEvenPct = be.reduce(0, +) / Double(be.count) }
+        return out
+    }
 
     // MARK: Totals
 

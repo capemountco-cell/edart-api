@@ -295,7 +295,7 @@ struct Hour: Codable, Equatable {
     var warn: HourWarn? = nil
 }
 
-/// Dec 16 (the owner: "show each hour's warning-sign count"): 0 signs full size, 1 at most 25% of the cash, 2+ the bot skips.
+/// Dec 16 (the owner: "show each hour's warning-sign count"): 0 signs full size, 1 at most 10% of the cash (25% until Dec 18), 2+ the bot skips.
 struct HourWarn: Codable, Equatable, Hashable {
     var signs: [String]
     var side: String

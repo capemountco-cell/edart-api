@@ -147,6 +147,16 @@ final class AppModel {
 }
 
 extension AppModel {
+    var liveRulesToday: [Analytics.LiveRuleDay] {
+        guard let f = feed else { return [] }
+        return Analytics.liveRules(f.trades, series: f.rules.series, since: Analytics.startOfDay(now))
+    }
+    var gradesToday: [Analytics.GradeDay] {
+        guard let f = feed else { return [] }
+        return Analytics.grades(f.trades, series: f.rules.series, since: Analytics.startOfDay(now))
+    }
+    /// The next bet's grade from the bot's warning signs for the line it would buy now (nil before a line is priced 90-95%).
+    var gradeNow: Analytics.Grade? { feed?.hour?.warn.map { Analytics.Grade(signs: $0.signs.count) } }
     var kindsToday: [Analytics.KindDay] {
         guard let f = feed else { return [] }
         return Analytics.kindsToday(f.trades, rules: f.rules, now: now)

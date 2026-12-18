@@ -313,7 +313,7 @@ struct FifteenMinSection: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(trades.isEmpty ? "No 15-minute bets yet" : "\(won) of \(trades.count) won · \(Format.money(net))")
                     .font(.title3.weight(.bold)).foregroundStyle(trades.isEmpty ? Theme.text : Theme.moneyText(net)).monospacedDigit()
-                Text("Live test on Bitcoin's 15-minute markets: $0.25 a bet, held to the close, until about 20 bets.")
+                Text("Band55 live test (since Dec 18): buys the side priced 55–80% with 5–10 min left, $0.25 a round, held to the close. Earlier rows are past 15-minute tests.")
                     .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
             .padding(16)

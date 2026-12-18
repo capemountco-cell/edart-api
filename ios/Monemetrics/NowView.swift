@@ -42,7 +42,12 @@ struct NowView: View {
                     // Dec 15 (the owner: "Below this hour add today's bets"): the day's bets right under the hour card.
                     TodayBetsSection(rows: betRows, summary: daySummary, tab: $tab)
                     SectionBand()
-                    HourTypesSection(tab: $tab)
+                    // Dec 18 (the owner: "We have some real potential money makers now"): the three live rules, today.
+                    MoneyMakersSection(tab: $tab)
+                    SectionBand()
+                    // Dec 18 (the owner: "modify hour types now that we have new names"): the warning signs size the bet now,
+                    // so bets are graded Clean / Caution / Skip; the hour types stay on the Hours tab.
+                    BetGradesSection(tab: $tab)
                     SectionBand()
                     WhenStrip()
                 }
@@ -683,6 +688,160 @@ struct HourTypesSection: View {
     }
 }
 
+/// Dec 18: the money-maker's three bet grades, today only: what each grade bets, today's win % and profit, and which grade
+/// the next bet is (from the bot's warning signs for the line it would buy now).
+struct MoneyMakersSection: View {
+    @Binding var tab: AppTab
+    @Environment(AppModel.self) private var model
+
+    static func color(_ r: Analytics.LiveRule) -> Color {
+        switch r {
+        case .moneyMaker: return Theme.upText
+        case .hourly70: return Theme.waitText
+        case .band55: return Color(red: 0.424, green: 0.706, blue: 1.0)
+        }
+    }
+
+    var body: some View {
+        let days = model.liveRulesToday
+        let total = days.reduce(0) { $0 + $1.profitCents }
+        VStack(alignment: .leading, spacing: 0) {
+            SectionTitle(text: "Money makers · live").padding(.bottom, 8)
+            if days.contains(where: { $0.bets > 0 }) {
+                Text("Today, all live rules: \(Format.money(total))").font(.subheadline.weight(.semibold)).monospacedDigit()
+                    .foregroundStyle(Theme.moneyText(total)).padding(.bottom, 6)
+            }
+            ForEach(days) { d in row(d) }
+            Text("Real money. Tests stay small until their raise check passes; you decide every raise.")
+                .font(.caption).foregroundStyle(Theme.muted).padding(.top, 8)
+        }
+        .padding(.horizontal, 20).padding(.top, 22).padding(.bottom, 16)
+    }
+
+    private func row(_ d: Analytics.LiveRuleDay) -> some View {
+        Button { tab = .bets } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .center, spacing: 12) {
+                    Circle().fill(Self.color(d.rule)).frame(width: 12, height: 12).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 8) {
+                            Text(d.rule.name).font(.headline).foregroundStyle(Theme.text)
+                            Text(d.rule.isTest ? "LIVE TEST" : "MAIN").font(.caption2.weight(.heavy)).tracking(0.6)
+                                .foregroundStyle(d.rule.isTest ? Theme.waitText : .black)
+                                .padding(.horizontal, 7).padding(.vertical, 3)
+                                .background(d.rule.isTest ? Theme.waitText.opacity(0.18) : Theme.upText, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        }
+                        Text(d.rule.whenText).font(.footnote).foregroundStyle(Theme.muted)
+                    }
+                    Spacer(minLength: 8)
+                    VStack(alignment: .trailing, spacing: 3) {
+                        if d.bets == 0 {
+                            Text("–").font(.headline).foregroundStyle(Theme.muted)
+                            Text("No bets today").font(.footnote).foregroundStyle(Theme.muted)
+                        } else {
+                            Text(Format.money(d.profitCents)).font(.headline).monospacedDigit().foregroundStyle(Theme.moneyText(d.profitCents))
+                            Text("\(d.wins) of \(d.bets) won").font(.footnote).monospacedDigit().foregroundStyle(Theme.muted)
+                        }
+                    }
+                }
+                Text(sizeLine(d)).font(.footnote).foregroundStyle(Theme.light).padding(.leading, 24)
+                    .fixedSize(horizontal: false, vertical: true)
+                if d.rule == .band55 {
+                    let n = Analytics.band55CheckRounds
+                    VStack(alignment: .leading, spacing: 5) {
+                        ProgressView(value: Double(min(d.allRounds, n)), total: Double(n)).tint(Self.color(.band55))
+                        Text(d.allRounds >= n ? "\(d.allRounds) rounds · raise check runs tonight at 7:13 PM"
+                             : "\(d.allRounds) of \(n) rounds to the raise check · need 5 points over break-even")
+                            .font(.caption).foregroundStyle(Theme.muted)
+                    }
+                    .padding(.leading, 24)
+                }
+            }
+            .padding(.vertical, 14)
+            .overlay(alignment: .top) { Rectangle().fill(Theme.surface2).frame(height: 1) }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func sizeLine(_ d: Analytics.LiveRuleDay) -> String {
+        guard d.rule == .band55, d.allRounds > 0, let be = d.breakEvenPct else { return d.rule.sizeText }
+        let won = Int((Double(d.allWins) / Double(d.allRounds) * 100).rounded())
+        return "\(d.rule.sizeText) · won \(won)% since it went live vs \(Int(be.rounded()))% break-even"
+    }
+}
+
+struct BetGradesSection: View {
+    @Binding var tab: AppTab
+    @Environment(AppModel.self) private var model
+
+    static func color(_ g: Analytics.Grade) -> Color {
+        switch g {
+        case .clean: return Theme.upText
+        case .caution: return Theme.waitText
+        case .skip: return Theme.downText
+        }
+    }
+
+    var body: some View {
+        let today = model.gradesToday
+        let next = model.gradeNow
+        VStack(alignment: .leading, spacing: 6) {
+            SectionTitle(text: "Bet grades").padding(.bottom, 8)
+            ForEach(Analytics.Grade.allCases) { g in
+                row(g, day: today.first { $0.grade == g }, next: g == next)
+            }
+            Text("Graded by the bot's warning signs at the buy: weak hour, Bitcoin jumping toward the line, line close for the hour's swings.")
+                .font(.caption).foregroundStyle(Theme.muted).padding(.top, 4)
+        }
+        .padding(.horizontal, 20).padding(.top, 22).padding(.bottom, 16)
+    }
+
+    private func row(_ g: Analytics.Grade, day d: Analytics.GradeDay?, next: Bool) -> some View {
+        let bets = d?.bets ?? 0, wins = d?.wins ?? 0
+        let pct = bets > 0 ? Int((Double(wins) / Double(bets) * 100).rounded()) : 0
+        let profit = d?.profitCents ?? 0
+        return Button { tab = .bets } label: {
+            HStack(alignment: .center, spacing: 12) {
+                Circle().fill(Self.color(g)).frame(width: 12, height: 12).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 8) {
+                        Text(g.name).font(.headline).foregroundStyle(Theme.text)
+                        if next {
+                            Text("NEXT BET").font(.caption2.weight(.heavy)).tracking(0.6).foregroundStyle(.black)
+                                .padding(.horizontal, 7).padding(.vertical, 3)
+                                .background(Theme.nowRing, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        }
+                    }
+                    Text("\(g.signsText) · \(g.sizeText)").font(.footnote).foregroundStyle(Theme.muted)
+                }
+                Spacer(minLength: 8)
+                VStack(alignment: .trailing, spacing: 3) {
+                    if g == .skip {
+                        Text("No bet").font(.headline).foregroundStyle(Theme.muted)
+                        Text("hour skipped").font(.footnote).foregroundStyle(Theme.muted)
+                    } else if bets == 0 {
+                        Text("–").font(.headline).foregroundStyle(Theme.muted)
+                        Text("No bets yet").font(.footnote).foregroundStyle(Theme.muted)
+                    } else {
+                        Text("\(pct)% won").font(.headline).monospacedDigit().foregroundStyle(Theme.text)
+                        Text("\(wins) of \(bets) · \(Format.money(profit))").font(.footnote.weight(.semibold)).monospacedDigit()
+                            .foregroundStyle(Theme.moneyText(profit))
+                    }
+                }
+            }
+            .padding(.horizontal, 12).padding(.vertical, 14)
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(next ? Theme.nowRing : .clear, lineWidth: 1.5))
+            .padding(.horizontal, -12)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(next ? "Next bet's grade" : "")
+    }
+}
+
 /// Dec 16 (the owner: "tied to our new confidence scoring, warning signs and so on as that's much more valuable info"): the
 /// next bet's risk from the bot's warning signs (src/lib/hourly.ts warningSigns): the level, which signs are on, what that
 /// does to the bet, and how bets with 0, 1 and 2+ signs have done.
@@ -779,8 +938,8 @@ struct RiskCard: View {
     static func sizeLine(_ n: Int, lowered: Bool) -> String {
         let base: String
         switch n {
-        case 0: base = "Full size. The bot rechecks at the buy."
-        case 1: base = "The bot bets at most 25% of the cash. It rechecks at the buy."
+        case 0: base = "Full size, up to half the cash. The bot rechecks at the buy."
+        case 1: base = "The bot bets at most 10% of the cash. It rechecks at the buy."
         default: base = "The bot skips this hour unless the signs clear by the buy."
         }
         return lowered ? base + " You lowered it to a quarter." : base

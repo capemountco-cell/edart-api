@@ -51,7 +51,7 @@ struct BetSnapshot: Codable, Hashable {
     /// Dec 10 (the owner: "$250, then $300?"): when a Choppy hour sits within 0.1 points of a size step, the two sizes it can
     /// land on at :45, low to high ("$250–$300"). nil when the size is not near a step or a cap (comeback, big move) set it.
     var rangeText: String? = nil
-    /// Dec 16: the warning signs for this hour's likely line (nil until a line is priced 90-95%), and the 1-sign cap (25% of the cash).
+    /// Dec 16: the warning signs for this hour's likely line (nil until a line is priced 90-95%), and the 1-sign cap (10% of the cash since Dec 18).
     var signs: [String]? = nil
     var signCapCents: Double? = nil
     /// Dec 17 (the owner, a 12:54 AM card showing "Wild $25–$37" while Kalshi listed no Bitcoin hour): true when Kalshi
@@ -108,7 +108,7 @@ struct BetSnapshot: Codable, Hashable {
            next.cents == sz.full || next.cents == sz.part {
             snap.rangeText = "\(Format.stake(sz.part))–\(Format.stake(sz.full))"
         } else if k == .band, let w = width { snap.rangeText = Self.bandRange(widthPct: w, cents: next.cents, rules: f.rules) }
-        if let w = f.hour?.warn { snap.signs = w.signs; snap.signCapCents = max(1, (f.balanceCents * 0.25).rounded(.down)) }
+        if let w = f.hour?.warn { snap.signs = w.signs; snap.signCapCents = max(1, (f.balanceCents * 0.10).rounded(.down)) }
         if Self.noMarket(hourListed: f.hour != nil, betTime: bet, now: now) {
             snap.noMarket = true; snap.kind = "No market"; snap.betCents = nil; snap.rangeText = nil; snap.signs = nil
         }
@@ -188,7 +188,7 @@ struct BetSnapshot: Codable, Hashable {
 
     /// The forecast size: both sizes while :45 can still land on either, else the one size.
     var betText: String {
-        // Dec 16: the warning signs settle the size once the line is known: 2+ skip, 1 at most 25% of the cash.
+        // Dec 16: the warning signs settle the size once the line is known: 2+ skip, 1 at most 10% of the cash (25% until Dec 18).
         if let n = signs?.count, n >= 2 { return "Skip" }
         if lowerTapped, let c = plannedCents { return Format.stake(Self.lowered(c)) }
         if signs?.count == 1, let cap = signCapCents { return Format.stake(min(effectiveCents ?? cap, cap)) }
@@ -266,13 +266,13 @@ enum BetPhase {
 }
 
 extension BetSnapshot {
-    /// "No warning signs · full size", "1 warning sign: weak hour · at most 25% of the cash", "2 warning signs: ... · the bot skips".
+    /// "Clean · no warning signs · up to half the cash", "Caution · 1 warning sign: weak hour · at most 10% of the cash", "2 warning signs: ... · the bot skips".
     var signsText: String? {
         guard let s = signs else { return nil }
         switch s.count {
-        case 0: return "No warning signs · full size"
-        case 1: return "1 warning sign: \(s[0]) · at most 25% of the cash"
-        default: return "\(s.count) warning signs: \(s.joined(separator: ", ")) · the bot skips this hour"
+        case 0: return "Clean · no warning signs · up to half the cash"
+        case 1: return "Caution · 1 warning sign: \(s[0]) · at most 10% of the cash"
+        default: return "Skip · \(s.count) warning signs: \(s.joined(separator: ", ")) · no bet this hour"
         }
     }
 }
