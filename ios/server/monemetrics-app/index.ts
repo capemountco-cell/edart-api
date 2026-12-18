@@ -647,6 +647,18 @@ const PAPER_RULES = [
   { id: "doge_late60", name: "DOGE Late60", what: "DOGE 55–70%, 1–3 min left, DOGE moving its way", since: "2026-12-18T21:00:00Z", series: "KXDOGE15M", lo: 55, hi: 70, smin: 60, smax: 179, mom: 60 }, // +4.4c / +6.8c, 274
   { id: "xrp_late60", name: "XRP Late60", what: "XRP 55–70%, 1–3 min left, XRP moving its way", since: "2026-12-18T21:00:00Z", series: "KXXRP15M", lo: 55, hi: 70, smin: 60, smax: 179, mom: 60 }, // +4.2c / +6.4c, 268
   { id: "sol_early50", name: "SOL Early50", what: "SOL 50–55%, 10–14 min left, SOL moving its way", since: "2026-12-18T21:00:00Z", series: "KXSOL15M", lo: 50, hi: 55, smin: 600, smax: 869, mom: 120 }, // +5.5c / +3.6c, 588
+  // Dec 18 1:15 PM PT (the owner: "Add more coin paper accounts so we bet more often"): the next rules per coin that made
+  // +2.5c or more per $1 in BOTH halves (80+ bets each) and don't overlap an account above (time window and price band).
+  // XRP had none. Paper only, from 1:30 PM PT.
+  { id: "eth_fav55", name: "ETH Fav55", what: "ETH 55–60%, 7½–10 min left, ETH moving its way", since: "2026-12-18T21:30:00Z", series: "KXETH15M", lo: 55, hi: 60, smin: 450, smax: 599, mom: 120 }, // +7.8c / +5.8c, 432
+  { id: "eth_late55", name: "ETH Late55", what: "ETH 55–75%, 3–5 min left, ETH moving its way", since: "2026-12-18T21:30:00Z", series: "KXETH15M", lo: 55, hi: 75, smin: 180, smax: 299, mom: 60 }, // +5.8c / +3.3c, 508
+  { id: "hype_late50", name: "HYPE Late50", what: "HYPE 50–55%, 2–5 min left, HYPE moving its way", since: "2026-12-18T21:30:00Z", series: "KXHYPE15M", lo: 50, hi: 55, smin: 120, smax: 299, mom: 60 }, // +7.3c / +10.2c, 176
+  { id: "hype_early55", name: "HYPE Early55", what: "HYPE 55–60%, 10–14 min left, HYPE moving its way", since: "2026-12-18T21:30:00Z", series: "KXHYPE15M", lo: 55, hi: 60, smin: 600, smax: 869, mom: 120 }, // +5.7c / +2.5c, 744
+  { id: "bnb_late50", name: "BNB Late50", what: "BNB 50–55%, 2–5 min left, BNB moving its way", since: "2026-12-18T21:30:00Z", series: "KXBNB15M", lo: 50, hi: 55, smin: 120, smax: 299, mom: 60 }, // +8.5c / +12.4c, 199
+  { id: "bnb_fav85", name: "BNB Fav85", what: "BNB 85–90%, 3–5 min left, BNB moving its way", since: "2026-12-18T21:30:00Z", series: "KXBNB15M", lo: 85, hi: 90, smin: 180, smax: 299, mom: 120 }, // +2.8c / +2.6c, 320
+  { id: "doge_mid50", name: "DOGE Mid50", what: "DOGE 50–65%, 5–7½ min left, DOGE moving its way", since: "2026-12-18T21:30:00Z", series: "KXDOGE15M", lo: 50, hi: 65, smin: 300, smax: 449, mom: 120 }, // +4.8c / +4.1c, 549
+  { id: "sol_late60", name: "SOL Late60", what: "SOL 60–65%, 3–5 min left, SOL moving its way", since: "2026-12-18T21:30:00Z", series: "KXSOL15M", lo: 60, hi: 65, smin: 180, smax: 299, mom: 120 }, // +9.5c / +4.2c, 209
+  { id: "zec_mid50", name: "ZEC Mid50", what: "ZEC 50–65%, 5–7½ min left, ZEC moving its way", since: "2026-12-18T21:30:00Z", series: "KXZEC15M", lo: 50, hi: 65, smin: 300, smax: 449, mom: 60 }, // +3.3c / +2.5c, 504
 ] as const;
 const ruleSince = (id: string) => PAPER_RULES.find((r) => r.id === id)!.since;
 const PAPER_START_CENTS = 300;
