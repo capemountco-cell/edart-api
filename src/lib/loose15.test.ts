@@ -159,3 +159,44 @@ describe("late60/fav80: one bet per round even when Kalshi's fill list lags", ()
     expect(alreadyHeld(0, [], tk, "no", LATE60)).toBe(false);
   });
 });
+
+import { promoBet, promotedCfg, PROMOTABLE, ruleOfFill } from "./loose15";
+
+describe("auto-promoted paper rules (Dec 18 1:25 PM PT: 3 wins -> live at $0.25)", () => {
+  const fill = (ticker: string, at: string, side: "yes" | "no", price: string) =>
+    ({ ticker, action: "buy", outcome_side: side, count_fp: "1", yes_price_dollars: side === "yes" ? price : "0.5", no_price_dollars: side === "no" ? price : "0.5", created_time: at });
+
+  it("bets $0.25, then $1 after 20 live rounds while ahead", () => {
+    expect(promoBet(0, 0)).toEqual({ cents: 25, dayStopCents: 100 });
+    expect(promoBet(19, 500)).toEqual({ cents: 25, dayStopCents: 100 });
+    expect(promoBet(20, 1)).toEqual({ cents: 100, dayStopCents: 200 });
+    expect(promoBet(30, -1)).toEqual({ cents: 25, dayStopCents: 100 });
+  });
+
+  it("each promoted rule picks inside its own band and window", () => {
+    const eth = promotedCfg(PROMOTABLE.find((d) => d.id === "eth_mid65")!, 0);
+    expect(eth.series).toBe("KXETH15M-");
+    expect(eth.product).toBe("ETH-USD");
+    expect(loosePick({ secondsLeft: 400, upAsk: 67, downAsk: 34 }, eth)).toEqual({ outcome: "yes", priceCents: 67 });
+    expect(loosePick({ secondsLeft: 500, upAsk: 67, downAsk: 34 }, eth)).toBeNull();
+    const btc = promotedCfg(PROMOTABLE.find((d) => d.id === "early50")!, 0);
+    expect(loosePick({ secondsLeft: 600, upAsk: 55, downAsk: 46 }, btc)).toBeNull(); // 600 s left stays Band55's
+  });
+
+  it("tells the rules' fills apart by time left and price", () => {
+    // KXBNB15M-26DEC181515-15 closes 20:15:00Z.
+    expect(ruleOfFill(fill("KXBNB15M-26DEC181515-15", "2026-12-18T20:12:00Z", "yes", "0.52"))).toBe("bnb_late50");
+    expect(ruleOfFill(fill("KXBNB15M-26DEC181515-15", "2026-12-18T20:12:00Z", "no", "0.68"))).toBe("bnb_late65");
+    expect(ruleOfFill(fill("KXBNB15M-26DEC181515-15", "2026-12-18T20:12:00Z", "yes", "0.87"))).toBe("bnb_fav85");
+    expect(ruleOfFill(fill("KXETH15M-26DEC181515-15", "2026-12-18T20:01:00Z", "yes", "0.55"))).toBe("eth_early50");
+    expect(ruleOfFill(fill("KXBTC15M-26DEC181515-15", "2026-12-18T20:04:30Z", "yes", "0.55"))).toBe("early50");
+    expect(ruleOfFill(fill("KXBTC15M-26DEC181515-15", "2026-12-18T20:06:00Z", "yes", "0.55"))).toBe("band55");
+    expect(ruleOfFill(fill("KXBTC15M-26DEC181515-15", "2026-12-18T20:13:00Z", "yes", "0.62"))).toBe("late60");
+  });
+
+  it("their buys trade for real (not paper only)", () => {
+    expect(paperOnly({ action: "buy" }, "eth_mid65", { paperResearch: true } as never)).toBe(false);
+    expect(paperOnly({ action: "buy" }, "research", { paperResearch: true } as never)).toBe(true);
+    for (const d of PROMOTABLE) expect(paperOnly({ action: "buy" }, d.id, { paperResearch: true } as never)).toBe(false);
+  });
+});

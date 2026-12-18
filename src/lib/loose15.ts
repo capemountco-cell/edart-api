@@ -104,7 +104,51 @@ export const FAV80 = {
   dayStopCents: 100,
 } as const;
 
-type TestCfg = { since: number; until: number; series: string; fromCents: number; toCents: number; minSecondsLeft: number; maxSecondsLeft: number; betCents: number; smallBetCents: number; dropAfterCents: number; dayStopCents: number; label?: string; raiseAfterMs?: number; tag?: string; momS?: number };
+export type TestCfg = { since: number; until: number; series: string; fromCents: number; toCents: number; minSecondsLeft: number; maxSecondsLeft: number; betCents: number; smallBetCents: number; dropAfterCents: number; dayStopCents: number; label?: string; raiseAfterMs?: number; tag?: string; momS?: number; product?: string; promoted?: boolean };
+
+/**
+ * AUTO-PROMOTED PAPER RULES (the owner, Dec 18 1:25 PM PT: "Any that has 3 wins should automatically go live at $0.25 bets
+ * until enough data is in to lift it to $1"). Each is a paper account in the app feed (monemetrics-app PAPER_RULES, same
+ * band, window and momentum). Once its paper account has 3+ wins and is ahead of its $3 start, the feed's promote job
+ * records it (monemetrics.rule_promotions) and the Supabase timer passes it to the bot (body.promoted: id -> since ms);
+ * from then the bot bets it for real: $0.25 a round, $1 once it has PROMO_LIFT_ROUNDS settled live rounds and its live total
+ * is ahead (back to $0.25 whenever behind). Day stop $1 at $0.25, $2 at $1. Ends PROMO_UNTIL unless renewed.
+ * Not here: Band55, Late60, Fav80 and Hourly70 (live already) and Fav72 (its 72-79% at 9 min left is inside live Band55).
+ * BTC Early50 starts at 610 s left (not 600) so its fills never mix with Band55's (5-10 min left).
+ */
+export const PROMO_UNTIL = Date.parse("2026-12-25T08:00:00Z");
+export const PROMO_LIFT_ROUNDS = 20;
+type PromoDef = { id: string; series: string; product: string; lo: number; hi: number; smin: number; smax: number; mom: number };
+export const PROMOTABLE: PromoDef[] = [
+  { id: "early50", series: "KXBTC15M", product: "BTC-USD", lo: 50, hi: 60, smin: 610, smax: 869, mom: 120 },
+  { id: "eth_early50", series: "KXETH15M", product: "ETH-USD", lo: 50, hi: 60, smin: 600, smax: 869, mom: 120 },
+  { id: "eth_mid65", series: "KXETH15M", product: "ETH-USD", lo: 65, hi: 70, smin: 300, smax: 449, mom: 60 },
+  { id: "eth_fav55", series: "KXETH15M", product: "ETH-USD", lo: 55, hi: 60, smin: 450, smax: 599, mom: 120 },
+  { id: "eth_late55", series: "KXETH15M", product: "ETH-USD", lo: 55, hi: 75, smin: 180, smax: 299, mom: 60 },
+  { id: "hype_mid50", series: "KXHYPE15M", product: "HYPE-USD", lo: 50, hi: 60, smin: 300, smax: 449, mom: 60 },
+  { id: "hype_late50", series: "KXHYPE15M", product: "HYPE-USD", lo: 50, hi: 55, smin: 120, smax: 299, mom: 60 },
+  { id: "hype_early55", series: "KXHYPE15M", product: "HYPE-USD", lo: 55, hi: 60, smin: 600, smax: 869, mom: 120 },
+  { id: "bnb_late65", series: "KXBNB15M", product: "BNB-USD", lo: 65, hi: 70, smin: 120, smax: 299, mom: 120 },
+  { id: "bnb_late50", series: "KXBNB15M", product: "BNB-USD", lo: 50, hi: 55, smin: 120, smax: 299, mom: 60 },
+  { id: "bnb_fav85", series: "KXBNB15M", product: "BNB-USD", lo: 85, hi: 90, smin: 180, smax: 299, mom: 120 },
+  { id: "doge_late60", series: "KXDOGE15M", product: "DOGE-USD", lo: 55, hi: 70, smin: 60, smax: 179, mom: 60 },
+  { id: "doge_mid50", series: "KXDOGE15M", product: "DOGE-USD", lo: 50, hi: 65, smin: 300, smax: 449, mom: 120 },
+  { id: "xrp_late60", series: "KXXRP15M", product: "XRP-USD", lo: 55, hi: 70, smin: 60, smax: 179, mom: 60 },
+  { id: "sol_early50", series: "KXSOL15M", product: "SOL-USD", lo: 50, hi: 55, smin: 600, smax: 869, mom: 120 },
+  { id: "sol_late60", series: "KXSOL15M", product: "SOL-USD", lo: 60, hi: 65, smin: 180, smax: 299, mom: 120 },
+  { id: "zec_mid50", series: "KXZEC15M", product: "ZEC-USD", lo: 50, hi: 65, smin: 300, smax: 449, mom: 60 },
+];
+
+/** The live test for a promoted paper rule, live from sinceMs. */
+export function promotedCfg(d: PromoDef, sinceMs: number): TestCfg {
+  return { label: `${d.id} live test`, tag: d.id, promoted: true, since: sinceMs, until: PROMO_UNTIL, series: `${d.series}-`, product: d.product,
+    fromCents: d.lo, toCents: d.hi, minSecondsLeft: d.smin, maxSecondsLeft: d.smax, momS: d.mom, betCents: 100, smallBetCents: 25, dropAfterCents: 100, dayStopCents: 100 };
+}
+
+/** A promoted rule's bet: $0.25, $1 once it has PROMO_LIFT_ROUNDS settled live rounds and is ahead. Day stop $1, $2 at $1. */
+export function promoBet(rounds: number, totalCents: number): { cents: number; dayStopCents: number } {
+  return rounds >= PROMO_LIFT_ROUNDS && totalCents > 0 ? { cents: 100, dayStopCents: 200 } : { cents: 25, dayStopCents: 100 };
+}
 
 /** When a 15-minute round closes (epoch ms), from its ticker (e.g. KXBTC15M-26DEC181515-15 = Dec 18 2026 3:15 PM New York). */
 export function closeMsOfTicker(ticker: string): number | null {
@@ -128,10 +172,24 @@ export function fillRule(f: Fill): "late60" | "fav80" | "band55" {
   return price >= 81 ? "fav80" : "band55";
 }
 
-/** The rule's own fills: Band55, Late60 and Fav80 each count only theirs (other tests keep every fill of their series). */
+/** Which live rule a 15-minute buy fill belongs to, from the seconds left when it filled and its price. */
+export function ruleOfFill(f: Fill): string {
+  const tk = f.ticker ?? f.market_ticker ?? "";
+  const close = closeMsOfTicker(tk);
+  const at = Date.parse(f.created_time ?? "");
+  const left = close !== null && Number.isFinite(at) ? (close - at) / 1000 : null;
+  if (tk.startsWith("KXBTC15M-")) return left !== null && left > 605 ? "early50" : fillRule(f);
+  const price = Math.round(Number(f.outcome_side === "no" ? f.no_price_dollars : f.yes_price_dollars) * 100);
+  const mine = PROMOTABLE.filter((d) => tk.startsWith(`${d.series}-`) && left !== null && left >= d.smin - 20 && left <= d.smax + 1);
+  const best = mine.sort((a, b) => dist(price, a) - dist(price, b))[0];
+  return best?.id ?? "other";
+}
+const dist = (p: number, d: { lo: number; hi: number }) => (p < d.lo ? d.lo - p : p > d.hi ? p - d.hi : 0);
+
+/** The rule's own fills: each tagged test (and Band55) counts only its own fills; the older tests keep every fill of their series. */
 function ownFills(fills: Fill[], t: TestCfg): Fill[] {
   const id = t.tag ?? (t.raiseAfterMs !== undefined ? "band55" : null);
-  return id ? fills.filter((f) => !(f.ticker ?? f.market_ticker ?? "").startsWith("KXBTC15M-") || fillRule(f) === id) : fills;
+  return id ? fills.filter((f) => ruleOfFill(f) === id) : fills;
 }
 
 /** True when the account holds more of `outcome` on `ticker` than the other tests' visible buys explain (this test bought it). */
@@ -201,7 +259,7 @@ export function dayNetCents(fills: Fill[], settlements: Settlement[], series = L
  * The test's real results since it went live: settled Bitcoin 15-minute rounds in time order. `day` is the net of rounds
  * settled since dayStartSec; `dropped` is true once the running net has ever been down dropAfterCents (then it stays $0.25).
  */
-export function runNet(allFills: Fill[], settlements: Settlement[], dayStartSec: number, t: TestCfg = LOOSE15): { total: number; day: number; dropped: boolean } {
+export function runNet(allFills: Fill[], settlements: Settlement[], dayStartSec: number, t: TestCfg = LOOSE15): { total: number; day: number; dropped: boolean; rounds: number } {
   const fills = ownFills(allFills, t);
   const cost = new Map<string, number>();
   // What each round pays this test back: its own contracts on the winning side ($1 each). Without the result, Kalshi's
@@ -234,7 +292,7 @@ export function runNet(allFills: Fill[], settlements: Settlement[], dayStartSec:
     if (Date.parse(s.settled_time ?? "") / 1000 >= dayStartSec) day += n;
     if (total <= -t.dropAfterCents) dropped = true;
   }
-  return { total, day, dropped };
+  return { total, day, dropped, rounds: done.length };
 }
 
 /** The bet size now: $1 until the test has been down $1, then $0.25. */
@@ -271,6 +329,11 @@ export async function looseTest(
 ): Promise<string[] | null> {
   const L = T.label ?? "looser 15-min test";
   if (nowMs < T.since || nowMs >= T.until) return null;
+  // A promoted coin rule keeps its own price history from momS seconds before its window opens, so its momentum check
+  // has a "then" price when a round reaches its band.
+  const lead = (T.momS ?? 0) + 30;
+  if (T.promoted && T.momS !== undefined && T.product && markets.some((x) => x.market.ticker.startsWith(T.series) && x.market.secondsLeft >= T.minSecondsLeft && x.market.secondsLeft <= T.maxSecondsLeft + lead))
+    await coinbaseSpotSigma(T.product, nowMs).catch(() => null);
   const picks = markets
     .filter((x) => x.market.ticker.startsWith(T.series) && (T.tag !== undefined || !heldTickers.has(x.market.ticker)))
     .map((x) => ({ ...x, pick: loosePick(x.market, T) }))
@@ -295,9 +358,10 @@ export async function looseTest(
   const fills = { fills: cache.fills };
   const setts = cache.setts.filter((x) => Date.parse(x.settled_time ?? "") / 1000 >= testSince);
   const run = runNet(cache.fills, setts, Math.max(testSince, pacificMidnightSec(nowMs)), T);
-  if (run.day <= -T.dayStopCents) return [`${L}: today is down ${(-run.day / 100).toFixed(2)}; no more bets until tomorrow`];
+  const promo = T.promoted ? promoBet(run.rounds, run.total) : null;
+  if (run.day <= -(promo?.dayStopCents ?? T.dayStopCents)) return [`${L}: today is down ${(-run.day / 100).toFixed(2)}; no more bets until tomorrow`];
   const yRun = runNet(cache.fills, setts, Math.max(testSince, pacificMidnightSec(nowMs) - 86400), T);
-  const brake = dayBraked(T.raiseAfterMs !== undefined ? band55BetCents(nowMs, run.total, T as typeof BAND55) : looseBetCents(run.dropped, T as typeof LOOSE15), yRun.day - run.day);
+  const brake = dayBraked(promo ? promo.cents : T.raiseAfterMs !== undefined ? band55BetCents(nowMs, run.total, T as typeof BAND55) : looseBetCents(run.dropped, T as typeof LOOSE15), yRun.day - run.day);
   const betCents = brake.cents;
   // One bet per round: a round already bought today (by this test; by any, for the older tests) is skipped. Late60 and
   // Fav80 may join a round another rule holds, but only on the same side (a buy of the other side would cancel it out).
@@ -310,8 +374,9 @@ export async function looseTest(
   }
   // The momentum rules read Bitcoin now (this records it in the bot's own price history) and momS seconds ago.
   let nowSpot: number | null = null;
-  if (T.momS !== undefined) nowSpot = await coinbaseSpotSigma("BTC-USD", nowMs).then((x) => x.spot).catch(() => null);
-  const thenSpot = T.momS !== undefined ? priceNear("BTC-USD", nowMs - T.momS * 1000, 15_000) : null;
+  const product = T.product ?? "BTC-USD";
+  if (T.momS !== undefined) nowSpot = await coinbaseSpotSigma(product, nowMs).then((x) => x.spot).catch(() => null);
+  const thenSpot = T.momS !== undefined ? priceNear(product, nowMs - T.momS * 1000, 15_000) : null;
   const out: string[] = [];
   for (const p of fresh) {
     if (bought.has(p.market.ticker)) continue;
