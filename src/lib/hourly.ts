@@ -192,7 +192,8 @@ export function streakCutCents(betCents: number, balanceCents: number, wins: num
  */
 // Dec 18 9:50 AM PT (the owner: "Yes lower it", after the 4:45 AM Clean loss of $3.87 at half the cash): share 0.5 -> 0.35,
 // so a Clean bet is at most 35% of the cash (1 sign stays at most 10%). Replay of 683 :45 hours with the roomy-line rule, from
-// $10: half the cash $357.73 (worst drop 75%; Dec 3-18 $28.18, worst drop 75%), 35% $68.54 (worst drop 11%; both halves up).
+// $10: half the cash $357.73 (worst drop 75%; Dec 3-18 $28.18), 35% $148.92 (worst drop 61%; Dec 3-18 $21.73). (Corrected
+// 10:15 AM PT: the first figures told to the owner, 35% $68.54 with an 11% worst drop, were from a script bug that cut the data.)
 export const HALF_CASH_CAP = { share: 0.35 } as const;
 export function halfCashCapCents(betCents: number, balanceCents: number): number | null {
   if (!(betCents > 0) || !(balanceCents > 0)) return null;
