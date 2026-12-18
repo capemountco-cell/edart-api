@@ -745,7 +745,7 @@ async function paperRules(): Promise<PaperRule[] | null> {
   return PAPER_RULES.map((r) => {
     let bal = PAPER_START_CENTS, wins = 0, losses = 0, bust = false, open: PaperRuleBet | null = null;
     const bets: PaperRuleBet[] = [];
-    for (const b of raw[r.id].filter((b) => b.placedAt >= r.since).sort((a, z) => a.placedAt.localeCompare(z.placedAt))) {
+    for (const b of raw[r.id].filter((b) => Date.parse(b.placedAt) >= Date.parse(r.since)).sort((a, z) => a.placedAt.localeCompare(z.placedAt))) {
       if (bal <= 5) { bust = true; break; }
       const stake = Math.min(100, bal);
       const settled = b.res === "yes" || b.res === "no";
