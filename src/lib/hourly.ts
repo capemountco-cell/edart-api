@@ -190,7 +190,10 @@ export function streakCutCents(betCents: number, balanceCents: number, wins: num
  * is never more than half the cash, so one loss can't take the whole balance. Returns the capped bet, or null when the bet
  * is already within it.
  */
-export const HALF_CASH_CAP = { share: 0.5 } as const;
+// Dec 18 9:50 AM PT (the owner: "Yes lower it", after the 4:45 AM Clean loss of $3.87 at half the cash): share 0.5 -> 0.35,
+// so a Clean bet is at most 35% of the cash (1 sign stays at most 10%). Replay of 683 :45 hours with the roomy-line rule, from
+// $10: half the cash $357.73 (worst drop 75%; Dec 3-18 $28.18, worst drop 75%), 35% $68.54 (worst drop 11%; both halves up).
+export const HALF_CASH_CAP = { share: 0.35 } as const;
 export function halfCashCapCents(betCents: number, balanceCents: number): number | null {
   if (!(betCents > 0) || !(balanceCents > 0)) return null;
   const cap = Math.max(1, Math.floor(balanceCents * HALF_CASH_CAP.share));
