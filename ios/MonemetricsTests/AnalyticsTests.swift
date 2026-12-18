@@ -193,12 +193,36 @@ final class AnalyticsTests: XCTestCase {
         let b2 = trade("2026-12-18T14:52:00Z", -25, ticker: "KXBTC15M-26DEC181000-00", price: 78)
         let oldLoose = trade("2026-12-17T22:20:00Z", 5, ticker: "KXBTC15M-26DEC171730-30", price: 70)
         let r = Analytics.liveRules([mm, h70, b1, b2, oldLoose], series: "KXBTCD", since: d("2026-12-18T08:00:00Z"))
-        XCTAssertEqual(r.map(\.rule), [.moneyMaker, .hourly70, .band55])
-        XCTAssertEqual(r.map(\.bets), [1, 1, 2])
+        XCTAssertEqual(r.map(\.rule), [.moneyMaker, .hourly70, .band55, .late60, .fav80])
+        XCTAssertEqual(r.map(\.bets), [1, 1, 2, 0, 0])
         XCTAssertEqual(r[2].allRounds, 2)
         XCTAssertEqual(r[2].allWins, 1)
         XCTAssertEqual(r[2].profitCents, -16)
         XCTAssertEqual(r[2].breakEvenPct!, (73 + 7 * 0.73 * 0.27 + 78 + 7 * 0.78 * 0.22) / 2, accuracy: 0.001)
+    }
+
+    func testFifteenMinuteRulesSplitLikeTheBot() {
+        // KXBTC15M-26DEC181515-15 closes 20:15Z (3:15 PM New York).
+        XCTAssertEqual(Analytics.closeOfTicker("KXBTC15M-26DEC181515-15"), d("2026-12-18T20:15:00Z"))
+        let band = trade("2026-12-18T20:07:00Z", 30, ticker: "KXBTC15M-26DEC181515-15", price: 70)
+        let late = trade("2026-12-18T20:13:00Z", -25, ticker: "KXBTC15M-26DEC181515-15", price: 62)
+        let fav = trade("2026-12-18T20:06:00Z", 4, ticker: "KXBTC15M-26DEC181515-15", price: 83)
+        let early = trade("2026-12-18T20:03:00Z", 20, ticker: "KXBTC15M-26DEC181515-15", price: 55)
+        let eth = trade("2026-12-18T20:09:00Z", 10, ticker: "KXETH15M-26DEC181515-15", price: 67)
+        XCTAssertEqual([band, late, fav, early, eth].map { Analytics.fifteenRule($0) }, ["band55", "late60", "fav80", "early50", "eth_mid65"])
+        XCTAssertEqual(Analytics.fifteenName(eth), "ETH Mid65")
+        let promoted = [PaperRule(id: "early50", name: "Early50 15-min", what: "50–60%, 10–14 min left, Bitcoin moving its way", startCents: 300,
+                                  startedAt: d("2026-12-18T19:30:00Z"), balanceCents: 330, wins: 3, losses: 1, bust: false, open: nil, bets: [],
+                                  liveSince: d("2026-12-18T19:55:00Z")),
+                        PaperRule(id: "eth_mid65", name: "ETH Mid65", what: "ETH 65–70%", startCents: 300, startedAt: d("2026-12-18T21:00:00Z"),
+                                  balanceCents: 300, wins: 0, losses: 0, bust: false, open: nil, bets: [])]
+        let r = Analytics.liveRules([band, late, fav, early, eth], series: "KXBTCD", since: d("2026-12-18T08:00:00Z"), promoted: promoted)
+        XCTAssertEqual(r.map(\.rule.id), ["moneyMaker", "hourly70", "band55", "late60", "fav80", "early50"])
+        XCTAssertEqual(r.map(\.bets), [0, 0, 1, 1, 1, 1])
+        XCTAssertEqual(r[3].profitCents, -25)
+        XCTAssertEqual(r[5].rule.name, "Early50")
+        XCTAssertTrue(r[5].rule.promoted)
+        XCTAssertEqual(r[5].allRounds, 1)
     }
 
     func testDecodesOneTapOnTradesAndInPlay() throws {

@@ -80,7 +80,7 @@ struct BetsView: View {
                 }
                 .padding(.top, 16)
                 if showFifteen {
-                    FifteenMinSection(trades: model.trades.filter(\.isFifteenMin).sorted { $0.closedAt > $1.closedAt })
+                    FifteenMinSection(trades: model.trades.filter { $0.isFifteenMin || Analytics.fifteenRule($0) != nil }.sorted { $0.closedAt > $1.closedAt })
                 } else if showSold {
                     SellEarlySection(trades: all)
                 } else if showMomentum {
@@ -197,7 +197,7 @@ struct BetRow: View {
                 HStack(spacing: 8) {
                     Text(Format.time(trade.openedAt)).font(.body.weight(.bold)).foregroundStyle(Theme.text)
                         .lineLimit(1).fixedSize()
-                    Text(isMoneyMaker ? (kind?.name ?? "") : trade.isFifteenMin ? "15 min" : "Research").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.light)
+                    Text(isMoneyMaker ? (kind?.name ?? "") : Analytics.fifteenName(trade) ?? (trade.isFifteenMin ? "15 min" : "Research")).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.light)
                         .lineLimit(1).fixedSize()
                 }
                 if hasTags {
@@ -229,7 +229,7 @@ struct BetRow: View {
         .frame(minHeight: 44)
         .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(Format.time(trade.openedAt)), \(isMoneyMaker ? (kind?.name ?? "") : trade.isFifteenMin ? "15 min" : "Research"), \(trade.won ? "won" : "lost") \(Format.money(trade.profitCents))")
+        .accessibilityLabel("\(Format.time(trade.openedAt)), \(isMoneyMaker ? (kind?.name ?? "") : Analytics.fifteenName(trade) ?? (trade.isFifteenMin ? "15 min" : "Research")), \(trade.won ? "won" : "lost") \(Format.money(trade.profitCents))")
         .accessibilityValue(subtitle)
     }
 
@@ -313,7 +313,7 @@ struct FifteenMinSection: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(trades.isEmpty ? "No 15-minute bets yet" : "\(won) of \(trades.count) won · \(Format.money(net))")
                     .font(.title3.weight(.bold)).foregroundStyle(trades.isEmpty ? Theme.text : Theme.moneyText(net)).monospacedDigit()
-                Text("Band55 live test (since Dec 18): buys the side priced 55–80% with 5–10 min left, $0.25 a round, held to the close. Earlier rows are past 15-minute tests.")
+                Text("Live 15-minute rules, each row named by its rule: Band55 (55–80%, 5–10 min left), Late60 (55–70%, 1–3 min left), Fav80 (81–85%, 7½–10 min left) and any paper rule the bot promoted at 3 wins. All held to the close. Earlier rows are past 15-minute tests.")
                     .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
             .padding(16)

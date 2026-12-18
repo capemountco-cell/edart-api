@@ -78,32 +78,106 @@ enum Analytics {
     static let band55Since = Date(timeIntervalSince1970: 1_797_603_600) // 2026-12-18T14:20:00Z
     /// Rounds the live Band55 test needs before its raise check (the owner's daily check: 60+ rounds, 5+ points over break-even).
     static let band55CheckRounds = 60
-    static func isBand55(_ t: Trade) -> Bool { t.isFifteenMin && t.openedAt >= band55Since }
+    /// Dec 18 (the owner: "Any that has 3 wins should automatically go live at $0.25 bets until enough data is in to lift it
+    /// to $1"): a promoted rule bets $1 once it has this many settled live rounds and its live total is ahead.
+    static let promoLiftRounds = 20
 
-    enum LiveRule: String, CaseIterable, Identifiable {
-        case moneyMaker, hourly70, band55
-        var id: String { rawValue }
-        var name: String {
-            switch self {
-            case .moneyMaker: return "Money-maker"
-            case .hourly70: return "Hourly70"
-            case .band55: return "Band55"
-            }
+    /// When a 15-minute round closes, from its ticker (e.g. KXBTC15M-26DEC181515-15 = Dec 18 2026 3:15 PM New York).
+    static func closeOfTicker(_ ticker: String) -> Date? {
+        let parts = ticker.split(separator: "-")
+        guard parts.count >= 2 else { return nil }
+        let s = String(parts[1])
+        guard s.count == 11 else { return nil }
+        let months = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
+        let ch = Array(s)
+        guard let yy = Int(String(ch[0...1])), let mon = months.firstIndex(of: String(ch[2...4])),
+              let dd = Int(String(ch[5...6])), let hh = Int(String(ch[7...8])), let mm = Int(String(ch[9...10])) else { return nil }
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "America/New_York")!
+        return cal.date(from: DateComponents(year: 2000 + yy, month: mon + 1, day: dd, hour: hh, minute: mm))
+    }
+
+    /// The paper rules the bot may promote (src/lib/loose15.ts PROMOTABLE): series, price band and seconds-left window.
+    struct PromoDef { var id: String; var series: String; var lo: Double; var hi: Double; var smin: Double; var smax: Double }
+    static let promotable: [PromoDef] = [
+        .init(id: "early50", series: "KXBTC15M", lo: 50, hi: 60, smin: 610, smax: 869),
+        .init(id: "eth_early50", series: "KXETH15M", lo: 50, hi: 60, smin: 600, smax: 869),
+        .init(id: "eth_mid65", series: "KXETH15M", lo: 65, hi: 70, smin: 300, smax: 449),
+        .init(id: "eth_fav55", series: "KXETH15M", lo: 55, hi: 60, smin: 450, smax: 599),
+        .init(id: "eth_late55", series: "KXETH15M", lo: 55, hi: 75, smin: 180, smax: 299),
+        .init(id: "hype_mid50", series: "KXHYPE15M", lo: 50, hi: 60, smin: 300, smax: 449),
+        .init(id: "hype_late50", series: "KXHYPE15M", lo: 50, hi: 55, smin: 120, smax: 299),
+        .init(id: "hype_early55", series: "KXHYPE15M", lo: 55, hi: 60, smin: 600, smax: 869),
+        .init(id: "bnb_late65", series: "KXBNB15M", lo: 65, hi: 70, smin: 120, smax: 299),
+        .init(id: "bnb_late50", series: "KXBNB15M", lo: 50, hi: 55, smin: 120, smax: 299),
+        .init(id: "bnb_fav85", series: "KXBNB15M", lo: 85, hi: 90, smin: 180, smax: 299),
+        .init(id: "doge_late60", series: "KXDOGE15M", lo: 55, hi: 70, smin: 60, smax: 179),
+        .init(id: "doge_mid50", series: "KXDOGE15M", lo: 50, hi: 65, smin: 300, smax: 449),
+        .init(id: "xrp_late60", series: "KXXRP15M", lo: 55, hi: 70, smin: 60, smax: 179),
+        .init(id: "sol_early50", series: "KXSOL15M", lo: 50, hi: 55, smin: 600, smax: 869),
+        .init(id: "sol_late60", series: "KXSOL15M", lo: 60, hi: 65, smin: 180, smax: 299),
+        .init(id: "zec_mid50", series: "KXZEC15M", lo: 50, hi: 65, smin: 300, smax: 449),
+    ]
+
+    /// Which live 15-minute rule a trade belongs to, the bot's own way (src/lib/loose15.ts ruleOfFill): Bitcoin with over 605 s
+    /// left = early50, under 240 s = late60, priced 81%+ = fav80, else band55; other coins by the promoted rule whose window
+    /// and band fit. nil for anything else (and for Bitcoin 15-minute bets before Band55 went live).
+    static func fifteenRule(_ t: Trade) -> String? {
+        guard let close = closeOfTicker(t.ticker) else { return nil }
+        let left = close.timeIntervalSince(t.openedAt)
+        if t.ticker.hasPrefix("KXBTC15M-") {
+            guard t.openedAt >= band55Since else { return nil }
+            if left > 605 { return "early50" }
+            if left <= 240 { return "late60" }
+            return t.boughtAtCents >= 81 ? "fav80" : "band55"
         }
-        var isTest: Bool { self != .moneyMaker }
-        var whenText: String {
-            switch self {
-            case .moneyMaker: return ":45 · line priced 90–95%"
-            case .hourly70: return ":30 · line nearest 70%"
-            case .band55: return "15 min · side priced 55–80%, 5–10 min left"
-            }
+        let p = t.boughtAtCents
+        func dist(_ d: PromoDef) -> Double { p < d.lo ? d.lo - p : p > d.hi ? p - d.hi : 0 }
+        return promotable.filter { t.ticker.hasPrefix($0.series + "-") && left >= $0.smin - 20 && left <= $0.smax + 1 }
+            .min { dist($0) < dist($1) }?.id
+    }
+
+    /// The rule's short name for a 15-minute trade's row in History ("Band55", "ETH Mid65"), nil for other trades.
+    static func fifteenName(_ t: Trade) -> String? {
+        guard let r = fifteenRule(t) else { return nil }
+        switch r {
+        case "band55": return "Band55"
+        case "late60": return "Late60"
+        case "fav80": return "Fav80"
+        case "early50": return "Early50"
+        default:
+            let parts = r.split(separator: "_")
+            guard parts.count == 2 else { return r }
+            let coin = String(parts[0]).uppercased()
+            let rest = String(parts[1])
+            return coin + " " + rest.prefix(1).uppercased() + String(rest.dropFirst())
         }
-        var sizeText: String {
-            switch self {
-            case .moneyMaker: return "Clean up to 20% · any warning sign: no bet · half size after a losing day"
-            case .hourly70: return "Calm hours 50% (far) or 10% (close) of the cash · other hours $0.25"
-            case .band55: return "$0.25 a round"
-            }
+    }
+
+    /// A live rule on the Now tab: the money-maker, Hourly70, the three Bitcoin 15-minute tests, and every paper rule the bot
+    /// promoted to real money (Dec 18 PM).
+    struct LiveRule: Equatable, Hashable, Identifiable {
+        var id: String
+        var name: String
+        var whenText: String
+        var sizeText: String
+        var isTest = true
+        var promoted = false
+        static let moneyMaker = LiveRule(id: "moneyMaker", name: "Money-maker", whenText: ":45 · line priced 90–95%",
+                                         sizeText: "Clean up to 20% · any warning sign: no bet · half size after a losing day", isTest: false)
+        static let hourly70 = LiveRule(id: "hourly70", name: "Hourly70", whenText: ":30 · line nearest 70%",
+                                       sizeText: "Calm hours 50% (far) or 10% (close) of the cash · other hours $0.25")
+        static let band55 = LiveRule(id: "band55", name: "Band55", whenText: "15 min · side priced 55–80%, 5–10 min left",
+                                     sizeText: "$1 a round while ahead, $0.25 while behind · $2 day stop")
+        static let late60 = LiveRule(id: "late60", name: "Late60", whenText: "15 min · 55–70%, 1–3 min left, Bitcoin moving its way",
+                                     sizeText: "$0.25 a round · $1 day stop")
+        static let fav80 = LiveRule(id: "fav80", name: "Fav80", whenText: "15 min · 81–85%, 7½–10 min left, Bitcoin moving its way",
+                                    sizeText: "$0.25 a round · $1 day stop")
+        static let fixed: [LiveRule] = [.moneyMaker, .hourly70, .band55, .late60, .fav80]
+        /// A paper rule promoted at 3 paper wins (name and band from its paper account).
+        static func promoted(_ p: PaperRule) -> LiveRule {
+            LiveRule(id: p.id, name: p.name.replacingOccurrences(of: " 15-min", with: ""), whenText: "15 min · " + p.what,
+                     sizeText: "Promoted from paper at 3 wins · $0.25 a round, $1 after \(Analytics.promoLiftRounds) live rounds while ahead", promoted: true)
         }
     }
 
@@ -112,35 +186,43 @@ enum Analytics {
         var bets = 0
         var wins = 0
         var profitCents: Double = 0
-        /// Band55 only: every live round since the test started, with the win rate its prices needed after Kalshi's fee.
+        /// The 15-minute tests: every live round since the rule went live, with the win rate its prices needed after Kalshi's fee.
         var allRounds = 0
         var allWins = 0
+        var allProfitCents: Double = 0
         var breakEvenPct: Double? = nil
-        var id: String { rule.rawValue }
+        var since: Date? = nil
+        var id: String { rule.id }
     }
 
-    /// Today's live record for each rule (closed since midnight), plus Band55's whole-test progress toward its raise check.
-    static func liveRules(_ trades: [Trade], series: String, since start: Date) -> [LiveRuleDay] {
-        var out = LiveRule.allCases.map { LiveRuleDay(rule: $0) }
-        func add(_ i: Int, _ t: Trade) {
+    /// Today's live record for each rule (closed since midnight), plus each 15-minute test's whole record since it went live.
+    /// `promoted` is the paper accounts the bot promoted (liveSince set), oldest first.
+    static func liveRules(_ trades: [Trade], series: String, since start: Date, promoted: [PaperRule] = []) -> [LiveRuleDay] {
+        var out = LiveRule.fixed.map { LiveRuleDay(rule: $0) }
+        let promos = promoted.filter { $0.liveSince != nil }.sorted { $0.liveSince! < $1.liveSince! }
+        out += promos.map { LiveRuleDay(rule: .promoted($0), since: $0.liveSince) }
+        let index = Dictionary(uniqueKeysWithValues: out.enumerated().map { ($0.element.rule.id, $0.offset) })
+        var be: [Int: [Double]] = [:]
+        func add(_ i: Int, _ t: Trade, fifteen: Bool) {
+            if fifteen {
+                if let s = out[i].since, t.openedAt < s.addingTimeInterval(-60) { return }
+                out[i].allRounds += 1
+                if t.won { out[i].allWins += 1 }
+                out[i].allProfitCents += t.profitCents
+                let p = t.boughtAtCents / 100
+                be[i, default: []].append((p + 0.07 * p * (1 - p)) * 100)
+            }
             guard t.closedAt >= start else { return }
             out[i].bets += 1
             if t.won { out[i].wins += 1 }
             out[i].profitCents += t.profitCents
         }
-        var be: [Double] = []
         for t in trades {
-            if isMoneyMaker(t, series: series) { add(0, t) }
-            else if isHourly70(t, series: series) { add(1, t) }
-            else if isBand55(t) {
-                add(2, t)
-                out[2].allRounds += 1
-                if t.won { out[2].allWins += 1 }
-                let p = t.boughtAtCents / 100
-                be.append((p + 0.07 * p * (1 - p)) * 100)
-            }
+            if isMoneyMaker(t, series: series) { add(0, t, fifteen: false) }
+            else if isHourly70(t, series: series) { add(1, t, fifteen: false) }
+            else if let r = fifteenRule(t), let i = index[r] { add(i, t, fifteen: true) }
         }
-        if !be.isEmpty { out[2].breakEvenPct = be.reduce(0, +) / Double(be.count) }
+        for (i, v) in be where !v.isEmpty { out[i].breakEvenPct = v.reduce(0, +) / Double(v.count) }
         return out
     }
 

@@ -695,10 +695,13 @@ struct MoneyMakersSection: View {
     @Environment(AppModel.self) private var model
 
     static func color(_ r: Analytics.LiveRule) -> Color {
-        switch r {
-        case .moneyMaker: return Theme.upText
-        case .hourly70: return Theme.waitText
-        case .band55: return Color(red: 0.424, green: 0.706, blue: 1.0)
+        if r.promoted { return Color(red: 1.0, green: 0.62, blue: 0.35) }
+        switch r.id {
+        case Analytics.LiveRule.moneyMaker.id: return Theme.upText
+        case Analytics.LiveRule.hourly70.id: return Theme.waitText
+        case Analytics.LiveRule.late60.id: return Color(red: 0.75, green: 0.55, blue: 1.0)
+        case Analytics.LiveRule.fav80.id: return Color(red: 0.35, green: 0.85, blue: 0.85)
+        default: return Color(red: 0.424, green: 0.706, blue: 1.0)
         }
     }
 
@@ -712,7 +715,7 @@ struct MoneyMakersSection: View {
                     .foregroundStyle(Theme.moneyText(total)).padding(.bottom, 6)
             }
             ForEach(days) { d in row(d) }
-            Text("Real money. Tests stay small until their raise check passes; you decide every raise.")
+            Text("Real money. Tests stay small. A promoted rule lifts to $1 on its own after \(Analytics.promoLiftRounds) live rounds while ahead; every other raise is yours.")
                 .font(.caption).foregroundStyle(Theme.muted).padding(.top, 8)
         }
         .padding(.horizontal, 20).padding(.top, 22).padding(.bottom, 16)
@@ -726,7 +729,7 @@ struct MoneyMakersSection: View {
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 8) {
                             Text(d.rule.name).font(.headline).foregroundStyle(Theme.text)
-                            Text(d.rule.isTest ? "LIVE TEST" : "MAIN").font(.caption2.weight(.heavy)).tracking(0.6)
+                            Text(d.rule.promoted ? "PROMOTED" : d.rule.isTest ? "LIVE TEST" : "MAIN").font(.caption2.weight(.heavy)).tracking(0.6)
                                 .foregroundStyle(d.rule.isTest ? Theme.waitText : .black)
                                 .padding(.horizontal, 7).padding(.vertical, 3)
                                 .background(d.rule.isTest ? Theme.waitText.opacity(0.18) : Theme.upText, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
@@ -746,13 +749,11 @@ struct MoneyMakersSection: View {
                 }
                 Text(sizeLine(d)).font(.footnote).foregroundStyle(Theme.light).padding(.leading, 24)
                     .fixedSize(horizontal: false, vertical: true)
-                if d.rule == .band55 {
-                    let n = Analytics.band55CheckRounds
+                if d.rule == .band55 || d.rule.promoted {
+                    let n = d.rule.promoted ? Analytics.promoLiftRounds : Analytics.band55CheckRounds
                     VStack(alignment: .leading, spacing: 5) {
-                        ProgressView(value: Double(min(d.allRounds, n)), total: Double(n)).tint(Self.color(.band55))
-                        Text(d.allRounds >= n ? "\(d.allRounds) rounds · raise check runs tonight at 7:13 PM"
-                             : "\(d.allRounds) of \(n) rounds to the raise check · need 5 points over break-even")
-                            .font(.caption).foregroundStyle(Theme.muted)
+                        ProgressView(value: Double(min(d.allRounds, n)), total: Double(n)).tint(Self.color(d.rule))
+                        Text(progressText(d, n)).font(.caption).foregroundStyle(Theme.muted)
                     }
                     .padding(.leading, 24)
                 }
@@ -766,9 +767,23 @@ struct MoneyMakersSection: View {
     }
 
     private func sizeLine(_ d: Analytics.LiveRuleDay) -> String {
-        guard d.rule == .band55, d.allRounds > 0, let be = d.breakEvenPct else { return d.rule.sizeText }
+        guard d.rule.isTest, d.rule != .hourly70 else { return d.rule.sizeText }
+        var line = d.rule.sizeText
+        if d.rule == .band55 { line += d.allProfitCents >= 0 ? " · betting $1 now" : " · betting $0.25 now" }
+        if d.rule.promoted, let s = d.since { line += " · live since \(Format.time(s))" }
+        guard d.allRounds > 0 else { return line + " · no live rounds yet" }
         let won = Int((Double(d.allWins) / Double(d.allRounds) * 100).rounded())
-        return "\(d.rule.sizeText) · won \(won)% since it went live vs \(Int(be.rounded()))% break-even"
+        let be = d.breakEvenPct.map { " vs \(Int($0.rounded()))% break-even" } ?? ""
+        return line + " · since live: \(d.allWins) of \(d.allRounds) won (\(won)%)\(be), \(Format.money(d.allProfitCents))"
+    }
+
+    private func progressText(_ d: Analytics.LiveRuleDay, _ n: Int) -> String {
+        if d.rule.promoted {
+            if d.allRounds < n { return "\(d.allRounds) of \(n) live rounds to $1 · it also has to be ahead" }
+            return d.allProfitCents > 0 ? "\(d.allRounds) live rounds and ahead: betting $1" : "\(d.allRounds) live rounds but behind: stays at $0.25"
+        }
+        return d.allRounds >= n ? "\(d.allRounds) rounds · raise check runs tonight at 7:13 PM"
+            : "\(d.allRounds) of \(n) rounds to the raise check · need 5 points over break-even"
     }
 }
 
