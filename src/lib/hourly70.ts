@@ -23,8 +23,8 @@ export const HOURLY70 = {
   // 0.8% and wider 69-70% won (416 bets).
   calmWidthPct: 0.8,
   calmCents: 100,
-  // No new bets once today's Hourly70 results are down this much (the owner's "$1 down a day").
-  dayStopCents: 100,
+  // No new bets once today's Hourly70 results are down this much (the owner, Dec 18 2:15 AM PT: "Let's go with $2", was $1).
+  dayStopCents: 200,
   // Positions and fills priced in this band on the series are this test's (the money-maker buys at 85%+). Wide on the
   // low side: a fill can come in well under the order's price (Dec 17 6:30 PM: ordered 65%, filled 59%).
   ownLo: 30,
