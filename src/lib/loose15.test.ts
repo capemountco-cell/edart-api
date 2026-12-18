@@ -72,3 +72,22 @@ describe("looser 15-minute test, live again Dec 17 2:15 PM PT", () => {
     expect(r.total).toBeCloseTo(-140, 5);
   });
 });
+
+import { BAND55, band55BetCents } from "./loose15";
+describe("Band55 live test (Dec 18)", () => {
+  it("buys Up at 55-80c, else Down at 55-80c, with 5-10 min left", () => {
+    expect(loosePick({ secondsLeft: 450, upAsk: 57, downAsk: 45 }, BAND55)).toEqual({ outcome: "yes", priceCents: 57 });
+    expect(loosePick({ secondsLeft: 450, upAsk: 22, downAsk: 79 }, BAND55)).toEqual({ outcome: "no", priceCents: 79 });
+    expect(loosePick({ secondsLeft: 450, upAsk: 85, downAsk: 16 }, BAND55)).toBeNull();
+    expect(loosePick({ secondsLeft: 200, upAsk: 60, downAsk: 41 }, BAND55)).toBeNull();
+  });
+  it("$0.25 for the first hour, then $1 while ahead, $0.25 when not", () => {
+    expect(band55BetCents(BAND55.since + 30 * 60e3, 500)).toBe(25);
+    expect(band55BetCents(BAND55.since + 61 * 60e3, 5)).toBe(100);
+    expect(band55BetCents(BAND55.since + 61 * 60e3, 0)).toBe(25);
+    expect(band55BetCents(BAND55.since + 61 * 60e3, -40)).toBe(25);
+  });
+  it("is a live tag, not paper", () => {
+    expect(paperOnly({ action: "buy" }, "band55", { paperResearch: true } as never)).toBe(false);
+  });
+});

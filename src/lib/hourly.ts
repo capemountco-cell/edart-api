@@ -115,7 +115,10 @@ export function cashRoomCents(balanceCents: number, price: number): number {
   return Math.max(0, Math.floor((balanceCents - 2) / (1 + 0.07 * (100 - price) / 100)));
 }
 
-export const WARNING_SIGNS = { jumpPct: 0.25, closeRatio: 0.4, oneSignShare: 0.25 } as const;
+// Dec 18 6:20 AM PT (the owner: "Raise it to 0.5"): closeRatio 0.4 -> 0.5. Replay of 604 :45 bets (Nov 18 - Dec 18):
+// a line 0.4-0.5 of the width away won 91.0% at ~92% (-1.6c per $1, 166 bets); 0.5-0.6 93.5% (+0.8c); 0.6-0.8 98.6% (+5.7c).
+// The 4:45 AM Dec 18 loss (-$3.87) was at 0.45.
+export const WARNING_SIGNS = { jumpPct: 0.25, closeRatio: 0.5, oneSignShare: 0.25 } as const;
 
 /**
  * Dec 18 1:40 AM PT (the owner: "it doesn't matter the balance anymore it always never ignores the warning signs"): how

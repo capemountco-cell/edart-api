@@ -23,7 +23,7 @@ import { balanceCents, bestBidSince, cryptoSpendableCents, COINS, credentialsFro
 import { liveResearchCents, paperOnly, RULES } from "@/lib/rules";
 import { hourlyTest, hourlyFavStep, hourlyFavSellEarly, untilLossLookbackDays, isHourlyFavPosition, closeFavStep, isCloseFavPosition, mergeTrades, modelEdgeStep, isModelEdgePosition } from "@/lib/hourly";
 import { fadeTest, isFadePosition } from "@/lib/fade";
-import { looseTest, pacificMidnightSec } from "@/lib/loose15";
+import { BAND55, looseTest, pacificMidnightSec } from "@/lib/loose15";
 import { hourly70Step, isHourly70Position } from "@/lib/hourly70";
 import { loadCutTimers, saveCutTimers } from "@/lib/cuttimer";
 import { bounceBetCents, breaker, breakerState, noteOrder, sellWithinHeld, withinSizeCap } from "@/lib/guards";
@@ -456,6 +456,11 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           const looseP = fromRunner
             ? looseTest(creds, Date.now(), open.map((o) => ({ coin: o.coin.coin, market: o.market })), aboveFloor && !blocked, new Set(held0.map(([t]) => t))).catch((e: unknown) => [`looser 15-min test error: ${message(e)}`])
             : Promise.resolve(null);
+          // Band55 15-minute live test (Dec 18): $0.25 a round, $1 after its first hour while ahead; never blocks the bot.
+          // Runs after the looser test (ended) so the two never place on the same round.
+          const band55P = fromRunner
+            ? looseP.then(() => looseTest(creds, Date.now(), open.map((o) => ({ coin: o.coin.coin, market: o.market })), aboveFloor && !blocked, new Set(held0.map(([t]) => t)), BAND55)).catch((e: unknown) => [`band55 15-min test error: ${message(e)}`])
+            : Promise.resolve(null);
           // Hourly70 live test (Dec 17, $0.25 at :30 on the hourly ladder), held to the close; never blocks the bot.
           const h70P = fromRunner
             ? hourly70Step(creds, Date.now(), aboveFloor && !blocked, pacificMidnightSec(Date.now())).catch((e: unknown) => [`hourly70 test error: ${message(e)}`])
@@ -749,6 +754,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
             modelEdge: await medgeP,
             fade: await fadeP,
             loose15: await looseP,
+            band55: await band55P,
             hourly70: await h70P,
             buyProblems: [...actions.entries()]
               .filter(([c, a]) => c.decision.order?.action === "buy" && !a.placed && a.orderError)

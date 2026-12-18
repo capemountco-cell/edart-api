@@ -28,8 +28,39 @@ export const LOOSE15 = {
   dayStopCents: 300,
 } as const;
 
+/**
+ * BAND55 15-MINUTE LIVE TEST (the owner, Dec 18 6:15 AM PT: "Let's go live with this with $0.25 then $1 if it keeps winning
+ * in an hour"). The paper Band55 rule went live: with 5-10 min left in a Bitcoin 15-minute round, buy Up if its ask is
+ * 55-80c, else Down if its ask is 55-80c, and hold to the close. Paper since Dec 18 1:15 AM PT: 13 won, 5 lost, $3 to
+ * $4.08 by 6 AM PT (a small sample; a 14-day test found 15-minute favourites win about what their price says). $0.25 a
+ * round; from an hour after `since`, $1 a round while the test's real results since `since` are ahead, back to $0.25
+ * whenever they are not. No new bets once the day is down $2. Ends `until` unless renewed.
+ */
+export const BAND55 = {
+  label: "band55 15-min test",
+  since: Date.parse("2026-12-18T14:20:00Z"),
+  until: Date.parse("2026-12-25T08:00:00Z"),
+  series: "KXBTC15M-",
+  fromCents: 55,
+  toCents: 80,
+  minSecondsLeft: 300,
+  maxSecondsLeft: 600,
+  betCents: 100,
+  smallBetCents: 25,
+  dropAfterCents: 100,
+  dayStopCents: 200,
+  raiseAfterMs: 3_600_000,
+} as const;
+
+type TestCfg = { since: number; until: number; series: string; fromCents: number; toCents: number; minSecondsLeft: number; maxSecondsLeft: number; betCents: number; smallBetCents: number; dropAfterCents: number; dayStopCents: number; label?: string; raiseAfterMs?: number };
+
+/** Band55's bet: $0.25 for its first hour, then $1 while its real results since `since` are ahead, else $0.25. */
+export function band55BetCents(nowMs: number, totalCents: number, t = BAND55): number {
+  return nowMs - t.since >= t.raiseAfterMs && totalCents > 0 ? t.betCents : t.smallBetCents;
+}
+
 /** The side to buy, if any: the one whose ask sits in the band, with the round in the 5-10 minute window. */
-export function loosePick(m: Pick<ZecMarket, "secondsLeft" | "upAsk" | "downAsk">, t = LOOSE15): { outcome: "yes" | "no"; priceCents: number } | null {
+export function loosePick(m: Pick<ZecMarket, "secondsLeft" | "upAsk" | "downAsk">, t: TestCfg = LOOSE15): { outcome: "yes" | "no"; priceCents: number } | null {
   if (m.secondsLeft < t.minSecondsLeft || m.secondsLeft > t.maxSecondsLeft) return null;
   const inBand = (x: number | null) => x != null && Math.ceil(x) >= t.fromCents && Math.ceil(x) <= t.toCents;
   if (inBand(m.upAsk)) return { outcome: "yes", priceCents: Math.ceil(m.upAsk!) };
@@ -75,7 +106,7 @@ export function dayNetCents(fills: Fill[], settlements: Settlement[], series = L
  * The test's real results since it went live: settled Bitcoin 15-minute rounds in time order. `day` is the net of rounds
  * settled since dayStartSec; `dropped` is true once the running net has ever been down dropAfterCents (then it stays $0.25).
  */
-export function runNet(fills: Fill[], settlements: Settlement[], dayStartSec: number, t = LOOSE15): { total: number; day: number; dropped: boolean } {
+export function runNet(fills: Fill[], settlements: Settlement[], dayStartSec: number, t: TestCfg = LOOSE15): { total: number; day: number; dropped: boolean } {
   const cost = new Map<string, number>();
   for (const f of fills) {
     const tk = f.ticker ?? f.market_ticker ?? "";
@@ -127,20 +158,21 @@ export async function looseTest(
   markets: { coin: string; market: ZecMarket }[],
   okToBuy: boolean,
   heldTickers: Set<string>,
+  T: TestCfg = LOOSE15,
 ): Promise<string[] | null> {
-  const T = LOOSE15;
+  const L = T.label ?? "looser 15-min test";
   if (nowMs < T.since || nowMs >= T.until) return null;
   const picks = markets
     .filter((x) => x.market.ticker.startsWith(T.series) && !heldTickers.has(x.market.ticker))
-    .map((x) => ({ ...x, pick: loosePick(x.market) }))
+    .map((x) => ({ ...x, pick: loosePick(x.market, T) }))
     .filter((x) => x.pick);
   if (!picks.length) return null;
-  if (!okToBuy) return ["looser 15-min test: buys are paused (safety stop or balance floor)"];
+  if (!okToBuy) return [`${L}: buys are paused (safety stop or balance floor)`];
   for (const [t, ms] of tried) if (nowMs - ms > 1_200_000) tried.delete(t);
   const fresh = picks.filter((p) => nowMs - (tried.get(p.market.ticker) ?? 0) >= 20_000);
   if (!fresh.length) return null;
   const since = Math.floor(T.since / 1000);
-  if (!cache || nowMs - cache.ms >= 30_000) {
+  if (!cache || cache.since !== since || nowMs - cache.ms >= 30_000) {
     const [f, s] = await Promise.all([
       readAll<Fill>(creds, `/portfolio/fills?min_ts=${since}&limit=200`, "fills"),
       readAll<Settlement>(creds, `/portfolio/settlements?min_ts=${since}&limit=200`, "settlements"),
@@ -148,9 +180,9 @@ export async function looseTest(
     cache = { ms: nowMs, since, fills: f, setts: s };
   }
   const fills = { fills: cache.fills };
-  const run = runNet(cache.fills, cache.setts, Math.max(since, pacificMidnightSec(nowMs)));
-  if (run.day <= -T.dayStopCents) return [`looser 15-min test: today is down ${(-run.day / 100).toFixed(2)}; no more bets until tomorrow`];
-  const betCents = looseBetCents(run.dropped);
+  const run = runNet(cache.fills, cache.setts, Math.max(since, pacificMidnightSec(nowMs)), T);
+  if (run.day <= -T.dayStopCents) return [`${L}: today is down ${(-run.day / 100).toFixed(2)}; no more bets until tomorrow`];
+  const betCents = T.raiseAfterMs !== undefined ? band55BetCents(nowMs, run.total, T as typeof BAND55) : looseBetCents(run.dropped, T as typeof LOOSE15);
   // One bet per round: a round already bought today (by either test) is skipped.
   const bought = new Set((fills.fills ?? []).filter((f) => f.action === "buy").map((f) => f.ticker ?? f.market_ticker ?? ""));
   const out: string[] = [];
@@ -160,12 +192,12 @@ export async function looseTest(
     const count = looseCount(p.pick!.priceCents, betCents);
     if (count <= 0) continue;
     const order: Order = { ticker: p.market.ticker, outcome: p.pick!.outcome, action: "buy", count, priceCents: p.pick!.priceCents };
-    const placed = await place(creds, order, "loose15");
+    const placed = await place(creds, order, T.label ? "band55" : "loose15");
     if (placed.filled > 0) {
       markHighBuy(order.ticker, order.outcome === "yes" ? "up" : "down", nowMs);
       cache = null; // read the new fill next time
     }
-    out.push(`looser 15-min test: BUY ${p.coin} ${order.outcome === "yes" ? "Up" : "Down"} at ${order.priceCents}c (${order.ticker}), $${(betCents / 100).toFixed(2)}, filled ${placed.filled}, holding to the close`);
+    out.push(`${L}: BUY ${p.coin} ${order.outcome === "yes" ? "Up" : "Down"} at ${order.priceCents}c (${order.ticker}), $${(betCents / 100).toFixed(2)}, filled ${placed.filled}, holding to the close`);
   }
   return out.length ? out : null;
 }
