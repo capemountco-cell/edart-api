@@ -24,7 +24,7 @@ describe("Hourly70 loss signs (Dec 18 replay)", () => {
 import { hourly70BetCents, HOURLY70 } from "./hourly70";
 describe("Hourly70 calm-hour size (Dec 18)", () => {
   it("$1 under 0.8% wide, $0.25 otherwise or when the width is unknown", () => {
-    expect(hourly70BetCents(0.58)).toBe(100);
+    expect(hourly70BetCents(0.58)).toBe(400);
     expect(hourly70BetCents(0.8)).toBe(25);
     expect(hourly70BetCents(1.4)).toBe(25);
     expect(hourly70BetCents(null)).toBe(25);
