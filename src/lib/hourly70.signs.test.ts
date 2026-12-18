@@ -21,13 +21,26 @@ describe("Hourly70 loss signs (Dec 18 replay)", () => {
   });
 });
 
-import { hourly70BetCents, HOURLY70 } from "./hourly70";
-describe("Hourly70 calm-hour size (Dec 18)", () => {
-  it("$1 under 0.8% wide, $0.25 otherwise or when the width is unknown", () => {
-    expect(hourly70BetCents(0.58)).toBe(400);
-    expect(hourly70BetCents(0.8)).toBe(25);
-    expect(hourly70BetCents(1.4)).toBe(25);
-    expect(hourly70BetCents(null)).toBe(25);
+import { hourly70BetCents, hourly70CushionShare, HOURLY70 } from "./hourly70";
+describe("Hourly70 calm-hour size (Dec 18 5:55 AM PT: 50% far, 10% close)", () => {
+  it("$0.25 when not calm or when anything is unread", () => {
+    expect(hourly70BetCents(0.8, 1000, 0.5, 70).cents).toBe(25);
+    expect(hourly70BetCents(1.4, 1000, 0.5, 70).cents).toBe(25);
+    expect(hourly70BetCents(null, 1000, 0.5, 70).cents).toBe(25);
+    expect(hourly70BetCents(0.6, null, 0.5, 70).cents).toBe(25);
+    expect(hourly70BetCents(0.6, 1000, null, 70).cents).toBe(25);
+  });
+  it("calm and far from the line: half the cash; close: a tenth", () => {
+    expect(hourly70BetCents(0.6, 1000, 0.2, 70).cents).toBe(500);
+    expect(hourly70BetCents(0.6, 1000, 0.35, 70).cents).toBe(500);
+    expect(hourly70BetCents(0.6, 1000, 0.15, 70).cents).toBe(100);
+  });
+  it("never more than the cash can pay with the fee", () => {
+    expect(hourly70BetCents(0.6, 1000, 0.5, 70, { ...HOURLY70, calmFarShare: 1 } as unknown as typeof HOURLY70).cents).toBeLessThan(1000);
+  });
+  it("cushion share: distance on our side over the width", () => {
+    expect(hourly70CushionShare({ outcome: "no", strike: 44_700, spot: 44_550, widthPct: 0.8 })!).toBeCloseTo(0.42, 2);
+    expect(hourly70CushionShare({ outcome: "yes", strike: 44_700, spot: 44_550, widthPct: 0.8 })!).toBeLessThan(0);
     expect(HOURLY70.dayStopCents).toBe(200);
   });
 });
