@@ -248,6 +248,22 @@ describe("API trading decisions", () => {
     expect(decide(m(73), 1645, sigma, pos, 2600, fresh, limits, "ETH", r, 0, { peakBid: 78, positionKey: "f3" }).order).toBeNull();
   });
 
+  it("with medium and low off, a 15-min position bought with 10-14 min left (Early50, promoted rules) holds to the close on any server copy (Dec 18)", async () => {
+    const { DEFAULT_RULES } = await import("./rules");
+    clearHighBuys();
+    const conf = { minSecondsLeft: 300, maxSecondsLeft: 600, maxMove1: 0.00026, highScale: 1.5, lowScale: 0.5, highHoldToSettle: true, skipMedium: true, skipLow: true };
+    const r = { ...DEFAULT_RULES, takeProfit: 0.25, cutLossPct: 0.3, cutGrace: { graceSeconds: 0, hardPct: 0.5 }, maxHoldSeconds: 600, bounce: { fromCents: 65, toCents: 72, betCents: 100, minSecondsLeft: 600, confidence: conf } };
+    const pos: Position = { side: "up", contracts: 0.42, entryCents: 56 };
+    const m = (secondsLeft: number, upBid: number) => market({ ticker: "KXETH15M-EARLY", secondsLeft, upBid, upAsk: upBid + 1, downBid: 99 - upBid, downAsk: 100 - upBid });
+    // Bought with 857 s left, 400 s later (457 left), down 30%: no in-memory record, still held.
+    const d = decide(m(457, 39), 2900, sigma, pos, 10000, fresh, limits, "ETH", r, 0, { heldSeconds: 400, positionKey: "e1" });
+    expect(d.order).toBeNull();
+    expect(d.quant.verdict).toContain("high confidence, held to the close");
+    // With medium on, the old 610 s limit stands: the same position gets the normal exits.
+    const r2 = { ...r, bounce: { ...r.bounce, confidence: { ...conf, skipMedium: false } } };
+    expect(decide(m(457, 39), 2900, sigma, pos, 10000, fresh, limits, "ETH", r2, 0, { heldSeconds: 400, positionKey: "e2" }).quant.verdict).not.toContain("high confidence, held to the close");
+  });
+
   it("holds high-confidence trades to the close: no cut, target, floor, time limit or last-minute sale (Nov 29 replay)", async () => {
     const { DEFAULT_RULES } = await import("./rules");
     clearHighBuys();

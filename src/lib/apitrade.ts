@@ -201,7 +201,12 @@ export function decide(
       // high position up to maxSecondsLeft + 10 s (a fee-free buy fills a few seconds late). Before, 590-600 s entries
       // relied on this server copy's in-memory record: Nov 30 2:05 AM PT a BTC Up bought with 599 s left ran its next step
       // on another copy and was sold at +25% (82%) 33 s later; it settled at 100%.
-      const highEntryMax = bounce?.confidence?.skipMedium ? bounce.confidence.maxSecondsLeft + 10 : HIGH_ENTRY_MAX_LEFT;
+      const highEntryMaxMain = bounce?.confidence?.skipMedium ? bounce.confidence.maxSecondsLeft + 10 : HIGH_ENTRY_MAX_LEFT;
+      // Dec 18 3:05 PM PT: with medium and low both off the main bot buys nothing above maxSecondsLeft, so a 15-minute position
+      // filled earlier than that was bought by a held-to-the-close rule (src/lib/loose15.ts: Early50 and the promoted coin rules,
+      // 600-869 s left). Live ETH Early50 (Up at 56%, 14 min left) was sold at a loss when its next step ran on another
+      // server copy without the in-memory record. Such positions now hold to the close too.
+      const highEntryMax = bounce?.confidence?.skipMedium && bounce.confidence.skipLow ? 900 : highEntryMaxMain;
       // Medium held to the close (bounce.confidence.medium.hold; Nov 30 7:15 AM PT replay, 4 days, n 61: held +10.7 / +4.2c per
       // $1 after fees, the exits -9.5 to +5.8): a position filled with 10-13 min left (Kalshi fill time) holds to the close.
       const mdHold = bounce?.confidence?.medium;
