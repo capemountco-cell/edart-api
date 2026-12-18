@@ -117,7 +117,12 @@ export function cashRoomCents(balanceCents: number, price: number): number {
 // Dec 18 7:05 AM PT (the owner: "Yes" to 1-sign bets at 10% of the cash, clean hours staying at 50%): oneSignShare
 // 0.25 -> 0.1. Compounding replay of 592 :45 bets (Nov 18 - Dec 18, today's signs): 1-sign hours won 94.2% at ~92.8%
 // (226 bets, about break-even); at 25% $10 became $88.77 with a 76.5% worst drop, at 10% $94.52 with a 50% worst drop.
-export const WARNING_SIGNS = { jumpPct: 0.25, closeRatio: 0.5, oneSignShare: 0.1 } as const;
+// Dec 18 9:15 AM PT (the owner: "Yes" to the roomy-line rule): closeRatio 0.5 -> 0.6, and roomyLine: when the usual pick has
+// a warning sign, buy another line priced loCents-hiCents with none (roomyPick). Replay of 683 :45 hours (Nov 18 - Dec 18,
+// every line on the ladder): every Clean loss under the 0.5 bar was 0.57-0.60 away; 0.6+ won 67 of 67. From $10 with
+// today's sizing: $78.58 (worst drop 86%) -> $357.73 (75%); Nov 18-Dec 3 $94 -> $127, Dec 3-18 $8 -> $28. Caveat: 0.6 was
+// chosen after seeing those losses, and switching at 0.5 did worse ($42.51), so the gain depends on the bar.
+export const WARNING_SIGNS = { jumpPct: 0.25, closeRatio: 0.6, oneSignShare: 0.1, roomyLine: true } as const;
 
 /**
  * Dec 18 1:40 AM PT (the owner: "it doesn't matter the balance anymore it always never ignores the warning signs"): how
@@ -414,6 +419,11 @@ async function btcSpot(): Promise<number | null> {
  * of spot, nearest the band's middle. Either side ("neighbouring versions agree": either side at 90-95c with 15 min
  * left, 71 trades, 98.6% won, +6.3c per $1). */
 export function pickFavourite(cfg: HourlyFav, ms: RawMarket[], spot: number, onlySide?: "yes" | "no"): { m: RawMarket; side: "yes" | "no"; priceCents: number } | null {
+  return favCandidates(cfg, ms, spot, onlySide)[0] ?? null;
+}
+
+/** Every strike and side priced loCents-hiCents within strikeBand of spot, nearest the band's middle first. */
+function favCandidates(cfg: HourlyFav, ms: RawMarket[], spot: number, onlySide?: "yes" | "no"): { m: RawMarket; side: "yes" | "no"; priceCents: number }[] {
   const mid = (cfg.loCents + cfg.hiCents) / 2;
   const c: { m: RawMarket; side: "yes" | "no"; priceCents: number }[] = [];
   for (const m of ms) {
@@ -424,7 +434,26 @@ export function pickFavourite(cfg: HourlyFav, ms: RawMarket[], spot: number, onl
   }
   const ok = c.filter((x) => x.priceCents >= cfg.loCents && x.priceCents <= cfg.hiCents && (!onlySide || x.side === onlySide));
   ok.sort((a, b) => Math.abs(a.priceCents - mid) - Math.abs(b.priceCents - mid));
-  return ok[0] ?? null;
+  return ok;
+}
+
+/**
+ * Dec 18 (the owner: "Yes" to the roomy-line rule, WARNING_SIGNS.roomyLine): when the usual pick has a warning sign, the
+ * line priced loCents-hiCents nearest the middle that has none (same signs the bet is sized by: weak hour at that price,
+ * Bitcoin's 5-minute jump toward the line, line closer than closeRatio x the width). Null = keep the usual pick.
+ */
+export function roomyPick(
+  cfg: HourlyFav, ms: RawMarket[], spot: number, pick: { m: RawMarket; side: "yes" | "no"; priceCents: number },
+  widthPct: number | null, move5: number | null, kind: string | null,
+): { m: RawMarket; side: "yes" | "no"; priceCents: number; from: string; why: string[] } | null {
+  if (!WARNING_SIGNS.roomyLine) return null;
+  const signsOf = (x: { m: RawMarket; side: "yes" | "no"; priceCents: number }) => warningSigns({
+    weak: kind ? !liveTestStrong(kind, widthPct, Math.ceil(x.priceCents)) : false, side: x.side, move5, spot, strike: x.m.floor_strike, widthPct,
+  });
+  const why = signsOf(pick);
+  if (why.length === 0) return null;
+  const alt = favCandidates(cfg, ms, spot).find((x) => !(x.m.ticker === pick.m.ticker && x.side === pick.side) && signsOf(x).length === 0);
+  return alt ? { ...alt, from: `${pick.side.toUpperCase()} ${pick.m.ticker} at ${pick.priceCents}%`, why } : null;
 }
 
 /** Sticky line (cfg.stickyLine): after an unfilled try this hour, the pick is the first missed order's own line (same
@@ -950,8 +979,21 @@ export async function hourlyFavStep(
   // Past the normal window only a switched line buys (switchLate); otherwise stay quiet, the hour's verdict is already logged.
   if (late && !(sticky && sticky.switched)) return null;
   if (sticky === null) return { verdict: `hourly favourite: STICKY: first line moved out of range after an unfilled try; no switch to another line this hour${switchUpOn(cfg, nowMs) ? " (it fell, or no other line at " + cfg.loCents + "-" + cfg.hiCents + "%)" : ""}` };
-  const pick = sticky ?? pickFavourite(cfg, ms, spot);
+  let pick = sticky ?? pickFavourite(cfg, ms, spot);
   if (!pick) return { verdict: `hourly favourite: no strike within ${(cfg.strikeBand * 100).toFixed(0)}% with a side at ${cfg.loCents}-${cfg.hiCents}% (${ms.length} strikes)` };
+  // Dec 18 (the owner: "Yes"): the roomy-line rule (roomyPick). Never on a sticky/switched line after an unfilled try.
+  let roomyNote = "";
+  if (!sticky && cfg.calm) {
+    const w0 = ladderWidthPct(ms);
+    const jumpy0 = !(w0 !== null && w0 < cfg.calm.maxWidthPct);
+    const kind0 = balanceShareOf(cfg, jumpy0, w0, ctx.trades)?.kind ?? null;
+    const move0 = await btcMove5().catch(() => null);
+    const r = roomyPick(cfg, ms, spot, pick, w0, move0, kind0);
+    if (r) {
+      pick = { m: r.m, side: r.side, priceCents: r.priceCents };
+      roomyNote = ` [roomy line: switched from ${r.from} (${r.why.join(", ")})]`;
+    }
+  }
   // Dec 13 PM PT (the owner, after both of the day's losses were bought at 96c): the retry never pays above hiCents. Over 9
   // days the 96c fills won 8 of 10 (-$44.71) while 94-95c won 48 of 48; an unfilled 95c order is skipped instead.
   const price = sticky?.chased ? Math.min(Math.ceil(pick.priceCents), cfg.switchUp!.chase!.maxCents)
@@ -1186,6 +1228,7 @@ export async function hourlyFavStep(
   // Dec 16: logged either way, so the app can count bets by sign count (its "bets since the last loss" bars).
   betCents = sized.cents;
   momentum += sized.note;
+  momentum += roomyNote; // after the sign note: the hour log keeps the first 300 characters
   const acct = one === null && allIn === null ? smallAccountCapCents(betCents, ctx.balanceCents, widthPct) : null;
   if (acct) {
     betCents = acct.cents;

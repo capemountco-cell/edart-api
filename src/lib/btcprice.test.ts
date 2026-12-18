@@ -30,7 +30,8 @@ describe("btcprice", () => {
     expect(r.spot).toBe(44888.98);
     const live = warningSigns({ weak: true, side: "no", move5: r.move5, spot: r.spot, strike: 45099.99, widthPct: 0.97 });
     expect(live).toEqual(["weak hour", "line close for the width"]); // 2 signs: skip
-    // What the bot saw with the stale candle (44857.89): only 1 sign, so it bought.
-    expect(warningSigns({ weak: true, side: "no", move5: null, spot: 44857.89, strike: 45099.99, widthPct: 0.97 })).toEqual(["weak hour"]);
+    // With the stale candle (44857.89) the line was 0.56 of the width away: only 1 sign under the 0.5 bar of the time, so it
+    // bought. Under the 0.6 bar (Dec 18 roomy-line rule) the stale price would also show it.
+    expect(warningSigns({ weak: true, side: "no", move5: null, spot: 44857.89, strike: 45099.99, widthPct: 0.97 })).toEqual(["weak hour", "line close for the width"]);
   });
 });
