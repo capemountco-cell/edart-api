@@ -42,6 +42,9 @@ struct NowView: View {
                     // Dec 15 (the owner: "Below this hour add today's bets"): the day's bets right under the hour card.
                     TodayBetsSection(rows: betRows, summary: daySummary, tab: $tab)
                     SectionBand()
+                    // Dec 18 (the owner: "We have some real potential money makers now"): the three live rules, today.
+                    MoneyMakersSection(tab: $tab)
+                    SectionBand()
                     // Dec 18 (the owner: "modify hour types now that we have new names"): the warning signs size the bet now,
                     // so bets are graded Clean / Caution / Skip; the hour types stay on the Hours tab.
                     BetGradesSection(tab: $tab)
@@ -687,6 +690,88 @@ struct HourTypesSection: View {
 
 /// Dec 18: the money-maker's three bet grades, today only: what each grade bets, today's win % and profit, and which grade
 /// the next bet is (from the bot's warning signs for the line it would buy now).
+struct MoneyMakersSection: View {
+    @Binding var tab: AppTab
+    @Environment(AppModel.self) private var model
+
+    static func color(_ r: Analytics.LiveRule) -> Color {
+        switch r {
+        case .moneyMaker: return Theme.upText
+        case .hourly70: return Theme.waitText
+        case .band55: return Color(red: 0.424, green: 0.706, blue: 1.0)
+        }
+    }
+
+    var body: some View {
+        let days = model.liveRulesToday
+        let total = days.reduce(0) { $0 + $1.profitCents }
+        VStack(alignment: .leading, spacing: 0) {
+            SectionTitle(text: "Money makers · live").padding(.bottom, 8)
+            if days.contains(where: { $0.bets > 0 }) {
+                Text("Today, all live rules: \(Format.money(total))").font(.subheadline.weight(.semibold)).monospacedDigit()
+                    .foregroundStyle(Theme.moneyText(total)).padding(.bottom, 6)
+            }
+            ForEach(days) { d in row(d) }
+            Text("Real money. Tests stay small until their raise check passes; you decide every raise.")
+                .font(.caption).foregroundStyle(Theme.muted).padding(.top, 8)
+        }
+        .padding(.horizontal, 20).padding(.top, 22).padding(.bottom, 16)
+    }
+
+    private func row(_ d: Analytics.LiveRuleDay) -> some View {
+        Button { tab = .bets } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .center, spacing: 12) {
+                    Circle().fill(Self.color(d.rule)).frame(width: 12, height: 12).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 8) {
+                            Text(d.rule.name).font(.headline).foregroundStyle(Theme.text)
+                            Text(d.rule.isTest ? "LIVE TEST" : "MAIN").font(.caption2.weight(.heavy)).tracking(0.6)
+                                .foregroundStyle(d.rule.isTest ? Theme.waitText : .black)
+                                .padding(.horizontal, 7).padding(.vertical, 3)
+                                .background(d.rule.isTest ? Theme.waitText.opacity(0.18) : Theme.upText, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        }
+                        Text(d.rule.whenText).font(.footnote).foregroundStyle(Theme.muted)
+                    }
+                    Spacer(minLength: 8)
+                    VStack(alignment: .trailing, spacing: 3) {
+                        if d.bets == 0 {
+                            Text("–").font(.headline).foregroundStyle(Theme.muted)
+                            Text("No bets today").font(.footnote).foregroundStyle(Theme.muted)
+                        } else {
+                            Text(Format.money(d.profitCents)).font(.headline).monospacedDigit().foregroundStyle(Theme.moneyText(d.profitCents))
+                            Text("\(d.wins) of \(d.bets) won").font(.footnote).monospacedDigit().foregroundStyle(Theme.muted)
+                        }
+                    }
+                }
+                Text(sizeLine(d)).font(.footnote).foregroundStyle(Theme.light).padding(.leading, 24)
+                    .fixedSize(horizontal: false, vertical: true)
+                if d.rule == .band55 {
+                    let n = Analytics.band55CheckRounds
+                    VStack(alignment: .leading, spacing: 5) {
+                        ProgressView(value: Double(min(d.allRounds, n)), total: Double(n)).tint(Self.color(.band55))
+                        Text(d.allRounds >= n ? "\(d.allRounds) rounds · raise check runs tonight at 7:13 PM"
+                             : "\(d.allRounds) of \(n) rounds to the raise check · need 5 points over break-even")
+                            .font(.caption).foregroundStyle(Theme.muted)
+                    }
+                    .padding(.leading, 24)
+                }
+            }
+            .padding(.vertical, 14)
+            .overlay(alignment: .top) { Rectangle().fill(Theme.surface2).frame(height: 1) }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func sizeLine(_ d: Analytics.LiveRuleDay) -> String {
+        guard d.rule == .band55, d.allRounds > 0, let be = d.breakEvenPct else { return d.rule.sizeText }
+        let won = Int((Double(d.allWins) / Double(d.allRounds) * 100).rounded())
+        return "\(d.rule.sizeText) · won \(won)% since it went live vs \(Int(be.rounded()))% break-even"
+    }
+}
+
 struct BetGradesSection: View {
     @Binding var tab: AppTab
     @Environment(AppModel.self) private var model

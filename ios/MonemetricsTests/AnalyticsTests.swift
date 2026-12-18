@@ -185,6 +185,21 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(Analytics.Grade.caution.sizeText, "at most 10% of the cash")
     }
 
+    func testMoneyMakersSplitLiveRules() {
+        let mm = trade("2026-12-18T14:45:00Z", 7, ticker: "KXBTCD-26DEC1810-T44399.99", price: 92)
+        let h70 = trade("2026-12-18T14:30:00Z", 8, ticker: "KXBTCD-26DEC1810-T43999.99", price: 73)
+        let b1 = trade("2026-12-18T14:35:00Z", 9, ticker: "KXBTC15M-26DEC180945-45", price: 73)
+        let b2 = trade("2026-12-18T14:52:00Z", -25, ticker: "KXBTC15M-26DEC181000-00", price: 78)
+        let oldLoose = trade("2026-12-17T22:20:00Z", 5, ticker: "KXBTC15M-26DEC171730-30", price: 70)
+        let r = Analytics.liveRules([mm, h70, b1, b2, oldLoose], series: "KXBTCD", since: d("2026-12-18T08:00:00Z"))
+        XCTAssertEqual(r.map(\.rule), [.moneyMaker, .hourly70, .band55])
+        XCTAssertEqual(r.map(\.bets), [1, 1, 2])
+        XCTAssertEqual(r[2].allRounds, 2)
+        XCTAssertEqual(r[2].allWins, 1)
+        XCTAssertEqual(r[2].profitCents, -16)
+        XCTAssertEqual(r[2].breakEvenPct!, (73 + 7 * 0.73 * 0.27 + 78 + 7 * 0.78 * 0.22) / 2, accuracy: 0.001)
+    }
+
     func testDecodesOneTapOnTradesAndInPlay() throws {
         let json = """
         {"generatedAt":"2026-12-09T15:50:00Z","balanceCents":60000,"floorCents":500,"openPositions":1,
