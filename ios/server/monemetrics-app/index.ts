@@ -103,7 +103,7 @@ async function heldResults(trades: Trade[], series: string): Promise<Map<string,
 
 // Dec 16 (the owner: "show each hour's warning-sign count"): the bot's three warning signs (src/lib/hourly.ts warningSigns)
 // for the line it would buy right now: a weak hour, Bitcoin 0.25%+ toward the line in the last 5 minutes, a line closer than
-// 0.5x the width (0.4 until Dec 18). 0 signs: full size; 1: at most 10% of the cash (25% until Dec 18); 2+: the bot skips. null when no line is priced 90-95% yet.
+// 0.6x the width (0.4 until Dec 18 6:20 AM PT, 0.5 until 9:15 AM PT; a sign-free line priced 90-95% is bought instead when there is one). 0 signs: full size; 1: at most 10% of the cash (25% until Dec 18); 2+: the bot skips. null when no line is priced 90-95% yet.
 function strongPart(w: number, p: number): boolean {
   if (w < 0.4) return true;
   if (w < 0.55) return p < 93;
@@ -113,24 +113,39 @@ function strongPart(w: number, p: number): boolean {
 }
 async function hourSigns(ev: Market[], w: number | null): Promise<{ signs: string[]; side: string; strike: number; priceCents: number } | null> {
   if (w === null || w <= 0) return null;
+  // Dec 18: Bitcoin "now" is Coinbase's live ticker (the 1-minute candles run 2-3 minutes behind); the 5-minute move is
+  // measured against the candle that closed 5 minutes ago (src/lib/btcprice.ts).
   const c = await json<number[][]>("https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=60");
   if (!Array.isArray(c) || c.length < 7) return null;
-  const spot = c[0]![4]!, move5 = Math.log(c[1]![4]! / c[6]![4]!);
-  let best: { side: "yes" | "no"; price: number; strike: number } | null = null;
+  const t = await json<{ price?: string }>("https://api.exchange.coinbase.com/products/BTC-USD/ticker").catch(() => null);
+  const live = Number(t?.price);
+  const spot = Number.isFinite(live) && live > 0 ? live : c[0]![4]!;
+  const nowSec = Date.now() / 1000;
+  const old = c.find((x) => x[0]! + 60 <= nowSec - 300 && x[0]! + 60 >= nowSec - 480);
+  const move5 = old ? Math.log(spot / old[4]!) : 0;
+  const cand: { side: "yes" | "no"; price: number; strike: number }[] = [];
   for (const m of ev) {
     if (typeof m.floor_strike !== "number" || Math.abs(m.floor_strike - spot) / spot > 0.02) continue;
     const ya = cents(m.yes_ask_dollars), yb = cents(m.yes_bid_dollars);
-    const cand: { side: "yes" | "no"; price: number }[] = [];
-    if (ya !== null && ya >= 90 && ya <= 95) cand.push({ side: "yes", price: ya });
-    if (yb !== null && 100 - yb >= 90 && 100 - yb <= 95) cand.push({ side: "no", price: 100 - yb });
-    for (const x of cand) if (!best || Math.abs(x.price - 92.5) < Math.abs(best.price - 92.5)) best = { ...x, strike: m.floor_strike };
+    if (ya !== null && ya >= 90 && ya <= 95) cand.push({ side: "yes", price: ya, strike: m.floor_strike });
+    if (yb !== null && 100 - yb >= 90 && 100 - yb <= 95) cand.push({ side: "no", price: 100 - yb, strike: m.floor_strike });
   }
-  if (!best) return null;
-  const signs: string[] = [];
-  if (!strongPart(w, best.price)) signs.push("weak hour");
-  if ((best.side === "yes" ? -move5 : move5) * 100 >= 0.25) signs.push("Bitcoin jumped toward the line");
-  const cushion = ((best.side === "yes" ? spot - best.strike : best.strike - spot) / spot) * 100;
-  if (cushion / w < 0.5) signs.push("line close for the width");
+  if (cand.length === 0) return null;
+  cand.sort((x, y) => Math.abs(x.price - 92.5) - Math.abs(y.price - 92.5));
+  const signsOf = (x: { side: "yes" | "no"; price: number; strike: number }) => {
+    const signs: string[] = [];
+    if (!strongPart(w, x.price)) signs.push("weak hour");
+    if ((x.side === "yes" ? -move5 : move5) * 100 >= 0.25) signs.push("Bitcoin jumped toward the line");
+    const cushion = ((x.side === "yes" ? spot - x.strike : x.strike - spot) / spot) * 100;
+    if (cushion / w < 0.6) signs.push("line close for the width");
+    return signs;
+  };
+  // Dec 18 roomy-line rule: when the usual line has a sign, the bot buys a sign-free line priced 90-95% if there is one.
+  let best = cand[0]!, signs = signsOf(best);
+  if (signs.length > 0) {
+    const alt = cand.find((x) => signsOf(x).length === 0);
+    if (alt) { best = alt; signs = []; }
+  }
   return { signs, side: best.side === "yes" ? "above" : "below", strike: Math.round(best.strike), priceCents: best.price };
 }
 
