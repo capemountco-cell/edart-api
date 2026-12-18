@@ -23,7 +23,7 @@ import { balanceCents, bestBidSince, cryptoSpendableCents, COINS, credentialsFro
 import { liveResearchCents, paperOnly, RULES } from "@/lib/rules";
 import { hourlyTest, hourlyFavStep, hourlyFavSellEarly, untilLossLookbackDays, isHourlyFavPosition, closeFavStep, isCloseFavPosition, mergeTrades, modelEdgeStep, isModelEdgePosition } from "@/lib/hourly";
 import { fadeTest, isFadePosition } from "@/lib/fade";
-import { BAND55, FAV80, LATE60, looseTest, pacificMidnightSec } from "@/lib/loose15";
+import { BAND55, FAV80, LATE60, looseTest, pacificMidnightSec, PROMOTABLE, promotedCfg } from "@/lib/loose15";
 import { hourly70Step, isHourly70Position } from "@/lib/hourly70";
 import { loadCutTimers, saveCutTimers } from "@/lib/cuttimer";
 import { bounceBetCents, breaker, breakerState, noteOrder, sellWithinHeld, withinSizeCap } from "@/lib/guards";
@@ -62,6 +62,8 @@ const Body = z.object({
   /** Recent money-maker hours' ladder widths by event ticker (Supabase timer only, around :45; from public.hourly_log): lets the
    * calm raise count live wins in its width band. */
   hourWidths: z.record(z.string().max(40), z.number().min(0).max(100)).optional(),
+  /** Paper rules promoted to a live $0.25 test (Supabase timer only; monemetrics.rule_promotions): rule id -> live since (ms). */
+  promoted: z.record(z.string().max(40), z.number().int().min(0)).optional(),
 });
 
 function safeEqual(a: string, b: string) {
@@ -471,6 +473,16 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           const fav80P = fromRunner
             ? late60P.catch(() => null).then(() => looseTest(creds, Date.now(), open.map((o) => ({ coin: o.coin.coin, market: o.market })), aboveFloor && !blocked, sidesHeld, FAV80, heldCounts)).catch((e: unknown) => [`fav80 15-min test error: ${message(e)}`])
             : Promise.resolve(null);
+          // Auto-promoted paper rules (Dec 18 1:25 PM PT, the owner: "Any that has 3 wins should automatically go live at $0.25"):
+          // one after another, after Fav80, on the same terms (one bet per round, never against a held side). Never block the bot.
+          const promos = Object.entries(fromRunner ? body.promoted ?? {} : {}).flatMap(([id, ms]) => {
+            const d = PROMOTABLE.find((x) => x.id === id);
+            return d ? [promotedCfg(d, ms)] : [];
+          });
+          const promoP = promos.reduce<Promise<string[]>>((prev, T) => prev.then(async (acc) => {
+            const r = await looseTest(creds, Date.now(), open.map((o) => ({ coin: o.coin.coin, market: o.market })), aboveFloor && !blocked, sidesHeld, T, heldCounts).catch((e: unknown) => [`${T.tag} live test error: ${message(e)}`]);
+            return r ? [...acc, ...r] : acc;
+          }), fav80P.catch(() => null).then(() => [] as string[]));
           // Hourly70 live test (Dec 17, $0.25 at :30 on the hourly ladder), held to the close; never blocks the bot.
           const h70P = fromRunner
             ? hourly70Step(creds, Date.now(), aboveFloor && !blocked, pacificMidnightSec(Date.now())).catch((e: unknown) => [`hourly70 test error: ${message(e)}`])
@@ -767,6 +779,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
             band55: await band55P,
             late60: await late60P,
             fav80: await fav80P,
+            promoted: await promoP.then((r) => (r.length ? r : null)).catch(() => null),
             hourly70: await h70P,
             buyProblems: [...actions.entries()]
               .filter(([c, a]) => c.decision.order?.action === "buy" && !a.placed && a.orderError)

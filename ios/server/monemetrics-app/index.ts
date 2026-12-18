@@ -624,7 +624,7 @@ async function pushAll(title: string, body: string): Promise<{ sent: number; fai
 // (public.paper15_picks over public.tick_log); the hourly rule's pick is saved in public.paper_bets at :30 (the forecast
 // job, from Kalshi's live prices) or, if that run was missed, from Kalshi's 1-minute candles. Paper only: nothing is sent.
 type PaperRuleBet = { ticker: string; side: "yes" | "no"; label: string; priceCents: number; stakeCents: number; placedAt: string; closeTime: string; result: "won" | "lost" | null; profitCents: number | null };
-type PaperRule = { id: string; name: string; what: string; startCents: number; startedAt: string; balanceCents: number; wins: number; losses: number; bust: boolean; open: PaperRuleBet | null; bets: PaperRuleBet[] };
+type PaperRule = { id: string; name: string; what: string; startCents: number; startedAt: string; balanceCents: number; wins: number; losses: number; bust: boolean; open: PaperRuleBet | null; bets: PaperRuleBet[]; liveSince: string | null };
 const PAPER_RULES = [
   { id: "fav72", name: "Fav72 15-min", what: "Buys the side at 72–79% with 9 min left", since: "2026-12-17T17:30:00Z" },
   { id: "hourly70", name: "Hourly70", what: "At :30, buys the hourly line nearest 70%", since: "2026-12-17T18:00:00Z" },
@@ -753,6 +753,7 @@ async function paperRules(): Promise<PaperRule[] | null> {
       : rpc<{ ticker: string; ts: string; side: string; price: number }[]>("paper15_rule", { p_since: r.since, p_lo: r.lo, p_hi: r.hi, p_smin: r.smin, p_smax: r.smax, p_mom_s: r.mom })).catch(() => []))),
     coinMarkets,
   ]);
+  const live = new Map((await rpc<{ id: string; promoted_at: string }[]>("list_rule_promotions", {}).catch(() => []) ?? []).map((x) => [x.id, new Date(x.promoted_at).toISOString()]));
   const m15 = new Map([...(k15?.markets ?? []), ...coinK.flatMap((k) => k?.markets ?? [])].map((m) => [m.ticker, m]));
   // Hourly70: fill any missed :30 in the last 3 hours, then settle each saved pick on Kalshi's result.
   const have = new Set(saved.filter((s) => s.rule === "hourly70").map((s) => Date.parse(s.close_time)));
@@ -827,8 +828,24 @@ async function paperRules(): Promise<PaperRule[] | null> {
       if (settled) { bal = Math.round((bal + profit!) * 100) / 100; if (won) wins++; else losses++; } else open = open ?? bet;
       bets.push(bet);
     }
-    return { id: r.id, name: r.name, what: r.what, startCents: PAPER_START_CENTS, startedAt: r.since, balanceCents: bal, wins, losses, bust: bust || bal <= 5, open, bets: bets.reverse().slice(0, 100) };
+    return { id: r.id, name: r.name, what: r.what, startCents: PAPER_START_CENTS, startedAt: r.since, balanceCents: bal, wins, losses, bust: bust || bal <= 5, open, bets: bets.reverse().slice(0, 100), liveSince: live.get(r.id) ?? null };
   });
+}
+
+// Dec 18 1:25 PM PT (the owner: "Any that has 3 wins should automatically go live at $0.25 bets until enough data is in to
+// lift it to $1"): every 5 minutes (cron), a paper account with 3+ wins that is ahead of its $3 start is recorded in
+// monemetrics.rule_promotions (once; rule-promotions.sql), and the bot's timer passes it to the bot, which bets it for real
+// (src/lib/loose15.ts PROMOTABLE). Not Band55, Late60, Fav80 or Hourly70 (live already) or Fav72 (inside live Band55).
+const PROMOTABLE_IDS = new Set(["early50", "eth_early50", "eth_mid65", "eth_fav55", "eth_late55", "hype_mid50", "hype_late50", "hype_early55", "bnb_late65", "bnb_late50", "bnb_fav85", "doge_late60", "doge_mid50", "xrp_late60", "sol_early50", "sol_late60", "zec_mid50"]);
+async function jobPromote(): Promise<Response> {
+  const rules = await paperRules();
+  if (!rules) return out({ ok: false, error: "no paper rules" });
+  const promoted: string[] = [];
+  for (const r of rules) {
+    if (!PROMOTABLE_IDS.has(r.id) || r.wins < 3 || r.balanceCents <= r.startCents) continue;
+    if (await rpc<boolean>("promote_rule", { p_id: r.id, p_wins: r.wins, p_losses: r.losses, p_balance: r.balanceCents })) promoted.push(r.id);
+  }
+  return out({ ok: true, promoted });
 }
 
 // :30 (cron): remember the hour's width as the :30 alert saw it (scaled to :45, see widthAtBuy), to compare with the type at :45.
@@ -929,7 +946,7 @@ Deno.serve(async (req) => {
     const given = req.headers.get("x-job-token") ?? "";
     const ok = given.length >= 32 && await rpc<boolean>("check_job_token", { p_token: given }).catch(() => false);
     if (!ok) return out({ error: "forbidden" }, 403);
-    try { return job === "forecast" ? await jobForecast() : job === "result" ? await jobResult() : job === "kick" ? await jobKick() : out({ error: "unknown job" }, 400); }
+    try { return job === "forecast" ? await jobForecast() : job === "result" ? await jobResult() : job === "kick" ? await jobKick() : job === "promote" ? await jobPromote() : out({ error: "unknown job" }, 400); }
     catch (e) { return out({ error: String(e).slice(0, 200) }, 500); }
   }
   if (req.method === "POST") {
