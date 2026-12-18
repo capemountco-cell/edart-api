@@ -1,3 +1,4 @@
+import { btcLive } from "./btcprice";
 import { balanceCents, cryptoSpendableCents, kalshi, type KalshiCredentials } from "@/lib/kalshi";
 import { markHighBuy, place, type Order } from "@/lib/apitrade";
 import { cashRoomCents, ladderWidthPct } from "@/lib/hourly";
@@ -80,17 +81,9 @@ export function hourly70BetCents(widthPct: number | null, cashCents: number | nu
   return { cents, note: `calm, ${far ? "far from" : "close to"} the line (${cushionShare.toFixed(2)} of the width): ${share * 100}% of the cash` };
 }
 
-/** Bitcoin now (last complete minute) and its log move over the 5 minutes before, from Coinbase 1-minute closes. */
+/** Bitcoin now (live ticker) and its log move over about the last 5 minutes (btcprice.ts: candles run 2-3 minutes behind). */
 async function btcNow(): Promise<{ spot: number | null; move5: number | null }> {
-  try {
-    const r = await fetch("https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=60", { headers: { "User-Agent": "edart-api" } });
-    const rows = r.ok ? ((await r.json()) as number[][]) : [];
-    if (!Array.isArray(rows) || rows.length < 7) return { spot: null, move5: null };
-    const now = rows[1]![4]!, before = rows[6]![4]!;
-    return { spot: now > 0 ? now : null, move5: now > 0 && before > 0 ? Math.log(now / before) : null };
-  } catch {
-    return { spot: null, move5: null };
-  }
+  return btcLive().catch(() => ({ spot: null, move5: null }));
 }
 
 type Quote = { ticker: string; yb: number | null; ya: number | null };
