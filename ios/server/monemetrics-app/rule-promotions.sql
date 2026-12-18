@@ -49,3 +49,25 @@ begin
     || case when hw is null then '{}'::jsonb else jsonb_build_object('hourWidths', hw) end
     || case when pr is null then '{}'::jsonb else jsonb_build_object('promoted', pr) end;
 end $function$;
+
+-- Dec 18 2:30 PM PT (the owner, on Early50 at 3-2 and $2.99 on paper: "This is now one that should be paused until paper
+-- trading says otherwise"): a promoted rule is paused (not sent to the bot) while its paper account is at or below $3,
+-- and resumes when paper has 3+ wins and is ahead again (the promote job flips it every 5 minutes).
+alter table monemetrics.rule_promotions add column if not exists paused boolean not null default false;
+alter table monemetrics.rule_promotions add column if not exists paused_at timestamptz;
+create or replace function public.set_rule_paused(p_id text, p_paused boolean)
+returns boolean language plpgsql security definer set search_path to '' as $$
+begin
+  update monemetrics.rule_promotions set paused = p_paused, paused_at = case when p_paused then now() else null end
+    where id = p_id and paused is distinct from p_paused;
+  return found;
+end $$;
+revoke all on function public.set_rule_paused(text, boolean) from public, anon, authenticated;
+grant execute on function public.set_rule_paused(text, boolean) to service_role;
+drop function if exists public.list_rule_promotions();
+create function public.list_rule_promotions()
+returns table (id text, promoted_at timestamptz, paused boolean) language sql security definer set search_path to '' as $$
+  select id, promoted_at, paused from monemetrics.rule_promotions order by promoted_at $$;
+revoke all on function public.list_rule_promotions() from public, anon, authenticated;
+grant execute on function public.list_rule_promotions() to service_role;
+-- monemetrics.tick_body() now sends only rules that are not paused: ... from monemetrics.rule_promotions p where not p.paused;
