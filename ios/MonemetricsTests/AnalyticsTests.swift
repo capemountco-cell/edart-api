@@ -99,10 +99,10 @@ final class AnalyticsTests: XCTestCase {
             """
             return BetSnapshot.make(feed: try FeedDecoding.decoder().decode(Feed.self, from: Data(json.utf8)), now: d("2026-12-16T18:30:00Z"))
         }
-        // $200 of cash: the $100 size is capped at 35% of the cash ($70) since Dec 18 9:50 AM PT.
-        XCTAssertEqual(try snap(0.75).betText, "$25–$70")
-        XCTAssertEqual(try snap(0.80).betText, "$25–$70")
-        XCTAssertEqual(try snap(0.30).betText, "$70")
+        // $200 of cash: the $100 size is capped at 20% of the cash ($40) since Dec 18 11:55 AM PT.
+        XCTAssertEqual(try snap(0.75).betText, "$25–$40")
+        XCTAssertEqual(try snap(0.80).betText, "$25–$40")
+        XCTAssertEqual(try snap(0.30).betText, "$40")
     }
 
     /// Dec 16 (the owner: "show each hour's warning-sign count"): the signs settle the size on every screen.
@@ -166,9 +166,9 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(two.betText, "Skip")
         XCTAssertEqual(two.signsText, "Skip · 2 warning signs: weak hour, Bitcoin jumped toward the line · no bet this hour")
         let one = try snap(#","warn":{"signs":["weak hour"],"side":"below","strike":43200,"priceCents":93}"#)
-        XCTAssertEqual(one.betText, "$20")
-        XCTAssertEqual(one.signsText, "Caution · 1 warning sign: weak hour · at most 10% of the cash")
-        XCTAssertEqual(try snap(#","warn":{"signs":[],"side":"below","strike":43200,"priceCents":93}"#).signsText, "Clean · no warning signs · up to 35% of the cash")
+        XCTAssertEqual(one.betText, "Skip")
+        XCTAssertEqual(one.signsText, "Skip · 1 warning sign: weak hour · no bet this hour")
+        XCTAssertEqual(try snap(#","warn":{"signs":[],"side":"below","strike":43200,"priceCents":93}"#).signsText, "Clean · no warning signs · up to 20% of the cash")
     }
 
     func testBetGradesSplitMoneyMakerBetsBySigns() {
@@ -183,7 +183,7 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(g.map(\.bets), [1, 1, 1])
         XCTAssertEqual(g.map(\.wins), [1, 0, 1])
         XCTAssertEqual(g[1].profitCents, -90)
-        XCTAssertEqual(Analytics.Grade.caution.sizeText, "at most 10% of the cash")
+        XCTAssertEqual(Analytics.Grade.caution.sizeText, "no bet since Dec 18 (was at most 10%)")
     }
 
     func testMoneyMakersSplitLiveRules() {
@@ -396,28 +396,28 @@ final class AnalyticsTests: XCTestCase {
         r.jumpyBand = .init(minWidthPct: 0.7, maxWidthPct: 1.2, cents: 30000, low: .init(maxWidthPct: 0.8, cents: 100), wide: .init(minWidthPct: 1.0, cents: 25000))
         r.nearCalm = .init(minWidthPct: 0.55, maxWidthPct: 0.7, cents: 15000)
         r.jumpyTest = nil
-        XCTAssertEqual(Analytics.nextBet([], rules: r, balanceCents: 50000, widthPct: 0.89).cents, 17500) // 35% of the cash
-        XCTAssertEqual(Analytics.nextBet([], rules: r, balanceCents: 50000, widthPct: 1.05).cents, 17500)
+        XCTAssertEqual(Analytics.nextBet([], rules: r, balanceCents: 50000, widthPct: 0.89).cents, 10000) // 20% of the cash
+        XCTAssertEqual(Analytics.nextBet([], rules: r, balanceCents: 50000, widthPct: 1.05).cents, 10000)
         XCTAssertEqual(Analytics.nextBet([], rules: r, balanceCents: 50000, widthPct: 0.75).cents, 100)
-        XCTAssertEqual(Analytics.nextBet([], rules: r, balanceCents: 50000, widthPct: 0.6).cents, 15000)
+        XCTAssertEqual(Analytics.nextBet([], rules: r, balanceCents: 50000, widthPct: 0.6).cents, 10000)
         XCTAssertEqual(Analytics.nextBet([], rules: r, balanceCents: 50000, widthPct: 1.5).cents, 5000)
-        XCTAssertEqual(Analytics.nextBet([], rules: r, balanceCents: 20000, widthPct: 0.89).cents, 7000) // never above 35% of the cash
+        XCTAssertEqual(Analytics.nextBet([], rules: r, balanceCents: 20000, widthPct: 0.89).cents, 4000) // never above 20% of the cash
     }
 
     func testNextBetUnder25IsHalfTheCash() {
-        // Dec 18 9:45 AM: $3.76 of cash; the bot bets the whole balance under $25, capped at 35% of the cash ($1.31; it was half, $1.88, until 9:50 AM).
+        // Dec 18 9:45 AM: $3.76 of cash; the bot bets the whole balance under $25, capped at 20% of the cash since 11:55 AM ($0.75; 35% $1.31 from 9:50 AM, half $1.88 before).
         let nb = Analytics.nextBet([], rules: rules, balanceCents: 376, widthPct: 0.87)
-        XCTAssertEqual(nb.cents, 131)
-        XCTAssertTrue(nb.reason.contains("35% of the cash"))
+        XCTAssertEqual(nb.cents, 75)
+        XCTAssertTrue(nb.reason.contains("20% of the cash"))
     }
 
     func testCalmBetsUseShareWithBandCaps() {
         // 25% of $600 = $150: capped at $100 in the 0.4-0.55% band, $50 under 0.4%.
         XCTAssertEqual(Analytics.nextBet([], rules: rules, balanceCents: 60000, widthPct: 0.45).cents, 10000)
         XCTAssertEqual(Analytics.nextBet([], rules: rules, balanceCents: 60000, widthPct: 0.3).cents, 5000)
-        // Small account: the 25% share is the limit.
+        // Small account: the 20%-of-the-cash cap (Dec 18 11:55 AM) is the limit.
         let nb = Analytics.nextBet([], rules: rules, balanceCents: 6000, widthPct: 0.45)
-        XCTAssertEqual(nb.cents, 1500)
+        XCTAssertEqual(nb.cents, 1200)
         XCTAssertEqual(nb.mood, .calm)
     }
 
@@ -559,7 +559,8 @@ final class AnalyticsTests: XCTestCase {
     func testCalmFixedBetsTheFixedAmount() {
         var r = rules
         r.calmFixedCents = 10000
-        XCTAssertEqual(Analytics.nextBet([], rules: r, balanceCents: 30000, widthPct: 0.3).cents, 10000)
+        // Capped at 20% of the cash ($60 of $300) since Dec 18 11:55 AM.
+        XCTAssertEqual(Analytics.nextBet([], rules: r, balanceCents: 30000, widthPct: 0.3).cents, 6000)
         XCTAssertEqual(Analytics.betCents(for: .calm, rules: r), 10000)
         XCTAssertEqual(Analytics.betCents(for: .other, rules: r), 100)
     }
