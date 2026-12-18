@@ -938,8 +938,8 @@ struct RiskCard: View {
     static func sizeLine(_ n: Int, lowered: Bool) -> String {
         let base: String
         switch n {
-        case 0: base = "Full size, up to 35% of the cash. The bot rechecks at the buy."
-        case 1: base = "The bot bets at most 10% of the cash. It rechecks at the buy."
+        case 0: base = "Full size, up to 20% of the cash. The bot rechecks at the buy."
+        case 1: base = "The bot skips this hour unless the sign clears by the buy."
         default: base = "The bot skips this hour unless the signs clear by the buy."
         }
         return lowered ? base + " You lowered it to a quarter." : base
