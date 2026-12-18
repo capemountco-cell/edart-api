@@ -1,3 +1,4 @@
+import { dayBraked, yesterdayNetCents } from "@/lib/daybrake";
 import { btcLive, btcTicker } from "./btcprice";
 import { kalshi, type KalshiCredentials } from "@/lib/kalshi";
 import { place, type Order } from "@/lib/apitrade";
@@ -122,7 +123,9 @@ export function cashRoomCents(balanceCents: number, price: number): number {
 // every line on the ladder): every Clean loss under the 0.5 bar was 0.57-0.60 away; 0.6+ won 67 of 67. From $10 with
 // today's sizing: $78.58 (worst drop 86%) -> $357.73 (75%); Nov 18-Dec 3 $94 -> $127, Dec 3-18 $8 -> $28. Caveat: 0.6 was
 // chosen after seeing those losses, and switching at 0.5 did worse ($42.51), so the gain depends on the bar.
-export const WARNING_SIGNS = { jumpPct: 0.25, closeRatio: 0.6, oneSignShare: 0.1, roomyLine: true } as const;
+// Dec 18 11:55 AM PT (the owner: "Yes" to "cut the money-maker to 20% on Clean hours only"): oneSignSkip, 1 sign skips the
+// hour (was at most 10% of the cash). On the 135 real bets Dec 10-18 from $300, with HALF_CASH_CAP 0.2: $217.92 vs $105.77.
+export const WARNING_SIGNS = { jumpPct: 0.25, closeRatio: 0.6, oneSignShare: 0.1, oneSignSkip: true, roomyLine: true } as const;
 
 /**
  * Dec 18 1:40 AM PT (the owner: "it doesn't matter the balance anymore it always never ignores the warning signs"): how
@@ -131,6 +134,8 @@ export const WARNING_SIGNS = { jumpPct: 0.25, closeRatio: 0.6, oneSignShare: 0.1
  */
 export function signSizedCents(betCents: number, balanceCents: number, signs: string[]): { cents: number; note: string } | null {
   if (signs.length >= 2) return null;
+  // Dec 18 11:55 AM PT (the owner: "Yes" to the money-maker on Clean hours only): any warning sign skips the hour.
+  if (signs.length >= 1 && WARNING_SIGNS.oneSignSkip) return null;
   if (signs.length === 0) return { cents: betCents, note: " (no warning signs)" };
   const cap = Math.max(1, Math.floor(balanceCents * WARNING_SIGNS.oneSignShare));
   return { cents: Math.min(betCents, cap), note: ` (1 warning sign: ${signs[0]}; at most ${Math.round(WARNING_SIGNS.oneSignShare * 100)}% of the cash)` };
@@ -194,7 +199,10 @@ export function streakCutCents(betCents: number, balanceCents: number, wins: num
 // so a Clean bet is at most 35% of the cash (1 sign stays at most 10%). Replay of 683 :45 hours with the roomy-line rule, from
 // $10: half the cash $357.73 (worst drop 75%; Dec 3-18 $28.18), 35% $148.92 (worst drop 61%; Dec 3-18 $21.73). (Corrected
 // 10:15 AM PT: the first figures told to the owner, 35% $68.54 with an 11% worst drop, were from a script bug that cut the data.)
-export const HALF_CASH_CAP = { share: 0.35 } as const;
+// Dec 18 11:55 AM PT (the owner: "Yes" to 20% on Clean hours only, plus the day brake): share 0.35 -> 0.2. Real bets
+// Dec 10-18 from $300: 35% $105.77, 20% Clean only $217.92, plus the day brake $240.89 (all below $300: at ~92% the
+// money-maker won about 92% of real bets against a ~94% break-even, so a smaller bet loses less, it does not make money).
+export const HALF_CASH_CAP = { share: 0.2 } as const;
 export function halfCashCapCents(betCents: number, balanceCents: number): number | null {
   if (!(betCents > 0) || !(balanceCents > 0)) return null;
   const cap = Math.max(1, Math.floor(balanceCents * HALF_CASH_CAP.share));
@@ -1247,6 +1255,12 @@ export async function hourlyFavStep(
   if (half !== null) {
     betCents = half;
     momentum += ` (at most ${Math.round(HALF_CASH_CAP.share * 100)}% of the cash: ${Math.round(half) / 100} dollar)`;
+  }
+  // Dec 18 (the owner): the day brake, half size the day after the money-maker lost money (src/lib/daybrake.ts). Its own
+  // bets only: KXBTCD trades opened at :40 or later (Hourly70 buys at :30).
+  if (one === null) {
+    const brake = dayBraked(betCents, yesterdayNetCents(ctx.trades.filter((t) => t.ticker.startsWith(`${cfg.series}-`) && new Date(t.openedAt).getUTCMinutes() >= 40), nowMs));
+    if (brake.note) { betCents = brake.cents; momentum += brake.note; }
   }
   if (ownerLowerTapped(closeSec, ctx.override)) {
     const was = betCents;

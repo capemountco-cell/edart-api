@@ -1,3 +1,4 @@
+import { dayBraked } from "@/lib/daybrake";
 import { kalshi, type KalshiCredentials, type ZecMarket } from "@/lib/kalshi";
 import { markHighBuy, place, type Order } from "@/lib/apitrade";
 
@@ -178,7 +179,10 @@ export async function looseTest(
   for (const [t, ms] of tried) if (nowMs - ms > 1_200_000) tried.delete(t);
   const fresh = picks.filter((p) => nowMs - (tried.get(p.market.ticker) ?? 0) >= 20_000);
   if (!fresh.length) return null;
-  const since = Math.floor(T.since / 1000);
+  // Dec 18 (the owner): from yesterday's start too, for the day brake (src/lib/daybrake.ts); the test's own totals still
+  // count only rounds from T.since (runNet ignores what settled before it).
+  const since = Math.max(Math.floor(T.since / 1000) - 86400 * 2, pacificMidnightSec(nowMs) - 86400);
+  const testSince = Math.floor(T.since / 1000);
   if (!cache || cache.since !== since || nowMs - cache.ms >= 30_000) {
     const [f, s] = await Promise.all([
       readAll<Fill>(creds, `/portfolio/fills?min_ts=${since}&limit=200`, "fills"),
@@ -187,9 +191,12 @@ export async function looseTest(
     cache = { ms: nowMs, since, fills: f, setts: s };
   }
   const fills = { fills: cache.fills };
-  const run = runNet(cache.fills, cache.setts, Math.max(since, pacificMidnightSec(nowMs)), T);
+  const setts = cache.setts.filter((x) => Date.parse(x.settled_time ?? "") / 1000 >= testSince);
+  const run = runNet(cache.fills, setts, Math.max(testSince, pacificMidnightSec(nowMs)), T);
   if (run.day <= -T.dayStopCents) return [`${L}: today is down ${(-run.day / 100).toFixed(2)}; no more bets until tomorrow`];
-  const betCents = T.raiseAfterMs !== undefined ? band55BetCents(nowMs, run.total, T as typeof BAND55) : looseBetCents(run.dropped, T as typeof LOOSE15);
+  const yRun = runNet(cache.fills, setts, Math.max(testSince, pacificMidnightSec(nowMs) - 86400), T);
+  const brake = dayBraked(T.raiseAfterMs !== undefined ? band55BetCents(nowMs, run.total, T as typeof BAND55) : looseBetCents(run.dropped, T as typeof LOOSE15), yRun.day - run.day);
+  const betCents = brake.cents;
   // One bet per round: a round already bought today (by either test) is skipped.
   const bought = new Set((fills.fills ?? []).filter((f) => f.action === "buy").map((f) => f.ticker ?? f.market_ticker ?? ""));
   const out: string[] = [];
@@ -204,7 +211,7 @@ export async function looseTest(
       markHighBuy(order.ticker, order.outcome === "yes" ? "up" : "down", nowMs);
       cache = null; // read the new fill next time
     }
-    out.push(`${L}: BUY ${p.coin} ${order.outcome === "yes" ? "Up" : "Down"} at ${order.priceCents}c (${order.ticker}), $${(betCents / 100).toFixed(2)}, filled ${placed.filled}, holding to the close`);
+    out.push(`${L}: BUY ${p.coin} ${order.outcome === "yes" ? "Up" : "Down"} at ${order.priceCents}c (${order.ticker}), $${(betCents / 100).toFixed(2)}, filled ${placed.filled}, holding to the close${brake.note}`);
   }
   return out.length ? out : null;
 }
