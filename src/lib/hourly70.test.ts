@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayNet70, isHourly70Fill, isHourly70Position, pick70 } from "./hourly70";
+import { boughtThisHour, dayNet70, isHourly70Fill, isHourly70Position, pick70 } from "./hourly70";
 
 describe("Hourly70 live test (Dec 17, $0.25 at :30)", () => {
   it("picks the side nearest 70% in 65-74%", () => {
@@ -22,5 +22,13 @@ describe("Hourly70 live test (Dec 17, $0.25 at :30)", () => {
     const fills = [{ ticker: "KXBTCD-X", outcome_side: "yes", yes_price_dollars: "0.7000", count_fp: "0.35", fee_cost: "0.01" }];
     expect(dayNet70(fills, [{ ticker: "KXBTCD-X", revenue: 0 }])).toBeCloseTo(-25.5);
     expect(dayNet70(fills, [{ ticker: "KXBTCD-X", revenue: 35 }])).toBeCloseTo(9.5);
+  });
+  it("counts this hour's order by its time, whatever the fill price", () => {
+    const close = Date.parse("2026-12-18T03:00:00Z") / 1000;
+    const o = (t: string, f = "0.38", tk = "KXBTCD-26DEC1722-T1") => ({ ticker: tk, created_time: t, status: "executed", fill_count_fp: f });
+    expect(boughtThisHour([o("2026-12-18T02:30:06Z")], close)).toBe(true);
+    expect(boughtThisHour([o("2026-12-18T02:45:03Z")], close)).toBe(false); // the money-maker's
+    expect(boughtThisHour([{ ...o("2026-12-18T02:30:06Z", "0"), status: "canceled" }], close)).toBe(false);
+    expect(boughtThisHour([o("2026-12-18T02:30:06Z", "1", "KXBTC15M-X")], close)).toBe(false);
   });
 });

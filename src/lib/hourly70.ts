@@ -18,8 +18,9 @@ export const HOURLY70 = {
   target: 70,
   betCents: 25,
   maxDayLossBets: 4,
-  // Positions and fills priced in this band on the series are this test's (the money-maker buys at 85%+).
-  ownLo: 60,
+  // Positions and fills priced in this band on the series are this test's (the money-maker buys at 85%+). Wide on the
+  // low side: a fill can come in well under the order's price (Dec 17 6:30 PM: ordered 65%, filled 59%).
+  ownLo: 30,
   ownHi: 80,
 } as const;
 
@@ -71,6 +72,20 @@ export function dayNet70(fills: Fill[], setts: Settlement[]): number {
 }
 
 let lastTry = 0;
+const boughtHours = new Set<number>();
+
+type OrderRow = { ticker?: string; created_time?: string; status?: string; fill_count_fp?: string };
+/** This hour's Hourly70 order: any KXBTCD order placed 25-31 minutes before the close that filled or is resting. The
+ * money-maker buys at 15 minutes, so the time alone tells them apart, whatever price the fill came in at (Dec 17: a
+ * fill at 59% fell outside the price band and the test bought a second line a minute later). */
+export function boughtThisHour(orders: OrderRow[], closeSec: number): boolean {
+  return orders.some((o) => {
+    if (!(o.ticker ?? "").startsWith(`${HOURLY70.series}-`)) return false;
+    const at = Date.parse(o.created_time ?? "") / 1000;
+    if (!(at >= closeSec - 1860 && at <= closeSec - 1500)) return false;
+    return Number(o.fill_count_fp ?? 0) > 0 || o.status === "resting" || o.status === "executed";
+  });
+}
 
 /** The test's step: null when there is nothing to do; otherwise what it bought or why not. */
 export async function hourly70Step(creds: KalshiCredentials, nowMs: number, okToBuy: boolean, sinceSec: number): Promise<string[] | null> {
@@ -78,15 +93,17 @@ export async function hourly70Step(creds: KalshiCredentials, nowMs: number, okTo
   const closeSec = Math.ceil(nowMs / 3_600_000) * 3600;
   const left = closeSec - nowMs / 1000;
   if (left < T.minLeft || left > T.maxLeft) return null;
-  if (nowMs - lastTry < 20_000) return null;
+  if (boughtHours.has(closeSec) || nowMs - lastTry < 20_000) return null;
   lastTry = nowMs;
   if (!okToBuy) return ["hourly70 test: buys are paused (safety stop or balance floor)"];
-  const [hour, day, setts] = await Promise.all([
+  const [hour, orders, day, setts] = await Promise.all([
     kalshi<{ fills?: Fill[] }>(creds, "GET", `/portfolio/fills?min_ts=${closeSec - 3600}&limit=200`),
+    kalshi<{ orders?: OrderRow[] }>(creds, "GET", `/portfolio/orders?min_ts=${closeSec - 3600}&limit=200`),
     kalshi<{ fills?: Fill[] }>(creds, "GET", `/portfolio/fills?min_ts=${sinceSec}&limit=200`),
     kalshi<{ settlements?: Settlement[] }>(creds, "GET", `/portfolio/settlements?min_ts=${sinceSec}&limit=200`),
   ]);
-  if ((hour.fills ?? []).some(isHourly70Fill)) return null; // already bought this hour
+  // Already bought this hour: by its orders' time (any fill price), or by a fill in its price band.
+  if (boughtThisHour(orders.orders ?? [], closeSec) || (hour.fills ?? []).some(isHourly70Fill)) { boughtHours.add(closeSec); return null; }
   const net = dayNet70(day.fills ?? [], setts.settlements ?? []);
   if (net <= -T.maxDayLossBets * T.betCents) return [`hourly70 test: today is down ${(-net / 100).toFixed(2)}; no more bets until tomorrow`];
   const list = await kalshi<{ markets?: { ticker: string; close_time: string; yes_bid_dollars?: string; yes_ask_dollars?: string }[] }>(
@@ -100,6 +117,6 @@ export async function hourly70Step(creds: KalshiCredentials, nowMs: number, okTo
   if (count < 0.01) return null;
   const order: Order = { ticker: p.ticker, outcome: p.outcome, action: "buy", count, priceCents: p.priceCents };
   const placed = await place(creds, order, "hourly70");
-  if (placed.filled > 0) markHighBuy(order.ticker, order.outcome === "yes" ? "up" : "down", nowMs);
+  if (placed.filled > 0) { boughtHours.add(closeSec); markHighBuy(order.ticker, order.outcome === "yes" ? "up" : "down", nowMs); }
   return [`hourly70 test: BUY ${order.outcome.toUpperCase()} ${order.ticker} at ${order.priceCents}c, ${count} contracts, filled ${placed.filled}, holding to the close`];
 }
