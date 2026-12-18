@@ -632,7 +632,25 @@ enum Analytics {
     }
 
     /// The bet the bot would place this hour, capped at the type's share of the balance (Dec 12, src/lib/hourly.ts balanceShareOf).
+    /// Dec 18 (the owner, 9:45 AM: the Now screen showed "Forecast bet $3.76", the whole balance, while the bot bet $1.87):
+    /// the bot's last two steps (src/lib/hourly.ts allInCents, halfCashCapCents): under $25 it bets the whole balance, and
+    /// every bet is capped at half the cash. The warning signs can lower it further at the buy.
     static func nextBet(_ trades: [Trade], rules: Rules, balanceCents: Double, widthPct: Double?, now: Date = Date()) -> NextBet {
+        var b = nextBetBeforeCash(trades, rules: rules, balanceCents: balanceCents, widthPct: widthPct, now: now)
+        guard balanceCents > 0 else { return b }
+        if balanceCents < 2500 {
+            b.cents = balanceCents.rounded(.down)
+            b.reason = "Under $25: the whole balance"
+        }
+        let half = max(1, (balanceCents * 0.5).rounded(.down))
+        if b.cents > half {
+            b.cents = half
+            b.reason += " · at most half the cash"
+        }
+        return b
+    }
+
+    static func nextBetBeforeCash(_ trades: [Trade], rules: Rules, balanceCents: Double, widthPct: Double?, now: Date = Date()) -> NextBet {
         var b = nextBetBeforeShare(trades, rules: rules, balanceCents: balanceCents, widthPct: widthPct)
         // Dec 14 (the owner: "for this week only raise it to where it was before"): src/lib/hourly.ts LIVE_TEST, the last word.
         if let lt = rules.liveTest ?? Analytics.alwaysLiveTest, let c = liveTestCents(lt, kind: hourKind(widthPct: widthPct, rules: rules), widthPct: widthPct,

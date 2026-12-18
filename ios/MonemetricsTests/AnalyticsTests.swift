@@ -400,7 +400,14 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(Analytics.nextBet([], rules: r, balanceCents: 50000, widthPct: 0.75).cents, 100)
         XCTAssertEqual(Analytics.nextBet([], rules: r, balanceCents: 50000, widthPct: 0.6).cents, 15000)
         XCTAssertEqual(Analytics.nextBet([], rules: r, balanceCents: 50000, widthPct: 1.5).cents, 5000)
-        XCTAssertEqual(Analytics.nextBet([], rules: r, balanceCents: 20000, widthPct: 0.89).cents, 20000) // never above the balance
+        XCTAssertEqual(Analytics.nextBet([], rules: r, balanceCents: 20000, widthPct: 0.89).cents, 10000) // never above half the cash
+    }
+
+    func testNextBetUnder25IsHalfTheCash() {
+        // Dec 18 9:45 AM: $3.76 of cash; the bot bets the whole balance under $25, capped at half the cash ($1.88).
+        let nb = Analytics.nextBet([], rules: rules, balanceCents: 376, widthPct: 0.87)
+        XCTAssertEqual(nb.cents, 188)
+        XCTAssertTrue(nb.reason.contains("half the cash"))
     }
 
     func testCalmBetsUseShareWithBandCaps() {
