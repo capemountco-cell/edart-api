@@ -123,7 +123,7 @@ describe("late60 and fav80 live tests (Dec 18 12:10 PM PT, $0.25 a round)", () =
 
   it("gives each fill to one test, and each test counts only its own", () => {
     const tk = "KXBTC15M-26DEC181515-15"; // closes 20:15Z
-    const f = (at: string, side: string, cents: number, count: string) => ({ ticker: tk, action: "buy", outcome_side: side, count_fp: count, yes_price_dollars: side === "yes" ? String(cents / 100) : undefined, no_price_dollars: side === "no" ? String(cents / 100) : undefined, fee_cost: "0", created_time: at });
+    const f = (at: string, side: string, cents: number, count: string) => ({ ticker: tk, action: "buy", outcome_side: side, count_fp: count, yes_price_dollars: String((side === "yes" ? cents : 100 - cents) / 100), no_price_dollars: String((side === "no" ? cents : 100 - cents) / 100), fee_cost: "0", created_time: at });
     const band = f("2026-12-18T20:06:00Z", "yes", 60, "1.66");
     const late = f("2026-12-18T20:13:00Z", "yes", 65, "0.38");
     const fav = f("2026-12-18T20:07:00Z", "yes", 83, "0.30");
@@ -142,5 +142,20 @@ describe("late60 and fav80 live tests (Dec 18 12:10 PM PT, $0.25 a round)", () =
   it("buys for real", () => {
     expect(paperOnly({ action: "buy" }, "late60", { paperResearch: true } as never)).toBe(false);
     expect(paperOnly({ action: "buy" }, "fav80", { paperResearch: true } as never)).toBe(false);
+  });
+});
+
+import { alreadyHeld } from "./loose15";
+
+describe("late60/fav80: one bet per round even when Kalshi's fill list lags", () => {
+  const tk = "KXBTC15M-26DEC181530-30";
+  const band = { ticker: tk, action: "buy", outcome_side: "no", count_fp: "0.45", no_price_dollars: "0.53", created_time: "2026-12-18T20:20:03Z" };
+  it("skips when the account holds more than the other tests bought", () => {
+    // Dec 18 12:27 PM PT: Band55 held 0.45, Late60 bought 0.37 whose fill was not listed yet; the position read 0.82.
+    expect(alreadyHeld(0.82, [band], tk, "no", LATE60)).toBe(true);
+  });
+  it("joins a round only Band55 holds", () => {
+    expect(alreadyHeld(0.45, [band], tk, "no", LATE60)).toBe(false);
+    expect(alreadyHeld(0, [], tk, "no", LATE60)).toBe(false);
   });
 });
