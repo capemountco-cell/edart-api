@@ -28,6 +28,6 @@ describe("Hourly70 calm-hour size (Dec 18)", () => {
     expect(hourly70BetCents(0.8)).toBe(25);
     expect(hourly70BetCents(1.4)).toBe(25);
     expect(hourly70BetCents(null)).toBe(25);
-    expect(HOURLY70.dayStopCents).toBe(100);
+    expect(HOURLY70.dayStopCents).toBe(200);
   });
 });
