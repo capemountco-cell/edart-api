@@ -21,8 +21,10 @@ export const HOURLY70 = {
   // Dec 18 2:10 AM PT (the owner: "Yes" to $1 in calm hours): under calmWidthPct (the hour's 90%-to-10% ladder width at
   // the buy) the bet is calmCents. Replay Nov 18 - Dec 18 at :30: under 0.8% wide 84-90% won at a ~70% price (119 bets),
   // 0.8% and wider 69-70% won (416 bets).
+  // Dec 18 2:50 AM PT: calm bet raised to $4 (the owner: "Go with $4 but don't skip money maker just reduce cash"). No cash
+  // check here on purpose: the money-maker at :45 simply sizes from whatever cash is left.
   calmWidthPct: 0.8,
-  calmCents: 100,
+  calmCents: 400,
   // No new bets once today's Hourly70 results are down this much (the owner, Dec 18 2:15 AM PT: "Let's go with $2", was $1).
   dayStopCents: 200,
   // Positions and fills priced in this band on the series are this test's (the money-maker buys at 85%+). Wide on the
