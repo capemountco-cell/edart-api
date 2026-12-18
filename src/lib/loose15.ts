@@ -1,6 +1,6 @@
 import { dayBraked } from "@/lib/daybrake";
 import { kalshi, type KalshiCredentials, type ZecMarket } from "@/lib/kalshi";
-import { markHighBuy, place, type Order } from "@/lib/apitrade";
+import { coinbaseSpotSigma, markHighBuy, priceNear, place, type Order } from "@/lib/apitrade";
 
 /**
  * LOOSER 15-MINUTE LIVE TEST (the owner, Dec 17 3 AM PT: "always do paper trading and this + live trading just limited
@@ -60,7 +60,85 @@ export const BAND55 = {
   raiseAfterMs: 3_600_000,
 } as const;
 
-type TestCfg = { since: number; until: number; series: string; fromCents: number; toCents: number; minSecondsLeft: number; maxSecondsLeft: number; betCents: number; smallBetCents: number; dropAfterCents: number; dayStopCents: number; label?: string; raiseAfterMs?: number };
+/**
+ * LATE60 AND FAV80 15-MINUTE LIVE TESTS (the owner, Dec 18 12:10 PM PT: "Late60 and fav80 is looking good let's also go
+ * live with that but as $0.25 bets"). Both were paper rules from Dec 18 11:30 AM PT (Late60 2 won 0 lost, Fav80 1 won 0
+ * lost when they went live: far too few rounds to prove an edge). In a 1,889-round backtest (Nov 28 - Dec 18) Late60 made
+ * +6.3c per $1 (281 bets) and Fav80 +2.5c (541), picked from 819 rules, so expect less live. Each buys its side only while
+ * Bitcoin has moved that way over the last `momS` seconds (the bot's own Coinbase prices), $0.25 a round (halved by the
+ * day brake after its own losing day), one bet per round, never against a side another rule holds, held to the close.
+ * $1 day stop each. Each test's results count only its own fills (fillRule), so the three never mix.
+ */
+export const LATE60 = {
+  label: "late60 15-min test",
+  tag: "late60",
+  since: Date.parse("2026-12-18T20:15:00Z"),
+  until: Date.parse("2026-12-25T08:00:00Z"),
+  series: "KXBTC15M-",
+  fromCents: 55,
+  toCents: 70,
+  minSecondsLeft: 60,
+  maxSecondsLeft: 179,
+  momS: 60,
+  betCents: 25,
+  smallBetCents: 25,
+  dropAfterCents: 100,
+  dayStopCents: 100,
+} as const;
+
+/** Fav80 live: 81-85c (paper 80-85c; 80c stays Band55's so the two tests' fills never mix). */
+export const FAV80 = {
+  label: "fav80 15-min test",
+  tag: "fav80",
+  since: Date.parse("2026-12-18T20:15:00Z"),
+  until: Date.parse("2026-12-25T08:00:00Z"),
+  series: "KXBTC15M-",
+  fromCents: 81,
+  toCents: 85,
+  minSecondsLeft: 450,
+  maxSecondsLeft: 599,
+  momS: 120,
+  betCents: 25,
+  smallBetCents: 25,
+  dropAfterCents: 100,
+  dayStopCents: 100,
+} as const;
+
+type TestCfg = { since: number; until: number; series: string; fromCents: number; toCents: number; minSecondsLeft: number; maxSecondsLeft: number; betCents: number; smallBetCents: number; dropAfterCents: number; dayStopCents: number; label?: string; raiseAfterMs?: number; tag?: string; momS?: number };
+
+/** When a 15-minute round closes (epoch ms), from its ticker (e.g. KXBTC15M-26DEC181515-15 = Dec 18 2026 3:15 PM New York). */
+export function closeMsOfTicker(ticker: string): number | null {
+  const m = /-(\d{2})([A-Z]{3})(\d{2})(\d{2})(\d{2})-/.exec(ticker);
+  if (!m) return null;
+  const mon = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"].indexOf(m[2]!);
+  if (mon < 0) return null;
+  const guess = Date.UTC(2000 + Number(m[1]), mon, Number(m[3]), Number(m[4]), Number(m[5]));
+  const ny = new Date(new Date(guess).toLocaleString("en-US", { timeZone: "America/New_York" }));
+  const utc = new Date(new Date(guess).toLocaleString("en-US", { timeZone: "UTC" }));
+  return guess + (utc.getTime() - ny.getTime());
+}
+
+/** Which live 15-minute test a Bitcoin buy fill belongs to: under 4 min left = late60; 81c or more = fav80; else band55. */
+export function fillRule(f: Fill): "late60" | "fav80" | "band55" {
+  const tk = f.ticker ?? f.market_ticker ?? "";
+  const close = closeMsOfTicker(tk);
+  const at = Date.parse(f.created_time ?? "");
+  if (close !== null && Number.isFinite(at) && close - at <= 240_000) return "late60";
+  const price = Math.round(Number(f.outcome_side === "no" ? f.no_price_dollars : f.yes_price_dollars) * 100);
+  return price >= 81 ? "fav80" : "band55";
+}
+
+/** The rule's own fills: Band55, Late60 and Fav80 each count only theirs (other tests keep every fill of their series). */
+function ownFills(fills: Fill[], t: TestCfg): Fill[] {
+  const id = t.tag ?? (t.raiseAfterMs !== undefined ? "band55" : null);
+  return id ? fills.filter((f) => !(f.ticker ?? f.market_ticker ?? "").startsWith("KXBTC15M-") || fillRule(f) === id) : fills;
+}
+
+/** True when Bitcoin moved toward `outcome` over the last momS seconds (both prices from the bot's own record). */
+export function movedItsWay(outcome: "yes" | "no", now: number | null, then: number | null): boolean {
+  if (now === null || then === null || !(now > 0) || !(then > 0)) return false;
+  return outcome === "yes" ? now > then : now < then;
+}
 
 /** Band55's bet: $0.25, then $1 while its real results since `since` are up `raiseAtCents` or more (after its first hour). */
 export function band55BetCents(nowMs: number, totalCents: number, t = BAND55): number {
@@ -89,8 +167,8 @@ export function pacificMidnightSec(nowMs: number): number {
   return Math.floor((p.getTime() + offsetMs) / 1000);
 }
 
-type Fill = { ticker?: string; market_ticker?: string; action?: string; outcome_side?: string; count_fp?: string; yes_price_dollars?: string; no_price_dollars?: string; fee_cost?: string };
-type Settlement = { ticker?: string; revenue?: number; settled_time?: string };
+type Fill = { ticker?: string; market_ticker?: string; action?: string; outcome_side?: string; count_fp?: string; yes_price_dollars?: string; no_price_dollars?: string; fee_cost?: string; created_time?: string };
+type Settlement = { ticker?: string; revenue?: number; settled_time?: string; market_result?: string };
 
 /** Today's net on settled Bitcoin 15-minute rounds, in cents (what came back minus what was paid, fees included). */
 export function dayNetCents(fills: Fill[], settlements: Settlement[], series = LOOSE15.series): number {
@@ -114,8 +192,19 @@ export function dayNetCents(fills: Fill[], settlements: Settlement[], series = L
  * The test's real results since it went live: settled Bitcoin 15-minute rounds in time order. `day` is the net of rounds
  * settled since dayStartSec; `dropped` is true once the running net has ever been down dropAfterCents (then it stays $0.25).
  */
-export function runNet(fills: Fill[], settlements: Settlement[], dayStartSec: number, t: TestCfg = LOOSE15): { total: number; day: number; dropped: boolean } {
+export function runNet(allFills: Fill[], settlements: Settlement[], dayStartSec: number, t: TestCfg = LOOSE15): { total: number; day: number; dropped: boolean } {
+  const fills = ownFills(allFills, t);
   const cost = new Map<string, number>();
+  // What each round pays this test back: its own contracts on the winning side ($1 each). Without the result, Kalshi's
+  // revenue for the round (right while one test holds it).
+  const won = new Map<string, { yes: number; no: number }>();
+  for (const f of fills) {
+    const tk = f.ticker ?? f.market_ticker ?? "";
+    if (!tk.startsWith(t.series) || f.action !== "buy") continue;
+    const w = won.get(tk) ?? { yes: 0, no: 0 };
+    w[f.outcome_side === "no" ? "no" : "yes"] += Number(f.count_fp ?? 0);
+    won.set(tk, w);
+  }
   for (const f of fills) {
     const tk = f.ticker ?? f.market_ticker ?? "";
     if (!tk.startsWith(t.series) || f.action !== "buy") continue;
@@ -129,7 +218,9 @@ export function runNet(fills: Fill[], settlements: Settlement[], dayStartSec: nu
   let day = 0;
   let dropped = false;
   for (const s of done) {
-    const n = Number(s.revenue ?? 0) - cost.get(s.ticker!)!;
+    const w = won.get(s.ticker!)!;
+    const back = s.market_result === "yes" ? w.yes * 100 : s.market_result === "no" ? w.no * 100 : Number(s.revenue ?? 0);
+    const n = back - cost.get(s.ticker!)!;
     total += n;
     if (Date.parse(s.settled_time ?? "") / 1000 >= dayStartSec) day += n;
     if (total <= -t.dropAfterCents) dropped = true;
@@ -171,13 +262,14 @@ export async function looseTest(
   const L = T.label ?? "looser 15-min test";
   if (nowMs < T.since || nowMs >= T.until) return null;
   const picks = markets
-    .filter((x) => x.market.ticker.startsWith(T.series) && !heldTickers.has(x.market.ticker))
+    .filter((x) => x.market.ticker.startsWith(T.series) && (T.tag !== undefined || !heldTickers.has(x.market.ticker)))
     .map((x) => ({ ...x, pick: loosePick(x.market, T) }))
     .filter((x) => x.pick);
   if (!picks.length) return null;
   if (!okToBuy) return [`${L}: buys are paused (safety stop or balance floor)`];
   for (const [t, ms] of tried) if (nowMs - ms > 1_200_000) tried.delete(t);
-  const fresh = picks.filter((p) => nowMs - (tried.get(p.market.ticker) ?? 0) >= 20_000);
+  const key = (tk: string) => `${L}|${tk}`;
+  const fresh = picks.filter((p) => nowMs - (tried.get(key(p.market.ticker)) ?? 0) >= 20_000);
   if (!fresh.length) return null;
   // Dec 18 (the owner): from yesterday's start too, for the day brake (src/lib/daybrake.ts); the test's own totals still
   // count only rounds from T.since (runNet ignores what settled before it).
@@ -197,16 +289,30 @@ export async function looseTest(
   const yRun = runNet(cache.fills, setts, Math.max(testSince, pacificMidnightSec(nowMs) - 86400), T);
   const brake = dayBraked(T.raiseAfterMs !== undefined ? band55BetCents(nowMs, run.total, T as typeof BAND55) : looseBetCents(run.dropped, T as typeof LOOSE15), yRun.day - run.day);
   const betCents = brake.cents;
-  // One bet per round: a round already bought today (by either test) is skipped.
-  const bought = new Set((fills.fills ?? []).filter((f) => f.action === "buy").map((f) => f.ticker ?? f.market_ticker ?? ""));
+  // One bet per round: a round already bought today (by this test; by any, for the older tests) is skipped. Late60 and
+  // Fav80 may join a round another rule holds, but only on the same side (a buy of the other side would cancel it out).
+  const buys = (fills.fills ?? []).filter((f) => f.action === "buy");
+  const bought = new Set((T.tag ? ownFills(buys, T) : buys).map((f) => f.ticker ?? f.market_ticker ?? ""));
+  const sides = new Map<string, Set<string>>();
+  for (const f of buys) {
+    const tk = f.ticker ?? f.market_ticker ?? "";
+    sides.set(tk, (sides.get(tk) ?? new Set()).add(f.outcome_side === "no" ? "no" : "yes"));
+  }
+  // The momentum rules read Bitcoin now (this records it in the bot's own price history) and momS seconds ago.
+  let nowSpot: number | null = null;
+  if (T.momS !== undefined) nowSpot = await coinbaseSpotSigma("BTC-USD", nowMs).then((x) => x.spot).catch(() => null);
+  const thenSpot = T.momS !== undefined ? priceNear("BTC-USD", nowMs - T.momS * 1000, 15_000) : null;
   const out: string[] = [];
   for (const p of fresh) {
     if (bought.has(p.market.ticker)) continue;
-    tried.set(p.market.ticker, nowMs);
+    const other = p.pick!.outcome === "yes" ? "no" : "yes";
+    if (T.tag && (sides.get(p.market.ticker)?.has(other) || heldTickers.has(`${p.market.ticker}|${other}`))) continue;
+    if (T.momS !== undefined && !movedItsWay(p.pick!.outcome, nowSpot, thenSpot)) continue;
+    tried.set(key(p.market.ticker), nowMs);
     const count = looseCount(p.pick!.priceCents, betCents);
     if (count <= 0) continue;
     const order: Order = { ticker: p.market.ticker, outcome: p.pick!.outcome, action: "buy", count, priceCents: p.pick!.priceCents };
-    const placed = await place(creds, order, T.label ? "band55" : "loose15");
+    const placed = await place(creds, order, T.tag ?? (T.label ? "band55" : "loose15"));
     if (placed.filled > 0) {
       markHighBuy(order.ticker, order.outcome === "yes" ? "up" : "down", nowMs);
       cache = null; // read the new fill next time

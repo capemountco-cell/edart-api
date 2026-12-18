@@ -23,7 +23,7 @@ import { balanceCents, bestBidSince, cryptoSpendableCents, COINS, credentialsFro
 import { liveResearchCents, paperOnly, RULES } from "@/lib/rules";
 import { hourlyTest, hourlyFavStep, hourlyFavSellEarly, untilLossLookbackDays, isHourlyFavPosition, closeFavStep, isCloseFavPosition, mergeTrades, modelEdgeStep, isModelEdgePosition } from "@/lib/hourly";
 import { fadeTest, isFadePosition } from "@/lib/fade";
-import { BAND55, looseTest, pacificMidnightSec } from "@/lib/loose15";
+import { BAND55, FAV80, LATE60, looseTest, pacificMidnightSec } from "@/lib/loose15";
 import { hourly70Step, isHourly70Position } from "@/lib/hourly70";
 import { loadCutTimers, saveCutTimers } from "@/lib/cuttimer";
 import { bounceBetCents, breaker, breakerState, noteOrder, sellWithinHeld, withinSizeCap } from "@/lib/guards";
@@ -461,6 +461,15 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           const band55P = fromRunner
             ? looseP.then(() => looseTest(creds, Date.now(), open.map((o) => ({ coin: o.coin.coin, market: o.market })), aboveFloor && !blocked, new Set(held0.map(([t]) => t)), BAND55)).catch((e: unknown) => [`band55 15-min test error: ${message(e)}`])
             : Promise.resolve(null);
+          // Late60 and Fav80 15-minute live tests (Dec 18 12:10 PM PT, $0.25 a round), after Band55 so a round's buys never
+          // race; they may join a round another rule holds only on the same side. Never block the bot.
+          const sidesHeld = new Set(held0.filter(([, p]) => p.side !== "none").map(([t, p]) => `${t}|${p.side === "up" ? "yes" : "no"}`));
+          const late60P = fromRunner
+            ? band55P.catch(() => null).then(() => looseTest(creds, Date.now(), open.map((o) => ({ coin: o.coin.coin, market: o.market })), aboveFloor && !blocked, sidesHeld, LATE60)).catch((e: unknown) => [`late60 15-min test error: ${message(e)}`])
+            : Promise.resolve(null);
+          const fav80P = fromRunner
+            ? late60P.catch(() => null).then(() => looseTest(creds, Date.now(), open.map((o) => ({ coin: o.coin.coin, market: o.market })), aboveFloor && !blocked, sidesHeld, FAV80)).catch((e: unknown) => [`fav80 15-min test error: ${message(e)}`])
+            : Promise.resolve(null);
           // Hourly70 live test (Dec 17, $0.25 at :30 on the hourly ladder), held to the close; never blocks the bot.
           const h70P = fromRunner
             ? hourly70Step(creds, Date.now(), aboveFloor && !blocked, pacificMidnightSec(Date.now())).catch((e: unknown) => [`hourly70 test error: ${message(e)}`])
@@ -755,6 +764,8 @@ export const Route = createFileRoute("/api/kalshi/tick")({
             fade: await fadeP,
             loose15: await looseP,
             band55: await band55P,
+            late60: await late60P,
+            fav80: await fav80P,
             hourly70: await h70P,
             buyProblems: [...actions.entries()]
               .filter(([c, a]) => c.decision.order?.action === "buy" && !a.placed && a.orderError)

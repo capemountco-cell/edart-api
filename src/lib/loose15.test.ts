@@ -92,3 +92,55 @@ describe("Band55 live test (Dec 18)", () => {
     expect(paperOnly({ action: "buy" }, "band55", { paperResearch: true } as never)).toBe(false);
   });
 });
+
+import { closeMsOfTicker, FAV80, fillRule, LATE60, movedItsWay } from "./loose15";
+
+describe("late60 and fav80 live tests (Dec 18 12:10 PM PT, $0.25 a round)", () => {
+  it("reads a round's close time from its ticker (New York time)", () => {
+    expect(closeMsOfTicker("KXBTC15M-26DEC181515-15")).toBe(Date.parse("2026-12-18T20:15:00Z"));
+    expect(closeMsOfTicker("KXBTC15M-26JUL011200-00")).toBe(Date.parse("2026-07-01T16:00:00Z"));
+    expect(closeMsOfTicker("nonsense")).toBeNull();
+  });
+
+  it("picks only inside each rule's band and window", () => {
+    expect(loosePick({ secondsLeft: 120, upAsk: 62, downAsk: 39 }, LATE60)).toEqual({ outcome: "yes", priceCents: 62 });
+    expect(loosePick({ secondsLeft: 200, upAsk: 62, downAsk: 39 }, LATE60)).toBeNull();
+    expect(loosePick({ secondsLeft: 120, upAsk: 75, downAsk: 26 }, LATE60)).toBeNull();
+    expect(loosePick({ secondsLeft: 500, upAsk: 17, downAsk: 84 }, FAV80)).toEqual({ outcome: "no", priceCents: 84 });
+    expect(loosePick({ secondsLeft: 500, upAsk: 80, downAsk: 21 }, FAV80)).toBeNull(); // 80c stays Band55's
+    expect(loosePick({ secondsLeft: 400, upAsk: 83, downAsk: 18 }, FAV80)).toBeNull();
+    expect(LATE60.betCents).toBe(25);
+    expect(FAV80.betCents).toBe(25);
+  });
+
+  it("buys only when Bitcoin moved its way", () => {
+    expect(movedItsWay("yes", 45_010, 45_000)).toBe(true);
+    expect(movedItsWay("yes", 44_990, 45_000)).toBe(false);
+    expect(movedItsWay("no", 44_990, 45_000)).toBe(true);
+    expect(movedItsWay("no", 45_000, 45_000)).toBe(false);
+    expect(movedItsWay("yes", 45_010, null)).toBe(false); // unknown: no bet
+  });
+
+  it("gives each fill to one test, and each test counts only its own", () => {
+    const tk = "KXBTC15M-26DEC181515-15"; // closes 20:15Z
+    const f = (at: string, side: string, cents: number, count: string) => ({ ticker: tk, action: "buy", outcome_side: side, count_fp: count, yes_price_dollars: side === "yes" ? String(cents / 100) : undefined, no_price_dollars: side === "no" ? String(cents / 100) : undefined, fee_cost: "0", created_time: at });
+    const band = f("2026-12-18T20:06:00Z", "yes", 60, "1.66");
+    const late = f("2026-12-18T20:13:00Z", "yes", 65, "0.38");
+    const fav = f("2026-12-18T20:07:00Z", "yes", 83, "0.30");
+    expect(fillRule(band)).toBe("band55");
+    expect(fillRule(late)).toBe("late60");
+    expect(fillRule(fav)).toBe("fav80");
+    const setts = [{ ticker: tk, revenue: 234, settled_time: "2026-12-18T20:16:00Z", market_result: "yes" }];
+    const fills = [band, late, fav];
+    expect(Math.round(runNet(fills, setts, 0, BAND55).total)).toBe(Math.round(166 - 99.6));
+    expect(Math.round(runNet(fills, setts, 0, LATE60).total)).toBe(Math.round(38 - 24.7));
+    expect(Math.round(runNet(fills, setts, 0, FAV80).total)).toBe(Math.round(30 - 24.9));
+    const lost = [{ ticker: tk, revenue: 0, settled_time: "2026-12-18T20:16:00Z", market_result: "no" }];
+    expect(Math.round(runNet(fills, lost, 0, LATE60).total)).toBe(-25);
+  });
+
+  it("buys for real", () => {
+    expect(paperOnly({ action: "buy" }, "late60", { paperResearch: true } as never)).toBe(false);
+    expect(paperOnly({ action: "buy" }, "fav80", { paperResearch: true } as never)).toBe(false);
+  });
+});

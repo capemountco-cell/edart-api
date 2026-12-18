@@ -582,7 +582,7 @@ export function modelEdgeConfig(raw: unknown): ModelEdge | null {
 
 /** Paper-only research (RULES.paperResearch): true when this buy must not reach Kalshi. Only the money-maker ("hfav") buys for real. */
 export function paperOnly(order: { action: string }, tag?: string, rules: Pick<Rules, "paperResearch"> = RULES): boolean {
-  return !!rules.paperResearch && order.action === "buy" && tag !== "hfav" && tag !== "live15" && tag !== "loose15" && tag !== "band55" && tag !== "hourly70";
+  return !!rules.paperResearch && order.action === "buy" && tag !== "hfav" && tag !== "live15" && tag !== "loose15" && tag !== "band55" && tag !== "hourly70" && tag !== "late60" && tag !== "fav80";
 }
 
 /** The live-test cap (cents) for a 15-minute buy on this coin right now (RULES.liveResearch), or null when the test doesn't cover it. */
