@@ -1,3 +1,4 @@
+import { btcLive, btcTicker } from "./btcprice";
 import { kalshi, type KalshiCredentials } from "@/lib/kalshi";
 import { place, type Order } from "@/lib/apitrade";
 
@@ -78,14 +79,9 @@ export function jumpyChaseCap(cfg: HourlyFav, jumpy: boolean, side: "yes" | "no"
   return toward >= j.minMovePct ? j.maxCents : null;
 }
 
-/** Bitcoin's log move over the last 5 complete minutes (Coinbase 1-minute closes). */
+/** Bitcoin's log move over about the last 5 minutes: live price against the candle that closed 5 minutes ago (btcprice.ts). */
 async function btcMove5(): Promise<number | null> {
-  const r = await fetch("https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=60", { headers: { "User-Agent": "edart-api" } });
-  if (!r.ok) return null;
-  const rows = (await r.json()) as number[][]; // newest first: [time, low, high, open, close, volume]
-  if (!Array.isArray(rows) || rows.length < 7) return null;
-  const now = rows[1]![4]!, before = rows[6]![4]!; // rows[0] is the minute still forming
-  return now > 0 && before > 0 ? Math.log(now / before) : null;
+  return (await btcLive()).move5;
 }
 
 /**
@@ -411,11 +407,7 @@ export function isHourlyFavFill(cfg: HourlyFav, f: { ticker: string; outcome_sid
 
 /** Bitcoin's latest price (Coinbase 1-minute close). */
 async function btcSpot(): Promise<number | null> {
-  const r = await fetch("https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=60", { headers: { "User-Agent": "edart-api" } });
-  if (!r.ok) return null;
-  const rows = (await r.json()) as number[][];
-  const c = Array.isArray(rows) && rows[0] ? rows[0][4] : null;
-  return typeof c === "number" && c > 0 ? c : null;
+  return (await btcLive()).spot;
 }
 
 /** Picks the strike and side: NO (100 - YES bid) or YES (YES ask) priced loCents-hiCents, strike within strikeBand
@@ -1419,7 +1411,8 @@ async function fairSideChance(strike: number | undefined, side: "yes" | "no", cl
     if (!r.ok) return null;
     const rows = ((await r.json()) as number[][]).filter((x) => Array.isArray(x) && x[0]! * 1000 <= nowMs - 30_000).slice(0, 61);
     const closes = rows.map((x) => x[4]!).reverse();
-    const vol = minuteVol(closes), spot = closes[closes.length - 1];
+    // Dec 18: the newest candle runs 2-3 minutes behind, so "now" is the live ticker (btcprice.ts).
+    const vol = minuteVol(closes), spot = (await btcTicker()) ?? closes[closes.length - 1];
     if (!vol || !spot) return null;
     const up = modelChanceAbove(spot, strike, vol, (closeSec - nowMs / 1000) / 60);
     return Math.round((side === "yes" ? up : 100 - up) * 10) / 10;
@@ -1491,7 +1484,8 @@ export async function modelEdgeStep(creds: KalshiCredentials, nowMs: number, cfg
     if (!r.ok) { out.push(`model-edge ${series}: no price`); continue; }
     const rows = ((await r.json()) as number[][]).filter((x) => Array.isArray(x) && x[0]! * 1000 <= nowMs - 30_000).slice(0, 61);
     const closes = rows.map((x) => x[4]!).reverse();
-    const vol = minuteVol(closes), spot = closes[closes.length - 1];
+    // Dec 18: the newest candle runs 2-3 minutes behind, so "now" is the live ticker (btcprice.ts).
+    const vol = minuteVol(closes), spot = (await btcTicker()) ?? closes[closes.length - 1];
     if (!vol || !spot) { out.push(`model-edge ${series}: volatility unknown`); continue; }
     const list = await kalshi<{ markets?: RawMarket[] }>(creds, "GET", `/markets?series_ticker=${series}&status=open&limit=1000`);
     const ms = (list.markets ?? []).filter((m) => Date.parse(m.close_time) / 1000 === closeSec && m.strike_type === "greater");
