@@ -39,7 +39,7 @@ enum Analytics {
         }
         var sizeText: String {
             switch self {
-            case .clean: return "up to half the cash"
+            case .clean: return "up to 35% of the cash"
             case .caution: return "at most 10% of the cash"
             case .skip: return "no bet"
             }
@@ -100,7 +100,7 @@ enum Analytics {
         }
         var sizeText: String {
             switch self {
-            case .moneyMaker: return "Clean up to half the cash · Caution at most 10% · Skip no bet"
+            case .moneyMaker: return "Clean up to 35% · Caution at most 10% · Skip no bet"
             case .hourly70: return "Calm hours 50% (far) or 10% (close) of the cash · other hours $0.25"
             case .band55: return "$0.25 a round"
             }
@@ -632,9 +632,9 @@ enum Analytics {
     }
 
     /// The bet the bot would place this hour, capped at the type's share of the balance (Dec 12, src/lib/hourly.ts balanceShareOf).
-    /// Dec 18 (the owner, 9:45 AM: the Now screen showed "Forecast bet $3.76", the whole balance, while the bot bet $1.87):
+    /// Dec 18 (the owner, 9:45 AM: the Now screen showed "Forecast bet $3.76", the whole balance, while the bot bet $1.87, half the cash then):
     /// the bot's last two steps (src/lib/hourly.ts allInCents, halfCashCapCents): under $25 it bets the whole balance, and
-    /// every bet is capped at half the cash. The warning signs can lower it further at the buy.
+    /// every bet is capped at 35% of the cash (half until Dec 18 9:50 AM PT). The warning signs can lower it further at the buy.
     static func nextBet(_ trades: [Trade], rules: Rules, balanceCents: Double, widthPct: Double?, now: Date = Date()) -> NextBet {
         var b = nextBetBeforeCash(trades, rules: rules, balanceCents: balanceCents, widthPct: widthPct, now: now)
         guard balanceCents > 0 else { return b }
@@ -642,10 +642,11 @@ enum Analytics {
             b.cents = balanceCents.rounded(.down)
             b.reason = "Under $25: the whole balance"
         }
-        let half = max(1, (balanceCents * 0.5).rounded(.down))
+        // Dec 18 9:50 AM PT (the owner: "Yes lower it"): the cap is 35% of the cash (HALF_CASH_CAP.share 0.35).
+        let half = max(1, (balanceCents * 0.35).rounded(.down))
         if b.cents > half {
             b.cents = half
-            b.reason += " · at most half the cash"
+            b.reason += " · at most 35% of the cash"
         }
         return b
     }

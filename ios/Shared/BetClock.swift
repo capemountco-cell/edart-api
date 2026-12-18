@@ -266,11 +266,11 @@ enum BetPhase {
 }
 
 extension BetSnapshot {
-    /// "Clean · no warning signs · up to half the cash", "Caution · 1 warning sign: weak hour · at most 10% of the cash", "2 warning signs: ... · the bot skips".
+    /// "Clean · no warning signs · up to 35% of the cash", "Caution · 1 warning sign: weak hour · at most 10% of the cash", "2 warning signs: ... · the bot skips".
     var signsText: String? {
         guard let s = signs else { return nil }
         switch s.count {
-        case 0: return "Clean · no warning signs · up to half the cash"
+        case 0: return "Clean · no warning signs · up to 35% of the cash"
         case 1: return "Caution · 1 warning sign: \(s[0]) · at most 10% of the cash"
         default: return "Skip · \(s.count) warning signs: \(s.joined(separator: ", ")) · no bet this hour"
         }
