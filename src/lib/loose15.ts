@@ -45,7 +45,9 @@ export const BAND55 = {
   toCents: 80,
   minSecondsLeft: 300,
   maxSecondsLeft: 600,
-  betCents: 100,
+  // Dec 18 7:18 AM PT (the owner: "shouldn't we get live data on this tied to small bets $0.25?"): no raise to $1; every
+  // live round stays $0.25 so the test gathers real results cheaply. Raising again needs the owner's yes.
+  betCents: 25,
   smallBetCents: 25,
   dropAfterCents: 100,
   dayStopCents: 200,
