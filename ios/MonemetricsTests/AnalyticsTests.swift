@@ -99,9 +99,10 @@ final class AnalyticsTests: XCTestCase {
             """
             return BetSnapshot.make(feed: try FeedDecoding.decoder().decode(Feed.self, from: Data(json.utf8)), now: d("2026-12-16T18:30:00Z"))
         }
-        XCTAssertEqual(try snap(0.75).betText, "$25–$100")
-        XCTAssertEqual(try snap(0.80).betText, "$25–$100")
-        XCTAssertEqual(try snap(0.30).betText, "$100")
+        // $200 of cash: the $100 size is capped at 35% of the cash ($70) since Dec 18 9:50 AM PT.
+        XCTAssertEqual(try snap(0.75).betText, "$25–$70")
+        XCTAssertEqual(try snap(0.80).betText, "$25–$70")
+        XCTAssertEqual(try snap(0.30).betText, "$70")
     }
 
     /// Dec 16 (the owner: "show each hour's warning-sign count"): the signs settle the size on every screen.

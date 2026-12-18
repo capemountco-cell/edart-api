@@ -103,7 +103,10 @@ struct BetSnapshot: Codable, Hashable {
         }
         // Dec 16 (the owner: "all should say the same thing"): outside Still, the live-test size is set at :45 by the width
         // and the price then, so a single number flips between screens read a minute apart. Every screen shows both sizes.
-        let sz = Analytics.liveTestSizes(balanceCents: f.balanceCents)
+        // Dec 18: both sizes within the bot's cash cap (35% of the cash, Analytics.nextBet), like the bet itself.
+        let raw = Analytics.liveTestSizes(balanceCents: f.balanceCents)
+        let cashCap = max(1, (f.balanceCents * 0.35).rounded(.down))
+        let sz = (part: min(raw.part, cashCap), full: min(raw.full, cashCap))
         if k != .calm, k != .none, (f.rules.liveTest ?? Analytics.alwaysLiveTest) != nil, sz.part < sz.full,
            next.cents == sz.full || next.cents == sz.part {
             snap.rangeText = "\(Format.stake(sz.part))–\(Format.stake(sz.full))"
