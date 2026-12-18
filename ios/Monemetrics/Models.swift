@@ -57,6 +57,8 @@ struct PaperRule: Codable, Equatable, Hashable, Identifiable {
     var bust: Bool
     var open: Bet?
     var bets: [Bet]
+    /// Dec 18 PM: when the bot promoted this rule to real money (3+ paper wins while ahead); nil while it is paper only.
+    var liveSince: Date? = nil
 }
 
 /// An hour the bot placed no trade in, and why (from its buy-window log).

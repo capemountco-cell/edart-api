@@ -149,7 +149,7 @@ final class AppModel {
 extension AppModel {
     var liveRulesToday: [Analytics.LiveRuleDay] {
         guard let f = feed else { return [] }
-        return Analytics.liveRules(f.trades, series: f.rules.series, since: Analytics.startOfDay(now))
+        return Analytics.liveRules(f.trades, series: f.rules.series, since: Analytics.startOfDay(now), promoted: f.paperRules ?? [])
     }
     var gradesToday: [Analytics.GradeDay] {
         guard let f = feed else { return [] }
