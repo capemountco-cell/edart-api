@@ -626,14 +626,18 @@ async function pushAll(title: string, body: string): Promise<{ sent: number; fai
 type PaperRuleBet = { ticker: string; side: "yes" | "no"; label: string; priceCents: number; stakeCents: number; placedAt: string; closeTime: string; result: "won" | "lost" | null; profitCents: number | null };
 type PaperRule = { id: string; name: string; what: string; startCents: number; startedAt: string; balanceCents: number; wins: number; losses: number; bust: boolean; open: PaperRuleBet | null; bets: PaperRuleBet[] };
 const PAPER_RULES = [
-  // Looser was reset to $3 on Dec 18 at 1:15 AM PT (the owner): only its rounds from `since` count.
-  { id: "looser", name: "Looser 15-min", what: "Buys the side at 65–72% with 5–10 min left", since: "2026-12-18T09:15:00Z" },
   { id: "fav72", name: "Fav72 15-min", what: "Buys the side at 72–79% with 9 min left", since: "2026-12-17T17:30:00Z" },
   { id: "hourly70", name: "Hourly70", what: "At :30, buys the hourly line nearest 70%", since: "2026-12-17T18:00:00Z" },
-  { id: "strict", name: "Strict 15-min", what: "The bot's own 15-minute rule (rarely fires)", since: "2026-12-17T16:00:00Z" },
-  // Dec 18 1:15 AM PT (the owner: "Put the 55-80% 15-min band on paper too"): Looser's window, wider band (paper15_band55).
+  // Dec 18 1:15 AM PT (the owner: "Put the 55-80% 15-min band on paper too"): 55-80% with 5-10 min left (paper15_band55).
   { id: "band55", name: "Band55 15-min", what: "55–80%, 5–10 min", since: "2026-12-18T09:15:00Z" },
+  // Dec 18 11:30 AM PT (the owner: "cut looser and strict and replace with others"): Looser and Strict removed. The three
+  // rules that made money in BOTH halves of a 1,889-round backtest (Nov 28 - Dec 18, 819 rules tested; most did not hold up)
+  // go on paper from 11:30 AM PT, each buying only when Bitcoin has just moved toward its side (paper15_rule).
+  { id: "late60", name: "Late60 15-min", what: "55–70%, 1–3 min left, Bitcoin moving its way", since: "2026-12-18T19:30:00Z", lo: 55, hi: 70, smin: 60, smax: 179, mom: 60 },
+  { id: "fav80", name: "Fav80 15-min", what: "80–85%, 7½–10 min left, Bitcoin moving its way", since: "2026-12-18T19:30:00Z", lo: 80, hi: 85, smin: 450, smax: 599, mom: 120 },
+  { id: "early50", name: "Early50 15-min", what: "50–60%, 10–14 min left, Bitcoin moving its way", since: "2026-12-18T19:30:00Z", lo: 50, hi: 60, smin: 600, smax: 869, mom: 120 },
 ] as const;
+const ruleSince = (id: string) => PAPER_RULES.find((r) => r.id === id)!.since;
 const PAPER_START_CENTS = 300;
 const sbHeaders = () => ({ apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` });
 const MON3 = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
@@ -708,19 +712,21 @@ function paperProfit(stakeCents: number, priceCents: number, won: boolean): numb
 async function paperRules(): Promise<PaperRule[] | null> {
   if (!SB_URL || !SB_KEY) return null;
   const since15 = "2026-12-17T16:00:00Z";
-  const [picks, saved, k15, b55] = await Promise.all([
+  const momRules = PAPER_RULES.filter((r) => "mom" in r) as unknown as { id: string; since: string; lo: number; hi: number; smin: number; smax: number; mom: number }[];
+  const [picks, saved, k15, b55, momPicks] = await Promise.all([
     rpc<{ ticker: string; loose_ts: string | null; loose_up_ask: number | null; loose_down_ask: number | null; fav_ts: string | null; fav_up_ask: number | null; fav_down_ask: number | null; strict_ts: string | null; strict_side: string | null; strict_price: number | null }[]>("paper15_picks", { p_since: since15 }).catch(() => []),
     fetch(`${SB_URL}/rest/v1/paper_bets?select=rule,ticker,side,price_cents,placed_at,close_time&order=close_time.asc&limit=2000`, { headers: sbHeaders(), signal: AbortSignal.timeout(10000) })
       .then((r) => r.ok ? r.json() : []).catch(() => []) as Promise<{ rule: string; ticker: string; side: "yes" | "no"; price_cents: number; placed_at: string; close_time: string }[]>,
     json<{ markets?: { ticker: string; close_time: string; result?: string }[] }>(`${KALSHI}/markets?series_ticker=KXBTC15M&min_close_ts=${Math.floor(Date.parse(since15) / 1000)}&limit=1000`),
-    rpc<{ ticker: string; ts: string; up_ask: number | null; down_ask: number | null }[]>("paper15_band55", { p_since: PAPER_RULES[4].since }).catch(() => []),
+    rpc<{ ticker: string; ts: string; up_ask: number | null; down_ask: number | null }[]>("paper15_band55", { p_since: ruleSince("band55") }).catch(() => []),
+    Promise.all(momRules.map((r) => rpc<{ ticker: string; ts: string; side: string; price: number }[]>("paper15_rule", { p_since: r.since, p_lo: r.lo, p_hi: r.hi, p_smin: r.smin, p_smax: r.smax, p_mom_s: r.mom }).catch(() => []))),
   ]);
   const m15 = new Map((k15?.markets ?? []).map((m) => [m.ticker, m]));
   // Hourly70: fill any missed :30 in the last 3 hours, then settle each saved pick on Kalshi's result.
   const have = new Set(saved.filter((s) => s.rule === "hourly70").map((s) => Date.parse(s.close_time)));
   const missing: Date[] = [];
   // Only the last 3 hours: an hour with no line at 65-74% saves no pick, so older gaps would be re-checked on every call.
-  const from = Math.max(Date.parse(PAPER_RULES[2].since), Math.ceil((Date.now() - 3 * 3600e3) / 3600e3) * 3600e3);
+  const from = Math.max(Date.parse(ruleSince("hourly70")), Math.ceil((Date.now() - 3 * 3600e3) / 3600e3) * 3600e3);
   for (let t = from; t - 1800e3 <= Date.now(); t += 3600e3) if (!have.has(t)) missing.push(new Date(t));
   if (missing.length) {
     await Promise.all(missing.slice(0, 4).map((t) => paperHourlyBackfill(t).catch(() => {})));
@@ -733,7 +739,7 @@ async function paperRules(): Promise<PaperRule[] | null> {
     const d = await json<{ market?: { result?: string } }>(`${KALSHI}/markets/${encodeURIComponent(s.ticker)}`);
     hourlyRes.set(s.ticker, d?.market?.result);
   }));
-  const raw: Record<string, { ticker: string; side: "yes" | "no"; label: string; priceCents: number; placedAt: string; closeTime: string; res?: string }[]> = { looser: [], fav72: [], strict: [], hourly70: [], band55: [] };
+  const raw: Record<string, { ticker: string; side: "yes" | "no"; label: string; priceCents: number; placedAt: string; closeTime: string; res?: string }[]> = { looser: [], fav72: [], strict: [], hourly70: [], band55: [], ...Object.fromEntries(momRules.map((r) => [r.id, []])) };
   const upDown = (s: "yes" | "no") => s === "yes" ? "Up" : "Down";
   for (const p of picks) {
     const m = m15.get(p.ticker);
@@ -746,7 +752,7 @@ async function paperRules(): Promise<PaperRule[] | null> {
     }
     if (p.fav_ts) {
       const side = p.fav_up_ask !== null && p.fav_up_ask >= 72 && p.fav_up_ask < 80 ? "yes" : p.fav_down_ask !== null && p.fav_down_ask >= 72 && p.fav_down_ask < 80 ? "no" : null;
-      if (side && Date.parse(m.close_time) >= Date.parse(PAPER_RULES[1].since) + 15 * 60e3) {
+      if (side && Date.parse(m.close_time) >= Date.parse(ruleSince("fav72")) + 15 * 60e3) {
         const px = side === "yes" ? p.fav_up_ask! : p.fav_down_ask!;
         raw.fav72.push({ ticker: p.ticker, side, label: `${upDown(side)} at ${Math.round(px)}%`, priceCents: px, placedAt: p.fav_ts, closeTime: m.close_time, res });
       }
@@ -763,6 +769,14 @@ async function paperRules(): Promise<PaperRule[] | null> {
     const px = side === "yes" ? p.up_ask! : p.down_ask!;
     raw.band55.push({ ticker: p.ticker, side, label: `${upDown(side)} at ${Math.round(px)}%`, priceCents: px, placedAt: p.ts, closeTime: m.close_time, res });
   }
+  momRules.forEach((r, i) => {
+    for (const p of (momPicks[i] ?? []) as { ticker: string; ts: string; side: string; price: number }[]) {
+      const m = m15.get(p.ticker);
+      if (!m || (p.side !== "yes" && p.side !== "no")) continue;
+      const res = m.result === "yes" || m.result === "no" ? m.result : undefined;
+      raw[r.id].push({ ticker: p.ticker, side: p.side, label: `${upDown(p.side)} at ${Math.round(p.price)}%`, priceCents: p.price, placedAt: p.ts, closeTime: m.close_time, res });
+    }
+  });
   for (const s of saved.filter((s) => s.rule === "hourly70")) {
     const strike = /-T([0-9.]+)$/.exec(s.ticker)?.[1];
     const line = strike ? `$${Math.round(Number(strike)).toLocaleString("en-US")}` : s.ticker;
