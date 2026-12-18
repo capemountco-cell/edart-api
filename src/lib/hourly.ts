@@ -118,7 +118,10 @@ export function cashRoomCents(balanceCents: number, price: number): number {
 // Dec 18 6:20 AM PT (the owner: "Raise it to 0.5"): closeRatio 0.4 -> 0.5. Replay of 604 :45 bets (Nov 18 - Dec 18):
 // a line 0.4-0.5 of the width away won 91.0% at ~92% (-1.6c per $1, 166 bets); 0.5-0.6 93.5% (+0.8c); 0.6-0.8 98.6% (+5.7c).
 // The 4:45 AM Dec 18 loss (-$3.87) was at 0.45.
-export const WARNING_SIGNS = { jumpPct: 0.25, closeRatio: 0.5, oneSignShare: 0.25 } as const;
+// Dec 18 7:05 AM PT (the owner: "Yes" to 1-sign bets at 10% of the cash, clean hours staying at 50%): oneSignShare
+// 0.25 -> 0.1. Compounding replay of 592 :45 bets (Nov 18 - Dec 18, today's signs): 1-sign hours won 94.2% at ~92.8%
+// (226 bets, about break-even); at 25% $10 became $88.77 with a 76.5% worst drop, at 10% $94.52 with a 50% worst drop.
+export const WARNING_SIGNS = { jumpPct: 0.25, closeRatio: 0.5, oneSignShare: 0.1 } as const;
 
 /**
  * Dec 18 1:40 AM PT (the owner: "it doesn't matter the balance anymore it always never ignores the warning signs"): how
