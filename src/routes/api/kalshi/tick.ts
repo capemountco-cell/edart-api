@@ -464,11 +464,12 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           // Late60 and Fav80 15-minute live tests (Dec 18 12:10 PM PT, $0.25 a round), after Band55 so a round's buys never
           // race; they may join a round another rule holds only on the same side. Never block the bot.
           const sidesHeld = new Set(held0.filter(([, p]) => p.side !== "none").map(([t, p]) => `${t}|${p.side === "up" ? "yes" : "no"}`));
+          const heldCounts = new Map(held0.filter(([, p]) => p.side !== "none").map(([t, p]) => [`${t}|${p.side === "up" ? "yes" : "no"}`, p.contracts] as [string, number]));
           const late60P = fromRunner
-            ? band55P.catch(() => null).then(() => looseTest(creds, Date.now(), open.map((o) => ({ coin: o.coin.coin, market: o.market })), aboveFloor && !blocked, sidesHeld, LATE60)).catch((e: unknown) => [`late60 15-min test error: ${message(e)}`])
+            ? band55P.catch(() => null).then(() => looseTest(creds, Date.now(), open.map((o) => ({ coin: o.coin.coin, market: o.market })), aboveFloor && !blocked, sidesHeld, LATE60, heldCounts)).catch((e: unknown) => [`late60 15-min test error: ${message(e)}`])
             : Promise.resolve(null);
           const fav80P = fromRunner
-            ? late60P.catch(() => null).then(() => looseTest(creds, Date.now(), open.map((o) => ({ coin: o.coin.coin, market: o.market })), aboveFloor && !blocked, sidesHeld, FAV80)).catch((e: unknown) => [`fav80 15-min test error: ${message(e)}`])
+            ? late60P.catch(() => null).then(() => looseTest(creds, Date.now(), open.map((o) => ({ coin: o.coin.coin, market: o.market })), aboveFloor && !blocked, sidesHeld, FAV80, heldCounts)).catch((e: unknown) => [`fav80 15-min test error: ${message(e)}`])
             : Promise.resolve(null);
           // Hourly70 live test (Dec 17, $0.25 at :30 on the hourly ladder), held to the close; never blocks the bot.
           const h70P = fromRunner

@@ -134,6 +134,15 @@ function ownFills(fills: Fill[], t: TestCfg): Fill[] {
   return id ? fills.filter((f) => !(f.ticker ?? f.market_ticker ?? "").startsWith("KXBTC15M-") || fillRule(f) === id) : fills;
 }
 
+/** True when the account holds more of `outcome` on `ticker` than the other tests' visible buys explain (this test bought it). */
+export function alreadyHeld(heldContracts: number, buys: Fill[], ticker: string, outcome: "yes" | "no", t: TestCfg): boolean {
+  const mine = new Set(ownFills(buys, t));
+  const others = buys
+    .filter((f) => (f.ticker ?? f.market_ticker ?? "") === ticker && (f.outcome_side === "no" ? "no" : "yes") === outcome && !mine.has(f))
+    .reduce((n, f) => n + Number(f.count_fp ?? 0), 0);
+  return heldContracts - others > 0.01;
+}
+
 /** True when Bitcoin moved toward `outcome` over the last momS seconds (both prices from the bot's own record). */
 export function movedItsWay(outcome: "yes" | "no", now: number | null, then: number | null): boolean {
   if (now === null || then === null || !(now > 0) || !(then > 0)) return false;
@@ -258,6 +267,7 @@ export async function looseTest(
   okToBuy: boolean,
   heldTickers: Set<string>,
   T: TestCfg = LOOSE15,
+  heldCounts?: Map<string, number>,
 ): Promise<string[] | null> {
   const L = T.label ?? "looser 15-min test";
   if (nowMs < T.since || nowMs >= T.until) return null;
@@ -307,6 +317,10 @@ export async function looseTest(
     if (bought.has(p.market.ticker)) continue;
     const other = p.pick!.outcome === "yes" ? "no" : "yes";
     if (T.tag && (sides.get(p.market.ticker)?.has(other) || heldTickers.has(`${p.market.ticker}|${other}`))) continue;
+    // Dec 18 12:27 PM PT: Late60 bought the same round twice, 43 s apart (Kalshi's fill list lagged on the second look).
+    // The account's position is read fresh every step: holding more of this side than the other tests' fills explain
+    // means this test already bought it.
+    if (T.tag && heldCounts && alreadyHeld(heldCounts.get(`${p.market.ticker}|${p.pick!.outcome}`) ?? 0, buys, p.market.ticker, p.pick!.outcome, T)) continue;
     if (T.momS !== undefined && !movedItsWay(p.pick!.outcome, nowSpot, thenSpot)) continue;
     tried.set(key(p.market.ticker), nowMs);
     const count = looseCount(p.pick!.priceCents, betCents);
