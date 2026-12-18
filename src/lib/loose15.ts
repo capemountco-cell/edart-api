@@ -45,9 +45,12 @@ export const BAND55 = {
   toCents: 80,
   minSecondsLeft: 300,
   maxSecondsLeft: 600,
-  // Dec 18 7:18 AM PT (the owner: "shouldn't we get live data on this tied to small bets $0.25?"): no raise to $1; every
-  // live round stays $0.25 so the test gathers real results cheaply. Raising again needs the owner's yes.
-  betCents: 25,
+  // Dec 18 7:18 AM PT (the owner: "shouldn't we get live data on this tied to small bets $0.25?"): no raise to $1.
+  // Dec 18 7:50 AM PT (the owner: "Yes raise Band55 to $0.50 once it starts to win at $0.25"): $0.50 a round while the
+  // test's real results since `since` are up $1.00 or more (raiseAtCents), back to $0.25 whenever they are not, so a
+  // losing run shrinks the bet again. Anything above $0.50 needs the owner's yes.
+  betCents: 50,
+  raiseAtCents: 100,
   smallBetCents: 25,
   dropAfterCents: 100,
   dayStopCents: 200,
@@ -56,9 +59,9 @@ export const BAND55 = {
 
 type TestCfg = { since: number; until: number; series: string; fromCents: number; toCents: number; minSecondsLeft: number; maxSecondsLeft: number; betCents: number; smallBetCents: number; dropAfterCents: number; dayStopCents: number; label?: string; raiseAfterMs?: number };
 
-/** Band55's bet: $0.25 for its first hour, then $1 while its real results since `since` are ahead, else $0.25. */
+/** Band55's bet: $0.25, then $0.50 while its real results since `since` are up `raiseAtCents` or more (after its first hour). */
 export function band55BetCents(nowMs: number, totalCents: number, t = BAND55): number {
-  return nowMs - t.since >= t.raiseAfterMs && totalCents > 0 ? t.betCents : t.smallBetCents;
+  return nowMs - t.since >= t.raiseAfterMs && totalCents >= t.raiseAtCents ? t.betCents : t.smallBetCents;
 }
 
 /** The side to buy, if any: the one whose ask sits in the band, with the round in the 5-10 minute window. */
