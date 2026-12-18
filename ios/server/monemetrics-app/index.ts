@@ -616,6 +616,8 @@ const PAPER_RULES = [
   { id: "fav72", name: "Fav72 15-min", what: "Buys the side at 72–79% with 9 min left", since: "2026-12-17T17:30:00Z" },
   { id: "hourly70", name: "Hourly70", what: "At :30, buys the hourly line nearest 70%", since: "2026-12-17T18:00:00Z" },
   { id: "strict", name: "Strict 15-min", what: "The bot's own 15-minute rule (rarely fires)", since: "2026-12-17T16:00:00Z" },
+  // Dec 18 1:15 AM PT (the owner: "Put the 55-80% 15-min band on paper too"): Looser's window, wider band (paper15_band55).
+  { id: "band55", name: "Band55 15-min", what: "55–80%, 5–10 min", since: "2026-12-18T09:15:00Z" },
 ] as const;
 const PAPER_START_CENTS = 300;
 const sbHeaders = () => ({ apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` });
@@ -691,11 +693,12 @@ function paperProfit(stakeCents: number, priceCents: number, won: boolean): numb
 async function paperRules(): Promise<PaperRule[] | null> {
   if (!SB_URL || !SB_KEY) return null;
   const since15 = "2026-12-17T16:00:00Z";
-  const [picks, saved, k15] = await Promise.all([
+  const [picks, saved, k15, b55] = await Promise.all([
     rpc<{ ticker: string; loose_ts: string | null; loose_up_ask: number | null; loose_down_ask: number | null; fav_ts: string | null; fav_up_ask: number | null; fav_down_ask: number | null; strict_ts: string | null; strict_side: string | null; strict_price: number | null }[]>("paper15_picks", { p_since: since15 }).catch(() => []),
     fetch(`${SB_URL}/rest/v1/paper_bets?select=rule,ticker,side,price_cents,placed_at,close_time&order=close_time.asc&limit=2000`, { headers: sbHeaders(), signal: AbortSignal.timeout(10000) })
       .then((r) => r.ok ? r.json() : []).catch(() => []) as Promise<{ rule: string; ticker: string; side: "yes" | "no"; price_cents: number; placed_at: string; close_time: string }[]>,
     json<{ markets?: { ticker: string; close_time: string; result?: string }[] }>(`${KALSHI}/markets?series_ticker=KXBTC15M&min_close_ts=${Math.floor(Date.parse(since15) / 1000)}&limit=1000`),
+    rpc<{ ticker: string; ts: string; up_ask: number | null; down_ask: number | null }[]>("paper15_band55", { p_since: PAPER_RULES[4].since }).catch(() => []),
   ]);
   const m15 = new Map((k15?.markets ?? []).map((m) => [m.ticker, m]));
   // Hourly70: fill any missed :30 in the last 3 hours, then settle each saved pick on Kalshi's result.
@@ -715,7 +718,7 @@ async function paperRules(): Promise<PaperRule[] | null> {
     const d = await json<{ market?: { result?: string } }>(`${KALSHI}/markets/${encodeURIComponent(s.ticker)}`);
     hourlyRes.set(s.ticker, d?.market?.result);
   }));
-  const raw: Record<string, { ticker: string; side: "yes" | "no"; label: string; priceCents: number; placedAt: string; closeTime: string; res?: string }[]> = { looser: [], fav72: [], strict: [], hourly70: [] };
+  const raw: Record<string, { ticker: string; side: "yes" | "no"; label: string; priceCents: number; placedAt: string; closeTime: string; res?: string }[]> = { looser: [], fav72: [], strict: [], hourly70: [], band55: [] };
   const upDown = (s: "yes" | "no") => s === "yes" ? "Up" : "Down";
   for (const p of picks) {
     const m = m15.get(p.ticker);
@@ -736,6 +739,14 @@ async function paperRules(): Promise<PaperRule[] | null> {
     if (p.strict_ts && (p.strict_side === "yes" || p.strict_side === "no") && p.strict_price) {
       raw.strict.push({ ticker: p.ticker, side: p.strict_side, label: `${upDown(p.strict_side)} at ${Math.round(p.strict_price)}%`, priceCents: p.strict_price, placedAt: p.strict_ts, closeTime: m.close_time, res });
     }
+  }
+  for (const p of b55 ?? []) {
+    const m = m15.get(p.ticker);
+    if (!m) continue;
+    const res = m.result === "yes" || m.result === "no" ? m.result : undefined;
+    const side = p.up_ask !== null && p.up_ask >= 55 && p.up_ask <= 80 ? "yes" : "no";
+    const px = side === "yes" ? p.up_ask! : p.down_ask!;
+    raw.band55.push({ ticker: p.ticker, side, label: `${upDown(side)} at ${Math.round(px)}%`, priceCents: px, placedAt: p.ts, closeTime: m.close_time, res });
   }
   for (const s of saved.filter((s) => s.rule === "hourly70")) {
     const strike = /-T([0-9.]+)$/.exec(s.ticker)?.[1];
