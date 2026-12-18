@@ -135,7 +135,7 @@ export function warningSigns(o: { weak: boolean; side: "yes" | "no"; move5: numb
  * netted -$114.39 ($118.51 won, $232.90 lost); at $1 they net -$0.53. An owner one-off bet keeps its size.
  */
 /**
- * Dec 17 11:00 AM PT (the owner, at $3.29 after the 6:45 AM loss: "Yes only because it's $3 - any balance under $25 should
+ * Dec 17 11:00 AM PT (since Dec 18 1 AM PT capped at half the cash by HALF_CASH_CAP) (the owner, at $3.29 after the 6:45 AM loss: "Yes only because it's $3 - any balance under $25 should
  * bet this way"): under $25 of cash the money-maker bets the whole balance every hour it buys, with no size caps and no
  * warning-sign skip (the signs are still logged). The owner's Lower tap and the fee room still apply; at $25 and over the
  * usual sizes, caps and skips come back.
@@ -163,6 +163,19 @@ export function streakCutCents(betCents: number, balanceCents: number, wins: num
   const cut = Math.max(1, Math.floor(Math.min(betCents * STREAK_CUT.half, balanceCents * STREAK_CUT.maxShare)));
   if (cut >= betCents) return null;
   return { cents: cut, why: `${wins} wins in a row: half the bet, at most 25% of the cash, until a loss` };
+}
+
+/**
+ * Dec 18 1:00 AM PT (the owner, after the 12:45 AM all-in bet fell from 92% to 61% before the close: "Yes cap every bet at
+ * 50% of the cash"): at any balance, and over every other rule (all-in under $25, raises, one-off bets), a money-maker bet
+ * is never more than half the cash, so one loss can't take the whole balance. Returns the capped bet, or null when the bet
+ * is already within it.
+ */
+export const HALF_CASH_CAP = { share: 0.5 } as const;
+export function halfCashCapCents(betCents: number, balanceCents: number): number | null {
+  if (!(betCents > 0) || !(balanceCents > 0)) return null;
+  const cap = Math.max(1, Math.floor(balanceCents * HALF_CASH_CAP.share));
+  return betCents > cap ? cap : null;
 }
 
 export const SMALL_ACCOUNT = { underCents: 10_000, share: 0.25, wideWidthPct: 1.0, wideCents: 100 } as const;
@@ -1173,6 +1186,11 @@ export async function hourlyFavStep(
   if (cut) {
     betCents = cut.cents;
     momentum += ` (${cut.why})`;
+  }
+  const half = halfCashCapCents(betCents, ctx.balanceCents);
+  if (half !== null) {
+    betCents = half;
+    momentum += ` (at most ${Math.round(HALF_CASH_CAP.share * 100)}% of the cash: ${Math.round(half) / 100} dollar)`;
   }
   if (ownerLowerTapped(closeSec, ctx.override)) {
     const was = betCents;
