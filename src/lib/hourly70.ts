@@ -18,8 +18,10 @@ export const HOURLY70 = {
   target: 70,
   betCents: 25,
   maxDayLossBets: 4,
-  // Positions and fills priced in this band on the series are this test's (the money-maker buys at 85%+).
-  ownLo: 60,
+  // Positions and fills priced in this band on the series are this test's (the money-maker buys at 85%+). A buy can fill
+  // well under its limit when the book moves (Dec 17 6:30 PM PT: a 65%+ order filled at 59%), so the band reaches down to
+  // 40%: at 60% that fill was not counted as this test's, so it bought a second time and the main bot sold the first.
+  ownLo: 40,
   ownHi: 80,
 } as const;
 
@@ -45,7 +47,7 @@ export function isHourly70Position(ticker: string, p: { side: string; entryCents
   return ticker.startsWith(`${HOURLY70.series}-`) && p.side !== "none" && p.entryCents >= HOURLY70.ownLo && p.entryCents <= HOURLY70.ownHi;
 }
 
-type Fill = { ticker?: string; market_ticker?: string; outcome_side?: string; side?: string; count_fp?: string; yes_price_dollars?: string; no_price_dollars?: string; fee_cost?: string };
+type Fill = { ticker?: string; market_ticker?: string; action?: string; outcome_side?: string; side?: string; count_fp?: string; yes_price_dollars?: string; no_price_dollars?: string; fee_cost?: string };
 type Settlement = { ticker?: string; revenue?: number };
 
 function fillPrice(f: Fill): number {
@@ -54,7 +56,7 @@ function fillPrice(f: Fill): number {
 export function isHourly70Fill(f: Fill): boolean {
   const t = f.ticker ?? f.market_ticker ?? "";
   const p = fillPrice(f);
-  return t.startsWith(`${HOURLY70.series}-`) && p >= HOURLY70.ownLo && p <= HOURLY70.ownHi;
+  return t.startsWith(`${HOURLY70.series}-`) && f.action !== "sell" && p >= HOURLY70.ownLo && p <= HOURLY70.ownHi;
 }
 
 /** Today's net on settled Hourly70 bets, in cents (what came back minus what was paid, fees included). */
