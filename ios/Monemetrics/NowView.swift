@@ -42,7 +42,9 @@ struct NowView: View {
                     // Dec 15 (the owner: "Below this hour add today's bets"): the day's bets right under the hour card.
                     TodayBetsSection(rows: betRows, summary: daySummary, tab: $tab)
                     SectionBand()
-                    HourTypesSection(tab: $tab)
+                    // Dec 18 (the owner: "modify hour types now that we have new names"): the warning signs size the bet now,
+                    // so bets are graded Clean / Caution / Skip; the hour types stay on the Hours tab.
+                    BetGradesSection(tab: $tab)
                     SectionBand()
                     WhenStrip()
                 }
@@ -683,6 +685,78 @@ struct HourTypesSection: View {
     }
 }
 
+/// Dec 18: the money-maker's three bet grades, today only: what each grade bets, today's win % and profit, and which grade
+/// the next bet is (from the bot's warning signs for the line it would buy now).
+struct BetGradesSection: View {
+    @Binding var tab: AppTab
+    @Environment(AppModel.self) private var model
+
+    static func color(_ g: Analytics.Grade) -> Color {
+        switch g {
+        case .clean: return Theme.upText
+        case .caution: return Theme.waitText
+        case .skip: return Theme.downText
+        }
+    }
+
+    var body: some View {
+        let today = model.gradesToday
+        let next = model.gradeNow
+        VStack(alignment: .leading, spacing: 6) {
+            SectionTitle(text: "Bet grades").padding(.bottom, 8)
+            ForEach(Analytics.Grade.allCases) { g in
+                row(g, day: today.first { $0.grade == g }, next: g == next)
+            }
+            Text("Graded by the bot's warning signs at the buy: weak hour, Bitcoin jumping toward the line, line close for the hour's swings.")
+                .font(.caption).foregroundStyle(Theme.muted).padding(.top, 4)
+        }
+        .padding(.horizontal, 20).padding(.top, 22).padding(.bottom, 16)
+    }
+
+    private func row(_ g: Analytics.Grade, day d: Analytics.GradeDay?, next: Bool) -> some View {
+        let bets = d?.bets ?? 0, wins = d?.wins ?? 0
+        let pct = bets > 0 ? Int((Double(wins) / Double(bets) * 100).rounded()) : 0
+        let profit = d?.profitCents ?? 0
+        return Button { tab = .bets } label: {
+            HStack(alignment: .center, spacing: 12) {
+                Circle().fill(Self.color(g)).frame(width: 12, height: 12).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 8) {
+                        Text(g.name).font(.headline).foregroundStyle(Theme.text)
+                        if next {
+                            Text("NEXT BET").font(.caption2.weight(.heavy)).tracking(0.6).foregroundStyle(.black)
+                                .padding(.horizontal, 7).padding(.vertical, 3)
+                                .background(Theme.nowRing, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        }
+                    }
+                    Text("\(g.signsText) · \(g.sizeText)").font(.footnote).foregroundStyle(Theme.muted)
+                }
+                Spacer(minLength: 8)
+                VStack(alignment: .trailing, spacing: 3) {
+                    if g == .skip {
+                        Text("No bet").font(.headline).foregroundStyle(Theme.muted)
+                        Text("hour skipped").font(.footnote).foregroundStyle(Theme.muted)
+                    } else if bets == 0 {
+                        Text("–").font(.headline).foregroundStyle(Theme.muted)
+                        Text("No bets yet").font(.footnote).foregroundStyle(Theme.muted)
+                    } else {
+                        Text("\(pct)% won").font(.headline).monospacedDigit().foregroundStyle(Theme.text)
+                        Text("\(wins) of \(bets) · \(Format.money(profit))").font(.footnote.weight(.semibold)).monospacedDigit()
+                            .foregroundStyle(Theme.moneyText(profit))
+                    }
+                }
+            }
+            .padding(.horizontal, 12).padding(.vertical, 14)
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(next ? Theme.nowRing : .clear, lineWidth: 1.5))
+            .padding(.horizontal, -12)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(next ? "Next bet's grade" : "")
+    }
+}
+
 /// Dec 16 (the owner: "tied to our new confidence scoring, warning signs and so on as that's much more valuable info"): the
 /// next bet's risk from the bot's warning signs (src/lib/hourly.ts warningSigns): the level, which signs are on, what that
 /// does to the bet, and how bets with 0, 1 and 2+ signs have done.
@@ -779,8 +853,8 @@ struct RiskCard: View {
     static func sizeLine(_ n: Int, lowered: Bool) -> String {
         let base: String
         switch n {
-        case 0: base = "Full size. The bot rechecks at the buy."
-        case 1: base = "The bot bets at most 25% of the cash. It rechecks at the buy."
+        case 0: base = "Full size, up to half the cash. The bot rechecks at the buy."
+        case 1: base = "The bot bets at most 10% of the cash. It rechecks at the buy."
         default: base = "The bot skips this hour unless the signs clear by the buy."
         }
         return lowered ? base + " You lowered it to a quarter." : base

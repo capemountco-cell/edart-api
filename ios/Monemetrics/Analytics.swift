@@ -10,7 +10,62 @@ enum Analytics {
         return c
     }
 
-    static func isMoneyMaker(_ t: Trade, series: String) -> Bool { t.ticker.hasPrefix(series + "-") }
+    /// Dec 18: the Hourly70 test buys the same series at 30-80% (src/lib/hourly70.ts ownLo/ownHi), so its bets are left out:
+    /// the money-maker buys at 85%+.
+    static func isMoneyMaker(_ t: Trade, series: String) -> Bool { t.ticker.hasPrefix(series + "-") && t.boughtAtCents > 80 }
+
+    // MARK: Bet grades (Dec 18)
+
+    /// Dec 18 (the owner: "Aren't we going to modify hour types now that we have new names"): since Dec 18 the warning signs
+    /// size the money-maker's bet (src/lib/hourly.ts signSizedCents), so bets are graded by them: Clean (0 signs, full size,
+    /// at most half the cash), Caution (1 sign, at most 10% of the cash), Skip (2+ signs, no bet).
+    enum Grade: String, CaseIterable, Identifiable {
+        case clean, caution, skip
+        var id: String { rawValue }
+        init(signs n: Int) { self = n <= 0 ? .clean : n == 1 ? .caution : .skip }
+        var name: String {
+            switch self {
+            case .clean: return "Clean"
+            case .caution: return "Caution"
+            case .skip: return "Skip"
+            }
+        }
+        var signsText: String {
+            switch self {
+            case .clean: return "No warning signs"
+            case .caution: return "1 warning sign"
+            case .skip: return "2+ warning signs"
+            }
+        }
+        var sizeText: String {
+            switch self {
+            case .clean: return "up to half the cash"
+            case .caution: return "at most 10% of the cash"
+            case .skip: return "no bet"
+            }
+        }
+    }
+
+    struct GradeDay: Equatable, Identifiable {
+        var grade: Grade
+        var bets = 0
+        var wins = 0
+        var profitCents: Double = 0
+        var id: String { grade.rawValue }
+    }
+
+    /// Money-maker bets closed since `start`, by the warning signs the bot logged at the buy (bets with no logged count are left out).
+    static func grades(_ trades: [Trade], series: String, since start: Date) -> [GradeDay] {
+        var out = Dictionary(uniqueKeysWithValues: Grade.allCases.map { ($0, GradeDay(grade: $0)) })
+        for t in trades where isMoneyMaker(t, series: series) && t.closedAt >= start {
+            guard let n = t.signs else { continue }
+            let g = Grade(signs: n)
+            out[g]!.bets += 1
+            if t.won { out[g]!.wins += 1 }
+            out[g]!.profitCents += t.profitCents
+        }
+        return Grade.allCases.map { out[$0]! }
+    }
 
     // MARK: Totals
 

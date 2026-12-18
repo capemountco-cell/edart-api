@@ -163,10 +163,26 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertNil(try snap("").signs)
         let two = try snap(#","warn":{"signs":["weak hour","Bitcoin jumped toward the line"],"side":"below","strike":43200,"priceCents":93}"#)
         XCTAssertEqual(two.betText, "Skip")
-        XCTAssertEqual(two.signsText, "2 warning signs: weak hour, Bitcoin jumped toward the line · the bot skips this hour")
+        XCTAssertEqual(two.signsText, "Skip · 2 warning signs: weak hour, Bitcoin jumped toward the line · no bet this hour")
         let one = try snap(#","warn":{"signs":["weak hour"],"side":"below","strike":43200,"priceCents":93}"#)
-        XCTAssertEqual(one.betText, "$50")
-        XCTAssertEqual(try snap(#","warn":{"signs":[],"side":"below","strike":43200,"priceCents":93}"#).signsText, "No warning signs · full size")
+        XCTAssertEqual(one.betText, "$20")
+        XCTAssertEqual(one.signsText, "Caution · 1 warning sign: weak hour · at most 10% of the cash")
+        XCTAssertEqual(try snap(#","warn":{"signs":[],"side":"below","strike":43200,"priceCents":93}"#).signsText, "Clean · no warning signs · up to half the cash")
+    }
+
+    func testBetGradesSplitMoneyMakerBetsBySigns() {
+        var clean = trade("2026-12-18T10:45:00Z", 8); clean.signs = 0
+        var caution = trade("2026-12-18T11:45:00Z", -90); caution.signs = 1
+        var skipLogged = trade("2026-12-18T12:45:00Z", 5); skipLogged.signs = 2
+        var h70 = trade("2026-12-18T13:30:00Z", 30, price: 70); h70.signs = 0
+        let unlogged = trade("2026-12-18T14:45:00Z", 7)
+        XCTAssertFalse(Analytics.isMoneyMaker(h70, series: "KXBTCD"))
+        let g = Analytics.grades([clean, caution, skipLogged, h70, unlogged], series: "KXBTCD", since: d("2026-12-18T08:00:00Z"))
+        XCTAssertEqual(g.map(\.grade), [.clean, .caution, .skip])
+        XCTAssertEqual(g.map(\.bets), [1, 1, 1])
+        XCTAssertEqual(g.map(\.wins), [1, 0, 1])
+        XCTAssertEqual(g[1].profitCents, -90)
+        XCTAssertEqual(Analytics.Grade.caution.sizeText, "at most 10% of the cash")
     }
 
     func testDecodesOneTapOnTradesAndInPlay() throws {
