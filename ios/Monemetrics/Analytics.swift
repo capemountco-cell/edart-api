@@ -81,6 +81,8 @@ enum Analytics {
     /// Dec 18 (the owner: "Any that has 3 wins should automatically go live at $0.25 bets until enough data is in to lift it
     /// to $1"): a promoted rule bets $1 once it has this many settled live rounds and its live total is ahead.
     static let promoLiftRounds = 20
+    /// Dec 18 4:40 PM PT (the owner: "let's put Zec at $1"): promoted rules that bet $1 from the start (src/lib/loose15.ts PROMO_DOLLAR).
+    static let promoDollar: Set<String> = [] // ZEC back to $0.25 (Dec 18 4:55 PM PT)
 
     /// When a 15-minute round closes, from its ticker (e.g. KXBTC15M-26DEC181515-15 = Dec 18 2026 3:15 PM New York).
     static func closeOfTicker(_ ticker: String) -> Date? {
@@ -164,7 +166,7 @@ enum Analytics {
         var isTest = true
         var promoted = false
         static let moneyMaker = LiveRule(id: "moneyMaker", name: "Money-maker", whenText: ":45 · line priced 90–95%",
-                                         sizeText: "Clean up to 20% · any warning sign: no bet · half size after a losing day", isTest: false)
+                                         sizeText: "Clean up to 10% · any warning sign: no bet · half size after a losing day", isTest: false)
         static let hourly70 = LiveRule(id: "hourly70", name: "Hourly70", whenText: ":30 · line nearest 70%",
                                        sizeText: "Calm hours 50% (far) or 10% (close) of the cash · other hours $0.25")
         static let band55 = LiveRule(id: "band55", name: "Band55", whenText: "15 min · side priced 55–80%, 5–10 min left",
@@ -234,7 +236,11 @@ enum Analytics {
         var moneyMakerBets = 0
         var moneyMakerWins = 0
         var researchBets = 0
+        var researchWins = 0
         var totalCents: Double { moneyMakerCents + researchCents }
+        /// Dec 18 (the owner: "it's not accounting for all of the coins"): every live bet, all rules and coins.
+        var allBets: Int { moneyMakerBets + researchBets }
+        var allWins: Int { moneyMakerWins + researchWins }
     }
 
     /// Profit of trades closed since `start`, split into money-maker and research.
@@ -248,6 +254,7 @@ enum Analytics {
             } else {
                 t.researchCents += x.profitCents
                 t.researchBets += 1
+                if x.won { t.researchWins += 1 }
             }
         }
         return t
@@ -318,6 +325,13 @@ enum Analytics {
     // MARK: Streak and accuracy
 
     /// Money-maker wins in a row, newest first.
+    /// Wins in a row across every live bet (all rules and coins), newest first by close.
+    static func streakAll(_ trades: [Trade]) -> Int {
+        var n = 0
+        for t in trades.sorted(by: { $0.closedAt > $1.closedAt }) { if t.won { n += 1 } else { break } }
+        return n
+    }
+
     static func streak(_ trades: [Trade], series: String) -> Int {
         let mine = trades.filter { isMoneyMaker($0, series: series) }.sorted { $0.openedAt > $1.openedAt }
         var n = 0

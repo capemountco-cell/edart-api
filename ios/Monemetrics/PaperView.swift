@@ -348,6 +348,14 @@ struct PaperRulesView: View {
     var now: Date
     @AppStorage("paper.rule") private var pick: String = "looser"
 
+    /// Dec 18 (the owner: "only show the positive results hide everything else & hide the coins that are live trading real
+    /// money"): the table lists only paper accounts that are ahead of their $3 start and not betting real money now (not
+    /// promoted-and-live, and not Band55, Late60, Fav80 or Hourly70, which are live tests). A paused rule is back on paper, so it shows.
+    static let liveIds: Set<String> = ["band55", "late60", "fav80", "hourly70"]
+    private var shown: [PaperRule] {
+        rules.filter { $0.balanceCents > $0.startCents && $0.liveSince == nil && !Self.liveIds.contains($0.id) }
+    }
+
     var body: some View {
         if rules.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
@@ -358,7 +366,7 @@ struct PaperRulesView: View {
             .padding(20)
             Spacer(minLength: 0)
         } else {
-            let r = rules.first { $0.id == pick } ?? rules[0]
+            let r = shown.first { $0.id == pick } ?? shown.first ?? rules.first { $0.id == pick } ?? rules[0]
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     todayCard(r)
@@ -512,7 +520,11 @@ struct PaperRulesView: View {
             }
             .font(.caption2.weight(.semibold)).tracking(0.3).foregroundStyle(Theme.muted)
             .padding(.horizontal, 10).padding(.bottom, 4)
-            ForEach(rules) { r in
+            if shown.isEmpty {
+                Text("No paper account is ahead right now (live ones are hidden).")
+                    .font(.subheadline).foregroundStyle(Theme.muted).padding(.horizontal, 10).padding(.vertical, 8)
+            }
+            ForEach(shown) { r in
                 let on = r.id == sel.id
                 let t = today(r)
                 let p = t.compactMap(\.profitCents).reduce(0, +)
@@ -556,7 +568,7 @@ struct PaperRulesView: View {
                 .accessibilityAddTraits(on ? .isSelected : [])
                 .accessibilityHint(r.what)
             }
-            Text("Each rule is its own $3 paper account, $1 a bet. Today is since midnight, after Kalshi's fee.")
+            Text("Only paper accounts that are ahead and not live with real money. Each is its own $3 account, $1 a bet. Today is since midnight, after Kalshi's fee.")
                 .font(.caption2).foregroundStyle(Theme.muted).padding(.horizontal, 10).padding(.top, 4)
         }
         .padding(.horizontal, 6).padding(.vertical, 10)
