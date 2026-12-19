@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayNetCents, promotedSkipsPrice, tooNearLine, LOOSE15, looseBetCents, looseCount, loosePick, pacificMidnightSec, runNet } from "./loose15";
+import { allRulesDayStop, dayNetCents, promotedSkipsPrice, tooNearLine, LOOSE15, looseBetCents, looseCount, loosePick, pacificMidnightSec, runNet } from "./loose15";
 import { paperOnly } from "./rules";
 
 describe("looser 15-minute test", () => {
@@ -260,5 +260,15 @@ describe("tooNearLine", () => {
   it("lets the buy through when the price or line is missing", () => {
     expect(tooNearLine(null, 100)).toBe(false);
     expect(tooNearLine(100, null)).toBe(false);
+  });
+});
+
+describe("allRulesDayStop", () => {
+  it("stops once the day is down 20% of its start", () => {
+    expect(allRulesDayStop(-1000, 4000)).toBe(true); // started at $50, down $10
+    expect(allRulesDayStop(-999, 4001)).toBe(false);
+    expect(allRulesDayStop(500, 5500)).toBe(false);
+    expect(allRulesDayStop(-4000, 16000)).toBe(true); // $200 start, down $40
+    expect(allRulesDayStop(-10, -20)).toBe(false); // no start value
   });
 });

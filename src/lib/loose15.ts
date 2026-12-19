@@ -256,6 +256,18 @@ export function promotedSkipsPrice(priceCents: number): boolean {
  * (all) vs +$59.72 (0.02% minimum) at $1 a bet; Dec 10-14 -$49.83 vs +$7.06, Dec 15-19 +$63.33 vs +$52.66. Paper unchanged.
  */
 export const PROMOTED_MIN_LINE_PCT = 0.02;
+
+/**
+ * Dec 19, 2026 (the owner: "Yes", before betting $50-$200): a stop across every rule for the day. Each live rule stops on
+ * its own after two bets' worth of losses, but with up to 6 rules live a bad day could lose ~60% before the 7-day safety
+ * stop. Now no new real buys once the day (since midnight Las Vegas time, settled trades) is down ALL_RULES_DAY_STOP of what
+ * the account was worth at the day's start (cash plus open positions now, less today's profit). Resumes at midnight.
+ */
+export const ALL_RULES_DAY_STOP = 0.2;
+export function allRulesDayStop(dayProfitCents: number, worthNowCents: number, frac = ALL_RULES_DAY_STOP): boolean {
+  const start = worthNowCents - dayProfitCents;
+  return start > 0 && dayProfitCents <= -frac * start;
+}
 export function tooNearLine(spot: number | null, target: number | null | undefined, minPct = PROMOTED_MIN_LINE_PCT): boolean {
   if (spot === null || !(spot > 0) || typeof target !== "number" || !(target > 0)) return false;
   return (Math.abs(spot - target) / target) * 100 < minPct;
