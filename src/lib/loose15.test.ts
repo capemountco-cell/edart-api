@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allRulesDayStop, dayStopProfitCents, dayNetCents, promotedSkipsPrice, tooNearLine, LOOSE15, looseBetCents, looseCount, loosePick, pacificMidnightSec, runNet } from "./loose15";
+import { allRulesDayStop, dayStopProfitCents, roundCapBetCents, roundOf, dayNetCents, promotedSkipsPrice, tooNearLine, LOOSE15, looseBetCents, looseCount, loosePick, pacificMidnightSec, runNet } from "./loose15";
 import { paperOnly } from "./rules";
 
 describe("looser 15-minute test", () => {
@@ -280,5 +280,19 @@ describe("dayStopProfitCents", () => {
     expect(dayStopProfitCents(trades, mid, "2026-12-19T20:40:00Z")).toBe(50);
     expect(dayStopProfitCents(trades, mid + 86400, "2026-12-19T20:40:00Z")).toBe(0);
     expect(dayStopProfitCents(trades, mid, "2026-12-18T00:00:00Z")).toBe(-141);
+  });
+});
+
+describe("round cap", () => {
+  it("groups every coin's 15-minute round by its close", () => {
+    expect(roundOf("KXZEC15M-26DEC191600-00")).toBe("26DEC191600");
+    expect(roundOf("KXHYPE15M-26DEC191600-00")).toBe(roundOf("KXZEC15M-26DEC191600-00"));
+  });
+  it("never cuts a round's first bet, then keeps the round at 20% of the account", () => {
+    expect(roundCapBetCents(500, 5000, 0)).toBe(500);
+    expect(roundCapBetCents(500, 5000, 500)).toBe(500);
+    expect(roundCapBetCents(500, 5000, 800)).toBe(200);
+    expect(roundCapBetCents(500, 5000, 1000)).toBe(0);
+    expect(roundCapBetCents(200, 300, 200)).toBe(0);
   });
 });
