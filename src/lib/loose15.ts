@@ -341,7 +341,38 @@ async function readAll<T>(creds: KalshiCredentials, path: string, key: string): 
 }
 
 // Kalshi rate-limits hard, so today's fills and results are read at most every 30 s, and a round is tried at most every 20 s.
-let cache: { ms: number; since: number; fills: Fill[]; setts: Settlement[] } | null = null;
+type ReadCache = { ms: number; since: number; fills: Fill[]; setts: Settlement[] };
+let cache: ReadCache | null = null;
+type CacheLike = { match(req: Request): Promise<Response | undefined>; put(req: Request, res: Response): Promise<void>; delete(req: Request): Promise<boolean> };
+const SHARED_KEY = "https://edart-loose15-reads.internal/fills";
+function sharedStore(): CacheLike | null {
+  return (globalThis as { caches?: { default?: CacheLike } }).caches?.default ?? null;
+}
+/** The fills and results another server copy read in the last 30 s, if any (best effort). */
+async function sharedRead(since: number, nowMs: number): Promise<ReadCache | null> {
+  try {
+    const r = await sharedStore()?.match(new Request(SHARED_KEY));
+    if (!r) return null;
+    const c = (await r.json()) as ReadCache;
+    return c.since === since && nowMs - c.ms < 30_000 && nowMs >= c.ms ? c : null;
+  } catch {
+    return null;
+  }
+}
+async function sharedWrite(c: ReadCache): Promise<void> {
+  try {
+    await sharedStore()?.put(new Request(SHARED_KEY), new Response(JSON.stringify(c), { headers: { "cache-control": "max-age=30" } }));
+  } catch {
+    /* the in-memory copy still works */
+  }
+}
+async function sharedDrop(): Promise<void> {
+  try {
+    await sharedStore()?.delete(new Request(SHARED_KEY));
+  } catch {
+    /* expires in 30 s anyway */
+  }
+}
 const tried = new Map<string, number>();
 
 /** The looser test's step: null when there is nothing to do; otherwise what it bought or why not. */
@@ -381,11 +412,19 @@ export async function looseTest(
   const since = Math.max(Math.floor(T.since / 1000) - 86400 * 2, pacificMidnightSec(nowMs) - 86400);
   const testSince = Math.floor(T.since / 1000);
   if (!cache || cache.since !== since || nowMs - cache.ms >= 30_000) {
-    const [f, s] = await Promise.all([
-      readAll<Fill>(creds, `/portfolio/fills?min_ts=${since}&limit=200`, "fills"),
-      readAll<Settlement>(creds, `/portfolio/settlements?min_ts=${since}&limit=200`, "settlements"),
-    ]);
-    cache = { ms: nowMs, since, fills: f, setts: s };
+    // Dec 18 6:10 PM PT: the 2-second steps run on many server copies, so the in-memory copy was mostly empty and every
+    // promoted rule with a round in play re-read every page each step (Kalshi answered 429 to up to 1 step in 3). The
+    // read is shared through the platform's cache for 30 s too.
+    const shared = await sharedRead(since, nowMs);
+    if (shared) cache = shared;
+    else {
+      const [f, s] = await Promise.all([
+        readAll<Fill>(creds, `/portfolio/fills?min_ts=${since}&limit=200`, "fills"),
+        readAll<Settlement>(creds, `/portfolio/settlements?min_ts=${since}&limit=200`, "settlements"),
+      ]);
+      cache = { ms: nowMs, since, fills: f, setts: s };
+      await sharedWrite(cache);
+    }
   }
   const fills = { fills: cache.fills };
   const setts = cache.setts.filter((x) => Date.parse(x.settled_time ?? "") / 1000 >= testSince);
@@ -428,6 +467,7 @@ export async function looseTest(
     if (placed.filled > 0) {
       markHighBuy(order.ticker, order.outcome === "yes" ? "up" : "down", nowMs);
       cache = null; // read the new fill next time
+      await sharedDrop();
     }
     out.push(`${L}: BUY ${p.coin} ${order.outcome === "yes" ? "Up" : "Down"} at ${order.priceCents}c (${order.ticker}), $${(betCents / 100).toFixed(2)}, filled ${placed.filled}, holding to the close${brake.note}`);
   }
