@@ -203,10 +203,11 @@ export function streakCutCents(betCents: number, balanceCents: number, wins: num
 // Dec 10-18 from $300: 35% $105.77, 20% Clean only $217.92, plus the day brake $240.89 (all below $300: at ~92% the
 // money-maker won about 92% of real bets against a ~94% break-even, so a smaller bet loses less, it does not make money).
 // Dec 18 2:50 PM PT (the owner: "Yes" to cutting the money-maker from 20% to 10% of the cash): share 0.2 -> 0.1.
-export const HALF_CASH_CAP = { share: 0.1 } as const;
+// Dec 19 3:45 PM PT (the owner: "$5 bets", "stop betting at this size"): at most $5 a bet, whatever the cash.
+export const HALF_CASH_CAP = { share: 0.1, maxCents: 500 } as const;
 export function halfCashCapCents(betCents: number, balanceCents: number): number | null {
   if (!(betCents > 0) || !(balanceCents > 0)) return null;
-  const cap = Math.max(1, Math.floor(balanceCents * HALF_CASH_CAP.share));
+  const cap = Math.min(HALF_CASH_CAP.maxCents, Math.max(1, Math.floor(balanceCents * HALF_CASH_CAP.share)));
   return betCents > cap ? cap : null;
 }
 
