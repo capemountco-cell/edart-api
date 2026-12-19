@@ -431,6 +431,9 @@ export async function looseTest(
   const setts = cache.setts.filter((x) => Date.parse(x.settled_time ?? "") / 1000 >= testSince);
   const run = runNet(cache.fills, setts, Math.max(testSince, pacificMidnightSec(nowMs)), T);
   const promo = T.promoted ? promoBet(run.rounds, run.total, T.tag) : null;
+  // Dec 18 9:00 PM PT (the owner: "too many that have 0 wins and 1 loss, keep that tight so the $ grows"): a 15-minute rule
+  // that is down on the day (Las Vegas time) stops betting real money until midnight.
+  if (run.day < 0) return [`${L}: down ${(-run.day / 100).toFixed(2)} today; paper only until midnight`];
   if (run.day <= -(promo?.dayStopCents ?? T.dayStopCents)) return [`${L}: today is down ${(-run.day / 100).toFixed(2)}; no more bets until tomorrow`];
   const yRun = runNet(cache.fills, setts, Math.max(testSince, pacificMidnightSec(nowMs) - 86400), T);
   const brake = dayBraked(promo ? promo.cents : T.raiseAfterMs !== undefined ? band55BetCents(nowMs, run.total, T as typeof BAND55) : looseBetCents(run.dropped, T as typeof LOOSE15), yRun.day - run.day);
