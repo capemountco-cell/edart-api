@@ -1,6 +1,6 @@
 import { dayBraked } from "@/lib/daybrake";
 import { kalshi, type KalshiCredentials, type ZecMarket } from "@/lib/kalshi";
-import { coinbaseSpotSigma, markHighBuy, priceNear, place, type Order } from "@/lib/apitrade";
+import { coinbaseSpotSigma, markHighBuy, priceNear, place, spotFallback, type Order } from "@/lib/apitrade";
 
 /**
  * LOOSER 15-MINUTE LIVE TEST (the owner, Dec 17 3 AM PT: "always do paper trading and this + live trading just limited
@@ -491,7 +491,7 @@ export async function looseTest(
   // The momentum rules read Bitcoin now (this records it in the bot's own price history) and momS seconds ago.
   let nowSpot: number | null = null;
   const product = T.product ?? "BTC-USD";
-  if (T.momS !== undefined || T.promoted) nowSpot = await coinbaseSpotSigma(product, nowMs).then((x) => x.spot).catch(() => null);
+  if (T.momS !== undefined || T.promoted) nowSpot = (await coinbaseSpotSigma(product, nowMs).then((x) => x.spot).catch(() => null)) ?? (await spotFallback(product, nowMs).catch(() => null));
   const thenSpot = T.momS !== undefined ? priceNear(product, nowMs - T.momS * 1000, 15_000) : null;
   const out: string[] = [];
   for (const p of fresh) {
@@ -509,7 +509,10 @@ export async function looseTest(
     // Dec 19, 2026 9:23 AM PT: ZEC Mid50 bought Up for real at 47% with ZEC 0.1% under the line (lost $1.91): Coinbase's
     // price read failed, and the behind-the-line and near-the-line checks let a missing price through. A promoted rule
     // now skips the buy when it has no coin price or no start line to check against.
-    if (T.promoted && (nowSpot === null || !(nowSpot > 0) || typeof p.market.target !== "number" || !(p.market.target > 0))) continue;
+    if (T.promoted && (nowSpot === null || !(nowSpot > 0) || typeof p.market.target !== "number" || !(p.market.target > 0))) {
+      out.push(`${L}: skipped ${p.market.ticker}, no ${nowSpot === null || !(nowSpot > 0) ? "coin price" : "start line"} to check`);
+      continue;
+    }
     if (T.promoted && behindLine(p.pick!.outcome, nowSpot, p.market.target)) continue;
     if (T.promoted && promotedSkipsPrice(p.pick!.priceCents)) continue;
     if (T.promoted && tooNearLine(nowSpot, p.market.target)) continue;
