@@ -753,7 +753,8 @@ enum Analytics {
             b.reason = "Under $25: the whole balance"
         }
         // Dec 18 9:50 AM PT (the owner: "Yes lower it"): 35% of the cash; since 11:55 AM PT 20% (HALF_CASH_CAP.share 0.2).
-        let half = max(1, (balanceCents * 0.20).rounded(.down))
+        // Dec 19 3:45 PM PT (the owner: "$5 bets"): never more than $5 (src/lib/hourly.ts HALF_CASH_CAP.maxCents).
+        let half = min(Analytics.maxBetCents, max(1, (balanceCents * 0.20).rounded(.down)))
         if b.cents > half {
             b.cents = half
             b.reason += " · at most 20% of the cash"
@@ -1146,6 +1147,8 @@ extension Analytics {
 extension Analytics {
     /// The sizes when the server sends no live test (its old Dec 21 end date): they have no end (Dec 15).
     /// Tests of the older sizing set this to nil.
+    /// Dec 19 (the owner: "$5 bets"): the bot's hard cap on any bet (src/lib/hourly.ts HALF_CASH_CAP.maxCents).
+    static var maxBetCents = 500.0
     static var alwaysLiveTest: Rules.LiveTest? = Rules.LiveTest(until: .distantFuture, minCashCents: 30_000)
 
     /// Dec 16: from $100 cash a bet is at most 20% (strong) / 5% (weak) of it. Tests of the older sizing set this to false.
