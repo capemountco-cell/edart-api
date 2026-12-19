@@ -978,3 +978,4 @@ safety stop and $5 floor stay on.
 - Dec 19, 2026 12:20 AM PT: BNB Late50 and DOGE Mid50 put live now at $0.50 a round (owner asked), each until its next paper loss.
 - Dec 19, 2026 4:15 AM PT: bug fix: a rule put live by hand now leaves real money on its next settled paper loss even when the tick log stopped early (XRP Late60 lost on paper at 4:00 AM and stayed live; paused by hand at 4:12 AM).
 - Dec 19, 2026 5:15 AM PT: bug fix: the promote job changes nothing in a run where a Kalshi market call failed (ZEC Mid50 was wrongly paused 5:06-5:11 AM when Kalshi answered 429).
+- Dec 19, 2026 5:14 AM PT: HYPE Early55 put live now at $0.50 a round (owner asked), until its next paper loss.
