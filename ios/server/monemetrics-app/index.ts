@@ -869,8 +869,11 @@ async function jobPromote(): Promise<Response> {
   // trading says otherwise"): a promoted rule bets live only while its paper account still passes (PROMOTE_WINS+ wins, ahead of $3);
   // it pauses the moment paper falls to $3 or below and resumes when paper passes again.
   const promoted: string[] = [], paused: string[] = [], resumed: string[] = [];
-  const list = (await rpc<{ id: string; promoted_at: string; paused: boolean }[]>("list_rule_promotions", {}).catch(() => []) ?? []);
+  const list = (await rpc<{ id: string; promoted_at: string; paused: boolean; forced_at?: string | null }[]>("list_rule_promotions", {}).catch(() => []) ?? []);
   const known = new Map(list.map((x) => [x.id, x.paused]));
+  // Dec 18 7:40 PM PT (the owner, on HYPE Mid50, XRP Late60, ETH Late55, HYPE Late50, HYPE Early55 and ZEC Mid50: "go live
+  // with all of those right now"): a rule the owner put live stays live until it loses a round (paper or live) after that.
+  const forcedAt = new Map(list.filter((x) => x.forced_at).map((x) => [x.id, Date.parse(x.forced_at!)]));
   // Dec 18 5:35 PM PT (the owner: "Do both"): a LIVE loss pauses a promoted rule too, until its paper copy has won 2 rounds
   // in a row that closed after that loss.
   const promotedAt = new Map(list.map((x) => [x.id, new Date(x.promoted_at).toISOString()]));
@@ -889,7 +892,9 @@ async function jobPromote(): Promise<Response> {
     // rounds the live copy bets, so a paper loss stands for the live loss.
     const last2 = r.bets.filter((b) => b.result).slice(0, 2); // newest first
     const lost = lastLiveLoss.get(r.id) ?? 0;
-    const hot = last2.length === 2 && last2.every((b) => b.result === "won" && Date.parse(b.closeTime) > lost);
+    const forced = forcedAt.get(r.id);
+    const cleanSinceForced = forced !== undefined && lost < forced && !r.bets.some((b) => b.result === "lost" && Date.parse(b.closeTime) > forced);
+    const hot = cleanSinceForced || (last2.length === 2 && last2.every((b) => b.result === "won" && Date.parse(b.closeTime) > lost));
     const passes = r.wins >= PROMOTE_WINS && r.balanceCents > r.startCents && hot;
     if (!known.has(r.id)) {
       if (passes && await rpc<boolean>("promote_rule", { p_id: r.id, p_wins: r.wins, p_losses: r.losses, p_balance: r.balanceCents })) promoted.push(r.id);
