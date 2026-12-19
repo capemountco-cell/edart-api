@@ -40,7 +40,9 @@ export const LOOSE15 = {
 export const BAND55 = {
   label: "band55 15-min test",
   since: Date.parse("2026-12-18T14:20:00Z"),
-  until: Date.parse("2026-12-25T08:00:00Z"),
+  // Dec 18 5:50 PM PT (the owner: "Why is this still there go to paper it's performing so badly", live 20 of 30 won,
+  // -$2.85): Band55 stops betting real money; its paper account keeps running.
+  until: Date.parse("2026-12-19T01:50:00Z"),
   series: "KXBTC15M-",
   fromCents: 55,
   toCents: 80,
@@ -406,7 +408,8 @@ export async function looseTest(
     const count = looseCount(p.pick!.priceCents, betCents);
     if (count <= 0) continue;
     const order: Order = { ticker: p.market.ticker, outcome: p.pick!.outcome, action: "buy", count, priceCents: p.pick!.priceCents };
-    const placed = await place(creds, order, T.tag ?? (T.label ? "band55" : "loose15"));
+    // One order per test per round, across every bot copy (roundOrderId).
+    const placed = await place(creds, order, T.tag ?? (T.label ? "band55" : "loose15"), 0, `${L}|${order.ticker}`);
     if (placed.filled > 0) {
       markHighBuy(order.ticker, order.outcome === "yes" ? "up" : "down", nowMs);
       cache = null; // read the new fill next time

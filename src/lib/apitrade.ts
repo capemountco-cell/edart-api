@@ -1193,7 +1193,16 @@ export function buyOrderId(ticker: string, attempt = 0, nowMs = Date.now()): str
   return `edart-b-${dedupeKey(ticker, 15_000, nowMs)}${attempt > 0 ? `-r${Math.floor(attempt)}` : ""}`;
 }
 
-export async function place(creds: KalshiCredentials, order: Order, tag?: string, attempt = 0): Promise<Placed> {
+/**
+ * Dec 18 5:50 PM PT (Band55 bought the 5:30 PM round twice, $1 at 5:20:08 and $1 a few seconds later, $2.02 in all, from
+ * two bot copies in different 15-second slots): a 15-minute test's buy uses ONE id per test per round, so Kalshi takes at
+ * most one order for it whichever copy sends it. A try that fills nothing is not retried in that round.
+ */
+export function roundOrderId(onceKey: string): string {
+  return `edart-o-${dedupeKey(onceKey, 1e15, 0)}`;
+}
+
+export async function place(creds: KalshiCredentials, order: Order, tag?: string, attempt = 0, onceKey?: string): Promise<Placed> {
   // Research is paper only (RULES.paperResearch): a research buy is recorded as unfilled and never sent.
   if (paperOnly(order, tag)) return { orderId: `paper-${tag ?? "research"}`, filled: 0, remaining: order.count, averagePrice: null };
   // The tag (e.g. how old the price was when the order went out) is kept on
@@ -1201,7 +1210,9 @@ export async function place(creds: KalshiCredentials, order: Order, tag?: string
   // Buys get a per-market, per-15-seconds id so two callers can't both buy (see buyOrderId);
   // never a tag there, or the two ids would differ and Kalshi would take both.
   const id =
-    order.action === "buy"
+    order.action === "buy" && onceKey
+      ? roundOrderId(onceKey)
+      : order.action === "buy"
       ? buyOrderId(order.ticker, attempt)
       : `edart-${Date.now()}-${Math.floor(Math.random() * 1e6)}${tag ? `-${tag}` : ""}`;
   const r = await kalshi<{
