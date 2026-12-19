@@ -852,10 +852,13 @@ async function jobPromote(): Promise<Response> {
   const known = new Map((await rpc<{ id: string; promoted_at: string; paused: boolean }[]>("list_rule_promotions", {}).catch(() => []) ?? []).map((x) => [x.id, x.paused]));
   for (const r of rules) {
     if (!PROMOTABLE_IDS.has(r.id)) continue;
-    // Dec 18 4:55 PM PT a promoted rule also needed its last 2 paper rounds to be wins (pause after a loss). Undone at 5:15 PM
-    // PT (the owner: "do what the data says"): over 3 weeks of 16 coin rules, bets after a loss made +2.2c per $1 and after a
-    // win +2.5c, so the pause only halved how often each rule bets, and the total profit with it.
-    const passes = r.wins >= PROMOTE_WINS && r.balanceCents > r.startCents;
+    // Dec 18 4:55 PM PT (the owner: "a single loss let's remove [it] ... back to paper trading until their trend improves on
+    // paper", then "Let's just do it and see how it plays out"): a rule also needs its last 2 settled paper rounds to be wins.
+    // One loss pauses it at the next run (every 5 min); 2 paper wins in a row bring it back. Paper rounds are the same
+    // rounds the live copy bets, so a paper loss stands for the live loss.
+    const last2 = r.bets.filter((b) => b.result).slice(0, 2); // newest first
+    const hot = last2.length === 2 && last2.every((b) => b.result === "won");
+    const passes = r.wins >= PROMOTE_WINS && r.balanceCents > r.startCents && hot;
     if (!known.has(r.id)) {
       if (passes && await rpc<boolean>("promote_rule", { p_id: r.id, p_wins: r.wins, p_losses: r.losses, p_balance: r.balanceCents })) promoted.push(r.id);
     } else if (known.get(r.id) === passes) {
