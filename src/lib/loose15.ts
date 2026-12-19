@@ -94,7 +94,9 @@ export const FAV80 = {
   label: "fav80 15-min test",
   tag: "fav80",
   since: Date.parse("2026-12-18T20:15:00Z"),
-  until: Date.parse("2026-12-25T08:00:00Z"),
+  // Dec 19 12:15 AM PT ("every loss we study & mitigate"): off real money. Paper 22 bets, 82% won at 81-85% prices,
+  // -1.4c per $1 (break-even ~84%); live 7 bets +3.7c per $1 is too few to trust.
+  until: Date.parse("2026-12-19T08:15:00Z"),
   series: "KXBTC15M-",
   fromCents: 81,
   toCents: 85,
