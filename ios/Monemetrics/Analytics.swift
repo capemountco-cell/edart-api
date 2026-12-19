@@ -81,6 +81,8 @@ enum Analytics {
     /// Dec 18 (the owner: "Any that has 3 wins should automatically go live at $0.25 bets until enough data is in to lift it
     /// to $1"): a promoted rule bets $1 once it has this many settled live rounds and its live total is ahead.
     static let promoLiftRounds = 20
+    /// Dec 18 4:40 PM PT (the owner: "let's put Zec at $1"): promoted rules that bet $1 from the start (src/lib/loose15.ts PROMO_DOLLAR).
+    static let promoDollar: Set<String> = ["zec_mid50"]
 
     /// When a 15-minute round closes, from its ticker (e.g. KXBTC15M-26DEC181515-15 = Dec 18 2026 3:15 PM New York).
     static func closeOfTicker(_ ticker: String) -> Date? {
@@ -164,7 +166,7 @@ enum Analytics {
         var isTest = true
         var promoted = false
         static let moneyMaker = LiveRule(id: "moneyMaker", name: "Money-maker", whenText: ":45 · line priced 90–95%",
-                                         sizeText: "Clean up to 20% · any warning sign: no bet · half size after a losing day", isTest: false)
+                                         sizeText: "Clean up to 10% · any warning sign: no bet · half size after a losing day", isTest: false)
         static let hourly70 = LiveRule(id: "hourly70", name: "Hourly70", whenText: ":30 · line nearest 70%",
                                        sizeText: "Calm hours 50% (far) or 10% (close) of the cash · other hours $0.25")
         static let band55 = LiveRule(id: "band55", name: "Band55", whenText: "15 min · side priced 55–80%, 5–10 min left",

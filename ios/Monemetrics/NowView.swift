@@ -747,9 +747,13 @@ struct MoneyMakersSection: View {
                         }
                     }
                 }
-                Text(sizeLine(d)).font(.footnote).foregroundStyle(Theme.light).padding(.leading, 24)
-                    .fixedSize(horizontal: false, vertical: true)
-                if d.rule == .band55 || d.rule.promoted {
+                // Dec 18 4:45 PM PT (the owner: "Too much text ... remove this text body", on a promoted card): a promoted rule
+                // shows only its name, window, result and progress bar.
+                if !d.rule.promoted {
+                    Text(sizeLine(d)).font(.footnote).foregroundStyle(Theme.light).padding(.leading, 24)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if d.rule == .band55 || (d.rule.promoted && !Analytics.promoDollar.contains(d.rule.id)) {
                     let n = d.rule.promoted ? Analytics.promoLiftRounds : Analytics.band55CheckRounds
                     VStack(alignment: .leading, spacing: 5) {
                         ProgressView(value: Double(min(d.allRounds, n)), total: Double(n)).tint(Self.color(d.rule))
