@@ -894,7 +894,10 @@ async function jobPromote(): Promise<Response> {
     if (!known.has(r.id)) {
       if (passes && await rpc<boolean>("promote_rule", { p_id: r.id, p_wins: r.wins, p_losses: r.losses, p_balance: r.balanceCents })) promoted.push(r.id);
     } else if (known.get(r.id) === passes) {
-      if (await rpc<boolean>("set_rule_paused", { p_id: r.id, p_paused: !passes })) (passes ? resumed : paused).push(r.id);
+      // A rule made live by hand (forced_at) stays live until its next paper loss; the database can't always see that
+      // loss (its tick log may stop minutes before the close), so pass the newest settled paper loss's close time.
+      const lostAt = passes ? null : r.bets.find((b) => b.result === "lost")?.closeTime ?? null;
+      if (await rpc<boolean>("set_rule_paused", { p_id: r.id, p_paused: !passes, p_lost_at: lostAt })) (passes ? resumed : paused).push(r.id);
     }
   }
   return out({ ok: true, promoted, paused, resumed, liveLosses: Object.fromEntries([...lastLiveLoss].map(([k, v]) => [k, new Date(v).toISOString()])) });
