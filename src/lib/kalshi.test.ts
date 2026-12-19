@@ -158,5 +158,9 @@ describe("buyOrderId", () => {
     expect(buyOrderId(T, 2, t)).not.toBe(buyOrderId(T, 1, t));
     expect(buyOrderId(T, 0, t)).toMatch(/^edart-b-[0-9a-f]{8}-\d+$/);
     expect(buyOrderId(T, 12, t).length).toBeLessThan(40);
+    const { roundOrderId } = await import("./apitrade");
+    expect(roundOrderId(`band55|${T}`)).toBe(roundOrderId(`band55|${T}`)); // every copy, any second: one order per round
+    expect(roundOrderId(`band55|${T}`)).not.toBe(roundOrderId(`late60|${T}`));
+    expect(roundOrderId(`band55|${T}`).length).toBeLessThan(40);
   });
 });
