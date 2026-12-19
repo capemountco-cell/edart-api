@@ -1002,3 +1002,4 @@ safety stop and $5 floor stay on.
 - Dec 19, 2026 3:40 PM (PT): owner: "Start doing $2 bets". Every promoted 15-minute bet is a flat $2 (no growth with the cash, the $5 step held at $2); Hourly70 bets at most $2. (loose15.ts PROMO_SHARE = 0, hourly70.ts calmMaxCents)
 - Dec 19, 2026 3:42 PM (PT): owner: "$5 bets" (after "$2 bets"). Every promoted 15-minute bet is a flat $5 (day stop $10 a rule); Hourly70 bets at most $5. The round cap and the 20% day stop with open bets counted stay.
 - Dec 19 3:45 PM PT: money-maker (:45 hourly) capped at $5 a bet (HALF_CASH_CAP.maxCents 500), owner: "$5 bets". App feed now shows the $5 size (balanceShare and calmRaise off, calmFixedCents 500).
+- Dec 19 3:55 PM PT: promote job no longer frozen by Kalshi 429s: with market data missing it can still resume/promote a rule whose closed rounds all have results, but never pauses one (HYPE Late50 stayed paused after its 3:30 PM paper win).
