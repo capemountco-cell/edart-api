@@ -6,6 +6,12 @@ describe("looser 15-minute test", () => {
   it("buys the side priced 65-72c with 5-10 min left, and nothing else", () => {
     expect(loosePick({ secondsLeft: 450, upAsk: 68, downAsk: 33 })).toEqual({ outcome: "yes", priceCents: 68 });
     expect(loosePick({ secondsLeft: 450, upAsk: 30, downAsk: 71.2 })).toEqual({ outcome: "no", priceCents: 72 });
+    // A promoted rule following its paper pick: only paper's side, only while that ask is in the band.
+    const bnb = promotedCfg(PROMOTABLE.find((d) => d.id === "bnb_late50")!, 0, { T: "yes" });
+    expect(loosePick({ secondsLeft: 272, upAsk: 46, downAsk: 54 }, bnb, "yes")).toBeNull();
+    expect(loosePick({ secondsLeft: 272, upAsk: 52, downAsk: 49 }, bnb, "yes")).toEqual({ outcome: "yes", priceCents: 52 });
+    expect(loosePick({ secondsLeft: 272, upAsk: 46, downAsk: 54 }, bnb, "no")).toEqual({ outcome: "no", priceCents: 54 });
+    expect(bnb.paperSides).toEqual({ T: "yes" });
   });
   it("respects the band edges and the time window", () => {
     expect(loosePick({ secondsLeft: 450, upAsk: 64, downAsk: 37 })).toBeNull();
