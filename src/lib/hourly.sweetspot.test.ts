@@ -66,7 +66,7 @@ describe("bets as a share of the balance (Dec 12, the owner)", () => {
     expect(bad({ sweetSpot: 0.2 })).toBeNull();
   });
   it("the safety stop starts fresh after this morning's loss", () => {
-    expect(raw.drawdownStop.since).toBe("2026-12-18T19:55:00Z"); // owner: "Resume betting now", Dec 18 11:55 AM PT
+    expect(raw.drawdownStop.since).toBe("2026-12-19T19:50:00Z"); // owner: "Yes resume", Dec 19 11:50 AM PT
   });
 });
 
