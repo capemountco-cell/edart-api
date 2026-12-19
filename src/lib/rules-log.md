@@ -975,3 +975,4 @@ safety stop and $5 floor stay on.
 - Dec 18, 2026 11:10 PM PT: forced-live loss check fixed again: Kalshi shows no bid at all (null) on a side that's about to lose, and the check read that as 'not lost'. A null bid now counts as lost. Paused ETH Late55, BNB Late50, XRP Late60, DOGE Mid50 and ZEC Mid50, which had lost on paper but kept betting real money.
 - Dec 19, 2026 12:15 AM PT: Fav80 off real money (live 11:45 PM loss studied: Bitcoin up $110 at the buy, fell $120 in the last 8 min). Paper 22 bets 82% won at 81-85% prices, -1.4c per $1. App hides it from the live list.
 - Dec 19, 2026 12:18 AM PT: XRP Late60 and ZEC Mid50 put live now at $0.50 a round (owner asked), each until its next paper loss.
+- Dec 19, 2026 12:20 AM PT: BNB Late50 and DOGE Mid50 put live now at $0.50 a round (owner asked), each until its next paper loss.
