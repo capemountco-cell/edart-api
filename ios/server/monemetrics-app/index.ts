@@ -624,7 +624,7 @@ async function pushAll(title: string, body: string): Promise<{ sent: number; fai
 // (public.paper15_picks over public.tick_log); the hourly rule's pick is saved in public.paper_bets at :30 (the forecast
 // job, from Kalshi's live prices) or, if that run was missed, from Kalshi's 1-minute candles. Paper only: nothing is sent.
 type PaperRuleBet = { ticker: string; side: "yes" | "no"; label: string; priceCents: number; stakeCents: number; placedAt: string; closeTime: string; result: "won" | "lost" | null; profitCents: number | null };
-type PaperRule = { id: string; name: string; what: string; startCents: number; startedAt: string; balanceCents: number; wins: number; losses: number; bust: boolean; open: PaperRuleBet | null; bets: PaperRuleBet[]; liveSince: string | null; livePaused: boolean };
+type PaperRule = { id: string; name: string; what: string; startCents: number; startedAt: string; balanceCents: number; wins: number; losses: number; bust: boolean; open: PaperRuleBet | null; bets: PaperRuleBet[]; liveSince: string | null; livePaused: boolean; promotable?: boolean };
 const PAPER_RULES = [
   { id: "fav72", name: "Fav72 15-min", what: "Buys the side at 72–79% with 9 min left", since: "2026-12-17T17:30:00Z" },
   { id: "hourly70", name: "Hourly70", what: "At :30, buys the hourly line nearest 70%", since: "2026-12-17T18:00:00Z" },
@@ -862,7 +862,7 @@ async function paperRules(): Promise<PaperRule[] | null> {
       if (settled) { bal = Math.round((bal + profit!) * 100) / 100; if (won) wins++; else losses++; } else open = open ?? bet;
       bets.push(bet);
     }
-    return { id: r.id, name: r.name, what: r.what, startCents: PAPER_START_CENTS, startedAt: r.since, balanceCents: bal, wins, losses, bust: bust || bal <= 5, open, bets: bets.reverse().slice(0, 100), liveSince: live.get(r.id) ?? null, livePaused: livePaused.has(r.id) };
+    return { id: r.id, name: r.name, what: r.what, startCents: PAPER_START_CENTS, startedAt: r.since, balanceCents: bal, wins, losses, bust: bust || bal <= 5, open, bets: bets.reverse().slice(0, 100), liveSince: live.get(r.id) ?? null, livePaused: livePaused.has(r.id), promotable: PROMOTABLE_IDS.has(r.id) };
   });
 }
 

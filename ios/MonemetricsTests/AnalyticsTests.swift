@@ -905,4 +905,27 @@ final class AnalyticsTests: XCTestCase {
         let none = PaperRule(id: "x", name: "X", what: "", startCents: 300, startedAt: t0, balanceCents: 300, wins: 0, losses: 0, bust: false, open: nil, bets: [])
         XCTAssertNil(PaperEdge(none))
     }
+
+    /// The live setup at $50: only rounds of a live rule, 10% a bet, the second bet of a round cut to the 20% cap.
+    func testLiveSimAtFifty() {
+        let t0 = Date(timeIntervalSince1970: 1_797_700_000)
+        func bet(_ coin: String, _ k: Int, _ won: Bool, price: Double = 50, lag: Double = 0) -> PaperRule.Bet {
+            PaperRule.Bet(ticker: "KX\(coin)15M-R\(k)-00", side: "yes", label: "Up at \(Int(price))%", priceCents: price, stakeCents: 100,
+                          placedAt: t0.addingTimeInterval(Double(900 * k - 600) + lag), closeTime: t0.addingTimeInterval(Double(900 * k)),
+                          result: won ? "won" : "lost", profitCents: won ? 60 : -100)
+        }
+        func rule(_ id: String, _ bets: [PaperRule.Bet]) -> PaperRule {
+            PaperRule(id: id, name: id, what: "", startCents: 300, startedAt: t0, balanceCents: 300, wins: 0, losses: 0, bust: false, open: nil, bets: bets.reversed())
+        }
+        let zec = rule("zec_mid50", [bet("ZEC", 1, true), bet("ZEC", 2, true), bet("ZEC", 3, true), bet("ZEC", 4, true, price: 70)])
+        let hype = rule("hype_mid50", [bet("HYPE", 1, true), bet("HYPE", 2, true), bet("HYPE", 3, false, lag: 1)])
+        let paperOnly = rule("band55", [bet("BTC", 1, true), bet("BTC", 2, true), bet("BTC", 3, true)])
+        let run = LiveSim.run([zec, hype, paperOnly], since: t0, startCents: 5000, now: t0.addingTimeInterval(9000))
+        // Rounds 1-2 are not live yet (no wins); round 4 is at 70%, which the live bot skips; band55 never goes live.
+        XCTAssertEqual(run.bets.count, 2)
+        // ZEC: $5.00, 10 contracts at 50c + 18c fee, won $10.00. HYPE: 10% of $44.82 = $4.48, under the $10 round cap less $5.18.
+        XCTAssertEqual(run.bets.first { $0.rule == "zec_mid50" }?.profitCents ?? 0, 482, accuracy: 0.001)
+        XCTAssertEqual(run.bets.first { $0.rule == "hype_mid50" }?.profitCents ?? 0, -464, accuracy: 0.001)
+        XCTAssertEqual(run.endCents, 5018, accuracy: 0.001)
+    }
 }

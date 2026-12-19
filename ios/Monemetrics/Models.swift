@@ -59,6 +59,8 @@ struct PaperRule: Codable, Equatable, Hashable, Identifiable {
     var bets: [Bet]
     /// Dec 18 PM: when the bot promoted this rule to real money (3+ paper wins while ahead); nil while it is paper only.
     var liveSince: Date? = nil
+    /// Dec 19, 2026: whether the bot can put this rule live (nil from an older server: LiveSim.promotableIDs decides).
+    var promotable: Bool? = nil
 }
 
 /// An hour the bot placed no trade in, and why (from its buy-window log).
