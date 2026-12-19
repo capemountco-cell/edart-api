@@ -506,6 +506,10 @@ export async function looseTest(
     // Dec 18 9:25 PM PT (the owner: "every loss we study & mitigate"): a promoted coin rule doesn't buy a side the coin is
     // already behind on (exchange price on the wrong side of the round's start line). Replay of 173 paper bets of the
     // promoted rules, Dec 18: behind at buy 45 bets, 51% won, -15c per $1; level or ahead 128 bets, 74% won, +20c per $1.
+    // Dec 19, 2026 9:23 AM PT: ZEC Mid50 bought Up for real at 47% with ZEC 0.1% under the line (lost $1.91): Coinbase's
+    // price read failed, and the behind-the-line and near-the-line checks let a missing price through. A promoted rule
+    // now skips the buy when it has no coin price or no start line to check against.
+    if (T.promoted && (nowSpot === null || !(nowSpot > 0) || typeof p.market.target !== "number" || !(p.market.target > 0))) continue;
     if (T.promoted && behindLine(p.pick!.outcome, nowSpot, p.market.target)) continue;
     if (T.promoted && promotedSkipsPrice(p.pick!.priceCents)) continue;
     if (T.promoted && tooNearLine(nowSpot, p.market.target)) continue;
