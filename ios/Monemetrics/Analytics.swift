@@ -1043,7 +1043,9 @@ extension Analytics {
     /// `realNowCents` is the real balance now.
     static func paperRun(_ trades: [Trade], series: String, since start: Date, realNowCents: Double, settings s: PaperSettings) -> PaperRun {
         var byHour: [String: (close: Date, cost: Double, profit: Double, contracts: Double)] = [:]
-        for t in trades where isMoneyMaker(t, series: series) && t.closedAt >= start {
+        // Dec 19: every live bet (Hourly70 and every 15-minute rule on every coin), not only the money-maker, which has been
+        // off real money since Dec 18 and left the copy with no bets.
+        for t in trades where t.closedAt >= start {
             let ev = t.ticker.components(separatedBy: "-T").first ?? t.ticker
             var e = byHour[ev] ?? (close: t.closedAt, cost: 0, profit: 0, contracts: 0)
             e.close = max(e.close, t.closedAt)
