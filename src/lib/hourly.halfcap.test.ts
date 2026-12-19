@@ -10,9 +10,11 @@ describe("cash cap on every money-maker bet (owner: 50% Dec 18 1 AM PT, 35% 9:50
     expect(halfCashCapCents(allInCents(376, false)!, 376)).toBe(37);
   });
   it("caps big bets at any balance", () => {
-    expect(halfCashCapCents(10_000, 100_000)).toBeNull();
-    expect(halfCashCapCents(60_000, 100_000)).toBe(10_000);
-    expect(halfCashCapCents(60_000, 80_000)).toBe(8_000);
+    // Dec 19: never more than $5 (HALF_CASH_CAP.maxCents).
+    expect(halfCashCapCents(10_000, 100_000)).toBe(500);
+    expect(halfCashCapCents(60_000, 100_000)).toBe(500);
+    expect(halfCashCapCents(5_187, 25_934)).toBe(500);
+    expect(halfCashCapCents(400, 25_934)).toBeNull();
   });
   it("leaves bets already within 10% of the cash alone", () => {
     expect(halfCashCapCents(25, 691)).toBeNull();
