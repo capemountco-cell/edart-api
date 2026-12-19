@@ -184,6 +184,13 @@ describe("auto-promoted paper rules (Dec 18 1:25 PM PT: 3 wins -> live at $0.25)
     expect(promoBet(19, 500)).toEqual({ cents: 25, dayStopCents: 100 });
     expect(promoBet(20, 1)).toEqual({ cents: 100, dayStopCents: 200 });
     expect(promoBet(30, -1)).toEqual({ cents: 25, dayStopCents: 100 });
+    // Step-ups (Dec 18 5:55 PM PT): more rounds AND a profit cushion; any slip drops it back.
+    expect(promoBet(40, 199)).toEqual({ cents: 100, dayStopCents: 200 });
+    expect(promoBet(40, 200)).toEqual({ cents: 200, dayStopCents: 400 });
+    expect(promoBet(79, 5000)).toEqual({ cents: 200, dayStopCents: 400 });
+    expect(promoBet(80, 600)).toEqual({ cents: 500, dayStopCents: 1000 });
+    expect(promoBet(80, 599)).toEqual({ cents: 200, dayStopCents: 400 });
+    expect(promoBet(100, 0)).toEqual({ cents: 25, dayStopCents: 100 });
   });
 
   it("each promoted rule picks inside its own band and window", () => {
