@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayNetCents, LOOSE15, looseBetCents, looseCount, loosePick, pacificMidnightSec, runNet } from "./loose15";
+import { dayNetCents, promotedSkipsPrice, LOOSE15, looseBetCents, looseCount, loosePick, pacificMidnightSec, runNet } from "./loose15";
 import { paperOnly } from "./rules";
 
 describe("looser 15-minute test", () => {
@@ -232,5 +232,16 @@ describe("promoted rules skip a side the coin is already behind on (Dec 18 9:25 
   it("no price or no line: does not block", () => {
     expect(behindLine("yes", null, 65.93)).toBe(false);
     expect(behindLine("no", 66, undefined)).toBe(false);
+  });
+});
+
+describe("promotedSkipsPrice", () => {
+  it("skips 66-75% and keeps the rest", () => {
+    expect(promotedSkipsPrice(65)).toBe(false);
+    expect(promotedSkipsPrice(66)).toBe(true);
+    expect(promotedSkipsPrice(70.5)).toBe(true);
+    expect(promotedSkipsPrice(75)).toBe(true);
+    expect(promotedSkipsPrice(76)).toBe(false);
+    expect(promotedSkipsPrice(55)).toBe(false);
   });
 });

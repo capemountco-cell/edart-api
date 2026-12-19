@@ -236,6 +236,16 @@ export function movedItsWay(outcome: "yes" | "no", now: number | null, then: num
 
 /** Band55's bet: $0.25, then $1 while its real results since `since` are up `raiseAtCents` or more (after its first hour). */
 /** True when the exchange price says the bought side is losing right now (spot on the wrong side of the start line). */
+/**
+ * Dec 19, 2026 7:30 AM PT (the owner: "don't wait do it, isn't this risk mitigation"): promoted rules don't buy for real at
+ * 66-75%. Paper (all coin rules, Dec 17-19): 41 bets at 66-75%, 71% won, about break-even (-0.2c per $1); live Dec 19:
+ * 2W 2L, -2%. 56-65% made +3c (paper) / +49% (live), 50-55% +14c (paper). Paper keeps betting that range, to watch it.
+ */
+export const PROMOTED_SKIP_PRICE = { lo: 66, hi: 75 } as const;
+export function promotedSkipsPrice(priceCents: number): boolean {
+  return priceCents >= PROMOTED_SKIP_PRICE.lo && priceCents <= PROMOTED_SKIP_PRICE.hi;
+}
+
 export function behindLine(outcome: "yes" | "no", spot: number | null, target: number | null | undefined): boolean {
   if (spot === null || !(spot > 0) || typeof target !== "number" || !(target > 0)) return false;
   return outcome === "yes" ? spot < target : spot > target;
@@ -473,6 +483,7 @@ export async function looseTest(
     // already behind on (exchange price on the wrong side of the round's start line). Replay of 173 paper bets of the
     // promoted rules, Dec 18: behind at buy 45 bets, 51% won, -15c per $1; level or ahead 128 bets, 74% won, +20c per $1.
     if (T.promoted && behindLine(p.pick!.outcome, nowSpot, p.market.target)) continue;
+    if (T.promoted && promotedSkipsPrice(p.pick!.priceCents)) continue;
     tried.set(key(p.market.ticker), nowMs);
     const count = looseCount(p.pick!.priceCents, betCents);
     if (count <= 0) continue;
