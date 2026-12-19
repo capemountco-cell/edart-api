@@ -159,7 +159,7 @@ export const PROMO_DOLLAR = new Set<string>([]);
 // money"): each promoted rule steps up on its own real-money record, and back down the moment it slips. A step needs
 // more settled live rounds AND a real cushion of live profit, so a bigger bet is only made with the rule's own winnings
 // at stake; a losing run drops it straight back. Day stops grow with the step (the most one rule can lose in a day).
-//   $0.25 to start, $1 stop
+//   $0.25 to start, $1 stop (Dec 18 9:15 PM PT, the owner: "let's bet $0.50 then up from $0.25": start is now $0.50)
 //   $1 after 20 live rounds while ahead,            $2 stop
 //   $2 after 40 live rounds and up $2.00 or more,   $4 stop
 //   $5 after 80 live rounds and up $6.00 or more,   $10 stop
@@ -172,7 +172,7 @@ export const PROMO_STEPS = [
 export function promoBet(rounds: number, totalCents: number, id?: string): { cents: number; dayStopCents: number } {
   if (id && PROMO_DOLLAR.has(id)) return { cents: 100, dayStopCents: 200 };
   const step = PROMO_STEPS.find((x) => rounds >= x.rounds && totalCents >= x.aheadCents);
-  return step ? { cents: step.cents, dayStopCents: step.dayStopCents } : { cents: 25, dayStopCents: 100 };
+  return step ? { cents: step.cents, dayStopCents: step.dayStopCents } : { cents: 50, dayStopCents: 100 };
 }
 
 /** When a 15-minute round closes (epoch ms), from its ticker (e.g. KXBTC15M-26DEC181515-15 = Dec 18 2026 3:15 PM New York). */
