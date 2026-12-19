@@ -177,7 +177,7 @@ enum Analytics {
                                     sizeText: "$0.25 a round · $1 day stop")
         static let fixed: [LiveRule] = [.moneyMaker, .hourly70, .band55, .late60, .fav80]
         /// Fixed rules no longer on real money: still counted (their trades keep their rows), but not listed.
-        static let offRealMoney: Set<String> = ["moneyMaker", "band55", "late60"]
+        static let offRealMoney: Set<String> = ["moneyMaker", "band55", "late60", "fav80"]
         /// A paper rule promoted at 3 paper wins (name and band from its paper account).
         static func promoted(_ p: PaperRule) -> LiveRule {
             LiveRule(id: p.id, name: p.name.replacingOccurrences(of: " 15-min", with: ""), whenText: "15 min · " + p.what,
