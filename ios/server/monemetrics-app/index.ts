@@ -842,14 +842,45 @@ async function paperRules(): Promise<PaperRule[] | null> {
 const PROMOTABLE_IDS = new Set(["early50", "eth_early50", "eth_mid65", "eth_fav55", "eth_late55", "hype_mid50", "hype_late50", "hype_early55", "bnb_late65", "bnb_late50", "bnb_fav85", "doge_late60", "doge_mid50", "xrp_late60", "sol_early50", "sol_late60", "zec_mid50"]);
 // Dec 18 2:40 PM PT (the owner: "let's drop it from 3 wins to 2"): 2+ wins and ahead of $3.
 const PROMOTE_WINS = 2;
+// Dec 18 5:35 PM PT (the owner: "Do both"): the promoted rule a live 15-minute round belongs to. First the rule whose paper
+// copy bought the same round and side (the bot follows paper from now on); for older rounds, the rule of that coin whose
+// time window fits the buy (and whose band is nearest the price). BTC rounds count only for Early50 (over 605 s left).
+function liveRuleOf(t: Trade, byRule: Map<string, PaperRule>, promotedAt: Map<string, string>): string | null {
+  const side = t.side === "up" || t.side === "yes" ? "yes" : "no";
+  const ids = [...promotedAt.keys()].filter((id) => PROMOTABLE_IDS.has(id) && promotedAt.get(id)! <= t.openedAt);
+  const same = ids.find((id) => byRule.get(id)?.bets.some((b) => b.ticker === t.ticker && b.side === side));
+  if (same) return same;
+  const close = Math.floor(Date.parse(t.closedAt) / 900e3) * 900e3;
+  const left = (close - Date.parse(t.openedAt)) / 1000;
+  const defs = PAPER_RULES as unknown as { id: string; series?: string; lo?: number; hi?: number; smin?: number; smax?: number }[];
+  const fit = ids.map((id) => defs.find((d) => d.id === id)!).filter((d) => d && d.smin !== undefined
+    && t.ticker.startsWith(`${d.series ?? "KXBTC15M"}-`) && left >= d.smin! - 20 && left <= d.smax! + 10 && (d.series || left > 605));
+  const gap = (d: { lo?: number; hi?: number }) => Math.max(0, d.lo! - t.boughtAtCents, t.boughtAtCents - d.hi!);
+  fit.sort((a, b) => gap(a) - gap(b));
+  return fit[0]?.id ?? null;
+}
+
 async function jobPromote(): Promise<Response> {
-  const rules = await paperRules();
+  const [rules, act] = await Promise.all([paperRules(), json<{ history?: { trades?: Trade[] } }>(`${BOT}/api/kalshi/activity?historyDays=2`)]);
   if (!rules) return out({ ok: false, error: "no paper rules" });
+  // Without the live trades a live loss could be missed, so nothing changes this run.
+  if (!act?.history?.trades) return out({ ok: false, error: "bot activity unavailable" });
   // Dec 18 2:30 PM PT (the owner, on Early50 at 3-2 and $2.99 on paper: "This is now one that should be paused until paper
   // trading says otherwise"): a promoted rule bets live only while its paper account still passes (PROMOTE_WINS+ wins, ahead of $3);
   // it pauses the moment paper falls to $3 or below and resumes when paper passes again.
   const promoted: string[] = [], paused: string[] = [], resumed: string[] = [];
-  const known = new Map((await rpc<{ id: string; promoted_at: string; paused: boolean }[]>("list_rule_promotions", {}).catch(() => []) ?? []).map((x) => [x.id, x.paused]));
+  const list = (await rpc<{ id: string; promoted_at: string; paused: boolean }[]>("list_rule_promotions", {}).catch(() => []) ?? []);
+  const known = new Map(list.map((x) => [x.id, x.paused]));
+  // Dec 18 5:35 PM PT (the owner: "Do both"): a LIVE loss pauses a promoted rule too, until its paper copy has won 2 rounds
+  // in a row that closed after that loss.
+  const promotedAt = new Map(list.map((x) => [x.id, new Date(x.promoted_at).toISOString()]));
+  const byRule = new Map(rules.map((r) => [r.id, r]));
+  const lastLiveLoss = new Map<string, number>();
+  for (const t of act.history.trades) {
+    if (!/15M-/.test(t.ticker) || !t.closedAt || t.profitCents >= 0) continue;
+    const id = liveRuleOf(t, byRule, promotedAt);
+    if (id) lastLiveLoss.set(id, Math.max(lastLiveLoss.get(id) ?? 0, Date.parse(t.closedAt)));
+  }
   for (const r of rules) {
     if (!PROMOTABLE_IDS.has(r.id)) continue;
     // Dec 18 4:55 PM PT (the owner: "a single loss let's remove [it] ... back to paper trading until their trend improves on
@@ -857,7 +888,8 @@ async function jobPromote(): Promise<Response> {
     // One loss pauses it at the next run (every 5 min); 2 paper wins in a row bring it back. Paper rounds are the same
     // rounds the live copy bets, so a paper loss stands for the live loss.
     const last2 = r.bets.filter((b) => b.result).slice(0, 2); // newest first
-    const hot = last2.length === 2 && last2.every((b) => b.result === "won");
+    const lost = lastLiveLoss.get(r.id) ?? 0;
+    const hot = last2.length === 2 && last2.every((b) => b.result === "won" && Date.parse(b.closeTime) > lost);
     const passes = r.wins >= PROMOTE_WINS && r.balanceCents > r.startCents && hot;
     if (!known.has(r.id)) {
       if (passes && await rpc<boolean>("promote_rule", { p_id: r.id, p_wins: r.wins, p_losses: r.losses, p_balance: r.balanceCents })) promoted.push(r.id);
@@ -865,7 +897,7 @@ async function jobPromote(): Promise<Response> {
       if (await rpc<boolean>("set_rule_paused", { p_id: r.id, p_paused: !passes })) (passes ? resumed : paused).push(r.id);
     }
   }
-  return out({ ok: true, promoted, paused, resumed });
+  return out({ ok: true, promoted, paused, resumed, liveLosses: Object.fromEntries([...lastLiveLoss].map(([k, v]) => [k, new Date(v).toISOString()])) });
 }
 
 // :30 (cron): remember the hour's width as the :30 alert saw it (scaled to :45, see widthAtBuy), to compare with the type at :45.

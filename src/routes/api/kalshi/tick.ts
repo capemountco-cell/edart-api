@@ -64,6 +64,8 @@ const Body = z.object({
   hourWidths: z.record(z.string().max(40), z.number().min(0).max(100)).optional(),
   /** Paper rules promoted to a live $0.25 test (Supabase timer only; monemetrics.rule_promotions): rule id -> live since (ms). */
   promoted: z.record(z.string().max(40), z.number().int().min(0)).optional(),
+  /** The side each promoted rule's paper account took in each open round (monemetrics.paper_live_picks): rule id -> ticker -> side. */
+  paperPicks: z.record(z.string().max(40), z.record(z.string().max(80), z.enum(["yes", "no"]))).optional(),
 });
 
 function safeEqual(a: string, b: string) {
@@ -477,7 +479,8 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           // one after another, after Fav80, on the same terms (one bet per round, never against a held side). Never block the bot.
           const promos = Object.entries(fromRunner ? body.promoted ?? {} : {}).flatMap(([id, ms]) => {
             const d = PROMOTABLE.find((x) => x.id === id);
-            return d ? [promotedCfg(d, ms)] : [];
+            // With the timer's paperPicks (Dec 18 5:35 PM PT), each rule buys only the rounds and sides its paper copy picked.
+            return d ? [promotedCfg(d, ms, body.paperPicks ? body.paperPicks[id] ?? {} : undefined)] : [];
           });
           const promoP = promos.reduce<Promise<string[]>>((prev, T) => prev.then(async (acc) => {
             const r = await looseTest(creds, Date.now(), open.map((o) => ({ coin: o.coin.coin, market: o.market })), aboveFloor && !blocked, sidesHeld, T, heldCounts).catch((e: unknown) => [`${T.tag} live test error: ${message(e)}`]);
