@@ -155,7 +155,7 @@ export function boughtThisHour(orders: OrderRow[], closeSec: number): boolean {
 }
 
 /** The test's step: null when there is nothing to do; otherwise what it bought or why not. */
-export async function hourly70Step(creds: KalshiCredentials, nowMs: number, okToBuy: boolean, sinceSec: number): Promise<string[] | null> {
+export async function hourly70Step(creds: KalshiCredentials, nowMs: number, okToBuy: boolean, sinceSec: number, dayRoom?: { cents: number }): Promise<string[] | null> {
   const T = HOURLY70;
   const closeSec = Math.ceil(nowMs / 3_600_000) * 3600;
   const left = closeSec - nowMs / 1000;
@@ -202,12 +202,16 @@ export async function hourly70Step(creds: KalshiCredentials, nowMs: number, okTo
   // Dec 18 (the owner): the day brake, half size the day after Hourly70 lost money (yesterday = since yesterday's start
   // minus today, Las Vegas time).
   const brake = dayBraked(sized.cents, dayNet70(dayY.fills ?? [], settsY.settlements ?? []) - net);
-  const betCents = brake.cents;
+  // Dec 19, 2026 (loose15.ts dayRoomCents): never more than what is left under today's 20% stop, open bets counted as lost.
+  const roomLeft = dayRoom?.cents ?? Infinity;
+  if (roomLeft < 100 && roomLeft < brake.cents) { boughtHours.add(closeSec); return [`hourly70 test: no buy (only $${(Math.max(0, roomLeft) / 100).toFixed(2)} left under today's 20% stop)`]; }
+  const betCents = Math.min(brake.cents, roomLeft);
   sized.note += brake.note;
   const count = Math.floor((betCents / p.priceCents) * 100) / 100;
   if (count < 0.01) return null;
   const order: Order = { ticker: p.ticker, outcome: p.outcome, action: "buy", count, priceCents: p.priceCents };
   const placed = await place(creds, order, "hourly70");
+  if (placed.filled > 0 && dayRoom) dayRoom.cents -= placed.filled * order.priceCents;
   if (placed.filled > 0) { boughtHours.add(closeSec); markHighBuy(order.ticker, order.outcome === "yes" ? "up" : "down", nowMs); }
   return [`hourly70 test: BUY ${order.outcome.toUpperCase()} ${order.ticker} at ${order.priceCents}c, ${count} contracts (${(betCents / 100).toFixed(2)} dollar, ${widthPct === null ? "width unknown" : `${widthPct.toFixed(2)}% wide`}; ${sized.note}), filled ${placed.filled}, holding to the close`];
 }

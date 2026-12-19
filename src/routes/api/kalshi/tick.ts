@@ -23,7 +23,7 @@ import { balanceCents, bestBidSince, cryptoSpendableCents, COINS, credentialsFro
 import { liveResearchCents, paperOnly, RULES } from "@/lib/rules";
 import { hourlyTest, hourlyFavStep, hourlyFavSellEarly, untilLossLookbackDays, isHourlyFavPosition, closeFavStep, isCloseFavPosition, mergeTrades, modelEdgeStep, isModelEdgePosition } from "@/lib/hourly";
 import { fadeTest, isFadePosition } from "@/lib/fade";
-import { ALL_RULES_DAY_STOP, allRulesDayStop, dayStopProfitCents, roundOf, BAND55, FAV80, LATE60, looseTest, pacificMidnightSec, PROMOTABLE, promotedCfg } from "@/lib/loose15";
+import { ALL_RULES_DAY_STOP, allRulesDayStop, dayRoomCents, dayStopProfitCents, roundOf, BAND55, FAV80, LATE60, looseTest, pacificMidnightSec, PROMOTABLE, promotedCfg } from "@/lib/loose15";
 import { hourly70Step, isHourly70Position } from "@/lib/hourly70";
 import { loadCutTimers, saveCutTimers } from "@/lib/cuttimer";
 import { bounceBetCents, breaker, breakerState, noteOrder, sellWithinHeld, withinSizeCap } from "@/lib/guards";
@@ -228,9 +228,12 @@ export const Route = createFileRoute("/api/kalshi/tick")({
               blocked = `balance floor: cash plus open positions is $${((balance + heldCents) / 100).toFixed(2)}, under the $${(RULES.balanceFloor.cents / 100).toFixed(2)} floor that protects the user's money; no new buys until it's back above`;
           }
           // The day stop across all rules (loose15.ts allRulesDayStop): no new buys once today is down 20% of the day's start.
+          // dayRoom (loose15.ts dayRoomCents): what can still be put at risk today, open bets counted as lost.
+          const dayRoom = { cents: Infinity };
           if (!blocked) {
             const heldNow = [...held.values()].reduce((s, p) => s + (p.costCents ?? p.contracts * p.entryCents), 0);
             const dayP = dayStopProfitCents(ledger.trades, pacificMidnightSec(Date.now()));
+            dayRoom.cents = dayRoomCents(dayP, balance + heldNow, heldNow);
             if (allRulesDayStop(dayP, balance + heldNow))
               blocked = `day stop: today is down $${(-dayP / 100).toFixed(2)}, ${Math.round(ALL_RULES_DAY_STOP * 100)}% or more of the day's start; no new buys until midnight Las Vegas time`;
           }
@@ -493,7 +496,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           // One shared tally of what rides on each 15-minute round (loose15.ts ROUND_CAP), updated as the rules buy.
           const heldByRound = new Map<string, number>();
           for (const [t, p] of held0) if (/15M-/.test(t)) heldByRound.set(roundOf(t), (heldByRound.get(roundOf(t)) ?? 0) + (p.costCents ?? p.contracts * p.entryCents));
-          const roundCap = { worthCents: balance + [...held0].reduce((s, [, p]) => s + (p.costCents ?? p.contracts * p.entryCents), 0), heldByRound };
+          const roundCap = { worthCents: balance + [...held0].reduce((s, [, p]) => s + (p.costCents ?? p.contracts * p.entryCents), 0), heldByRound, dayRoom };
           const promos = Object.entries(fromRunner ? body.promoted ?? {} : {}).flatMap(([id, ms]) => {
             const d = PROMOTABLE.find((x) => x.id === id);
             // With the timer's paperPicks (Dec 18 5:35 PM PT), each rule buys only the rounds and sides its paper copy picked.
@@ -505,7 +508,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           }), fav80P.catch(() => null).then(() => [] as string[]));
           // Hourly70 live test (Dec 17, $0.25 at :30 on the hourly ladder), held to the close; never blocks the bot.
           const h70P = fromRunner
-            ? hourly70Step(creds, Date.now(), aboveFloor && !blocked, pacificMidnightSec(Date.now())).catch((e: unknown) => [`hourly70 test error: ${message(e)}`])
+            ? hourly70Step(creds, Date.now(), aboveFloor && !blocked, pacificMidnightSec(Date.now()), dayRoom).catch((e: unknown) => [`hourly70 test error: ${message(e)}`])
             : Promise.resolve(null);
           const chosen = choose(pinned.length > 0 ? pinned : candidates, body.approve?.ticker);
           if (!chosen) return json({ error: "no exchange price right now" }, 502);

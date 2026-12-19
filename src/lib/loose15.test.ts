@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allRulesDayStop, dayStopProfitCents, roundCapBetCents, roundOf, dayNetCents, promotedSkipsPrice, tooNearLine, LOOSE15, looseBetCents, looseCount, loosePick, pacificMidnightSec, runNet } from "./loose15";
+import { allRulesDayStop, dayRoomCents, dayStopProfitCents, roundCapBetCents, roundOf, dayNetCents, promotedSkipsPrice, tooNearLine, LOOSE15, looseBetCents, looseCount, loosePick, pacificMidnightSec, runNet } from "./loose15";
 import { paperOnly } from "./rules";
 
 describe("looser 15-minute test", () => {
@@ -294,5 +294,18 @@ describe("round cap", () => {
     expect(roundCapBetCents(500, 5000, 800)).toBe(200);
     expect(roundCapBetCents(500, 5000, 1000)).toBe(0);
     expect(roundCapBetCents(200, 300, 200)).toBe(0);
+  });
+});
+
+describe("dayRoomCents", () => {
+  it("leaves 20% of the day's start, less today's losses and every open bet", () => {
+    // $288 start, nothing settled, nothing open: $57.60 of room.
+    expect(dayRoomCents(0, 28800, 0)).toBe(5760);
+    // $28.51 open: $29.09 left.
+    expect(dayRoomCents(0, 28800, 2851)).toBe(2909);
+    // Down $40 settled, $28 open: nothing left.
+    expect(dayRoomCents(-4000, 24800, 2800)).toBe(0);
+    // Up $30 today: the room grows by the profit.
+    expect(dayRoomCents(3000, 31800, 0)).toBe(5760 + 3000);
   });
 });
