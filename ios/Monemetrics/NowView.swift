@@ -109,11 +109,14 @@ struct NowView: View {
     private var hero: some View {
         let t = model.today
         let balance = model.feed?.balanceCents ?? 0
-        let start = balance - t.moneyMakerCents
-        let pct = start > 0 ? t.moneyMakerCents / start * 100 : 0
-        let lost = t.moneyMakerBets - t.moneyMakerWins
-        // Dec 15: won today, lost today and the winning streak each get a labelled stat of their own.
-        let bets = t.moneyMakerBets
+        // Dec 18 (the owner: "None of this is accurate it's not accounting for all of the coins"): today's change, won, lost
+        // and the streak count every live bet (money-maker, Hourly70 and every 15-minute rule on every coin).
+        let todayCents = t.totalCents
+        let start = balance - todayCents
+        let pct = start > 0 ? todayCents / start * 100 : 0
+        let bets = t.allBets
+        let lost = bets - t.allWins
+        let streak = model.streakAll
         return VStack(alignment: .leading, spacing: 0) {
             // Dec 14 (the owner: "Center this at the top"): the status sits centered in its own short row above the
             // balance, outside the button so "retry" keeps its own tap.
@@ -128,21 +131,21 @@ struct NowView: View {
                         .lineLimit(1).minimumScaleFactor(0.6)
                         .contentTransition(.numericText())
                     HStack(spacing: 6) {
-                        Image(systemName: t.moneyMakerCents >= 0 ? "arrowtriangle.up.fill" : "arrowtriangle.down.fill")
+                        Image(systemName: todayCents >= 0 ? "arrowtriangle.up.fill" : "arrowtriangle.down.fill")
                             .font(.system(size: 10, weight: .bold))
-                        Text("\(Format.money(t.moneyMakerCents)) · \(pct >= 0 ? "+" : "−")\(String(format: "%.2f", abs(pct)))% today")
+                        Text("\(Format.money(todayCents)) · \(pct >= 0 ? "+" : "−")\(String(format: "%.2f", abs(pct)))% today")
                             .monospacedDigit()
                     }
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(t.moneyMakerCents >= 0 ? Theme.upText : Theme.downText)
+                    .foregroundStyle(todayCents >= 0 ? Theme.upText : Theme.downText)
                     .padding(.horizontal, 14).padding(.vertical, 7)
-                    .background(t.moneyMakerCents >= 0 ? Theme.upFill : Theme.downText.opacity(0.15), in: Capsule())
+                    .background(todayCents >= 0 ? Theme.upFill : Theme.downText.opacity(0.15), in: Capsule())
                     HStack(spacing: 0) {
-                        stat(bets == 0 ? "—" : "\(t.moneyMakerWins) / \(bets)", "won today", Theme.text)
+                        stat(bets == 0 ? "—" : "\(t.allWins) / \(bets)", "won today", Theme.text)
                         Rectangle().fill(Theme.hairline).frame(width: 1, height: 36)
                         stat("\(lost)", "lost today", lost > 0 ? Theme.downText : Theme.text)
                         Rectangle().fill(Theme.hairline).frame(width: 1, height: 36)
-                        stat("\(model.streak)", "won in a row", model.streak > 0 ? Theme.upText : Theme.text)
+                        stat("\(streak)", "won in a row", streak > 0 ? Theme.upText : Theme.text)
                     }
                     .padding(.top, 14)
                     .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }

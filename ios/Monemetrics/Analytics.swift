@@ -236,7 +236,11 @@ enum Analytics {
         var moneyMakerBets = 0
         var moneyMakerWins = 0
         var researchBets = 0
+        var researchWins = 0
         var totalCents: Double { moneyMakerCents + researchCents }
+        /// Dec 18 (the owner: "it's not accounting for all of the coins"): every live bet, all rules and coins.
+        var allBets: Int { moneyMakerBets + researchBets }
+        var allWins: Int { moneyMakerWins + researchWins }
     }
 
     /// Profit of trades closed since `start`, split into money-maker and research.
@@ -250,6 +254,7 @@ enum Analytics {
             } else {
                 t.researchCents += x.profitCents
                 t.researchBets += 1
+                if x.won { t.researchWins += 1 }
             }
         }
         return t
@@ -320,6 +325,13 @@ enum Analytics {
     // MARK: Streak and accuracy
 
     /// Money-maker wins in a row, newest first.
+    /// Wins in a row across every live bet (all rules and coins), newest first by close.
+    static func streakAll(_ trades: [Trade]) -> Int {
+        var n = 0
+        for t in trades.sorted(by: { $0.closedAt > $1.closedAt }) { if t.won { n += 1 } else { break } }
+        return n
+    }
+
     static func streak(_ trades: [Trade], series: String) -> Int {
         let mine = trades.filter { isMoneyMaker($0, series: series) }.sorted { $0.openedAt > $1.openedAt }
         var n = 0
