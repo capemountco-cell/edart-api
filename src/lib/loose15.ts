@@ -233,6 +233,11 @@ export function movedItsWay(outcome: "yes" | "no", now: number | null, then: num
 }
 
 /** Band55's bet: $0.25, then $1 while its real results since `since` are up `raiseAtCents` or more (after its first hour). */
+/** True when the exchange price says the bought side is losing right now (spot on the wrong side of the start line). */
+export function behindLine(outcome: "yes" | "no", spot: number | null, target: number | null | undefined): boolean {
+  if (spot === null || !(spot > 0) || typeof target !== "number" || !(target > 0)) return false;
+  return outcome === "yes" ? spot < target : spot > target;
+}
 export function band55BetCents(nowMs: number, totalCents: number, t = BAND55): number {
   return nowMs - t.since >= t.raiseAfterMs && totalCents >= t.raiseAtCents ? t.betCents : t.smallBetCents;
 }
@@ -450,7 +455,7 @@ export async function looseTest(
   // The momentum rules read Bitcoin now (this records it in the bot's own price history) and momS seconds ago.
   let nowSpot: number | null = null;
   const product = T.product ?? "BTC-USD";
-  if (T.momS !== undefined) nowSpot = await coinbaseSpotSigma(product, nowMs).then((x) => x.spot).catch(() => null);
+  if (T.momS !== undefined || T.promoted) nowSpot = await coinbaseSpotSigma(product, nowMs).then((x) => x.spot).catch(() => null);
   const thenSpot = T.momS !== undefined ? priceNear(product, nowMs - T.momS * 1000, 15_000) : null;
   const out: string[] = [];
   for (const p of fresh) {
@@ -462,6 +467,10 @@ export async function looseTest(
     // means this test already bought it.
     if (T.tag && heldCounts && alreadyHeld(heldCounts.get(`${p.market.ticker}|${p.pick!.outcome}`) ?? 0, buys, p.market.ticker, p.pick!.outcome, T)) continue;
     if (T.momS !== undefined && !T.paperSides && !movedItsWay(p.pick!.outcome, nowSpot, thenSpot)) continue;
+    // Dec 18 9:25 PM PT (the owner: "every loss we study & mitigate"): a promoted coin rule doesn't buy a side the coin is
+    // already behind on (exchange price on the wrong side of the round's start line). Replay of 173 paper bets of the
+    // promoted rules, Dec 18: behind at buy 45 bets, 51% won, -15c per $1; level or ahead 128 bets, 74% won, +20c per $1.
+    if (T.promoted && behindLine(p.pick!.outcome, nowSpot, p.market.target)) continue;
     tried.set(key(p.market.ticker), nowMs);
     const count = looseCount(p.pick!.priceCents, betCents);
     if (count <= 0) continue;

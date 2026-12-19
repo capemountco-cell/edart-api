@@ -220,3 +220,17 @@ describe("auto-promoted paper rules (Dec 18 1:25 PM PT: 3 wins -> live at $0.25)
     for (const d of PROMOTABLE) expect(paperOnly({ action: "buy" }, d.id, { paperResearch: true } as never)).toBe(false);
   });
 });
+
+import { behindLine } from "./loose15";
+describe("promoted rules skip a side the coin is already behind on (Dec 18 9:25 PM PT)", () => {
+  it("Up is behind when the price is under the start line, Down when over", () => {
+    expect(behindLine("yes", 65.9, 65.93)).toBe(true);
+    expect(behindLine("yes", 66.03, 65.93)).toBe(false);
+    expect(behindLine("no", 0.0493, 0.04924)).toBe(true);
+    expect(behindLine("no", 0.0492, 0.04924)).toBe(false);
+  });
+  it("no price or no line: does not block", () => {
+    expect(behindLine("yes", null, 65.93)).toBe(false);
+    expect(behindLine("no", 66, undefined)).toBe(false);
+  });
+});
