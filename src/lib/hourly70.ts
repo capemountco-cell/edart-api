@@ -35,7 +35,8 @@ export const HOURLY70 = {
   // Dec 19, 2026 3:20 PM PT (the owner deposited $288 before betting $50-$200 a day): at 50% one calm bet was about $144,
   // and one loss would cost 2.5 times the 20% day stop across all rules (loose15.ts ALL_RULES_DAY_STOP), which can't stop a
   // single bet. No Hourly70 bet costs more than this share of the cash, so one loss stays inside the day stop.
-  calmMaxShare: 0.2,
+  // Dec 19, 2026 3:35 PM PT (the owner: "stop betting at this size"): 5% of the cash at most.
+  calmMaxShare: 0.05,
   // No new bets once today's Hourly70 results are down this much (the owner, Dec 18 2:15 AM PT: "Let's go with $2", was $1).
   dayStopCents: 200,
   // Positions and fills priced in this band on the series are this test's (the money-maker buys at 85%+). Wide on the
