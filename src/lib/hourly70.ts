@@ -189,7 +189,12 @@ export async function hourly70Step(creds: KalshiCredentials, nowMs: number, okTo
   // Dec 18 8:35 PM PT (the owner: "remove bets that are down"): non-calm hours are off real money (2 of 4 won, -32c per $1
   // since Dec 18); calm hours still bet.
   if (!(widthPct !== null && widthPct > 0 && widthPct < HOURLY70.calmWidthPct)) { boughtHours.add(closeSec); return [`hourly70 test: no buy (not a calm hour: ${widthPct === null ? "width unknown" : `${widthPct.toFixed(2)}% wide`})`]; }
-  const sized = hourly70BetCents(widthPct, cash, hourly70CushionShare({ outcome: p.outcome, strike, spot: btc.spot, widthPct }), p.priceCents);
+  const cushion = hourly70CushionShare({ outcome: p.outcome, strike, spot: btc.spot, widthPct });
+  // Dec 18 10:05 PM PT (the owner: "every loss we study & mitigate"; 9:30 PM bet lost, Bitcoin 0.14 of the width from the
+  // line): calm hours bet only when Bitcoin is far from the line. Replay of 93 calm :30 bets: close (0.1-0.2 of the width)
+  // won 74% for +7c per $1 and held 11 of the 14 losses; far (0.2+) won 94% for +35c per $1.
+  if (cushion !== null && cushion < HOURLY70.calmFarCushionShare) { boughtHours.add(closeSec); return [`hourly70 test: no buy (calm but Bitcoin close to the line: ${cushion.toFixed(2)} of the width)`]; }
+  const sized = hourly70BetCents(widthPct, cash, cushion, p.priceCents);
   // Dec 18 (the owner): the day brake, half size the day after Hourly70 lost money (yesterday = since yesterday's start
   // minus today, Las Vegas time).
   const brake = dayBraked(sized.cents, dayNet70(dayY.fills ?? [], settsY.settlements ?? []) - net);
