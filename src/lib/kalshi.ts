@@ -244,12 +244,26 @@ export async function withRetry(send: () => Promise<Response>, waits = RETRY_WAI
   return res;
 }
 
+/** Dec 18 (Kalshi 429s): signed requests sent by this server copy since the last reset, by kind, for the step's answer. */
+export const kalshiCalls = new Map<string, number>();
+function countCall(method: string, path: string): void {
+  const k = `${method} ${(path.split("?")[0] ?? "").replace(/\/[A-Z0-9][A-Z0-9._-]*[0-9][A-Z0-9._-]*/g, "/:id")}`;
+  kalshiCalls.set(k, (kalshiCalls.get(k) ?? 0) + 1);
+}
+
+/** A public (unsigned) Kalshi read, counted like the signed ones. */
+function pfetch(url: string): Promise<Response> {
+  countCall("PUB", url.replace(KALSHI_BASE + API_PREFIX, ""));
+  return fetch(url);
+}
+
 /** One signed request. `path` starts after /trade-api/v2, e.g. "/portfolio/balance". */
 export async function kalshi<T>(creds: KalshiCredentials, method: "GET" | "POST" | "DELETE", path: string, body?: unknown): Promise<T> {
   const fullPath = API_PREFIX + path;
   // Signed afresh on every try: the signature covers the timestamp. Orders
   // carry a client order id, so a retried order can't be placed twice.
   const res = await withRetry(async () => {
+    countCall(method, path);
     const timestamp = String(Date.now());
     const signature = await sign(creds.privateKey, timestamp, method, fullPath);
     const headers: Record<string, string> = {
@@ -275,6 +289,7 @@ export async function kalshi<T>(creds: KalshiCredentials, method: "GET" | "POST"
     } catch {
       if (text) message += `: ${text.slice(0, 120)}`;
     }
+    if (res.status === 429) countCall(method, `${path.split("?")[0]} 429`);
     throw new KalshiError(message.slice(0, 200), res.status);
   }
   // Some answers (e.g. 201 from the API-level upgrade) have no body.
@@ -486,7 +501,7 @@ export function bookPrices(book: { yes_dollars?: [string, string][]; no_dollars?
  */
 export async function bestBidSince(series: string, ticker: string, side: "up" | "down", fromSec: number, nowSec = Date.now() / 1000): Promise<number | null> {
   const url = `${KALSHI_BASE}${API_PREFIX}/series/${series}/markets/${encodeURIComponent(ticker)}/candlesticks?start_ts=${Math.floor(fromSec)}&end_ts=${Math.ceil(nowSec)}&period_interval=1`;
-  const res = await withRetry(() => fetch(url));
+  const res = await withRetry(() => pfetch(url));
   if (!res.ok) return null;
   const data = (await res.json()) as { candlesticks?: { end_period_ts?: number; yes_bid?: { high_dollars?: string }; yes_ask?: { low_dollars?: string } }[] };
   let best: number | null = null;
@@ -514,7 +529,7 @@ export async function windowOpenMid(series: string, ticker: string, closeTime: s
   const url = `${KALSHI_BASE}${API_PREFIX}/series/${series}/markets/${encodeURIComponent(ticker)}/candlesticks?start_ts=${Math.floor(close - 960)}&end_ts=${Math.ceil(close - 840)}&period_interval=1`;
   let mid: number | null = null;
   try {
-    const res = await withRetry(() => fetch(url));
+    const res = await withRetry(() => pfetch(url));
     if (res.ok) {
       const data = (await res.json()) as { candlesticks?: { yes_bid?: { close_dollars?: string }; yes_ask?: { close_dollars?: string } }[] };
       for (const c of data.candlesticks ?? []) {
@@ -563,7 +578,7 @@ export async function previousEfficiency(series: string, closeTime: string): Pro
   const close = Date.parse(closeTime) / 1000 - 900;
   let eff: number | null = null;
   try {
-    const res = await withRetry(() => fetch(`${KALSHI_BASE}${API_PREFIX}/series/${series}/markets/${encodeURIComponent(ticker)}/candlesticks?start_ts=${Math.floor(close - 960)}&end_ts=${Math.ceil(close)}&period_interval=1`));
+    const res = await withRetry(() => pfetch(`${KALSHI_BASE}${API_PREFIX}/series/${series}/markets/${encodeURIComponent(ticker)}/candlesticks?start_ts=${Math.floor(close - 960)}&end_ts=${Math.ceil(close)}&period_interval=1`));
     if (res.ok) {
       const data = (await res.json()) as { candlesticks?: { yes_bid?: { close_dollars?: string }; yes_ask?: { close_dollars?: string } }[] };
       const mids = (data.candlesticks ?? [])
@@ -594,7 +609,7 @@ export function previousWinner(series: string, closeTime: string): "up" | "down"
 
 /** A market's live best prices and depth from its order book; null when it can't be read. */
 export async function liveQuote(ticker: string): Promise<(ReturnType<typeof bookPrices> & { depth: Depth }) | null> {
-  const res = await withRetry(() => fetch(`${KALSHI_BASE}${API_PREFIX}/markets/${encodeURIComponent(ticker)}/orderbook?depth=30`));
+  const res = await withRetry(() => pfetch(`${KALSHI_BASE}${API_PREFIX}/markets/${encodeURIComponent(ticker)}/orderbook?depth=30`));
   if (!res.ok) return null;
   const data = (await res.json()) as { orderbook_fp?: Parameters<typeof bookPrices>[0] };
   return data.orderbook_fp ? { ...bookPrices(data.orderbook_fp), depth: bookDepth(data.orderbook_fp) } : null;
@@ -636,7 +651,7 @@ const HOURLY_BY_TICKER = new Map<string, RawMarket>();
 export async function currentHourlyMarket(series: string, heldTicker: string | null, now = Date.now()): Promise<ZecMarket | null> {
   let list = HOURLY_LIST.get(series);
   if (!list || now - list.at > 10_000) {
-    const res = await withRetry(() => fetch(`${KALSHI_BASE}${API_PREFIX}/markets?series_ticker=${series}&status=open&limit=200`));
+    const res = await withRetry(() => pfetch(`${KALSHI_BASE}${API_PREFIX}/markets?series_ticker=${series}&status=open&limit=200`));
     if (!res.ok) throw new KalshiError(`Kalshi market data answered ${res.status}`, res.status);
     const data = (await res.json()) as { markets?: RawMarket[] };
     list = { at: now, markets: data.markets ?? [] };
@@ -647,7 +662,7 @@ export async function currentHourlyMarket(series: string, heldTicker: string | n
   let m: RawMarket | null | undefined = heldTicker ? (list.markets.find((x) => x.ticker === heldTicker) ?? HOURLY_BY_TICKER.get(heldTicker)) : null;
   if (heldTicker && !m) {
     // A held strike that left the open list (closing): read it directly.
-    const res = await withRetry(() => fetch(`${KALSHI_BASE}${API_PREFIX}/markets/${encodeURIComponent(heldTicker)}`)).catch(() => null);
+    const res = await withRetry(() => pfetch(`${KALSHI_BASE}${API_PREFIX}/markets/${encodeURIComponent(heldTicker)}`)).catch(() => null);
     if (res?.ok) m = ((await res.json()) as { market?: RawMarket }).market ?? null;
   }
   if (!m) m = pickHourlyStrike(list.markets, now);
@@ -665,7 +680,7 @@ export async function currentHourlyMarket(series: string, heldTicker: string | n
 export async function currentMarket(series: string, now = Date.now()): Promise<ZecMarket | null> {
   let m = marketCache.get(series);
   if (!m || Date.parse(m.close_time) <= now) {
-    const res = await withRetry(() => fetch(`${KALSHI_BASE}${API_PREFIX}/markets?series_ticker=${series}&status=open&limit=20`));
+    const res = await withRetry(() => pfetch(`${KALSHI_BASE}${API_PREFIX}/markets?series_ticker=${series}&status=open&limit=20`));
     if (!res.ok) throw new KalshiError(`Kalshi market data answered ${res.status}`, res.status);
     const data = (await res.json()) as { markets?: RawMarket[] };
     const open = (data.markets ?? [])
