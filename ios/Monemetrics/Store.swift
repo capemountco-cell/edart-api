@@ -96,6 +96,7 @@ final class AppModel {
     var daily: [Analytics.Bucket] { Analytics.daily(trades, now: now) }
     var streak: Int { Analytics.streak(trades, series: series) }
     var streakAll: Int { Analytics.streakAll(trades) }
+    var bestStreakToday: Int { Analytics.bestStreakToday(trades, now: now) }
     var accuracy24h: Analytics.Accuracy { Analytics.accuracy(trades, series: series, lastHours: 24, now: now) }
     var accuracy7d: Analytics.Accuracy { Analytics.accuracy(trades, series: series, lastHours: 24 * 7, now: now) }
     var comparison: Analytics.Comparison { Analytics.comparison(trades, series: series, now: now) }

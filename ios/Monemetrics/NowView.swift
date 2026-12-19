@@ -117,6 +117,7 @@ struct NowView: View {
         let bets = t.allBets
         let lost = bets - t.allWins
         let streak = model.streakAll
+        let best = model.bestStreakToday
         return VStack(alignment: .leading, spacing: 0) {
             // Dec 14 (the owner: "Center this at the top"): the status sits centered in its own short row above the
             // balance, outside the button so "retry" keeps its own tap.
@@ -145,7 +146,7 @@ struct NowView: View {
                         Rectangle().fill(Theme.hairline).frame(width: 1, height: 36)
                         stat("\(lost)", "lost today", lost > 0 ? Theme.downText : Theme.text)
                         Rectangle().fill(Theme.hairline).frame(width: 1, height: 36)
-                        stat("\(streak)", "won in a row", streak > 0 ? Theme.upText : Theme.text)
+                        stat("\(streak)", best > streak ? "won in a row · best \(best)" : "won in a row", streak > 0 ? Theme.upText : Theme.text)
                     }
                     .padding(.top, 14)
                     .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
