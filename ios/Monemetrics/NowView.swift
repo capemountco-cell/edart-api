@@ -710,10 +710,11 @@ struct MoneyMakersSection: View {
 
     var body: some View {
         let days = model.liveRulesToday
-        let total = days.reduce(0) { $0 + $1.profitCents }
+        let all = model.liveRulesAllToday
+        let total = all.reduce(0) { $0 + $1.profitCents }
         VStack(alignment: .leading, spacing: 0) {
             SectionTitle(text: "Money makers · live").padding(.bottom, 8)
-            if days.contains(where: { $0.bets > 0 }) {
+            if all.contains(where: { $0.bets > 0 }) {
                 Text("Today, all live rules: \(Format.money(total))").font(.subheadline.weight(.semibold)).monospacedDigit()
                     .foregroundStyle(Theme.moneyText(total)).padding(.bottom, 6)
             }

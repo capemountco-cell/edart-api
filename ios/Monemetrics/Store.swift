@@ -148,9 +148,15 @@ final class AppModel {
 }
 
 extension AppModel {
-    var liveRulesToday: [Analytics.LiveRuleDay] {
+    /// Every rule that bet real money today, the ones now on paper included (for the day's total).
+    var liveRulesAllToday: [Analytics.LiveRuleDay] {
         guard let f = feed else { return [] }
         return Analytics.liveRules(f.trades, series: f.rules.series, since: Analytics.startOfDay(now), promoted: f.paperRules ?? [])
+    }
+    /// Dec 18 9:00 PM PT (the owner: "Everything listed is supposed to be tied to real $"): only rules betting real money now.
+    /// The money-maker, Band55 and Late60 went to paper on Dec 18; promoted rules show only while live.
+    var liveRulesToday: [Analytics.LiveRuleDay] {
+        liveRulesAllToday.filter { !Analytics.LiveRule.offRealMoney.contains($0.rule.id) }
     }
     var gradesToday: [Analytics.GradeDay] {
         guard let f = feed else { return [] }
