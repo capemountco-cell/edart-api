@@ -171,7 +171,8 @@ export const PROMO_DOLLAR = new Set<string>([]);
 // steps are folded into the $2 start; the $5 step stays.
 export const PROMO_START = { cents: 200, dayStopCents: 400 } as const;
 /** Share of the free cash a promoted bet grows to (Dec 19 7:50 AM PT), never below PROMO_START. */
-export const PROMO_SHARE = 0.1;
+// Dec 19, 2026 3:35 PM PT (the owner, after a $28.85 HYPE loss at 10%: "stop betting at this size"): 3% of the free cash.
+export const PROMO_SHARE = 0.03;
 export const PROMO_STEPS = [
   { rounds: 80, aheadCents: 600, cents: 500, dayStopCents: 1000 },
 ] as const;
