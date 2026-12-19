@@ -32,6 +32,10 @@ export const HOURLY70 = {
   calmFarCushionShare: 0.2,
   calmFarShare: 0.5,
   calmCloseShare: 0.1,
+  // Dec 19, 2026 3:20 PM PT (the owner deposited $288 before betting $50-$200 a day): at 50% one calm bet was about $144,
+  // and one loss would cost 2.5 times the 20% day stop across all rules (loose15.ts ALL_RULES_DAY_STOP), which can't stop a
+  // single bet. No Hourly70 bet costs more than this share of the cash, so one loss stays inside the day stop.
+  calmMaxShare: 0.2,
   // No new bets once today's Hourly70 results are down this much (the owner, Dec 18 2:15 AM PT: "Let's go with $2", was $1).
   dayStopCents: 200,
   // Positions and fills priced in this band on the series are this test's (the money-maker buys at 85%+). Wide on the
@@ -78,8 +82,8 @@ export function hourly70BetCents(widthPct: number | null, cashCents: number | nu
   if (!calm || cashCents === null || !(cashCents > 0) || cushionShare === null) return { cents: t.betCents, note: calm ? "calm, but cash or cushion unread: small bet" : "not calm" };
   const far = cushionShare >= t.calmFarCushionShare;
   const share = far ? t.calmFarShare : t.calmCloseShare;
-  const cents = Math.min(Math.floor(cashCents * share), cashRoomCents(cashCents, priceCents));
-  return { cents, note: `calm, ${far ? "far from" : "close to"} the line (${cushionShare.toFixed(2)} of the width): ${share * 100}% of the cash` };
+  const cents = Math.min(Math.floor(cashCents * Math.min(share, t.calmMaxShare)), cashRoomCents(cashCents, priceCents));
+  return { cents, note: `calm, ${far ? "far from" : "close to"} the line (${cushionShare.toFixed(2)} of the width): ${Math.min(share, t.calmMaxShare) * 100}% of the cash` };
 }
 
 /** Bitcoin now (live ticker) and its log move over about the last 5 minutes (btcprice.ts: candles run 2-3 minutes behind). */

@@ -30,9 +30,9 @@ describe("Hourly70 calm-hour size (Dec 18 5:55 AM PT: 50% far, 10% close)", () =
     expect(hourly70BetCents(0.6, null, 0.5, 70).cents).toBe(25);
     expect(hourly70BetCents(0.6, 1000, null, 70).cents).toBe(25);
   });
-  it("calm and far from the line: half the cash; close: a tenth", () => {
-    expect(hourly70BetCents(0.6, 1000, 0.2, 70).cents).toBe(500);
-    expect(hourly70BetCents(0.6, 1000, 0.35, 70).cents).toBe(500);
+  it("calm and far from the line: a fifth of the cash at most (Dec 19 cap; was half); close: a tenth", () => {
+    expect(hourly70BetCents(0.6, 1000, 0.2, 70).cents).toBe(200);
+    expect(hourly70BetCents(0.6, 1000, 0.35, 70).cents).toBe(200);
     expect(hourly70BetCents(0.6, 1000, 0.15, 70).cents).toBe(100);
   });
   it("never more than the cash can pay with the fee", () => {
