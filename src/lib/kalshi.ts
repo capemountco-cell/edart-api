@@ -385,7 +385,7 @@ export async function fundCryptoShard(creds: KalshiCredentials, nowMs = Date.now
   if (force) balanceCache = null;
   else if (nowMs - lastFundAt < 30_000) return null;
   try {
-    await balanceCents(creds, nowMs);
+    await balanceCents(creds, nowMs, true);
   } catch (e) {
     // Kalshi allows about one balance read a second; when it says "too many
     // requests", wait 30 s instead of asking again on the next step.
@@ -417,11 +417,61 @@ export function cryptoSpendableCents(totalCents: number): number {
   return spendableCents(balanceCache?.breakdown ?? [], totalCents, CRYPTO_SHARD, 50, shardReserveCents(totalCents));
 }
 
-export async function balanceCents(creds: KalshiCredentials, nowMs = Date.now()): Promise<number> {
+// Dec 18 6:25 PM PT: every 429 the bot got was a balance read (about 6 a step, Kalshi allows about 1 a second): the
+// 2-second steps run on many server copies with empty caches, and several parts read it at once. So the read is shared
+// across copies for 3 s (the platform's cache), simultaneous reads share one request, and a "too many requests" answer
+// falls back to a balance read in the last minute instead of failing the whole step.
+type BalanceRead = { at: number; cents: number; breakdown: ShardBalance[] };
+type CacheLike = { match(req: Request): Promise<Response | undefined>; put(req: Request, res: Response): Promise<void> };
+const BALANCE_KEY = "https://edart-balance.internal/balance";
+const SHARED_BALANCE_MS = 3_000;
+let lastGoodBalance: BalanceRead | null = null;
+let balanceInFlight: Promise<number> | null = null;
+function sharedCache(): CacheLike | null {
+  return (globalThis as { caches?: { default?: CacheLike } }).caches?.default ?? null;
+}
+async function sharedBalance(nowMs: number, maxAgeMs: number): Promise<BalanceRead | null> {
+  try {
+    const r = await sharedCache()?.match(new Request(BALANCE_KEY));
+    if (!r) return null;
+    const b = (await r.json()) as BalanceRead;
+    return nowMs - b.at < maxAgeMs && nowMs >= b.at - 5_000 ? b : null;
+  } catch {
+    return null;
+  }
+}
+
+/** fresh: skip the copy shared between server copies (moving cash between shards needs today's breakdown). */
+export async function balanceCents(creds: KalshiCredentials, nowMs = Date.now(), fresh = false): Promise<number> {
   if (balanceCache && nowMs - balanceCache.at < BALANCE_TTL_MS) return balanceCache.cents;
-  const r = await kalshi<{ balance: number; balance_breakdown?: ShardBalance[] }>(creds, "GET", "/portfolio/balance");
-  balanceCache = { at: nowMs, cents: r.balance, breakdown: r.balance_breakdown ?? [] };
-  return r.balance;
+  if (balanceInFlight) return balanceInFlight;
+  balanceInFlight = (async () => {
+    const shared = fresh ? null : await sharedBalance(nowMs, SHARED_BALANCE_MS);
+    if (shared) {
+      balanceCache = shared;
+      return shared.cents;
+    }
+    try {
+      const r = await kalshi<{ balance: number; balance_breakdown?: ShardBalance[] }>(creds, "GET", "/portfolio/balance");
+      balanceCache = { at: nowMs, cents: r.balance, breakdown: r.balance_breakdown ?? [] };
+      lastGoodBalance = balanceCache;
+      try {
+        await sharedCache()?.put(new Request(BALANCE_KEY), new Response(JSON.stringify(balanceCache), { headers: { "cache-control": "max-age=60" } }));
+      } catch {
+        /* this copy's cache still works */
+      }
+      return r.balance;
+    } catch (e) {
+      if (fresh || !(e instanceof KalshiError) || e.status !== 429) throw e;
+      const recent = (lastGoodBalance && nowMs - lastGoodBalance.at < 60_000 ? lastGoodBalance : null) ?? (await sharedBalance(nowMs, 60_000));
+      if (!recent) throw e;
+      balanceCache = recent;
+      return recent.cents;
+    }
+  })().finally(() => {
+    balanceInFlight = null;
+  });
+  return balanceInFlight;
 }
 
 export type ZecMarket = {
