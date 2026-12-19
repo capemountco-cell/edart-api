@@ -902,8 +902,8 @@ async function jobPromote(): Promise<Response> {
   // so its rule looked like it had no wins and was paused for 5 minutes. With any market data missing, change nothing this run.
   const kalshiDown = problems.filter((p) => p.startsWith("/trade-api/v2/markets"));
   // Dec 19 3:55 PM PT: Kalshi 429s blocked every run from 3:30 PM, so HYPE Late50 stayed paused after its 3:30 paper win.
-  // With data missing, a rule can still RESUME or be promoted when every one of its rounds that has closed has a result
-  // (missing data can't make a win); it is only never PAUSED on incomplete data.
+  // With data missing, a rule still resumes, is promoted or is paused when every one of its rounds that has closed has a
+  // result; a rule with a closed round still unpriced is left as it is.
   const incomplete = kalshiDown.length > 0;
   const nowMs = Date.now();
   const settledAll = (r: PaperRule) => r.bets.filter((b) => Date.parse(b.closeTime) + 60_000 < nowMs).every((b) => !!b.result);
@@ -938,7 +938,8 @@ async function jobPromote(): Promise<Response> {
     // ahead; one win back (not two) stops good rules from sitting out their winning runs.
     const hot = last2.length >= 1 && last2[0]!.result === "won" && Date.parse(last2[0]!.closeTime) > lost;
     const passes = r.wins >= PROMOTE_WINS && r.balanceCents > r.startCents + PROMOTE_AHEAD_CENTS && hot;
-    if (incomplete && (!passes || !settledAll(r))) continue;
+    // Pauses too, when this rule's own closed rounds all have results (its loss is real, not missing data).
+    if (incomplete && !settledAll(r)) continue;
     if (!known.has(r.id)) {
       if (passes && await rpc<boolean>("promote_rule", { p_id: r.id, p_wins: r.wins, p_losses: r.losses, p_balance: r.balanceCents })) promoted.push(r.id);
     } else if (known.get(r.id) === passes) {
