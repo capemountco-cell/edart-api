@@ -422,6 +422,7 @@ struct PaperRulesView: View {
             let r = shown.first { $0.id == pick } ?? shown.first ?? rules.first { $0.id == pick } ?? rules[0]
                 VStack(alignment: .leading, spacing: 12) {
                     todayCard(r)
+                    if let e = PaperEdge(r) { edgeCard(r, e) }
                     roundCard(r)
                     table(r)
                     list(r)
@@ -484,6 +485,46 @@ struct PaperRulesView: View {
         .chartYAxis(.hidden).chartXAxis(.hidden)
         .frame(height: 48)
         .accessibilityLabel("Paper profit through today")
+    }
+
+    // MARK: Wins vs break-even
+
+    /// Dec 19 (the owner: "I should visually know it's at 88.5% and needs to be at 89% in order to just break even"): the
+    /// rule's win rate against the win rate its own prices need to break even after Kalshi's fee, on one bar.
+    private func edgeCard(_ r: PaperRule, _ e: PaperEdge) -> some View {
+        let ahead = e.winPct >= e.breakEvenPct
+        let color = ahead ? Theme.win : Theme.loss
+        let gap = abs(e.winPct - e.breakEvenPct)
+        let stake = 100 * k(r)
+        let goal = (r.startCents + 100) * k(r)
+        let toGo = max(0, goal - r.balanceCents * k(r))
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Wins vs break-even · \(r.name)").font(.footnote.weight(.medium)).foregroundStyle(Theme.muted).lineLimit(1)
+                Spacer()
+                Text(ahead ? "ABOVE" : "BELOW")
+                    .font(.caption2.weight(.heavy)).tracking(0.5)
+                    .foregroundStyle(ahead ? Theme.upText : Theme.downText)
+                    .padding(.horizontal, 7).padding(.vertical, 3)
+                    .background(color.opacity(0.18), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(Format.pct1(e.winPct)).font(.system(size: 32, weight: .bold)).monospacedDigit().foregroundStyle(ahead ? Theme.upText : Theme.downText)
+                Text("won · needs \(Format.pct1(e.breakEvenPct))").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
+            }
+            EdgeBar(win: e.winPct, breakEven: e.breakEvenPct).frame(height: 44)
+            Text(gap < 0.05 ? "Right at break-even." : "\(String(format: "%.1f", gap)) points \(ahead ? "above" : "short of") break-even.")
+                .font(.subheadline.weight(.semibold)).foregroundStyle(ahead ? Theme.upText : Theme.downText)
+            Text("\(e.won) of \(e.settled) won. At about \(Format.pct(e.avgPrice)) a \(Format.stake(stake)) bet wins +\(Format.money(e.winPer1 * stake, signed: false)) and loses −\(Format.money(e.lossPer1 * stake, signed: false)), so it must win \(Format.pct1(e.breakEvenPct)) of bets just to stay even.")
+                .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            if r.liveSince == nil {
+                Text(toGo > 0 ? "Goes live at \(Format.money(goal, signed: false)) ($1 ahead on its $3 test): \(Format.money(toGo, signed: false)) to go." : "Ahead enough to go live once its newest round is a win.")
+                    .font(.caption.weight(.medium)).foregroundStyle(Theme.text.opacity(0.8)).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 12)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: This round (yellow = now, as on the live tabs)
@@ -589,6 +630,16 @@ struct PaperRulesView: View {
                                     .font(.caption.weight(on ? .semibold : .regular))
                                     .foregroundStyle(on ? Theme.nowText : Theme.muted)
                                     .lineLimit(1).minimumScaleFactor(0.8)
+                                if let e = PaperEdge(r) {
+                                    HStack(spacing: 6) {
+                                        MiniEdge(win: e.winPct, breakEven: e.breakEvenPct).frame(width: 54, height: 6)
+                                        Text("\(Format.pct1(e.winPct)) / \(Format.pct1(e.breakEvenPct))")
+                                            .font(.caption2.weight(.semibold)).monospacedDigit()
+                                            .foregroundStyle(e.winPct >= e.breakEvenPct ? Theme.upText : Theme.downText)
+                                            .lineLimit(1).minimumScaleFactor(0.7)
+                                    }
+                                    .accessibilityLabel("Won \(Format.pct1(e.winPct)), break-even \(Format.pct1(e.breakEvenPct))")
+                                }
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -619,7 +670,7 @@ struct PaperRulesView: View {
                 .accessibilityAddTraits(on ? .isSelected : [])
                 .accessibilityHint(r.what)
             }
-            Text("Only paper accounts that are ahead and not live with real money. Each starts with \(Format.stake(startCents)) and bets the same share as its $3 test ($1 of $3). Today is since midnight, after Kalshi's fee.")
+            Text("Only paper accounts that are ahead and not live with real money. Each starts with \(Format.stake(startCents)) and bets the same share as its $3 test ($1 of $3). Today is since midnight, after Kalshi's fee. Under each name: won % / the win % its prices need to break even.")
                 .font(.caption2).foregroundStyle(Theme.muted).padding(.horizontal, 10).padding(.top, 4)
         }
         .padding(.horizontal, 6).padding(.vertical, 10)
@@ -669,6 +720,91 @@ struct PaperRulesView: View {
             }
             .padding(.horizontal, 16)
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+    }
+}
+
+
+/// A paper rule's win rate and the win rate its own prices need to break even (Dec 19, 2026). Per $1 bet: a win pays W (its
+/// settled wins' average, after Kalshi's fee), a loss costs L (its settled losses' average, about $1); break-even is
+/// L / (W + L). With no win or no loss yet, W or L comes from its average price.
+struct PaperEdge {
+    let won: Int
+    let settled: Int
+    let winPct: Double
+    let breakEvenPct: Double
+    let winPer1: Double
+    let lossPer1: Double
+    let avgPrice: Double
+
+    init?(_ r: PaperRule) {
+        let s = r.bets.filter { ($0.result == "won" || $0.result == "lost") && $0.stakeCents > 0 && $0.profitCents != nil }
+        guard !s.isEmpty else { return nil }
+        let wins = s.filter { $0.result == "won" }
+        let losses = s.filter { $0.result == "lost" }
+        let avgP = s.map(\.priceCents).reduce(0, +) / Double(s.count)
+        let byPrice = avgP > 0 && avgP < 100 ? (100 - avgP) / avgP - 0.07 * (1 - avgP / 100) : 0
+        let w = wins.isEmpty ? byPrice : wins.map { ($0.profitCents ?? 0) / $0.stakeCents }.reduce(0, +) / Double(wins.count)
+        let l = losses.isEmpty ? 1 : losses.map { -($0.profitCents ?? 0) / $0.stakeCents }.reduce(0, +) / Double(losses.count)
+        guard w > 0, l > 0 else { return nil }
+        won = wins.count
+        settled = s.count
+        winPct = Double(wins.count) / Double(s.count) * 100
+        breakEvenPct = l / (w + l) * 100
+        winPer1 = w
+        lossPer1 = l
+        avgPrice = avgP
+    }
+}
+
+/// The win-rate bar: the fill is the win rate (green above break-even, red below), the white tick is break-even.
+struct EdgeBar: View {
+    var win: Double
+    var breakEven: Double
+
+    private var range: (Double, Double) {
+        let lo = max(0, (min(win, breakEven) - 8) / 5).rounded(.down) * 5
+        let hi = min(100, ((max(win, breakEven) + 4) / 5).rounded(.up) * 5)
+        return (lo, max(hi, lo + 5))
+    }
+
+    var body: some View {
+        let (lo, hi) = range
+        let ahead = win >= breakEven
+        GeometryReader { g in
+            let x = { (v: Double) in CGFloat((min(max(v, lo), hi) - lo) / (hi - lo)) * g.size.width }
+            ZStack(alignment: .topLeading) {
+                Capsule().fill(Theme.surface2).frame(height: 12).offset(y: 6)
+                Capsule().fill(ahead ? Theme.win : Theme.loss).frame(width: max(12, x(win)), height: 12).offset(y: 6)
+                RoundedRectangle(cornerRadius: 1).fill(Theme.text).frame(width: 3, height: 24).offset(x: x(breakEven) - 1.5, y: 0)
+                Text("break-even \(Format.pct1(breakEven))")
+                    .font(.caption2.weight(.semibold)).foregroundStyle(Theme.text)
+                    .fixedSize()
+                    .offset(x: min(max(0, x(breakEven) - 44), g.size.width - 92), y: 27)
+                Text(Format.pct(lo)).font(.caption2).foregroundStyle(Theme.muted).offset(y: 27).opacity(x(breakEven) > 60 ? 1 : 0)
+                Text(Format.pct(hi)).font(.caption2).foregroundStyle(Theme.muted).frame(width: g.size.width, alignment: .trailing).offset(y: 27)
+                    .opacity(x(breakEven) < g.size.width - 100 ? 1 : 0)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Won \(Format.pct1(win)), break-even \(Format.pct1(breakEven))")
+    }
+}
+
+/// The table's small version: same scale idea, no labels.
+struct MiniEdge: View {
+    var win: Double
+    var breakEven: Double
+
+    var body: some View {
+        let lo = max(0, min(win, breakEven) - 10), hi = min(100, max(win, breakEven) + 5)
+        GeometryReader { g in
+            let x = { (v: Double) in CGFloat((min(max(v, lo), hi) - lo) / max(1, hi - lo)) * g.size.width }
+            ZStack(alignment: .leading) {
+                Capsule().fill(Theme.surface2)
+                Capsule().fill(win >= breakEven ? Theme.win : Theme.loss).frame(width: max(6, x(win)))
+                Rectangle().fill(Theme.text).frame(width: 2, height: g.size.height + 4).offset(x: x(breakEven) - 1)
+            }
         }
     }
 }
