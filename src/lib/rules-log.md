@@ -983,3 +983,4 @@ safety stop and $5 floor stay on.
 - Dec 19, 2026 7:30 AM PT: promoted rules no longer buy for real at 66-75% (owner: "don't wait do it"). Paper 41 bets at 66-75% about break-even (-0.2c per $1), live today 2W 2L -2%. Paper still bets that range.
 - Dec 19, 2026 7:40 AM PT: promoted rules bet $2 a round from the start (was $0.50, $1 after 20 rounds, $2 after 40), $4 day stop each, never more than the free cash; $5 step after 80 rounds and +$6 stays (owner: "No do $2").
 - Dec 19, 2026 7:50 AM PT: promoted bets grow with the account: the larger of $2 and 10% of the free cash, day stop two bets (owner asked for bets to grow as the account grows; 10% chosen over 40% from a 100-bet simulation: 40% lost half the account 17% of the time, 10% never).
+- Dec 19, 2026 7:41 AM PT: the go-live check (promote job) runs every minute instead of every 5, so a rule comes off real money within about a minute of its paper loss (owner: "watch in realtime per trade").
