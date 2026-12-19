@@ -181,7 +181,7 @@ enum Analytics {
         /// A paper rule promoted at 3 paper wins (name and band from its paper account).
         static func promoted(_ p: PaperRule) -> LiveRule {
             LiveRule(id: p.id, name: p.name.replacingOccurrences(of: " 15-min", with: ""), whenText: "15 min · " + p.what,
-                     sizeText: "Promoted from paper at 2 wins · $0.50 a round, $1 after \(Analytics.promoLiftRounds) live rounds while ahead · down on the day: paper until midnight", promoted: true)
+                     sizeText: "Promoted from paper at 2 wins · $0.50 a round, $1 after \(Analytics.promoLiftRounds) live rounds while ahead", promoted: true)
         }
     }
 
