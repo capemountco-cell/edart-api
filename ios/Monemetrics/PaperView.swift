@@ -9,7 +9,9 @@ import SwiftUI
 struct PaperView: View {
     @Environment(AppModel.self) private var model
     @AppStorage("paper.startCents") private var startCents: Double = PaperSettings().startCents
-    @State private var range: Range = .today
+    @State private var range: Range = .hour
+    /// When "From now" was last tapped: the live setup at the Start with amount from that moment.
+    @AppStorage("paper.simFrom") private var simFrom: Double = 0
 
     /// Dec 17 (the owner: "You still haven't updated paper trading"): the skipped bets traded on paper; the copy of the real
     /// account stays one tap away. Dec 17 PM (the owner: "it needs to operate like live trading"): the tab opens on the
@@ -21,8 +23,10 @@ struct PaperView: View {
     @State private var editing: Field?
     @State private var draft = ""
 
+    /// Dec 19, 2026 (the owner: "what would right now be for an hour if I deposited $50"): from now on, the last hour,
+    /// today, or 7 days.
     enum Range: String, CaseIterable, Identifiable {
-        case today = "Today", week = "7 days"
+        case now = "From now", hour = "Last hour", today = "Today", week = "7 days"
         var id: String { rawValue }
     }
 
@@ -57,9 +61,8 @@ struct PaperView: View {
     }
 
     private var copyView: some View {
-        let since = range == .today ? Analytics.startOfDay(model.now) : model.now.addingTimeInterval(-7 * 86_400)
-        let run = Analytics.paperRun(model.feed?.trades ?? [], series: model.feed?.rules.series ?? "KXBTCD", since: since,
-                                     realNowCents: model.feed?.balanceCents ?? 0, settings: settings)
+        let since = sinceDate
+        let run = LiveSim.run(model.feed?.paperRules ?? [], since: since, startCents: startCents, now: model.now)
         return VStack(alignment: .leading, spacing: 0) {
             startPill.frame(maxWidth: .infinity).padding(.top, 14)
             summary(run).padding(.top, 12)
@@ -67,10 +70,13 @@ struct PaperView: View {
             HStack(spacing: 8) {
                 ForEach(Range.allCases) { r in
                     let on = r == range
-                    Button { withAnimation(.snappy) { range = r } } label: {
-                        Text(r.rawValue).font(.subheadline.weight(.bold))
+                    Button {
+                        if r == .now { simFrom = model.now.timeIntervalSince1970 }
+                        withAnimation(.snappy) { range = r }
+                    } label: {
+                        Text(r.rawValue).font(.subheadline.weight(.bold)).lineLimit(1)
                             .foregroundStyle(on ? Theme.upText : Theme.muted)
-                            .padding(.horizontal, 14).frame(minHeight: 40)
+                            .padding(.horizontal, 11).frame(minHeight: 40)
                             .background(on ? Theme.greenFill : .clear, in: Capsule())
                     }
                     .buttonStyle(.plain)
@@ -79,6 +85,7 @@ struct PaperView: View {
                 Spacer()
             }
             .padding(.horizontal, 20).padding(.top, 6)
+            betList(run).padding(.top, 14)
             Text(footnote).font(.caption).foregroundStyle(Theme.muted)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 20).padding(.top, 10)
@@ -111,19 +118,19 @@ struct PaperView: View {
         .accessibilityHint("Change the starting amount for the copy of real and every test rule")
     }
 
-    private func summary(_ run: Analytics.PaperRun) -> some View {
+    private func summary(_ run: LiveSim.Run) -> some View {
         let p = run.profitCents
         let pct = run.startCents > 0 ? p / run.startCents * 100 : 0
         let lost = run.bets.count - run.wins
-        let line = run.bets.isEmpty ? "No bets yet \(range == .today ? "today" : "in 7 days")"
-            : "\(run.bets.count) bets · \(run.wins) won" + (lost > 0 ? " · \(lost) lost" : "")
+        let line = run.openCents > 0 ? "\(Format.money(run.openCents, signed: false)) in bets waiting on their round"
+            : range == .now ? "Waiting for the next live bet" : "No live bets \(rangeWords)"
         return VStack(alignment: .center, spacing: 6) {
-            Text("Copy of real").font(.footnote).foregroundStyle(Theme.muted)
+            Text("Live setup at \(Format.stake(startCents))").font(.footnote).foregroundStyle(Theme.muted)
             Text(Format.money(run.endCents, signed: false))
                 .font(.system(size: 44, weight: .bold)).monospacedDigit().tracking(-1)
                 .foregroundStyle(Theme.text).minimumScaleFactor(0.6).lineLimit(1)
             (Text("\(Format.money(p)) (\(pct >= 0 ? "+" : "−")\(String(format: "%.2f", abs(pct)))%) ").foregroundColor(Theme.moneyText(p))
-             + Text(range == .today ? "Today" : "7 days").foregroundColor(Theme.muted))
+             + Text(rangeWords).foregroundColor(Theme.muted))
                 .font(.body.weight(.semibold)).monospacedDigit()
             if run.bets.isEmpty {
                 Text(line).font(.footnote).foregroundStyle(Theme.muted)
@@ -136,6 +143,7 @@ struct PaperView: View {
                     stat("\(streak(run))", best(run) > streak(run) ? "won in a row · best \(best(run))" : "won in a row", streak(run) > 0 ? Theme.upText : Theme.text)
                 }
                 .padding(.top, 10)
+                if run.openCents > 0 { Text(line).font(.footnote).foregroundStyle(Theme.muted).padding(.top, 6) }
             }
         }
         .frame(maxWidth: .infinity)
@@ -151,19 +159,19 @@ struct PaperView: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func streak(_ run: Analytics.PaperRun) -> Int {
+    private func streak(_ run: LiveSim.Run) -> Int {
         var n = 0
         for b in run.bets.reversed() { if b.won { n += 1 } else { break } }
         return n
     }
 
-    private func best(_ run: Analytics.PaperRun) -> Int {
+    private func best(_ run: LiveSim.Run) -> Int {
         var b = 0, n = 0
         for x in run.bets { n = x.won ? n + 1 : 0; b = max(b, n) }
         return b
     }
 
-    private func chart(_ run: Analytics.PaperRun, since: Date) -> some View {
+    private func chart(_ run: LiveSim.Run, since: Date) -> some View {
         let pts = run.points(from: since)
         let color = run.profitCents >= 0 ? Theme.upText : Theme.downText
         let lo = (pts.map(\.cents).min() ?? run.startCents) / 100
@@ -229,8 +237,53 @@ struct PaperView: View {
         }
     }
 
+    private var sinceDate: Date {
+        switch range {
+        case .now: return simFrom > 0 ? Date(timeIntervalSince1970: simFrom) : model.now
+        case .hour: return model.now.addingTimeInterval(-3600)
+        case .today: return Analytics.startOfDay(model.now)
+        case .week: return model.now.addingTimeInterval(-7 * 86_400)
+        }
+    }
+
+    private var rangeWords: String {
+        switch range {
+        case .now: return "since \(Format.time(sinceDate))"
+        case .hour: return "last hour"
+        case .today: return "today"
+        case .week: return "7 days"
+        }
+    }
+
+    /// The newest live bets of the simulation: when the round closed, the rule, the side and price, and the result.
+    @ViewBuilder private func betList(_ run: LiveSim.Run) -> some View {
+        if !run.bets.isEmpty {
+            VStack(spacing: 0) {
+                ForEach(run.bets.suffix(8).reversed()) { b in
+                    HStack(spacing: 10) {
+                        Text(Format.time(b.closeTime)).font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.muted)
+                            .frame(width: 62, alignment: .leading)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(b.rule).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text).lineLimit(1)
+                            Text("\(b.label) · \(Format.money(b.costCents, signed: false)) bet").font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+                        }
+                        Spacer(minLength: 8)
+                        Text(Format.money(b.profitCents)).font(.subheadline.weight(.bold)).monospacedDigit()
+                            .foregroundStyle(Theme.moneyText(b.profitCents))
+                    }
+                    .padding(.vertical, 9)
+                    .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .padding(.horizontal, 16)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .padding(.horizontal, 20)
+        }
+    }
+
     private var footnote: String {
-        "Every live bet, at the same time, line and result, at the same share of the balance but never more than 50%. Bigger orders fill at worse prices, as they would on Kalshi: about the first 300 contracts at your real price, the next 3,000 one cent worse, the rest two cents worse. So paper grows by less than real does. Orders that would miss because of their size, and withdrawals, are not copied."
+        "Today's live setup, run on the amount in Start with: every round a live rule would have bought for real, 10% of the free cash a bet ($2 at least), at most 20% of the account on one round, each rule's day stop and the 20% day stop, Kalshi's fee. A rule counts only while it is live (2+ paper wins, $1 ahead, last round won) and never at 66–75%. Not replayed: the line checks at the moment of buying, and how much of a bigger order fills."
     }
 
     private func save() {
