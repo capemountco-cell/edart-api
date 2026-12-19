@@ -273,7 +273,17 @@ export const ALL_RULES_DAY_STOP = 0.2;
  * ROUND_CAP of cash plus open positions on any one 15-minute round; the first bet of a round is never cut.
  */
 export const ROUND_CAP = 0.2;
-export type RoundCap = { worthCents: number; heldByRound: Map<string, number> };
+/**
+ * Dec 19, 2026 3:25 PM PT (the owner, after depositing $288: "Do not lose my $288"): the 20% day stop only blocks buys once
+ * today's settled losses reach 20%, so bets already open when it trips could take a bad day to about 35-40%. Now every
+ * open bet counts as lost: new bets only fit in what is left of the 20% (day's start x 20% + today's settled profit - open
+ * bets), so today's losses can't pass 20% of the day's start, whatever settles.
+ */
+export function dayRoomCents(dayProfitCents: number, worthNowCents: number, openCents: number, frac = ALL_RULES_DAY_STOP): number {
+  const start = worthNowCents - dayProfitCents;
+  return Math.max(0, Math.floor(frac * start + dayProfitCents - openCents));
+}
+export type RoundCap = { worthCents: number; heldByRound: Map<string, number>; dayRoom?: { cents: number } };
 /** The round a 15-minute ticker belongs to (its close, e.g. "26DEC191600"); every coin's round shares it. */
 export function roundOf(ticker: string): string {
   return ticker.split("-")[1] ?? ticker;
@@ -557,9 +567,15 @@ export async function looseTest(
     if (T.promoted && tooNearLine(nowSpot, p.market.target)) continue;
     const round = roundOf(p.market.ticker);
     const used = T.roundCap?.heldByRound.get(round) ?? 0;
-    const betHere = T.roundCap ? roundCapBetCents(betCents, T.roundCap.worthCents, used) : betCents;
-    if (betHere < 100 && betHere < betCents) {
+    const capped = T.roundCap ? roundCapBetCents(betCents, T.roundCap.worthCents, used) : betCents;
+    if (capped < 100 && capped < betCents) {
       out.push(`${L}: skipped ${p.market.ticker}, $${(used / 100).toFixed(2)} already rides on this round (${Math.round(ROUND_CAP * 100)}% cap)`);
+      continue;
+    }
+    const room = T.roundCap?.dayRoom?.cents ?? Infinity;
+    const betHere = Math.min(capped, room);
+    if (betHere < 100 && betHere < capped) {
+      out.push(`${L}: skipped ${p.market.ticker}, only $${(Math.max(0, room) / 100).toFixed(2)} left under today's ${Math.round(ALL_RULES_DAY_STOP * 100)}% stop with open bets counted as lost`);
       continue;
     }
     tried.set(key(p.market.ticker), nowMs);
@@ -570,6 +586,7 @@ export async function looseTest(
     const placed = await place(creds, order, T.tag ?? (T.label ? "band55" : "loose15"), 0, `${L}|${order.ticker}`);
     if (placed.filled > 0) {
       T.roundCap?.heldByRound.set(round, used + placed.filled * order.priceCents);
+      if (T.roundCap?.dayRoom) T.roundCap.dayRoom.cents -= placed.filled * order.priceCents;
       markHighBuy(order.ticker, order.outcome === "yes" ? "up" : "down", nowMs);
       cache = null; // read the new fill next time
       await sharedDrop();
