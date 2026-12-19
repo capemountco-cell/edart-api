@@ -979,3 +979,4 @@ safety stop and $5 floor stay on.
 - Dec 19, 2026 4:15 AM PT: bug fix: a rule put live by hand now leaves real money on its next settled paper loss even when the tick log stopped early (XRP Late60 lost on paper at 4:00 AM and stayed live; paused by hand at 4:12 AM).
 - Dec 19, 2026 5:15 AM PT: bug fix: the promote job changes nothing in a run where a Kalshi market call failed (ZEC Mid50 was wrongly paused 5:06-5:11 AM when Kalshi answered 429).
 - Dec 19, 2026 5:14 AM PT: HYPE Early55 put live now at $0.50 a round (owner asked), until its next paper loss.
+- Dec 19, 2026 5:45 AM PT: promoted rules go live only while their paper account is $1+ ahead of its $3 start (was: ahead at all), off after a loss, back after the next paper win (was: 2 wins in a row). Replay of 286 coin paper rounds, both halves better: +$18.54 vs +$6.36 per $1 bets, 70% won.
