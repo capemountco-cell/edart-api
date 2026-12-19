@@ -842,6 +842,8 @@ async function paperRules(): Promise<PaperRule[] | null> {
 const PROMOTABLE_IDS = new Set(["early50", "eth_early50", "eth_mid65", "eth_fav55", "eth_late55", "hype_mid50", "hype_late50", "hype_early55", "bnb_late65", "bnb_late50", "bnb_fav85", "doge_late60", "doge_mid50", "xrp_late60", "sol_early50", "sol_late60", "zec_mid50"]);
 // Dec 18 2:40 PM PT (the owner: "let's drop it from 3 wins to 2"): 2+ wins and ahead of $3.
 const PROMOTE_WINS = 2;
+// Dec 19 5:45 AM PT: the paper account must be this much ahead of its $3 start (see jobPromote).
+const PROMOTE_AHEAD_CENTS = 100;
 // Dec 18 5:35 PM PT (the owner: "Do both"): the promoted rule a live 15-minute round belongs to. First the rule whose paper
 // copy bought the same round and side (the bot follows paper from now on); for older rounds, the rule of that coin whose
 // time window fits the buy (and whose band is nearest the price). BTC rounds count only for Early50 (over 605 s left).
@@ -893,8 +895,13 @@ async function jobPromote(): Promise<Response> {
     // rounds the live copy bets, so a paper loss stands for the live loss.
     const last2 = r.bets.filter((b) => b.result).slice(0, 2); // newest first
     const lost = lastLiveLoss.get(r.id) ?? 0;
-    const hot = last2.length === 2 && last2.every((b) => b.result === "won" && Date.parse(b.closeTime) > lost);
-    const passes = r.wins >= PROMOTE_WINS && r.balanceCents > r.startCents && hot;
+    // Dec 19 5:45 AM PT (the owner: "look into this and just try to be better at this"): replay of all 286 coin paper rounds
+    // (Dec 18 12:30 PM - Dec 19 5:30 AM PT), split in two halves. Live only while the paper account is $1+ ahead of its $3
+    // start, off after a loss, back after the NEXT paper win: +$7.81 / +$10.73 (107 rounds, 70% won, +17c a $1 bet), against
+    // +$1.99 / +$4.38 (101 rounds, +6c) for "ahead of $3 + 2 wins in a row". The extra $1 keeps out rules that are only just
+    // ahead; one win back (not two) stops good rules from sitting out their winning runs.
+    const hot = last2.length >= 1 && last2[0]!.result === "won" && Date.parse(last2[0]!.closeTime) > lost;
+    const passes = r.wins >= PROMOTE_WINS && r.balanceCents > r.startCents + PROMOTE_AHEAD_CENTS && hot;
     if (!known.has(r.id)) {
       if (passes && await rpc<boolean>("promote_rule", { p_id: r.id, p_wins: r.wins, p_losses: r.losses, p_balance: r.balanceCents })) promoted.push(r.id);
     } else if (known.get(r.id) === passes) {
