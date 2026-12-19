@@ -751,8 +751,9 @@ struct MoneyMakersSection: View {
                     }
                 }
                 // Dec 18 4:45 PM PT (the owner: "Too much text ... remove this text body", on a promoted card): a promoted rule
-                // shows only its name, window, result and progress bar.
-                if !d.rule.promoted {
+                // shows only its name, window, result and progress bar. Dec 18 5:10 PM PT (the owner, on Late60/Fav80's
+                // "$0.25 a round · $1 day stop · since live ..." line: "This text shouldn't be there"): no 15-minute rule shows it.
+                if d.rule == .moneyMaker || d.rule == .hourly70 {
                     Text(sizeLine(d)).font(.footnote).foregroundStyle(Theme.light).padding(.leading, 24)
                         .fixedSize(horizontal: false, vertical: true)
                 }

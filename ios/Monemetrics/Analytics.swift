@@ -82,7 +82,7 @@ enum Analytics {
     /// to $1"): a promoted rule bets $1 once it has this many settled live rounds and its live total is ahead.
     static let promoLiftRounds = 20
     /// Dec 18 4:40 PM PT (the owner: "let's put Zec at $1"): promoted rules that bet $1 from the start (src/lib/loose15.ts PROMO_DOLLAR).
-    static let promoDollar: Set<String> = ["zec_mid50"]
+    static let promoDollar: Set<String> = [] // ZEC back to $0.25 (Dec 18 4:55 PM PT)
 
     /// When a 15-minute round closes, from its ticker (e.g. KXBTC15M-26DEC181515-15 = Dec 18 2026 3:15 PM New York).
     static func closeOfTicker(_ ticker: String) -> Date? {
