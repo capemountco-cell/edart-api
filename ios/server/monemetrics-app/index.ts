@@ -1097,7 +1097,7 @@ Deno.serve(async (req) => {
       nearCalm: u.nearCalm ? { minWidthPct: u.nearCalm.minWidthPct, maxWidthPct: u.nearCalm.maxWidthPct,
         cents: untilLossCents(u.nearCalm.cents, u.nearCalm.test, allTrades, widths, u.nearCalm.minWidthPct, u.nearCalm.maxWidthPct, hf.series ?? "KXBTCD") } : null,
       // Dec 12: Sweet spot hours bet sweetSpot.cents, comebackCents after a loss until 3 wins (src/lib/hourly.ts sweetSpotOf).
-      balanceShare: u.balanceShare ?? null,
+      balanceShare: null, // Dec 19: the old share and $100 boost sizing made the app show $52; the bot bets at most $5
       sweetSpot: u.sweetSpot ? { cents: u.sweetSpot.cents, comebackCents: u.sweetSpot.comebackCents } : null,
       calmRaise: null, // Dec 19: no raise above the flat $5 (was calmRaiseNow(u.calmRaise, ...))
       // Dec 14 (the owner: "for this week only raise it to where it was before"): src/lib/hourly.ts LIVE_TEST, while it runs.
