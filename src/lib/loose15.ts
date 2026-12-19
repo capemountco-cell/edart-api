@@ -146,7 +146,13 @@ export function promotedCfg(d: PromoDef, sinceMs: number): TestCfg {
 }
 
 /** A promoted rule's bet: $0.25, $1 once it has PROMO_LIFT_ROUNDS settled live rounds and is ahead. Day stop $1, $2 at $1. */
-export function promoBet(rounds: number, totalCents: number): { cents: number; dayStopCents: number } {
+// Dec 18 4:40 PM PT (the owner, on ZEC Mid50 at 6-0 on paper, $7.43: "let's put Zec at $1"): these promoted rules bet $1
+// a round from now ($2 day stop), without waiting for 20 live rounds. Still paused whenever their paper account stops passing.
+// Dec 18 4:55 PM PT (the owner: "Yes put it back"): a 3-week replay of ZEC Mid50 (635 rounds) came out about -2.6c per $1,
+// so today's 6-0 looks like a streak. ZEC goes back to the normal $0.25 start; the set stays for later use.
+export const PROMO_DOLLAR = new Set<string>([]);
+export function promoBet(rounds: number, totalCents: number, id?: string): { cents: number; dayStopCents: number } {
+  if (id && PROMO_DOLLAR.has(id)) return { cents: 100, dayStopCents: 200 };
   return rounds >= PROMO_LIFT_ROUNDS && totalCents > 0 ? { cents: 100, dayStopCents: 200 } : { cents: 25, dayStopCents: 100 };
 }
 
@@ -358,7 +364,7 @@ export async function looseTest(
   const fills = { fills: cache.fills };
   const setts = cache.setts.filter((x) => Date.parse(x.settled_time ?? "") / 1000 >= testSince);
   const run = runNet(cache.fills, setts, Math.max(testSince, pacificMidnightSec(nowMs)), T);
-  const promo = T.promoted ? promoBet(run.rounds, run.total) : null;
+  const promo = T.promoted ? promoBet(run.rounds, run.total, T.tag) : null;
   if (run.day <= -(promo?.dayStopCents ?? T.dayStopCents)) return [`${L}: today is down ${(-run.day / 100).toFixed(2)}; no more bets until tomorrow`];
   const yRun = runNet(cache.fills, setts, Math.max(testSince, pacificMidnightSec(nowMs) - 86400), T);
   const brake = dayBraked(promo ? promo.cents : T.raiseAfterMs !== undefined ? band55BetCents(nowMs, run.total, T as typeof BAND55) : looseBetCents(run.dropped, T as typeof LOOSE15), yRun.day - run.day);

@@ -162,6 +162,13 @@ describe("late60/fav80: one bet per round even when Kalshi's fill list lags", ()
 
 import { promoBet, promotedCfg, PROMOTABLE, ruleOfFill } from "./loose15";
 
+describe("owner's $1 promoted rules (ZEC back to $0.25 Dec 18 4:55 PM PT)", () => {
+  it("ZEC Mid50 is back on the normal $0.25 start, like the others", () => {
+    expect(promoBet(2, 35, "zec_mid50")).toEqual({ cents: 25, dayStopCents: 100 });
+    expect(promoBet(2, 35, "doge_mid50")).toEqual({ cents: 25, dayStopCents: 100 });
+  });
+});
+
 describe("auto-promoted paper rules (Dec 18 1:25 PM PT: 3 wins -> live at $0.25)", () => {
   const fill = (ticker: string, at: string, side: "yes" | "no", price: string) =>
     ({ ticker, action: "buy", outcome_side: side, count_fp: "1", yes_price_dollars: side === "yes" ? price : "0.5", no_price_dollars: side === "no" ? price : "0.5", created_time: at });
