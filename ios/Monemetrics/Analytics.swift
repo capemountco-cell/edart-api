@@ -168,7 +168,7 @@ enum Analytics {
         static let moneyMaker = LiveRule(id: "moneyMaker", name: "Money-maker", whenText: ":45 · line priced 90–95%",
                                          sizeText: "Clean up to 10% · any warning sign: no bet · half size after a losing day", isTest: false)
         static let hourly70 = LiveRule(id: "hourly70", name: "Hourly70", whenText: ":30 · line nearest 70%",
-                                       sizeText: "Calm hours 50% (far) or 10% (close) of the cash · other hours $0.25")
+                                       sizeText: "Calm hours only, Bitcoin far from the line: 50% of the cash · otherwise no bet")
         static let band55 = LiveRule(id: "band55", name: "Band55", whenText: "15 min · side priced 55–80%, 5–10 min left",
                                      sizeText: "$1 a round while ahead, $0.25 while behind · $2 day stop")
         static let late60 = LiveRule(id: "late60", name: "Late60", whenText: "15 min · 55–70%, 1–3 min left, Bitcoin moving its way",
@@ -181,7 +181,7 @@ enum Analytics {
         /// A paper rule promoted at 3 paper wins (name and band from its paper account).
         static func promoted(_ p: PaperRule) -> LiveRule {
             LiveRule(id: p.id, name: p.name.replacingOccurrences(of: " 15-min", with: ""), whenText: "15 min · " + p.what,
-                     sizeText: "Promoted from paper at 2 wins · $0.25 a round, $1 after \(Analytics.promoLiftRounds) live rounds while ahead", promoted: true)
+                     sizeText: "Promoted from paper at 2 wins · $0.50 a round, $1 after \(Analytics.promoLiftRounds) live rounds while ahead · down on the day: paper until midnight", promoted: true)
         }
     }
 
