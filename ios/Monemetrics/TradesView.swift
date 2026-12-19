@@ -1,9 +1,14 @@
 import SwiftUI
 
-/// History (Dec 9 PM PT redesign): every money-maker bet, newest first, grouped by day, with a filter by hour type.
+/// History (Dec 9 PM PT redesign): every live bet, newest first, grouped by day. Dec 18 4:35 PM PT (the owner, on History
+/// showing nothing after 10:45 AM while Hourly70 and the 15-minute rules kept betting: "I don't see these in the History tab"):
+/// All lists every live rule's bets (money-maker, Hourly70, Band55, Late60, Fav80, Early50 and the promoted coin rules), each
+/// row named by its rule; the Money-maker and Hourly70 chips narrow it, and the hour-type chips filter money-maker bets.
 struct BetsView: View {
     @Environment(AppModel.self) private var model
     @State private var filter: Analytics.HourKind? = nil
+    /// "moneyMaker" or "hourly70": one hourly rule's bets only.
+    @State private var ruleFilter: String? = nil
     /// Dec 13 (the owner: "a filter also showing skipped bets ... to the right of All"): the hours with no bet, and why.
     @State private var showSkipped = false
     /// Dec 14 (the owner): the momentum test's results, in place of the Paper tab.
@@ -11,17 +16,51 @@ struct BetsView: View {
     @State private var showSold = false
     @State private var showFifteen = false
 
+    /// Money-maker bets only (the skipped, momentum and sold-early views and the hour-type filters are about these).
     private var all: [Trade] {
         model.trades
             .filter { Analytics.isMoneyMaker($0, series: model.series) }
             .sorted { $0.closedAt > $1.closedAt }
     }
 
+    /// Which live rule a trade belongs to: "moneyMaker", "hourly70" or a 15-minute rule's id; nil for older research bets.
+    private func ruleId(_ t: Trade) -> String? {
+        if Analytics.isMoneyMaker(t, series: model.series) { return "moneyMaker" }
+        if Analytics.isHourly70(t, series: model.series) { return "hourly70" }
+        return Analytics.fifteenRule(t)
+    }
+
+    /// Every live bet, newest first.
+    private var allLive: [Trade] {
+        model.trades.filter { ruleId($0) != nil }.sorted { $0.closedAt > $1.closedAt }
+    }
+
+    private var todayLive: (cents: Double, won: Int, bets: Int) {
+        let mine = allLive.filter { Analytics.calendar.isDate($0.closedAt, inSameDayAs: model.now) }
+        return (mine.reduce(0) { $0 + $1.profitCents }, mine.filter(\.won).count, mine.count)
+    }
+
+    static func ruleColor(_ id: String?) -> Color {
+        switch id {
+        case "moneyMaker": return Theme.upText
+        case "hourly70": return Theme.waitText
+        case "late60": return Color(red: 0.75, green: 0.55, blue: 1.0)
+        case "fav80": return Color(red: 0.35, green: 0.85, blue: 0.85)
+        case "band55": return Color(red: 0.424, green: 0.706, blue: 1.0)
+        case nil: return Theme.muted
+        default: return Color(red: 1.0, green: 0.62, blue: 0.35)
+        }
+    }
+
     private func kind(_ t: Trade) -> Analytics.HourKind? {
         model.feed.map { Analytics.hourKind(widthPct: t.widthPct, rules: $0.rules) }.map { $0 == .none ? .other : $0 }
     }
 
-    private var shown: [Trade] { filter.map { f in all.filter { kind($0) == f } } ?? all }
+    private var shown: [Trade] {
+        if let f = filter { return all.filter { kind($0) == f } }
+        if let r = ruleFilter { return allLive.filter { ruleId($0) == r } }
+        return allLive
+    }
 
     private var days: [(Date, [Trade])] {
         let cal = Analytics.calendar
@@ -56,25 +95,29 @@ struct BetsView: View {
     }
 
     var body: some View {
-        let t = model.today
+        let t = todayLive
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                VStack(alignment: .leading, spacing: 6) {
+                // Dec 18 (the owner: "History should be centered"): the title and today's line sit in the middle.
+                VStack(alignment: .center, spacing: 6) {
                     Text("History").font(.largeTitle.weight(.heavy)).foregroundStyle(Theme.text).accessibilityAddTraits(.isHeader)
-                    (Text("Today ").foregroundColor(Theme.muted)
-                     + Text(Format.money(t.moneyMakerCents)).foregroundColor(Theme.moneyText(t.moneyMakerCents)).bold()
-                     + Text(t.moneyMakerBets == 0 ? "" : " · \(t.moneyMakerWins) of \(t.moneyMakerBets) won").foregroundColor(Theme.muted))
-                        .font(.subheadline).monospacedDigit()
+                    (Text("Today, all live rules ").foregroundColor(Theme.muted)
+                     + Text(Format.money(t.cents)).foregroundColor(Theme.moneyText(t.cents)).bold()
+                     + Text(t.bets == 0 ? "" : " · \(t.won) of \(t.bets) won").foregroundColor(Theme.muted))
+                        .font(.subheadline).monospacedDigit().multilineTextAlignment(.center)
                 }
+                .frame(maxWidth: .infinity)
                 .padding(.horizontal, 20).padding(.top, 16)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        chip("All", on: filter == nil && !showSkipped && !showMomentum && !showSold && !showFifteen) { filter = nil; showSkipped = false; showMomentum = false; showSold = false; showFifteen = false }
-                        chip("Skipped", on: showSkipped) { filter = nil; showSkipped = true; showMomentum = false; showSold = false; showFifteen = false }
-                        chip("15 min", on: showFifteen) { filter = nil; showSkipped = false; showMomentum = false; showSold = false; showFifteen = true }
-                        chip("Momentum test", on: showMomentum) { filter = nil; showSkipped = false; showMomentum = true; showSold = false; showFifteen = false }
-                        chip("Sold early", on: showSold) { filter = nil; showSkipped = false; showMomentum = false; showSold = true; showFifteen = false }
-                        ForEach(filters, id: \.self) { k in chip(k.name, on: filter == k && !showSkipped && !showMomentum && !showSold && !showFifteen) { filter = k; showSkipped = false; showMomentum = false; showSold = false; showFifteen = false } }
+                        chip("All", on: filter == nil && ruleFilter == nil && !showSkipped && !showMomentum && !showSold && !showFifteen) { filter = nil; showSkipped = false; showMomentum = false; showSold = false; showFifteen = false; ruleFilter = nil }
+                        chip("Money-maker", on: ruleFilter == "moneyMaker" && filter == nil) { filter = nil; showSkipped = false; showMomentum = false; showSold = false; showFifteen = false; ruleFilter = "moneyMaker" }
+                        chip("Hourly70", on: ruleFilter == "hourly70") { filter = nil; showSkipped = false; showMomentum = false; showSold = false; showFifteen = false; ruleFilter = "hourly70" }
+                        chip("Skipped", on: showSkipped) { filter = nil; showSkipped = true; showMomentum = false; showSold = false; showFifteen = false; ruleFilter = nil }
+                        chip("15 min", on: showFifteen) { filter = nil; showSkipped = false; showMomentum = false; showSold = false; showFifteen = true; ruleFilter = nil }
+                        chip("Momentum test", on: showMomentum) { filter = nil; showSkipped = false; showMomentum = true; showSold = false; showFifteen = false; ruleFilter = nil }
+                        chip("Sold early", on: showSold) { filter = nil; showSkipped = false; showMomentum = false; showSold = true; showFifteen = false; ruleFilter = nil }
+                        ForEach(filters, id: \.self) { k in chip(k.name, on: filter == k && !showSkipped && !showMomentum && !showSold && !showFifteen) { filter = k; showSkipped = false; showMomentum = false; showSold = false; showFifteen = false; ruleFilter = nil } }
                     }
                     .padding(.horizontal, 20)
                 }
@@ -103,7 +146,9 @@ struct BetsView: View {
                 ForEach(days, id: \.0) { day, trades in
                     dayHeader(day, trades).padding(.top, 20)
                     ForEach(trades) { t in
-                        BetRow(trade: t, isMoneyMaker: true, kind: kind(t))
+                        let r = ruleId(t)
+                        BetRow(trade: t, isMoneyMaker: r == "moneyMaker", kind: r == "moneyMaker" ? kind(t) : nil,
+                               ruleName: r == "hourly70" ? "Hourly70" : Analytics.fifteenName(t), dot: r == "moneyMaker" ? nil : Self.ruleColor(r))
                     }
                     .padding(.horizontal, 20)
                 }
@@ -187,17 +232,23 @@ struct BetRow: View {
     var trade: Trade
     var isMoneyMaker: Bool
     var kind: Analytics.HourKind?
+    /// The live rule's name for a bet that isn't the money-maker's (Hourly70, Band55, ETH Mid50, ...).
+    var ruleName: String? = nil
+    /// The rule's dot colour; the money-maker's dot shows its hour type.
+    var dot: Color? = nil
+
+    private var name: String { isMoneyMaker ? (kind?.name ?? "") : ruleName ?? Analytics.fifteenName(trade) ?? (trade.isFifteenMin ? "15 min" : "Research") }
 
     var body: some View {
         HStack(spacing: 12) {
-            Circle().fill(kind.map(Theme.kindColor) ?? Theme.muted).frame(width: 10, height: 10).accessibilityHidden(true)
+            Circle().fill(dot ?? kind.map(Theme.kindColor) ?? Theme.muted).frame(width: 10, height: 10).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 // Dec 15 (the owner: "look at this", a 5:45 PM row whose time and type wrapped into "5:4 / 5 / PM" and
                 // "Ch / op / py" beside two tags): the time and type never wrap, and tags sit on their own line under them.
                 HStack(spacing: 8) {
                     Text(Format.time(trade.openedAt)).font(.body.weight(.bold)).foregroundStyle(Theme.text)
                         .lineLimit(1).fixedSize()
-                    Text(isMoneyMaker ? (kind?.name ?? "") : Analytics.fifteenName(trade) ?? (trade.isFifteenMin ? "15 min" : "Research")).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.light)
+                    Text(name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.light)
                         .lineLimit(1).fixedSize()
                 }
                 if hasTags {
@@ -229,7 +280,7 @@ struct BetRow: View {
         .frame(minHeight: 44)
         .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(Format.time(trade.openedAt)), \(isMoneyMaker ? (kind?.name ?? "") : Analytics.fifteenName(trade) ?? (trade.isFifteenMin ? "15 min" : "Research")), \(trade.won ? "won" : "lost") \(Format.money(trade.profitCents))")
+        .accessibilityLabel("\(Format.time(trade.openedAt)), \(name), \(trade.won ? "won" : "lost") \(Format.money(trade.profitCents))")
         .accessibilityValue(subtitle)
     }
 
@@ -241,8 +292,13 @@ struct BetRow: View {
 
     static func subtitle(_ t: Trade, isMoneyMaker: Bool) -> String {
         var parts: [String] = []
-        if let k = t.strike, isMoneyMaker { parts.append("\(t.direction) \(Format.dollars0(k))") }
-        else if t.isFifteenMin { parts.append((t.side == "up" || t.side == "yes") ? "Bitcoin up" : "Bitcoin down") }
+        let fifteen = t.ticker.contains("15M-")
+        if let k = t.strike, isMoneyMaker || !fifteen { parts.append("\(t.direction) \(Format.dollars0(k))") }
+        else if fifteen {
+            // "Bitcoin up", "ETH down": the coin from the ticker (KXETH15M-... -> ETH).
+            let coin = t.ticker.hasPrefix("KXBTC15M-") ? "Bitcoin" : String(t.ticker.dropFirst(2).prefix { $0 != "1" })
+            parts.append("\(coin) \((t.side == "up" || t.side == "yes") ? "up" : "down")")
+        }
         else { parts.append(t.ticker) }
         if isMoneyMaker {
             let move = t.isMomentumTest ? t.momentumPct.map { String(format: " · Bitcoin %.2f%% our way", $0) } ?? "" : ""
