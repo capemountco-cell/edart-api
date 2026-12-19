@@ -249,6 +249,18 @@ export function promotedSkipsPrice(priceCents: number): boolean {
   return priceCents >= PROMOTED_SKIP_PRICE.lo && priceCents <= PROMOTED_SKIP_PRICE.hi;
 }
 
+/**
+ * Dec 19, 2026 8:10 AM PT (after DOGE Mid50 lost $2.05 at 7:45 AM; the owner: "every loss we study & mitigate"): promoted
+ * rules don't buy for real when the coin is within 0.02% of the round's start line. Replay of 11 coin rules, Dec 10-19,
+ * 2,254 paper bets: within 0.02% 558 bets, 52% won, -8c per $1; further out 1,696 bets, +3.5c per $1. Week total +$13.50
+ * (all) vs +$59.72 (0.02% minimum) at $1 a bet; Dec 10-14 -$49.83 vs +$7.06, Dec 15-19 +$63.33 vs +$52.66. Paper unchanged.
+ */
+export const PROMOTED_MIN_LINE_PCT = 0.02;
+export function tooNearLine(spot: number | null, target: number | null | undefined, minPct = PROMOTED_MIN_LINE_PCT): boolean {
+  if (spot === null || !(spot > 0) || typeof target !== "number" || !(target > 0)) return false;
+  return (Math.abs(spot - target) / target) * 100 < minPct;
+}
+
 export function behindLine(outcome: "yes" | "no", spot: number | null, target: number | null | undefined): boolean {
   if (spot === null || !(spot > 0) || typeof target !== "number" || !(target > 0)) return false;
   return outcome === "yes" ? spot < target : spot > target;
@@ -496,6 +508,7 @@ export async function looseTest(
     // promoted rules, Dec 18: behind at buy 45 bets, 51% won, -15c per $1; level or ahead 128 bets, 74% won, +20c per $1.
     if (T.promoted && behindLine(p.pick!.outcome, nowSpot, p.market.target)) continue;
     if (T.promoted && promotedSkipsPrice(p.pick!.priceCents)) continue;
+    if (T.promoted && tooNearLine(nowSpot, p.market.target)) continue;
     tried.set(key(p.market.ticker), nowMs);
     const count = looseCount(p.pick!.priceCents, betCents);
     if (count <= 0) continue;
