@@ -19,7 +19,7 @@ import {
   type Candidate,
   type Position,
 } from "@/lib/apitrade";
-import { balanceCents, bestBidSince, cryptoSpendableCents, COINS, credentialsFromEnv, fundCryptoShard, windowOpenMid, previousEfficiency, previousWinner, currentMarket, currentHourlyMarket, kalshi, liveQuote, ZEC_15M_SERIES, type Coin, type ZecMarket } from "@/lib/kalshi";
+import { balanceCents, bestBidSince, cryptoSpendableCents, COINS, credentialsFromEnv, fundCryptoShard, windowOpenMid, previousEfficiency, previousWinner, currentMarket, currentHourlyMarket, kalshi, kalshiCalls, liveQuote, ZEC_15M_SERIES, type Coin, type ZecMarket } from "@/lib/kalshi";
 import { liveResearchCents, paperOnly, RULES } from "@/lib/rules";
 import { hourlyTest, hourlyFavStep, hourlyFavSellEarly, untilLossLookbackDays, isHourlyFavPosition, closeFavStep, isCloseFavPosition, mergeTrades, modelEdgeStep, isModelEdgePosition } from "@/lib/hourly";
 import { fadeTest, isFadePosition } from "@/lib/fade";
@@ -157,6 +157,8 @@ export const Route = createFileRoute("/api/kalshi/tick")({
         const parsed = Body.safeParse(raw);
         if (!parsed.success) return json({ error: "invalid input", issues: parsed.error.issues }, 400);
         const body = parsed.data;
+        kalshiCalls.clear();
+        const calls = () => Object.fromEntries(kalshiCalls);
 
         try {
           // The user asked for bets up to $10 whatever the app's amount per
@@ -761,6 +763,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           });
           await saveCutTimers(timerKeys).catch(() => undefined);
           return json({
+            kalshiCalls: calls(),
             ticker: market.ticker,
             secondsLeft: market.secondsLeft,
             line: d.line,
@@ -832,7 +835,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           });
         } catch (e) {
           record({ coin: null, ticker: null, secondsLeft: null, verdict: null, order: null, placed: null, problem: message(e) });
-          return json({ error: message(e) }, 502);
+          return json({ error: message(e), kalshiCalls: calls() }, 502);
         }
       },
     },
