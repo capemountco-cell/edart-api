@@ -764,9 +764,10 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(run.bets[0].profitCents, 8_897.71, accuracy: 0.5)  // 6.86% at the real price would be $102.86; slippage leaves $88.98
         XCTAssertEqual(run.bets[1].paperCents, 147_374.86, accuracy: 0.5) // the two $125 fills are one $250 bet: 47.7% of $524
         XCTAssertEqual(run.bets[1].profitCents, 9_248.47, accuracy: 0.5)
-        XCTAssertEqual(run.bets[2].paperCents, 5_869.86, accuracy: 0.5)
-        XCTAssertEqual(run.bets[2].profitCents, -5_869.86, accuracy: 0.5)  // a loss loses the whole bet
-        XCTAssertEqual(run.bets[3].paperCents, 293.49, accuracy: 0.5)   // $0.50 of $532 = 0.094% of $3,122.76
+        XCTAssertEqual(run.bets[2].paperCents, 293.49, accuracy: 0.5)   // the ETH bet (closes 18:10): $0.50 of $542 = 0.092% of $3,181.46
+        XCTAssertEqual(run.bets[2].profitCents, 293.49, accuracy: 0.5)
+        XCTAssertEqual(run.bets[3].paperCents, 5_869.86, accuracy: 0.5)
+        XCTAssertEqual(run.bets[3].profitCents, -5_869.86, accuracy: 0.5)  // a loss loses the whole bet
         XCTAssertEqual(run.wins, 3)
         // Real grew 6.5%; paper grows less: $3,000 -> $3,125.70.
         XCTAssertEqual(run.endCents, 312_569.81, accuracy: 1)
