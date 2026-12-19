@@ -169,12 +169,14 @@ export const PROMO_DOLLAR = new Set<string>([]);
 // Dec 19, 2026 7:40 AM PT (the owner: "Do not wait ... the weekends [are] the best days", then "No do $2"): every promoted
 // rule bets $2 a round from now ($4 day stop), never more than the cash that is free (TestCfg.cashCents). The $1 and $2
 // steps are folded into the $2 start; the $5 step stays.
-export const PROMO_START = { cents: 200, dayStopCents: 400 } as const;
+// Dec 19, 2026 3:42 PM PT (the owner: "$5 bets"): every promoted bet is a flat $5, day stop two bets ($10).
+export const PROMO_START = { cents: 500, dayStopCents: 1000 } as const;
 /** Share of the free cash a promoted bet grows to (Dec 19 7:50 AM PT), never below PROMO_START. */
 // Dec 19, 2026 3:35 PM PT (the owner, after a $28.85 HYPE loss at 10%: "stop betting at this size"): 3% of the free cash.
-export const PROMO_SHARE = 0.03;
+// Dec 19, 2026 3:40 PM PT (the owner: "Start doing $2 bets", then "$5 bets"): no growth with the cash; every promoted bet is PROMO_START.
+export const PROMO_SHARE = 0;
 export const PROMO_STEPS = [
-  { rounds: 80, aheadCents: 600, cents: 500, dayStopCents: 1000 },
+  { rounds: 80, aheadCents: 600, cents: 500, dayStopCents: 1000 }, // Dec 19 3:42 PM PT: flat $5 (the owner: "$5 bets")
 ] as const;
 export function promoBet(rounds: number, totalCents: number, id?: string): { cents: number; dayStopCents: number } {
   const step = PROMO_STEPS.find((x) => rounds >= x.rounds && totalCents >= x.aheadCents);
