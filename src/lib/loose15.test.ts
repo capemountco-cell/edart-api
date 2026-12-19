@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allRulesDayStop, dayNetCents, promotedSkipsPrice, tooNearLine, LOOSE15, looseBetCents, looseCount, loosePick, pacificMidnightSec, runNet } from "./loose15";
+import { allRulesDayStop, dayStopProfitCents, dayNetCents, promotedSkipsPrice, tooNearLine, LOOSE15, looseBetCents, looseCount, loosePick, pacificMidnightSec, runNet } from "./loose15";
 import { paperOnly } from "./rules";
 
 describe("looser 15-minute test", () => {
@@ -270,5 +270,15 @@ describe("allRulesDayStop", () => {
     expect(allRulesDayStop(500, 5500)).toBe(false);
     expect(allRulesDayStop(-4000, 16000)).toBe(true); // $200 start, down $40
     expect(allRulesDayStop(-10, -20)).toBe(false); // no start value
+  });
+});
+
+describe("dayStopProfitCents", () => {
+  it("counts from midnight, or from the reset time when later", () => {
+    const trades = [{ closedAt: "2026-12-19T19:15:00Z", profitCents: -191 }, { closedAt: "2026-12-19T21:00:00Z", profitCents: 50 }];
+    const mid = Date.parse("2026-12-19T08:00:00Z") / 1000;
+    expect(dayStopProfitCents(trades, mid, "2026-12-19T20:40:00Z")).toBe(50);
+    expect(dayStopProfitCents(trades, mid + 86400, "2026-12-19T20:40:00Z")).toBe(0);
+    expect(dayStopProfitCents(trades, mid, "2026-12-18T00:00:00Z")).toBe(-141);
   });
 });

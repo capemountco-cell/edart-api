@@ -264,6 +264,14 @@ export const PROMOTED_MIN_LINE_PCT = 0.02;
  * the account was worth at the day's start (cash plus open positions now, less today's profit). Resumes at midnight.
  */
 export const ALL_RULES_DAY_STOP = 0.2;
+/** Dec 19, 2026 12:40 PM PT (the owner: "reset this only for today as I want the money when it's deposited to go to work
+ * immediately"): today the day stop counts only trades closed from this time; from tomorrow, from midnight as usual. */
+export const ALL_RULES_DAY_STOP_FROM = "2026-12-19T20:40:00Z";
+/** Today's settled profit for the day stop: trades closed since midnight, or since ALL_RULES_DAY_STOP_FROM if later. */
+export function dayStopProfitCents(trades: { closedAt: string; profitCents: number }[], midnightSec: number, from = ALL_RULES_DAY_STOP_FROM): number {
+  const since = Math.max(midnightSec * 1000, Date.parse(from) || 0);
+  return trades.filter((t) => Date.parse(t.closedAt) >= since).reduce((s, t) => s + t.profitCents, 0);
+}
 export function allRulesDayStop(dayProfitCents: number, worthNowCents: number, frac = ALL_RULES_DAY_STOP): boolean {
   const start = worthNowCents - dayProfitCents;
   return start > 0 && dayProfitCents <= -frac * start;
