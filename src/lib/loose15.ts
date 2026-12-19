@@ -170,6 +170,8 @@ export const PROMO_DOLLAR = new Set<string>([]);
 // rule bets $2 a round from now ($4 day stop), never more than the cash that is free (TestCfg.cashCents). The $1 and $2
 // steps are folded into the $2 start; the $5 step stays.
 export const PROMO_START = { cents: 200, dayStopCents: 400 } as const;
+/** Share of the free cash a promoted bet grows to (Dec 19 7:50 AM PT), never below PROMO_START. */
+export const PROMO_SHARE = 0.1;
 export const PROMO_STEPS = [
   { rounds: 80, aheadCents: 600, cents: 500, dayStopCents: 1000 },
 ] as const;
@@ -452,11 +454,18 @@ export async function looseTest(
   // Dec 18 9:00 PM PT (the owner: "too many that have 0 wins and 1 loss, keep that tight so the $ grows"): a 15-minute rule
   // that is down on the day (Las Vegas time) stops betting real money until midnight.
   // Dec 18 10:25 PM PT (the owner: "Remove that rule"): the down-on-the-day stop above is gone; the day stop below stays.
-  if (run.day <= -(promo?.dayStopCents ?? T.dayStopCents)) return [`${L}: today is down ${(-run.day / 100).toFixed(2)}; no more bets until tomorrow`];
+  // The day stop grows with the bet: two bets' worth.
+  const dayStop = promo ? Math.max(promo.dayStopCents, 2 * Math.floor((T.cashCents ?? 0) * PROMO_SHARE)) : T.dayStopCents;
+  if (run.day <= -dayStop) return [`${L}: today is down ${(-run.day / 100).toFixed(2)}; no more bets until tomorrow`];
   const yRun = runNet(cache.fills, setts, Math.max(testSince, pacificMidnightSec(nowMs) - 86400), T);
   const brake = dayBraked(promo ? promo.cents : T.raiseAfterMs !== undefined ? band55BetCents(nowMs, run.total, T as typeof BAND55) : looseBetCents(run.dropped, T as typeof LOOSE15), yRun.day - run.day);
   // A promoted rule never bets more than the free cash (less 10c): a refused order would count toward the refusal breaker.
-  const betCents = promo && T.cashCents !== undefined ? Math.min(brake.cents, Math.max(0, T.cashCents - 10)) : brake.cents;
+  // Dec 19 7:50 AM PT (the owner: "as we grow the bet size ... grows just as fast too"): a promoted bet is at least
+  // PROMO_SHARE of the free cash, so it grows with the account ($2 floor). Simulated 100 bets from paper results: 10% a
+  // bet grew a median $100 to $574 and lost half 0% of the time (5% if the win rate is 6 points lower); 40% grew less
+  // (median $1,399) and lost half 17% of the time (64% at 6 points lower).
+  const grown = promo && T.cashCents !== undefined && brake.cents === promo.cents ? Math.max(brake.cents, Math.floor(T.cashCents * PROMO_SHARE)) : brake.cents;
+  const betCents = promo && T.cashCents !== undefined ? Math.min(grown, Math.max(0, T.cashCents - 10)) : brake.cents;
   if (promo && betCents < 25) return [`${L}: not enough free cash for a bet`];
   // One bet per round: a round already bought today (by this test; by any, for the older tests) is skipped. Late60 and
   // Fav80 may join a round another rule holds, but only on the same side (a buy of the other side would cancel it out).
