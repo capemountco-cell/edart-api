@@ -148,7 +148,9 @@ export function promotedCfg(d: PromoDef, sinceMs: number): TestCfg {
 /** A promoted rule's bet: $0.25, $1 once it has PROMO_LIFT_ROUNDS settled live rounds and is ahead. Day stop $1, $2 at $1. */
 // Dec 18 4:40 PM PT (the owner, on ZEC Mid50 at 6-0 on paper, $7.43: "let's put Zec at $1"): these promoted rules bet $1
 // a round from now ($2 day stop), without waiting for 20 live rounds. Still paused whenever their paper account stops passing.
-export const PROMO_DOLLAR = new Set(["zec_mid50"]);
+// Dec 18 4:55 PM PT (the owner: "Yes put it back"): a 3-week replay of ZEC Mid50 (635 rounds) came out about -2.6c per $1,
+// so today's 6-0 looks like a streak. ZEC goes back to the normal $0.25 start; the set stays for later use.
+export const PROMO_DOLLAR = new Set<string>([]);
 export function promoBet(rounds: number, totalCents: number, id?: string): { cents: number; dayStopCents: number } {
   if (id && PROMO_DOLLAR.has(id)) return { cents: 100, dayStopCents: 200 };
   return rounds >= PROMO_LIFT_ROUNDS && totalCents > 0 ? { cents: 100, dayStopCents: 200 } : { cents: 25, dayStopCents: 100 };
