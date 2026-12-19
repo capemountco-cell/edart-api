@@ -755,22 +755,24 @@ final class AnalyticsTests: XCTestCase {
             Trade(ticker: "KXETHD-26DEC1118-T3000", side: "up", contracts: 1, boughtAtCents: 50, costCents: 50, profitCents: 50,
                   openedAt: d("2026-12-11T18:00:00Z"), closedAt: d("2026-12-11T18:10:00Z"), how: "settled-won"),
         ]
-        // Real: $500 before the first bet, $532 now. Paper starts at $3,000. Dec 14: a paper bet is the real share of the
+        // Real: $500 before the first bet, $532.50 now. Paper starts at $3,000. Dec 14: a paper bet is the real share of the
         // balance but never over 50%, and a bigger order fills at worse prices (300 contracts at 93, 3,000 at 94, rest at 95).
-        let run = Analytics.paperRun(trades, series: "KXBTCD", since: d("2026-12-11T08:00:00Z"), realNowCents: 53_200, settings: PaperSettings())
-        XCTAssertEqual(run.bets.count, 3)
+        let run = Analytics.paperRun(trades, series: "KXBTCD", since: d("2026-12-11T08:00:00Z"), realNowCents: 53_250, settings: PaperSettings())
+        // Dec 19: every live bet is copied, other coins included (the ETH bet is the 4th).
+        XCTAssertEqual(run.bets.count, 4)
         XCTAssertEqual(run.bets[0].paperCents, 150_000, accuracy: 0.01)   // $350 of $500 = 70%, held to 50% of $3,000
         XCTAssertEqual(run.bets[0].profitCents, 8_897.71, accuracy: 0.5)  // 6.86% at the real price would be $102.86; slippage leaves $88.98
         XCTAssertEqual(run.bets[1].paperCents, 147_374.86, accuracy: 0.5) // the two $125 fills are one $250 bet: 47.7% of $524
         XCTAssertEqual(run.bets[1].profitCents, 9_248.47, accuracy: 0.5)
         XCTAssertEqual(run.bets[2].paperCents, 5_869.86, accuracy: 0.5)
         XCTAssertEqual(run.bets[2].profitCents, -5_869.86, accuracy: 0.5)  // a loss loses the whole bet
-        XCTAssertEqual(run.wins, 2)
-        // Real grew 6.4%; paper grows less: $3,000 -> $3,122.76.
-        XCTAssertEqual(run.endCents, 312_276.32, accuracy: 1)
+        XCTAssertEqual(run.bets[3].paperCents, 293.49, accuracy: 0.5)   // $0.50 of $532 = 0.094% of $3,122.76
+        XCTAssertEqual(run.wins, 3)
+        // Real grew 6.5%; paper grows less: $3,000 -> $3,125.70.
+        XCTAssertEqual(run.endCents, 312_569.81, accuracy: 1)
         // A small order fills at the real price: 100 contracts for $93.
         XCTAssertEqual(Analytics.paperFill(budgetCents: 9_300, priceCents: 93), 100, accuracy: 0.0001)
-        XCTAssertEqual(run.points(from: d("2026-12-11T08:00:00Z")).count, 4)
+        XCTAssertEqual(run.points(from: d("2026-12-11T08:00:00Z")).count, 5)
     }
 
     // MARK: Hour types, today only (Dec 11 PM)

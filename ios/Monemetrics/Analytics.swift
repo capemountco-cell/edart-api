@@ -57,7 +57,9 @@ enum Analytics {
     /// Money-maker bets closed since `start`, by the warning signs the bot logged at the buy (bets with no logged count are left out).
     static func grades(_ trades: [Trade], series: String, since start: Date) -> [GradeDay] {
         var out = Dictionary(uniqueKeysWithValues: Grade.allCases.map { ($0, GradeDay(grade: $0)) })
-        for t in trades where isMoneyMaker(t, series: series) && t.closedAt >= start {
+        // Dec 19: every live bet (Hourly70 and every 15-minute rule on every coin), not only the money-maker, which has been
+        // off real money since Dec 18 and left the copy with no bets.
+        for t in trades where t.closedAt >= start {
             guard let n = t.signs else { continue }
             let g = Grade(signs: n)
             out[g]!.bets += 1
