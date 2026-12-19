@@ -23,7 +23,7 @@ import { balanceCents, bestBidSince, cryptoSpendableCents, COINS, credentialsFro
 import { liveResearchCents, paperOnly, RULES } from "@/lib/rules";
 import { hourlyTest, hourlyFavStep, hourlyFavSellEarly, untilLossLookbackDays, isHourlyFavPosition, closeFavStep, isCloseFavPosition, mergeTrades, modelEdgeStep, isModelEdgePosition } from "@/lib/hourly";
 import { fadeTest, isFadePosition } from "@/lib/fade";
-import { ALL_RULES_DAY_STOP, allRulesDayStop, dayStopProfitCents, BAND55, FAV80, LATE60, looseTest, pacificMidnightSec, PROMOTABLE, promotedCfg } from "@/lib/loose15";
+import { ALL_RULES_DAY_STOP, allRulesDayStop, dayStopProfitCents, roundOf, BAND55, FAV80, LATE60, looseTest, pacificMidnightSec, PROMOTABLE, promotedCfg } from "@/lib/loose15";
 import { hourly70Step, isHourly70Position } from "@/lib/hourly70";
 import { loadCutTimers, saveCutTimers } from "@/lib/cuttimer";
 import { bounceBetCents, breaker, breakerState, noteOrder, sellWithinHeld, withinSizeCap } from "@/lib/guards";
@@ -490,10 +490,14 @@ export const Route = createFileRoute("/api/kalshi/tick")({
             : Promise.resolve(null);
           // Auto-promoted paper rules (Dec 18 1:25 PM PT, the owner: "Any that has 3 wins should automatically go live at $0.25"):
           // one after another, after Fav80, on the same terms (one bet per round, never against a held side). Never block the bot.
+          // One shared tally of what rides on each 15-minute round (loose15.ts ROUND_CAP), updated as the rules buy.
+          const heldByRound = new Map<string, number>();
+          for (const [t, p] of held0) if (/15M-/.test(t)) heldByRound.set(roundOf(t), (heldByRound.get(roundOf(t)) ?? 0) + (p.costCents ?? p.contracts * p.entryCents));
+          const roundCap = { worthCents: balance + [...held0].reduce((s, [, p]) => s + (p.costCents ?? p.contracts * p.entryCents), 0), heldByRound };
           const promos = Object.entries(fromRunner ? body.promoted ?? {} : {}).flatMap(([id, ms]) => {
             const d = PROMOTABLE.find((x) => x.id === id);
             // With the timer's paperPicks (Dec 18 5:35 PM PT), each rule buys only the rounds and sides its paper copy picked.
-            return d ? [{ ...promotedCfg(d, ms, body.paperPicks ? body.paperPicks[id] ?? {} : undefined), cashCents: cryptoSpendableCents(balance) }] : [];
+            return d ? [{ ...promotedCfg(d, ms, body.paperPicks ? body.paperPicks[id] ?? {} : undefined), cashCents: cryptoSpendableCents(balance), roundCap }] : [];
           });
           const promoP = promos.reduce<Promise<string[]>>((prev, T) => prev.then(async (acc) => {
             const r = await looseTest(creds, Date.now(), open.map((o) => ({ coin: o.coin.coin, market: o.market })), aboveFloor && !blocked, sidesHeld, T, heldCounts).catch((e: unknown) => [`${T.tag} live test error: ${message(e)}`]);

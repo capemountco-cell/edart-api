@@ -109,7 +109,7 @@ export const FAV80 = {
   dayStopCents: 100,
 } as const;
 
-export type TestCfg = { since: number; until: number; series: string; fromCents: number; toCents: number; minSecondsLeft: number; maxSecondsLeft: number; betCents: number; smallBetCents: number; dropAfterCents: number; dayStopCents: number; label?: string; raiseAfterMs?: number; tag?: string; momS?: number; product?: string; promoted?: boolean; cashCents?: number; paperSides?: Record<string, "yes" | "no"> | undefined };
+export type TestCfg = { since: number; until: number; series: string; fromCents: number; toCents: number; minSecondsLeft: number; maxSecondsLeft: number; betCents: number; smallBetCents: number; dropAfterCents: number; dayStopCents: number; label?: string; raiseAfterMs?: number; tag?: string; momS?: number; product?: string; promoted?: boolean; cashCents?: number; paperSides?: Record<string, "yes" | "no"> | undefined; roundCap?: RoundCap };
 
 /**
  * AUTO-PROMOTED PAPER RULES (the owner, Dec 18 1:25 PM PT: "Any that has 3 wins should automatically go live at $0.25 bets
@@ -264,6 +264,25 @@ export const PROMOTED_MIN_LINE_PCT = 0.02;
  * the account was worth at the day's start (cash plus open positions now, less today's profit). Resumes at midnight.
  */
 export const ALL_RULES_DAY_STOP = 0.2;
+/**
+ * Dec 19, 2026 1:00 PM PT (the owner: "simulate how the live setup would be if the balance was larger"): the live setup at
+ * $50 lost 5 bets in the 12:45 PM round at once (DOGE Mid50, HYPE Early55, Late50, Mid50 and ZEC Mid50, every coin fell
+ * together), $50 to $27.76 in one round. The 20% day stop can't stop that: all five were bought before any settled. Replay
+ * of every promoted paper round at $50, 10% a bet: no cap $249.73 after 24 h, $45.21 after 6 h; at most 20% of the account
+ * on one round $268.76 and $62.64, ahead in every window from 1 to 40 hours. So the promoted rules together put at most
+ * ROUND_CAP of cash plus open positions on any one 15-minute round; the first bet of a round is never cut.
+ */
+export const ROUND_CAP = 0.2;
+export type RoundCap = { worthCents: number; heldByRound: Map<string, number> };
+/** The round a 15-minute ticker belongs to (its close, e.g. "26DEC191600"); every coin's round shares it. */
+export function roundOf(ticker: string): string {
+  return ticker.split("-")[1] ?? ticker;
+}
+/** The most a promoted bet may cost in this round: the plain bet for its first bet, else what is left under the cap. */
+export function roundCapBetCents(betCents: number, worthCents: number, usedCents: number, cap = ROUND_CAP): number {
+  if (!(usedCents > 0)) return betCents;
+  return Math.max(0, Math.min(betCents, Math.floor(cap * worthCents - usedCents)));
+}
 /** Dec 19, 2026 12:40 PM PT (the owner: "reset this only for today as I want the money when it's deposited to go to work
  * immediately"): today the day stop counts only trades closed from this time; from tomorrow, from midnight as usual. */
 export const ALL_RULES_DAY_STOP_FROM = "2026-12-19T20:40:00Z";
@@ -536,18 +555,26 @@ export async function looseTest(
     if (T.promoted && behindLine(p.pick!.outcome, nowSpot, p.market.target)) continue;
     if (T.promoted && promotedSkipsPrice(p.pick!.priceCents)) continue;
     if (T.promoted && tooNearLine(nowSpot, p.market.target)) continue;
+    const round = roundOf(p.market.ticker);
+    const used = T.roundCap?.heldByRound.get(round) ?? 0;
+    const betHere = T.roundCap ? roundCapBetCents(betCents, T.roundCap.worthCents, used) : betCents;
+    if (betHere < 100 && betHere < betCents) {
+      out.push(`${L}: skipped ${p.market.ticker}, $${(used / 100).toFixed(2)} already rides on this round (${Math.round(ROUND_CAP * 100)}% cap)`);
+      continue;
+    }
     tried.set(key(p.market.ticker), nowMs);
-    const count = looseCount(p.pick!.priceCents, betCents);
+    const count = looseCount(p.pick!.priceCents, betHere);
     if (count <= 0) continue;
     const order: Order = { ticker: p.market.ticker, outcome: p.pick!.outcome, action: "buy", count, priceCents: p.pick!.priceCents };
     // One order per test per round, across every bot copy (roundOrderId).
     const placed = await place(creds, order, T.tag ?? (T.label ? "band55" : "loose15"), 0, `${L}|${order.ticker}`);
     if (placed.filled > 0) {
+      T.roundCap?.heldByRound.set(round, used + placed.filled * order.priceCents);
       markHighBuy(order.ticker, order.outcome === "yes" ? "up" : "down", nowMs);
       cache = null; // read the new fill next time
       await sharedDrop();
     }
-    out.push(`${L}: BUY ${p.coin} ${order.outcome === "yes" ? "Up" : "Down"} at ${order.priceCents}c (${order.ticker}), $${(betCents / 100).toFixed(2)}, filled ${placed.filled}, holding to the close${brake.note}`);
+    out.push(`${L}: BUY ${p.coin} ${order.outcome === "yes" ? "Up" : "Down"} at ${order.priceCents}c (${order.ticker}), $${(betHere / 100).toFixed(2)}, filled ${placed.filled}, holding to the close${brake.note}`);
   }
   return out.length ? out : null;
 }
