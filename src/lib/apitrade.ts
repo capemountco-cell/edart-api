@@ -897,6 +897,22 @@ export async function candleInfo(product: string, now = Date.now()): Promise<{ s
   }
 }
 
+/**
+ * A coin's price now when the full read (coinbaseSpotSigma) failed: the bot's own price from the last 10 s, else Kraken's
+ * mid price (Dec 19, 2026: after promoted rules began skipping buys with no coin price, no live buy went in for 80 min).
+ */
+export async function spotFallback(product: string, now = Date.now()): Promise<number | null> {
+  const own = priceNear(product, now, 10_000);
+  if (own !== null && own > 0) return own;
+  const pair = `${product.split("-")[0]}USD`;
+  const k = await json<{ result?: Record<string, { a: string[]; b: string[] }> }>(`https://api.kraken.com/0/public/Ticker?pair=${pair}`).catch(() => null);
+  const r = k?.result ? Object.values(k.result)[0] : undefined;
+  const mid = r ? (Number(r.a[0]) + Number(r.b[0])) / 2 : NaN;
+  if (!(mid > 0)) return null;
+  recordSpot(product, now, mid);
+  return mid;
+}
+
 /** The close of the candle that started at or just before `unix`; null if none is near. */
 export function closeAt(closes: Closes, unix: number): number | null {
   for (const [t, c] of closes) if (t <= unix) return unix - t <= 180 ? c : null;
