@@ -75,7 +75,8 @@ export const LATE60 = {
   label: "late60 15-min test",
   tag: "late60",
   since: Date.parse("2026-12-18T20:15:00Z"),
-  until: Date.parse("2026-12-25T08:00:00Z"),
+  // Dec 18 8:35 PM PT (the owner: "remove bets that are down"): off real money (1W 3L live today, -6c per $1 on replay).
+  until: Date.parse("2026-12-19T04:35:00Z"),
   series: "KXBTC15M-",
   fromCents: 55,
   toCents: 70,
