@@ -865,6 +865,10 @@ async function jobPromote(): Promise<Response> {
   if (!rules) return out({ ok: false, error: "no paper rules" });
   // Without the live trades a live loss could be missed, so nothing changes this run.
   if (!act?.history?.trades) return out({ ok: false, error: "bot activity unavailable" });
+  // Dec 19 5:06 AM PT: a Kalshi markets call that failed (e.g. 429 too many requests) left a coin's rounds without results,
+  // so its rule looked like it had no wins and was paused for 5 minutes. With any market data missing, change nothing this run.
+  const kalshiDown = problems.filter((p) => p.startsWith("/trade-api/v2/markets"));
+  if (kalshiDown.length) return out({ ok: false, error: "Kalshi market data incomplete", problems: kalshiDown.slice(0, 5) });
   // Dec 18 2:30 PM PT (the owner, on Early50 at 3-2 and $2.99 on paper: "This is now one that should be paused until paper
   // trading says otherwise"): a promoted rule bets live only while its paper account still passes (PROMOTE_WINS+ wins, ahead of $3);
   // it pauses the moment paper falls to $3 or below and resumes when paper passes again.
