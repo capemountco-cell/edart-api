@@ -249,7 +249,10 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           const sellEarlyP = fromRunner
             ? hourlyFavSellEarly(creds, now, FAV, held0).catch((e: unknown) => `sell-early test error: ${message(e)}`)
             : Promise.resolve(null);
-          const favP = fromRunner
+          // Dec 18 8:35 PM PT (the owner: "remove bets that are down"): the money-maker's buys are off real money (103 live
+          // bets since Dec 12: 90.3% won against a 92.7% break-even, -$313). Its skip/paper log keeps running elsewhere.
+          const MONEY_MAKER_LIVE = false;
+          const favP = fromRunner && MONEY_MAKER_LIVE
             ? recentTrades(creds, FAV ? untilLossLookbackDays(FAV, Date.now(), RULES.drawdownStop?.days ?? 7) : RULES.drawdownStop?.days ?? 7).catch(() => [] as Trade[]).then((recent) => hourlyFavStep(creds, now, FAV, { balanceCents: cryptoSpendableCents(balance), trades: mergeTrades(recent, ledger.trades).filter((t) => !isHourly70Position(t.ticker, { side: "yes", entryCents: t.boughtAtCents })), blocked, held: [...held0], override: fromRunner ? body.betOverride ?? null : null, widths: fromRunner ? body.hourWidths ?? null : null })).catch((e: unknown) => ({ verdict: `hourly favourite error: ${message(e)}` }))
             : Promise.resolve(null);
           // Loss-cut grace timers survive between steps (each step may run on a fresh server instance).

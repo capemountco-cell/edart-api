@@ -186,6 +186,9 @@ export async function hourly70Step(creds: KalshiCredentials, nowMs: number, okTo
   const widthPct = ladderWidthPct(hourMs.filter((m) => m.strike_type === "greater"));
   const signs = hourly70Signs({ outcome: p.outcome, strike, spot: btc.spot, move5: btc.move5, widthPct });
   if (signs.length) { boughtHours.add(closeSec); return [`hourly70 test: no buy (loss sign: ${signs.join("; ")}) ${p.outcome.toUpperCase()} ${p.ticker} at ${p.priceCents}c`]; }
+  // Dec 18 8:35 PM PT (the owner: "remove bets that are down"): non-calm hours are off real money (2 of 4 won, -32c per $1
+  // since Dec 18); calm hours still bet.
+  if (!(widthPct !== null && widthPct > 0 && widthPct < HOURLY70.calmWidthPct)) { boughtHours.add(closeSec); return [`hourly70 test: no buy (not a calm hour: ${widthPct === null ? "width unknown" : `${widthPct.toFixed(2)}% wide`})`]; }
   const sized = hourly70BetCents(widthPct, cash, hourly70CushionShare({ outcome: p.outcome, strike, spot: btc.spot, widthPct }), p.priceCents);
   // Dec 18 (the owner): the day brake, half size the day after Hourly70 lost money (yesterday = since yesterday's start
   // minus today, Las Vegas time).
