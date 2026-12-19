@@ -888,4 +888,21 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(l.entries.last?.line, "Above $44,000")
         XCTAssertEqual(l.savedCents, none.savedCents - 217, accuracy: 0.01)
     }
+
+    /// Dec 19: a paper rule's win rate against the win rate its prices need to break even.
+    func testPaperEdgeBreakEven() {
+        let t0 = Date(timeIntervalSince1970: 1_797_700_000)
+        func bet(_ i: Int, _ won: Bool) -> PaperRule.Bet {
+            PaperRule.Bet(ticker: "KXBNB15M-\(i)", side: "yes", label: "Up at 87%", priceCents: 87, stakeCents: 100,
+                          placedAt: t0, closeTime: t0, result: won ? "won" : "lost", profitCents: won ? 13.82 : -99.18)
+        }
+        let r = PaperRule(id: "bnb_fav85", name: "BNB Fav85", what: "BNB 85–90%", startCents: 300, startedAt: t0, balanceCents: 315,
+                          wins: 9, losses: 1, bust: false, open: nil, bets: (0..<9).map { bet($0, true) } + [bet(9, false)])
+        let e = PaperEdge(r)!
+        XCTAssertEqual(e.winPct, 90, accuracy: 0.01)
+        XCTAssertEqual(e.breakEvenPct, 0.9918 / (0.1382 + 0.9918) * 100, accuracy: 0.01)
+        XCTAssertEqual(e.settled, 10)
+        let none = PaperRule(id: "x", name: "X", what: "", startCents: 300, startedAt: t0, balanceCents: 300, wins: 0, losses: 0, bust: false, open: nil, bets: [])
+        XCTAssertNil(PaperEdge(none))
+    }
 }
