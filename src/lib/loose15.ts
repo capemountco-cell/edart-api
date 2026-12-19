@@ -109,7 +109,7 @@ export const FAV80 = {
   dayStopCents: 100,
 } as const;
 
-export type TestCfg = { since: number; until: number; series: string; fromCents: number; toCents: number; minSecondsLeft: number; maxSecondsLeft: number; betCents: number; smallBetCents: number; dropAfterCents: number; dayStopCents: number; label?: string; raiseAfterMs?: number; tag?: string; momS?: number; product?: string; promoted?: boolean; paperSides?: Record<string, "yes" | "no"> | undefined };
+export type TestCfg = { since: number; until: number; series: string; fromCents: number; toCents: number; minSecondsLeft: number; maxSecondsLeft: number; betCents: number; smallBetCents: number; dropAfterCents: number; dayStopCents: number; label?: string; raiseAfterMs?: number; tag?: string; momS?: number; product?: string; promoted?: boolean; cashCents?: number; paperSides?: Record<string, "yes" | "no"> | undefined };
 
 /**
  * AUTO-PROMOTED PAPER RULES (the owner, Dec 18 1:25 PM PT: "Any that has 3 wins should automatically go live at $0.25 bets
@@ -166,15 +166,16 @@ export const PROMO_DOLLAR = new Set<string>([]);
 //   $2 after 40 live rounds and up $2.00 or more,   $4 stop
 //   $5 after 80 live rounds and up $6.00 or more,   $10 stop
 // The day brake still halves the bet after the rule's own losing day, and a loss still pauses the rule (monemetrics-app).
+// Dec 19, 2026 7:40 AM PT (the owner: "Do not wait ... the weekends [are] the best days", then "No do $2"): every promoted
+// rule bets $2 a round from now ($4 day stop), never more than the cash that is free (TestCfg.cashCents). The $1 and $2
+// steps are folded into the $2 start; the $5 step stays.
+export const PROMO_START = { cents: 200, dayStopCents: 400 } as const;
 export const PROMO_STEPS = [
   { rounds: 80, aheadCents: 600, cents: 500, dayStopCents: 1000 },
-  { rounds: 40, aheadCents: 200, cents: 200, dayStopCents: 400 },
-  { rounds: PROMO_LIFT_ROUNDS, aheadCents: 1, cents: 100, dayStopCents: 200 },
 ] as const;
 export function promoBet(rounds: number, totalCents: number, id?: string): { cents: number; dayStopCents: number } {
-  if (id && PROMO_DOLLAR.has(id)) return { cents: 100, dayStopCents: 200 };
   const step = PROMO_STEPS.find((x) => rounds >= x.rounds && totalCents >= x.aheadCents);
-  return step ? { cents: step.cents, dayStopCents: step.dayStopCents } : { cents: 50, dayStopCents: 100 };
+  return step ? { cents: step.cents, dayStopCents: step.dayStopCents } : { ...PROMO_START };
 }
 
 /** When a 15-minute round closes (epoch ms), from its ticker (e.g. KXBTC15M-26DEC181515-15 = Dec 18 2026 3:15 PM New York). */
@@ -454,7 +455,9 @@ export async function looseTest(
   if (run.day <= -(promo?.dayStopCents ?? T.dayStopCents)) return [`${L}: today is down ${(-run.day / 100).toFixed(2)}; no more bets until tomorrow`];
   const yRun = runNet(cache.fills, setts, Math.max(testSince, pacificMidnightSec(nowMs) - 86400), T);
   const brake = dayBraked(promo ? promo.cents : T.raiseAfterMs !== undefined ? band55BetCents(nowMs, run.total, T as typeof BAND55) : looseBetCents(run.dropped, T as typeof LOOSE15), yRun.day - run.day);
-  const betCents = brake.cents;
+  // A promoted rule never bets more than the free cash (less 10c): a refused order would count toward the refusal breaker.
+  const betCents = promo && T.cashCents !== undefined ? Math.min(brake.cents, Math.max(0, T.cashCents - 10)) : brake.cents;
+  if (promo && betCents < 25) return [`${L}: not enough free cash for a bet`];
   // One bet per round: a round already bought today (by this test; by any, for the older tests) is skipped. Late60 and
   // Fav80 may join a round another rule holds, but only on the same side (a buy of the other side would cancel it out).
   const buys = (fills.fills ?? []).filter((f) => f.action === "buy");
