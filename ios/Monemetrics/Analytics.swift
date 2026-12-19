@@ -334,6 +334,18 @@ enum Analytics {
         return n
     }
 
+    /// Dec 19 (the owner: "1 win in a row isn't accurate as we've had more than 1 win in a row"): the longest run of wins
+    /// among today's live bets (all rules and coins), by close time, shown beside the current run.
+    static func bestStreakToday(_ trades: [Trade], now: Date) -> Int {
+        let start = startOfDay(now)
+        var best = 0, run = 0
+        for t in trades.filter({ $0.closedAt >= start && $0.closedAt <= now }).sorted(by: { $0.closedAt < $1.closedAt }) {
+            run = t.won ? run + 1 : 0
+            best = max(best, run)
+        }
+        return best
+    }
+
     static func streak(_ trades: [Trade], series: String) -> Int {
         let mine = trades.filter { isMoneyMaker($0, series: series) }.sorted { $0.openedAt > $1.openedAt }
         var n = 0
