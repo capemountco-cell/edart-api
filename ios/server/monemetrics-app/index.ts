@@ -1086,7 +1086,9 @@ Deno.serve(async (req) => {
       jumpyTest: u.jumpyTest ? { since: u.jumpyTest.since, cents: u.jumpyTest.cents, minWidthPct: u.jumpyTest.minWidthPct ?? null } : null,
       calmBand: u.calmBand ? { minWidthPct: u.calmBand.minWidthPct, maxWidthPct: u.calmBand.maxWidthPct, maxCents: u.calmBand.maxCents } : null,
       safetyStopPct: r.drawdownStop?.pct ?? r.drawdownStop?.fraction ?? null,
-      calmFixedCents: u.calmFixed && Date.parse(u.calmFixed.until) > Date.now() ? u.calmFixed.cents : null,
+      // Dec 19 3:40 PM PT (the owner: "$5 bets"): the :45 bet is at most HOURLY70.calmMaxCents ($5, src/lib/hourly70.ts),
+      // so the app and widgets show that size instead of 20% of the cash.
+      calmFixedCents: Math.min(u.calmFixed && Date.parse(u.calmFixed.until) > Date.now() ? u.calmFixed.cents : 500, 500),
       jumpyBand: u.jumpyBand ? { minWidthPct: u.jumpyBand.minWidthPct, maxWidthPct: u.jumpyBand.maxWidthPct,
         cents: untilLossCents(u.jumpyBand.cents, u.jumpyBand.test, allTrades, widths, u.jumpyBand.low?.maxWidthPct ?? u.jumpyBand.minWidthPct, u.jumpyBand.maxWidthPct, hf.series ?? "KXBTCD"),
         // From wide.minWidthPct the band bets wide.cents while the test runs (Choppy $250 at 1.0-1.2%, $300 below).
@@ -1097,7 +1099,7 @@ Deno.serve(async (req) => {
       // Dec 12: Sweet spot hours bet sweetSpot.cents, comebackCents after a loss until 3 wins (src/lib/hourly.ts sweetSpotOf).
       balanceShare: u.balanceShare ?? null,
       sweetSpot: u.sweetSpot ? { cents: u.sweetSpot.cents, comebackCents: u.sweetSpot.comebackCents } : null,
-      calmRaise: calmRaiseNow(u.calmRaise, act.history?.trades ?? [], widths, hf.series ?? "KXBTCD"),
+      calmRaise: null, // Dec 19: no raise above the flat $5 (was calmRaiseNow(u.calmRaise, ...))
       // Dec 14 (the owner: "for this week only raise it to where it was before"): src/lib/hourly.ts LIVE_TEST, while it runs.
       liveTest: Date.now() < Date.parse(LIVE_TEST_UNTIL) ? { until: LIVE_TEST_UNTIL, minCashCents: 40000 } : null,
     },
