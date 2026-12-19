@@ -168,10 +168,10 @@ describe("late60/fav80: one bet per round even when Kalshi's fill list lags", ()
 
 import { promoBet, promotedCfg, PROMOTABLE, ruleOfFill } from "./loose15";
 
-describe("owner's $1 promoted rules (ZEC back to $0.25 Dec 18 4:55 PM PT)", () => {
-  it("ZEC Mid50 is back on the normal $0.25 start, like the others", () => {
-    expect(promoBet(2, 35, "zec_mid50")).toEqual({ cents: 50, dayStopCents: 100 });
-    expect(promoBet(2, 35, "doge_mid50")).toEqual({ cents: 50, dayStopCents: 100 });
+describe("promoted rules at $2 (Dec 19 7:40 AM PT)", () => {
+  it("every promoted rule starts at $2 with a $4 day stop", () => {
+    expect(promoBet(2, 35, "zec_mid50")).toEqual({ cents: 200, dayStopCents: 400 });
+    expect(promoBet(0, 0)).toEqual({ cents: 200, dayStopCents: 400 });
   });
 });
 
@@ -179,18 +179,13 @@ describe("auto-promoted paper rules (Dec 18 1:25 PM PT: 3 wins -> live at $0.25)
   const fill = (ticker: string, at: string, side: "yes" | "no", price: string) =>
     ({ ticker, action: "buy", outcome_side: side, count_fp: "1", yes_price_dollars: side === "yes" ? price : "0.5", no_price_dollars: side === "no" ? price : "0.5", created_time: at });
 
-  it("bets $0.25, then $1 after 20 live rounds while ahead", () => {
-    expect(promoBet(0, 0)).toEqual({ cents: 50, dayStopCents: 100 });
-    expect(promoBet(19, 500)).toEqual({ cents: 50, dayStopCents: 100 });
-    expect(promoBet(20, 1)).toEqual({ cents: 100, dayStopCents: 200 });
-    expect(promoBet(30, -1)).toEqual({ cents: 50, dayStopCents: 100 });
-    // Step-ups (Dec 18 5:55 PM PT): more rounds AND a profit cushion; any slip drops it back.
-    expect(promoBet(40, 199)).toEqual({ cents: 100, dayStopCents: 200 });
-    expect(promoBet(40, 200)).toEqual({ cents: 200, dayStopCents: 400 });
+  it("bets $2, then $5 after 80 live rounds and up $6", () => {
+    expect(promoBet(19, 500)).toEqual({ cents: 200, dayStopCents: 400 });
+    expect(promoBet(30, -1)).toEqual({ cents: 200, dayStopCents: 400 });
     expect(promoBet(79, 5000)).toEqual({ cents: 200, dayStopCents: 400 });
     expect(promoBet(80, 600)).toEqual({ cents: 500, dayStopCents: 1000 });
     expect(promoBet(80, 599)).toEqual({ cents: 200, dayStopCents: 400 });
-    expect(promoBet(100, 0)).toEqual({ cents: 50, dayStopCents: 100 });
+    expect(promoBet(100, 0)).toEqual({ cents: 200, dayStopCents: 400 });
   });
 
   it("each promoted rule picks inside its own band and window", () => {

@@ -788,8 +788,9 @@ struct MoneyMakersSection: View {
 
     private func progressText(_ d: Analytics.LiveRuleDay, _ n: Int) -> String {
         if d.rule.promoted {
-            if d.allRounds < n { return "\(d.allRounds) of \(n) live rounds to $1 · it also has to be ahead" }
-            return d.allProfitCents > 0 ? "\(d.allRounds) live rounds and ahead: betting $1" : "\(d.allRounds) live rounds but behind: stays at $0.50"
+            // Dec 19 7:40 AM PT: $2 a round from the start; $5 after 80 live rounds and up $6.
+            if d.allRounds < 80 { return "\(d.allRounds) of 80 live rounds to $5 · betting $2 · it also has to be up $6" }
+            return d.allProfitCents >= 600 ? "\(d.allRounds) live rounds and up $6+: betting $5" : "\(d.allRounds) live rounds, not up $6 yet: betting $2"
         }
         return d.allRounds >= n ? "\(d.allRounds) rounds · raise check runs tonight at 7:13 PM"
             : "\(d.allRounds) of \(n) rounds to the raise check · need 5 points over break-even"
