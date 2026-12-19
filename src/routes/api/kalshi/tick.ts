@@ -23,7 +23,7 @@ import { balanceCents, bestBidSince, cryptoSpendableCents, COINS, credentialsFro
 import { liveResearchCents, paperOnly, RULES } from "@/lib/rules";
 import { hourlyTest, hourlyFavStep, hourlyFavSellEarly, untilLossLookbackDays, isHourlyFavPosition, closeFavStep, isCloseFavPosition, mergeTrades, modelEdgeStep, isModelEdgePosition } from "@/lib/hourly";
 import { fadeTest, isFadePosition } from "@/lib/fade";
-import { ALL_RULES_DAY_STOP, allRulesDayStop, BAND55, FAV80, LATE60, looseTest, pacificMidnightSec, PROMOTABLE, promotedCfg } from "@/lib/loose15";
+import { ALL_RULES_DAY_STOP, allRulesDayStop, dayStopProfitCents, BAND55, FAV80, LATE60, looseTest, pacificMidnightSec, PROMOTABLE, promotedCfg } from "@/lib/loose15";
 import { hourly70Step, isHourly70Position } from "@/lib/hourly70";
 import { loadCutTimers, saveCutTimers } from "@/lib/cuttimer";
 import { bounceBetCents, breaker, breakerState, noteOrder, sellWithinHeld, withinSizeCap } from "@/lib/guards";
@@ -230,8 +230,9 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           // The day stop across all rules (loose15.ts allRulesDayStop): no new buys once today is down 20% of the day's start.
           if (!blocked) {
             const heldNow = [...held.values()].reduce((s, p) => s + (p.costCents ?? p.contracts * p.entryCents), 0);
-            if (allRulesDayStop(ledger.profitCents, balance + heldNow))
-              blocked = `day stop: today is down $${(-ledger.profitCents / 100).toFixed(2)}, ${Math.round(ALL_RULES_DAY_STOP * 100)}% or more of the day's start; no new buys until midnight Las Vegas time`;
+            const dayP = dayStopProfitCents(ledger.trades, pacificMidnightSec(Date.now()));
+            if (allRulesDayStop(dayP, balance + heldNow))
+              blocked = `day stop: today is down $${(-dayP / 100).toFixed(2)}, ${Math.round(ALL_RULES_DAY_STOP * 100)}% or more of the day's start; no new buys until midnight Las Vegas time`;
           }
           // The one-hour fade test's positions (cheap sides, under 50c) are held to the close: the main bot leaves them alone.
           const fadeHeld = new Set<string>();
