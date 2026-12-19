@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayNetCents, promotedSkipsPrice, LOOSE15, looseBetCents, looseCount, loosePick, pacificMidnightSec, runNet } from "./loose15";
+import { dayNetCents, promotedSkipsPrice, tooNearLine, LOOSE15, looseBetCents, looseCount, loosePick, pacificMidnightSec, runNet } from "./loose15";
 import { paperOnly } from "./rules";
 
 describe("looser 15-minute test", () => {
@@ -247,5 +247,18 @@ describe("promoted bets grow with the account (Dec 19 7:50 AM PT)", () => {
     expect(PROMO_SHARE).toBe(0.1);
     expect(Math.max(PROMO_START.cents, Math.floor(5000 * PROMO_SHARE))).toBe(500);
     expect(Math.max(PROMO_START.cents, Math.floor(1000 * PROMO_SHARE))).toBe(200);
+  });
+});
+
+describe("tooNearLine", () => {
+  it("skips within 0.02% of the line, either side", () => {
+    expect(tooNearLine(100.01, 100)).toBe(true);
+    expect(tooNearLine(99.99, 100)).toBe(true);
+    expect(tooNearLine(100.03, 100)).toBe(false);
+    expect(tooNearLine(0.05019, 0.050216)).toBe(false); // the Dec 19 7:45 AM DOGE loss was 0.052% away
+  });
+  it("lets the buy through when the price or line is missing", () => {
+    expect(tooNearLine(null, 100)).toBe(false);
+    expect(tooNearLine(100, null)).toBe(false);
   });
 });
