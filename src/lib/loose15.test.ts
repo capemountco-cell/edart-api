@@ -358,7 +358,7 @@ describe("one HYPE bet per round (Dec 20, 2026 4:15 AM PT)", () => {
 import { PAPER_ONLY } from "./loose15";
 describe("PAPER_ONLY", () => {
   it("keeps the three HYPE rules off real money", () => {
-    expect([...PAPER_ONLY].sort()).toEqual(["hype_early55", "hype_late50", "hype_mid50"]);
+    expect([...PAPER_ONLY].sort()).toEqual(["eth_late55", "hype_early55", "hype_late50", "hype_mid50", "xrp_late60", "zec_mid50"]);
   });
 });
 
