@@ -170,8 +170,8 @@ import { promoBet, promotedCfg, PROMOTABLE, ruleOfFill } from "./loose15";
 
 describe("promoted rules at $2 (Dec 19 7:40 AM PT)", () => {
   it("every promoted rule bets a flat $5 with a $10 day stop (Dec 19 3:42 PM PT)", () => {
-    expect(promoBet(2, 35, "zec_mid50")).toEqual({ cents: 500, dayStopCents: 1000 });
-    expect(promoBet(0, 0)).toEqual({ cents: 500, dayStopCents: 1000 });
+    expect(promoBet(2, 35, "zec_mid50")).toEqual({ cents: 1500, dayStopCents: 3000 });
+    expect(promoBet(0, 0)).toEqual({ cents: 1500, dayStopCents: 3000 });
   });
 });
 
@@ -180,10 +180,10 @@ describe("auto-promoted paper rules (Dec 18 1:25 PM PT: 3 wins -> live at $0.25)
     ({ ticker, action: "buy", outcome_side: side, count_fp: "1", yes_price_dollars: side === "yes" ? price : "0.5", no_price_dollars: side === "no" ? price : "0.5", created_time: at });
 
   it("bets $2, then $5 after 80 live rounds and up $6", () => {
-    expect(promoBet(19, 500)).toEqual({ cents: 500, dayStopCents: 1000 });
-    expect(promoBet(30, -1)).toEqual({ cents: 500, dayStopCents: 1000 });
-    expect(promoBet(80, 600)).toEqual({ cents: 500, dayStopCents: 1000 });
-    expect(promoBet(100, 0)).toEqual({ cents: 500, dayStopCents: 1000 });
+    expect(promoBet(19, 500)).toEqual({ cents: 1500, dayStopCents: 3000 });
+    expect(promoBet(30, -1)).toEqual({ cents: 1500, dayStopCents: 3000 });
+    expect(promoBet(80, 600)).toEqual({ cents: 1500, dayStopCents: 3000 });
+    expect(promoBet(100, 0)).toEqual({ cents: 1500, dayStopCents: 3000 });
   });
 
   it("each promoted rule picks inside its own band and window", () => {
@@ -244,7 +244,7 @@ describe("promoted bets grow with the account (Dec 19 7:50 AM PT)", () => {
   it("uses 10% of the free cash with a $2 floor", async () => {
     const { PROMO_SHARE, PROMO_START } = await import("./loose15");
     expect(PROMO_SHARE).toBe(0);
-    expect(Math.max(PROMO_START.cents, Math.floor(5000 * PROMO_SHARE))).toBe(500);
+    expect(Math.max(PROMO_START.cents, Math.floor(5000 * PROMO_SHARE))).toBe(1500);
     expect(Math.max(PROMO_START.cents, Math.floor(1000 * PROMO_SHARE))).toBe(500);
   });
 });
@@ -312,18 +312,18 @@ describe("dayRoomCents", () => {
 describe("HYPE Mid50 and Late50 at $1 (Dec 19 4:25 PM PT)", () => {
   it("bets $1 with a $2 day stop", async () => {
     const { promoBet } = await import("./loose15");
-    expect(promoBet(0, 0, "hype_mid50")).toEqual({ cents: 500, dayStopCents: 1000 });
-    expect(promoBet(0, 0, "hype_early55")).toEqual({ cents: 500, dayStopCents: 1000 });
-    expect(promoBet(0, 0, "hype_late50")).toEqual({ cents: 500, dayStopCents: 1000 });
-    expect(promoBet(0, 0, "hype_late50")).toEqual({ cents: 500, dayStopCents: 1000 });
-    expect(promoBet(0, 0, "bnb_late50").cents).toBe(500);
+    expect(promoBet(0, 0, "hype_mid50")).toEqual({ cents: 1500, dayStopCents: 3000 });
+    expect(promoBet(0, 0, "hype_early55")).toEqual({ cents: 1500, dayStopCents: 3000 });
+    expect(promoBet(0, 0, "hype_late50")).toEqual({ cents: 1500, dayStopCents: 3000 });
+    expect(promoBet(0, 0, "hype_late50")).toEqual({ cents: 1500, dayStopCents: 3000 });
+    expect(promoBet(0, 0, "bnb_late50").cents).toBe(1500);
   });
 });
 
 describe("Fav72 live at $0.25 (Dec 19 4:25 PM PT)", () => {
   it("bets $0.25 with a $1 day stop", async () => {
     const { promoBet, PROMOTABLE } = await import("./loose15");
-    expect(promoBet(0, 0, "fav72")).toEqual({ cents: 500, dayStopCents: 1000 });
+    expect(promoBet(0, 0, "fav72")).toEqual({ cents: 1500, dayStopCents: 3000 });
     expect(PROMOTABLE.find((d) => d.id === "fav72")).toMatchObject({ series: "KXBTC15M", lo: 72, hi: 79 });
   });
 });

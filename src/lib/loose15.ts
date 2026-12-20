@@ -174,13 +174,14 @@ export const PROMO_DOLLAR = new Set<string>([]);
 // rule bets $2 a round from now ($4 day stop), never more than the cash that is free (TestCfg.cashCents). The $1 and $2
 // steps are folded into the $2 start; the $5 step stays.
 // Dec 19, 2026 3:42 PM PT (the owner: "$5 bets"): every promoted bet is a flat $5, day stop two bets ($10).
-export const PROMO_START = { cents: 500, dayStopCents: 1000 } as const;
+// Dec 19, 2026 11:47 PM PT (the owner: "let's go with $15 too", matching their paper Bet): every promoted bet is $15, day stop two bets ($30).
+export const PROMO_START = { cents: 1500, dayStopCents: 3000 } as const;
 /** Share of the free cash a promoted bet grows to (Dec 19 7:50 AM PT), never below PROMO_START. */
 // Dec 19, 2026 3:35 PM PT (the owner, after a $28.85 HYPE loss at 10%: "stop betting at this size"): 3% of the free cash.
 // Dec 19, 2026 3:40 PM PT (the owner: "Start doing $2 bets", then "$5 bets"): no growth with the cash; every promoted bet is PROMO_START.
 export const PROMO_SHARE = 0;
 export const PROMO_STEPS = [
-  { rounds: 80, aheadCents: 600, cents: 500, dayStopCents: 1000 }, // Dec 19 3:42 PM PT: flat $5 (the owner: "$5 bets")
+  { rounds: 80, aheadCents: 600, cents: 1500, dayStopCents: 3000 }, // Dec 19 11:47 PM PT: flat $15 (the owner)
 ] as const;
 // Dec 19, 2026 4:25 PM PT (the owner: "why don't we put this back and start at $1"): HYPE Mid50 and HYPE Late50 were put
 // back live by hand after their 4:15 PM losses, at $1 a round ($2 day stop) instead of $5.
@@ -332,6 +333,8 @@ export function allRulesDayStop(dayProfitCents: number, worthNowCents: number, f
   const start = worthNowCents - dayProfitCents;
   return start > 0 && dayProfitCents <= -frac * start;
 }
+/** Dec 19, 2026 11:47 PM PT: the near-line skip for live rules is paused (the owner). */
+export const NEAR_LINE_CHECK = false;
 export function tooNearLine(spot: number | null, target: number | null | undefined, minPct = PROMOTED_MIN_LINE_PCT): boolean {
   if (spot === null || !(spot > 0) || typeof target !== "number" || !(target > 0)) return false;
   return (Math.abs(spot - target) / target) * 100 < minPct;
@@ -596,7 +599,9 @@ export async function looseTest(
       out.push(`${L}: skipped ${p.market.ticker}, ${p.pick!.priceCents}% is outside 50-60%`);
       continue;
     }
-    if (T.promoted && tooNearLine(nowSpot, p.market.target)) {
+    // Dec 19, 2026 11:47 PM PT (the owner: "Pause" the near-line check; tonight its 9 skipped picks would have won 6 for
+    // +$8.51 at $5). Paused, not deleted: set NEAR_LINE_CHECK back to true to restore it.
+    if (NEAR_LINE_CHECK && T.promoted && tooNearLine(nowSpot, p.market.target)) {
       out.push(`${L}: skipped ${p.market.ticker}, coin too near the line`);
       continue;
     }
