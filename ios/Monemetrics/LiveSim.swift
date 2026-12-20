@@ -22,7 +22,7 @@ enum LiveSim {
     static func realBetCents(_ id: String) -> Double {
         switch id {
         case "fav72": return 25
-        case "hype_mid50", "hype_late50": return 100
+        case "hype_late50": return 100
         default: return 500
         }
     }
