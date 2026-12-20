@@ -1041,3 +1041,4 @@ safety stop and $5 floor stay on.
 - Dec 20, 2026 12:40 PM PT: BNB Late50 back to paper (the owner: "Move bnb late50 back to paper"). Real money: Hour fav and HYPE Mid50.
 - Dec 20, 2026 11:55 AM PT: Hour fav starts at $1 ($12 day stop) from the 4 PM window (the owner: "Start Hour fav at $1 from 4 PM"); $5 after 3 winning windows, $0.25 after a losing one.
 - Dec 20, 2026 2:05 PM PT: HYPE Late50 on real money: $1 -> $5 -> $10 -> $15 after 15 real bets per step while ahead, a losing day steps down; day stops $10/$25/$50/$75; joins HYPE Mid50 only on the same side, never against it. Also fixed: flat/stepped rules use exactly their own day stop (it could grow with cash), with open bets counted as lost.
+- Dec 20, 2026 2:55 PM PT: HYPE Late50 trend rule (owner: "Yes add the trend rule to HYPE Late50"): real money only while its last 15 paper bets are ahead per $1; replay 215 of 491 bets, +$4.11 at 2c worse vs -$13.81 for all.

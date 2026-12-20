@@ -287,6 +287,41 @@ export function late50Level(allFills: Fill[], settlements: Settlement[], nowMs: 
   return { level, bets: done.length };
 }
 let l50Cache: { ms: number; fills: Fill[]; setts: Settlement[] } | null = null;
+/**
+ * Dec 20, 2026 2:55 PM PT (the owner: "Yes add the trend rule to HYPE Late50"): HYPE Late50 bets real money only while its
+ * last LATE50_TREND_N settled paper bets are ahead (per $1 staked); otherwise it waits on paper. Replay since Nov 29 at $1,
+ * all 491 paper bets: +$5.05 (-$13.81 with fills 2c worse); only while the last 15 were ahead, 215 bets: +$12.73 (+$4.11);
+ * the 276 bets it would have waited out: -$7.68. The paper record is the app feed's HYPE Late50 account (Kalshi results).
+ */
+export const LATE50_TREND_N = 15;
+export type PaperBet = { result?: string | null; profitCents?: number | null; stakeCents?: number | null; closeTime?: string | null };
+export function late50Trend(bets: PaperBet[]): { ok: boolean; netPerDollar: number; n: number } {
+  const done = bets
+    .filter((b) => (b.result === "won" || b.result === "lost") && typeof b.profitCents === "number" && Number(b.stakeCents) > 0)
+    .sort((a, b) => Date.parse(a.closeTime ?? "") - Date.parse(b.closeTime ?? ""))
+    .slice(-LATE50_TREND_N);
+  const net = done.reduce((t, b) => t + (b.profitCents as number) / Number(b.stakeCents), 0);
+  return { ok: done.length >= LATE50_TREND_N && net > 0, netPerDollar: Math.round(net * 100) / 100, n: done.length };
+}
+// The app feed (public anon key, the same one the iOS app ships with).
+const FEED_URL = "https://owmjaetntlnugtaelvkr.supabase.co/functions/v1/monemetrics-app";
+const FEED_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im93bWphZXRudGxudWd0YWVsdmtyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ0MDEyMjcsImV4cCI6MjEwOTk3NzIyN30.kTSvV_Y8KbizdTVPid5mQhkbblzNGY6CpcIDwduZkrI";
+let trendCache: { ms: number; bets: PaperBet[] | null } | null = null;
+async function late50PaperBets(nowMs: number): Promise<PaperBet[] | null> {
+  if (trendCache && nowMs - trendCache.ms < 60_000) return trendCache.bets;
+  let bets: PaperBet[] | null = null;
+  try {
+    const r = await fetch(FEED_URL, { headers: { Authorization: `Bearer ${FEED_KEY}`, apikey: FEED_KEY }, signal: AbortSignal.timeout(15_000) });
+    if (r.ok) {
+      const d = (await r.json()) as { paperRules?: { id?: string; bets?: PaperBet[] }[] };
+      bets = d.paperRules?.find((x) => x.id === LATE50_ID)?.bets ?? null;
+    }
+  } catch {
+    bets = null;
+  }
+  trendCache = { ms: nowMs, bets };
+  return bets;
+}
 
 export function hourfavCfg(sinceMs: number, paperSides?: Record<string, "yes" | "no">): TestCfg {
   // Live only on rounds its paper account picked: with no picks sent, no bets.
@@ -786,6 +821,11 @@ export async function looseTest(
       l50Cache = { ms: nowMs, fills: f, setts: s };
     }
     promo = LATE50_STEPS[late50Level(l50Cache.fills, l50Cache.setts, nowMs).level]!;
+    // Trend rule: real money only while its last 15 paper bets are ahead. No paper record (feed down) means no bet.
+    const pb = await late50PaperBets(nowMs);
+    if (!pb) return [`${L}: waiting, its paper record couldn't be read`];
+    const tr = late50Trend(pb);
+    if (!tr.ok) return [`${L}: waiting on paper, its last ${tr.n} paper bets are ${tr.netPerDollar >= 0 ? "+" : ""}${tr.netPerDollar.toFixed(2)} per $1 (needs to be ahead)`];
   }
   // Flat or stepped bets (Hour fav, HYPE Late50, PROMO_FLAT): the day stop is exactly the rule's own, never grown with cash.
   const fixedSize = T.tag === HOURFAV_ID || T.tag === LATE50_ID || (T.tag !== undefined && PROMO_FLAT[T.tag] !== undefined);
