@@ -430,7 +430,7 @@ describe("Hour fav step-up", () => {
     hourfavLevel(ws.map((w) => w.fill) as never, ws.map((w) => w.st) as never, now).level;
   it("starts at $0.25", () => {
     expect(level([])).toBe(0);
-    expect(HOURFAV_STEPS.map((s) => [s.cents, s.dayStopCents])).toEqual([[25, 300], [100, 1200], [500, 2500]]);
+    expect(HOURFAV_STEPS.map((s) => [s.cents, s.dayStopCents])).toEqual([[25, 300], [100, 1200], [500, 3500]]);
   });
   it("$1 after 3 windows while ahead, $5 after 3 more winning windows", () => {
     expect(level([win(21, true), win(22, true)])).toBe(0);

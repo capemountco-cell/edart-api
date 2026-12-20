@@ -1034,3 +1034,4 @@ safety stop and $5 floor stay on.
 - Dec 20, 2026 8:50 AM PT: Hour fav's $3 day stop counts its open bets as lost (a hard cap, never more than $3 down in a day).
 - Dec 20, 2026 9:10 AM PT: Hour fav steps up on its own real results (the owner: "Yes do the faster step up"): $0.25 -> $1 after 3 windows while ahead -> $5 after 3 more winning windows; any losing window drops a step. Day stop $3 / $12 / $60.
 - Dec 20, 2026 9:15 AM PT: Hour fav's day stop at $5 is $25, not $60 (the owner).
+- Dec 20, 2026 10:00 AM PT: Hour fav's day stop at $5 is $35 (the owner: "Yes"); no early selling (replay: it lowered profit at every sell point).
