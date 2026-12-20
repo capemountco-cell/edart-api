@@ -295,14 +295,21 @@ export const PROMO_QUARTER = new Set<string>([]);
 // only ALWAYS_LIVE below.
 // Dec 20, 2026 8 AM PT (the owner: "Yes move BNB Late50 to paper and add the three paper rules"): BNB Late50 too (22 days of
 // Kalshi's official results: 45% wins at 53% prices, -10c per $1).
-export const PAPER_ONLY = new Set<string>(["hype_early55", "hype_mid50", "hype_late50", "xrp_late60", "zec_mid50", "eth_late55", "fav72", "bnb_late65", "bnb_late50", "late60", "doge_mid50"]);
+export const PAPER_ONLY = new Set<string>(["hype_early55", "hype_late50", "xrp_late60", "zec_mid50", "eth_late55", "fav72", "bnb_late65", "bnb_late50", "late60", "doge_mid50"]);
 // Dec 20, 2026 8:35 AM PT (the owner: "So then we put these on paper only too"): Late60 and DOGE Mid50 too (22 days of
 // Kalshi results at 50-60%: about break-even together). Real money is Hour fav (HOURFAV) only; Fav80 and BNB Fav85 stay
 // listed below but cannot buy (their prices are outside 50-60%).
 /** Dec 20, 2026 7:25 AM PT (the owner: "Bitcoin, BNB, DOGE"): these bet real money full-time. A loss no longer pauses them
  * (the promote job keeps them live); it drops the bet back to $5 (PROMO_LADDER), and the $20 day stop still holds.
  * Paper at the $5 ladder over Dec 19-20: Fav80 +$58.55, BNB Late50 +$25.26, BNB Fav85 +$16.22, Late60 +$10.59, DOGE Mid50 +$3.93. */
-export const ALWAYS_LIVE = new Set<string>(["fav80", "bnb_fav85"]);
+export const ALWAYS_LIVE = new Set<string>(["fav80", "bnb_fav85", "hype_mid50"]);
+/**
+ * Dec 20, 2026 10:20 AM PT (the owner: "Yes"): HYPE Mid50 back on real money at a flat $1 a bet (no ladder, no day brake),
+ * $10 day stop. 22 days of Kalshi's official results at $5: 637 bets, 60% won at 55% prices, +$215, ahead in every week
+ * (+$4.37 a day with fills 2c worse). Real HYPE Dec 18-20 won 32 of 49 yet lost $66 on $15-$28 bets, so the size stays
+ * flat. Step to $5 ($25 stop) only on the owner's say-so after about 100 real bets whose fills match paper within ~1c.
+ */
+export const PROMO_FLAT: Record<string, { cents: number; dayStopCents: number }> = { hype_mid50: { cents: 100, dayStopCents: 1000 } };
 export const PROMO_FIVE = new Set<string>(["hype_early55", "hype_late50", "zec_mid50", "hype_mid50"]);
 /** Dec 20, 2026 4:15 AM PT (the owner: "Yes do it all"): one real bet per round on these coins. Once any rule holds a
  * round, the other live rules on that coin skip it (either side), so two rules never stack their losses. */
@@ -330,6 +337,7 @@ export const PROMO_DAY_STOP_CENTS = 2000;
 export function promoBet(rounds: number, totalCents: number, id?: string, lostToday = false, winStreak = 0): { cents: number; dayStopCents: number } {
   void rounds; void totalCents; void lostToday;
   if (id === HOURFAV_ID) return { cents: HOURFAV.betCents, dayStopCents: HOURFAV.dayStopCents };
+  if (id && PROMO_FLAT[id]) return { ...PROMO_FLAT[id]! };
   let cents: number = PROMO_LADDER[0].cents;
   for (const st of PROMO_LADDER) if (winStreak >= st.wins) cents = st.cents;
   if (id && PROMO_RAISED.has(id) && winStreak >= PROMO_LADDER_RAISED.wins) cents = PROMO_LADDER_RAISED.cents;
@@ -716,7 +724,7 @@ export async function looseTest(
   // (median $1,399) and lost half 17% of the time (64% at 6 points lower).
   const grown = promo && T.cashCents !== undefined && brake.cents === promo.cents ? Math.max(brake.cents, Math.floor(T.cashCents * PROMO_SHARE)) : brake.cents;
   // Hour fav is a flat $0.25 (no day brake, no ladder).
-  const betCents = T.tag === HOURFAV_ID && promo ? Math.min(promo.cents, Math.max(0, (T.cashCents ?? promo.cents + 10) - 10))
+  const betCents = (T.tag === HOURFAV_ID || (T.tag !== undefined && PROMO_FLAT[T.tag])) && promo ? Math.min(promo.cents, Math.max(0, (T.cashCents ?? promo.cents + 10) - 10))
     : promo && T.cashCents !== undefined ? Math.min(grown, Math.max(0, T.cashCents - 10)) : brake.cents;
   if (promo && betCents < 25) return [`${L}: not enough free cash for a bet`];
   // One bet per round: a round already bought today (by this test; by any, for the older tests) is skipped. Late60 and
