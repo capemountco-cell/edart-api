@@ -140,7 +140,7 @@ struct PaperView: View {
                     Rectangle().fill(Theme.hairline).frame(width: 1, height: 36)
                     stat("\(lost)", "lost", lost > 0 ? Theme.downText : Theme.text)
                     Rectangle().fill(Theme.hairline).frame(width: 1, height: 36)
-                    stat("\(streak(run))", best(run) > streak(run) ? "won in a row · best \(best(run))" : "won in a row", streak(run) > 0 ? Theme.upText : Theme.text)
+                    stat("\(streak(run))", best(run) > streak(run) ? "wins in a row · best \(best(run))" : "wins in a row", streak(run) > 0 ? Theme.upText : Theme.text)
                 }
                 .padding(.top, 10)
                 if run.openCents > 0 { Text(line).font(.footnote).foregroundStyle(Theme.muted).padding(.top, 6) }
