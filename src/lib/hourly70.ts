@@ -12,6 +12,8 @@ import { cashRoomCents, ladderWidthPct } from "@/lib/hourly";
  * Limited risk: no new bets once today's (Pacific) Hourly70 results are down dayStopCents, never under the
  * balance floor or during a safety stop. Its positions (entry 60-80% on KXBTCD) are left alone by the main bot.
  */
+/** Cents an Hourly70 buy may pay above the listed price (Dec 19, 2026 10:40 PM PT). */
+export const HOURLY70_SLIP_CENTS = 2;
 export const HOURLY70 = {
   series: "KXBTCD",
   minLeft: 1620, // 27 min
@@ -212,7 +214,10 @@ export async function hourly70Step(creds: KalshiCredentials, nowMs: number, okTo
   sized.note += brake.note;
   const count = Math.floor((betCents / p.priceCents) * 100) / 100;
   if (count < 0.01) return null;
-  const order: Order = { ticker: p.ticker, outcome: p.outcome, action: "buy", count, priceCents: p.priceCents };
+  // Dec 19, 2026 10:40 PM PT (bug fix): the price comes from the market list, which can trail the book by seconds, and
+  // the order is immediate-or-cancel, so every calm-hour buy from 5:30 to 10:30 PM filled 0. Allow up to 2c above the
+  // listed price (it still fills at the best price on the book); the bet's dollars are unchanged.
+  const order: Order = { ticker: p.ticker, outcome: p.outcome, action: "buy", count, priceCents: Math.min(p.priceCents + HOURLY70_SLIP_CENTS, 99) };
   const placed = await place(creds, order, "hourly70");
   if (placed.filled > 0 && dayRoom) dayRoom.cents -= placed.filled * order.priceCents;
   if (placed.filled > 0) { boughtHours.add(closeSec); markHighBuy(order.ticker, order.outcome === "yes" ? "up" : "down", nowMs); }
