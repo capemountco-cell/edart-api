@@ -1123,6 +1123,9 @@ Deno.serve(async (req) => {
       safetyStopPct: r.drawdownStop?.pct ?? r.drawdownStop?.fraction ?? null,
       // Dec 19 3:40 PM PT (the owner: "$5 bets"): the :45 bet is at most HOURLY70.calmMaxCents ($5, src/lib/hourly70.ts),
       // so the app and widgets show that size instead of 20% of the cash.
+      // Dec 20, 2026 7:25 AM PT (the owner: "Bitcoin, BNB, DOGE"): the hourly money-maker bets on paper only (src/routes/api/kalshi/tick.ts
+      // MONEY_MAKER_LIVE); the app's lock-screen card says so instead of a size that never goes through.
+      moneyMakerLive: false,
       calmFixedCents: Math.min(u.calmFixed && Date.parse(u.calmFixed.until) > Date.now() ? u.calmFixed.cents : 500, 500),
       jumpyBand: u.jumpyBand ? { minWidthPct: u.jumpyBand.minWidthPct, maxWidthPct: u.jumpyBand.maxWidthPct,
         cents: untilLossCents(u.jumpyBand.cents, u.jumpyBand.test, allTrades, widths, u.jumpyBand.low?.maxWidthPct ?? u.jumpyBand.minWidthPct, u.jumpyBand.maxWidthPct, hf.series ?? "KXBTCD"),
