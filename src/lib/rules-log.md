@@ -1038,3 +1038,4 @@ safety stop and $5 floor stay on.
 - Dec 20, 2026 10:20 AM PT: HYPE Mid50 back on real money at a flat $1 a bet, $10 day stop (the owner: "Yes"). Early55 and Late50 stay paper.
 - Dec 20, 2026 10:40 AM PT: real money is Hour fav and HYPE Mid50 only (the owner: "Yes keep money on just those two"). Hourly70 stops real bets (HOURLY70_LIVE=false); Fav80 and BNB Fav85 go to paper. App list shows only the two, with their real sizing.
 - Dec 20, 2026 12:20 PM PT: BNB Late50 on real money at a flat $0.25, $3 day stop (the owner: "Just BNB Late50 at $0.25 then"). HYPE Early55 stays paper (it would take HYPE Mid50's rounds).
+- Dec 20, 2026 12:40 PM PT: BNB Late50 back to paper (the owner: "Move bnb late50 back to paper"). Real money: Hour fav and HYPE Mid50.
