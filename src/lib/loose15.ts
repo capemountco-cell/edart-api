@@ -193,7 +193,8 @@ export const PROMO_ONE_DOLLAR = new Set<string>([]);
 export const PROMO_QUARTER = new Set<string>([]);
 // Dec 20, 2026 2:35 AM PT (the owner: "Yes" to lowering the two HYPE rules that lost at $15 tonight): HYPE Early55 and
 // HYPE Late50 bet $5 a round ($10 day stop); every other live rule stays at $15.
-export const PROMO_FIVE = new Set<string>(["hype_early55", "hype_late50"]);
+// Dec 20, 2026 3:05 AM PT (the owner: "Yes please"): ZEC Mid50 joins at $5 (lost 3 of its last 4 real bets).
+export const PROMO_FIVE = new Set<string>(["hype_early55", "hype_late50", "zec_mid50"]);
 export function promoBet(rounds: number, totalCents: number, id?: string): { cents: number; dayStopCents: number } {
   if (id && PROMO_ONE_DOLLAR.has(id)) return { cents: 100, dayStopCents: 200 };
   if (id && PROMO_QUARTER.has(id)) return { cents: 25, dayStopCents: 100 };
