@@ -358,7 +358,7 @@ describe("one HYPE bet per round (Dec 20, 2026 4:15 AM PT)", () => {
 import { PAPER_ONLY } from "./loose15";
 describe("PAPER_ONLY", () => {
   it("keeps the three HYPE rules off real money", () => {
-    expect([...PAPER_ONLY].sort()).toEqual(["bnb_fav85", "bnb_late50", "bnb_late65", "doge_mid50", "eth_late55", "fav72", "fav80", "hype_early55", "hype_late50", "late60", "xrp_late60", "zec_mid50"]);
+    expect([...PAPER_ONLY].sort()).toEqual(["bnb_fav85", "bnb_late50", "bnb_late65", "doge_mid50", "eth_late55", "fav72", "fav80", "hype_early55", "late60", "xrp_late60", "zec_mid50"]);
   });
 });
 
@@ -377,7 +377,7 @@ describe("$5 start, step up on wins (Dec 20, 2026 7:00 AM PT)", () => {
 import { ALWAYS_LIVE } from "./loose15";
 describe("Dec 20 live set", () => {
   it("bets only Bitcoin Fav80 and Late60, BNB Late50 and Fav85 and DOGE Mid50 full-time", () => {
-    expect([...ALWAYS_LIVE].sort()).toEqual(["hype_mid50"]);
+    expect([...ALWAYS_LIVE].sort()).toEqual(["hype_late50", "hype_mid50"]);
     for (const id of ALWAYS_LIVE) expect(PROMOTABLE.some((d) => d.id === id)).toBe(true);
     for (const id of ALWAYS_LIVE) expect(PAPER_ONLY.has(id)).toBe(false);
   });
@@ -453,3 +453,38 @@ describe("Hour fav step-up", () => {
   });
 });
 
+
+import { late50Level, LATE50_STEPS, LATE50_ID, roundTaken as rt } from "./loose15";
+describe("HYPE Late50 steps (Dec 20, 2026)", () => {
+  // A HYPE round closing at hh:mm UTC on Dec d; bought 3 min before the close at 52%, $1.
+  const bet = (d: number, h: number, m: number, won: boolean, cents = 100) => {
+    const close = Date.UTC(2026, 11, d, h, m);
+    const ny = new Date(close - 5 * 3600_000);
+    const tk = `KXHYPE15M-26DEC${String(ny.getUTCDate()).padStart(2, "0")}${String(ny.getUTCHours()).padStart(2, "0")}${String(ny.getUTCMinutes()).padStart(2, "0")}-${String(ny.getUTCMinutes()).padStart(2, "0")}`;
+    const fill = { ticker: tk, action: "buy", outcome_side: "yes", count_fp: String(cents / 52), yes_price_dollars: "0.52", fee_cost: "0.02", created_time: new Date(close - 180_000).toISOString() };
+    const st = { ticker: tk, market_result: won ? "yes" : "no", settled_time: new Date(close + 60_000).toISOString() };
+    return { fill, st };
+  };
+  const lv = (bs: { fill: object; st: object }[], now = Date.UTC(2026, 11, 31)) => late50Level(bs.map((b) => b.fill) as never, bs.map((b) => b.st) as never, now).level;
+  it("starts at $1 and is live", () => {
+    expect(lv([])).toBe(0);
+    expect(LATE50_STEPS.map((s) => [s.cents, s.dayStopCents])).toEqual([[100, 1000], [500, 2500], [1000, 5000], [1500, 7500]]);
+    expect(ALWAYS_LIVE.has(LATE50_ID)).toBe(true);
+    expect(PAPER_ONLY.has(LATE50_ID)).toBe(false);
+  });
+  it("$5 after 15 real bets while ahead, then $10 and $15", () => {
+    const day = (d: number, n: number) => Array.from({ length: n }, (_, i) => bet(d, 1 + Math.floor(i / 4), (i % 4) * 15, i % 3 !== 2));
+    expect(lv(day(21, 14))).toBe(0);
+    expect(lv(day(21, 15))).toBe(1);
+    expect(lv([...day(21, 15), ...day(22, 15)])).toBe(2);
+    expect(lv([...day(21, 15), ...day(22, 15), ...day(23, 15), ...day(24, 15)])).toBe(3);
+  });
+  it("a losing day steps it down", () => {
+    const wins = Array.from({ length: 15 }, (_, i) => bet(21, 1 + Math.floor(i / 4), (i % 4) * 15, true));
+    expect(lv(wins)).toBe(1);
+    expect(lv([...wins, bet(22, 18, 0, false)])).toBe(0);
+  });
+  it("one-bet-per-round still applies to the other HYPE rules", () => {
+    expect(rt("KXHYPE15M-26DEC201415-15", new Set(["KXHYPE15M-26DEC201415-15"]), new Set())).toBe(true);
+  });
+});
