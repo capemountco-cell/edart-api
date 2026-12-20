@@ -196,6 +196,10 @@ export const PROMO_QUARTER = new Set<string>([]);
 // Dec 20, 2026 3:05 AM PT (the owner: "Yes please"): ZEC Mid50 joins at $5 (lost 3 of its last 4 real bets).
 // Dec 20, 2026 4:15 AM PT (the owner: "Yes do it all"): HYPE Mid50 joins at $5 (its $15 bet stacked on HYPE Early55's $5
 // in the 4:15 AM round; both lost, -$20.60).
+// Dec 20, 2026 5:10 AM PT (the owner, after HYPE lost $36.50 of real money by 5 AM while the other coins made $20.72:
+// "Yes" to moving the three HYPE rules back to paper): these rules keep their paper accounts but never bet real money,
+// whatever the promotion job says, until the owner says otherwise.
+export const PAPER_ONLY = new Set<string>(["hype_early55", "hype_mid50", "hype_late50"]);
 export const PROMO_FIVE = new Set<string>(["hype_early55", "hype_late50", "zec_mid50", "hype_mid50"]);
 /** Dec 20, 2026 4:15 AM PT (the owner: "Yes do it all"): one real bet per round on these coins. Once any rule holds a
  * round, the other live rules on that coin skip it (either side), so two rules never stack their losses. */

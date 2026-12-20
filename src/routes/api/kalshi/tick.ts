@@ -23,7 +23,7 @@ import { balanceCents, bestBidSince, cryptoSpendableCents, COINS, credentialsFro
 import { liveResearchCents, paperOnly, RULES } from "@/lib/rules";
 import { hourlyTest, hourlyFavStep, hourlyFavSellEarly, untilLossLookbackDays, isHourlyFavPosition, closeFavStep, isCloseFavPosition, mergeTrades, modelEdgeStep, isModelEdgePosition } from "@/lib/hourly";
 import { fadeTest, isFadePosition } from "@/lib/fade";
-import { ALL_RULES_DAY_STOP, allRulesDayStop, dayRoomCents, dayStopProfitCents, roundOf, BAND55, FAV80, LATE60, looseTest, pacificMidnightSec, PROMOTABLE, promotedCfg } from "@/lib/loose15";
+import { ALL_RULES_DAY_STOP, allRulesDayStop, dayRoomCents, dayStopProfitCents, roundOf, BAND55, FAV80, LATE60, looseTest, pacificMidnightSec, PAPER_ONLY, PROMOTABLE, promotedCfg } from "@/lib/loose15";
 import { hourly70Step, isHourly70Position } from "@/lib/hourly70";
 import { loadCutTimers, saveCutTimers } from "@/lib/cuttimer";
 import { bounceBetCents, breaker, breakerState, noteOrder, sellWithinHeld, withinSizeCap } from "@/lib/guards";
@@ -498,7 +498,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           for (const [t, p] of held0) if (/15M-/.test(t)) heldByRound.set(roundOf(t), (heldByRound.get(roundOf(t)) ?? 0) + (p.costCents ?? p.contracts * p.entryCents));
           const roundCap = { worthCents: balance + [...held0].reduce((s, [, p]) => s + (p.costCents ?? p.contracts * p.entryCents), 0), heldByRound, dayRoom };
           const promos = Object.entries(fromRunner ? body.promoted ?? {} : {}).flatMap(([id, ms]) => {
-            const d = PROMOTABLE.find((x) => x.id === id);
+            const d = PAPER_ONLY.has(id) ? undefined : PROMOTABLE.find((x) => x.id === id);
             // With the timer's paperPicks (Dec 18 5:35 PM PT), each rule buys only the rounds and sides its paper copy picked.
             return d ? [{ ...promotedCfg(d, ms, body.paperPicks ? body.paperPicks[id] ?? {} : undefined), cashCents: cryptoSpendableCents(balance), roundCap }] : [];
           });
