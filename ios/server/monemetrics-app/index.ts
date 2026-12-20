@@ -667,6 +667,13 @@ const PAPER_RULES = [
   { id: "doge_mid50", name: "DOGE Mid50", what: "DOGE 50–65%, 5–7½ min left, DOGE moving its way", since: "2026-12-18T21:30:00Z", series: "KXDOGE15M", lo: 50, hi: 65, smin: 300, smax: 449, mom: 120 }, // +4.8c / +4.1c, 549
   { id: "sol_late60", name: "SOL Late60", what: "SOL 60–65%, 3–5 min left, SOL moving its way", since: "2026-12-18T21:30:00Z", series: "KXSOL15M", lo: 60, hi: 65, smin: 180, smax: 299, mom: 120 }, // +9.5c / +4.2c, 209
   { id: "zec_mid50", name: "ZEC Mid50", what: "ZEC 50–65%, 5–7½ min left, ZEC moving its way", since: "2026-12-18T21:30:00Z", series: "KXZEC15M", lo: 50, hi: 65, smin: 300, smax: 449, mom: 60 }, // +3.3c / +2.5c, 504
+  // Dec 20, 2026 8 AM PT (the owner: "Yes move BNB Late50 to paper and add the three paper rules"): from a 22-day study of
+  // Kalshi's official results (18,298 rounds, 9 coins). Prices alone matched the win rate in every band, so these test the
+  // few extra signals that held up in both halves. Every 15-minute coin; picks from public.paper15_research
+  // (paper15-research.sql). Paper only, from 8:15 AM PT. Study edge per $1 before fees, first half / second half:
+  { id: "lock95", name: "Lock95", what: "Any coin: the side at 95–98% with 20–40 s left", since: "2026-12-20T16:15:00Z", research: true }, // +1.8c / +1.3c, 323
+  { id: "run30", name: "Run30", what: "Any coin 0.3%+ past its start, 5–10 min left: its side at 60–95%", since: "2026-12-20T16:15:00Z", research: true }, // +2.3c / -0.4c early, +1.1c / +0.4c mid
+  { id: "hourfav", name: "Hour fav", what: "Any coin: 70–89% with 2–10 min left, rounds closing 4–4:45 PM or 2–2:45 AM", since: "2026-12-20T16:15:00Z", research: true }, // +3.3c / +5.3c (4 PM), +2.0c / +5.5c (2 AM)
 ] as const;
 const ruleSince = (id: string) => PAPER_RULES.find((r) => r.id === id)!.since;
 const PAPER_START_CENTS = 300;
@@ -763,9 +770,13 @@ async function paperRules(): Promise<PaperRule[] | null> {
   const since15 = "2026-12-17T16:00:00Z";
   const momRules = PAPER_RULES.filter((r) => "mom" in r) as unknown as { id: string; since: string; series?: string; lo: number; hi: number; smin: number; smax: number; mom: number }[];
   // Other coins' rounds (and results) for the coin rules, read from each one's start.
-  const coinSeries = [...new Set(momRules.filter((r) => r.series && r.series !== "KXBTC15M").map((r) => r.series!))];
+  // The research rules bet every 15-minute coin, from their own start.
+  const researchRules = PAPER_RULES.filter((r) => "research" in r) as unknown as { id: string; since: string }[];
+  const researchFrom = Math.min(...researchRules.map((r) => Date.parse(r.since)));
+  const coinSeries = [...new Set([...momRules.filter((r) => r.series && r.series !== "KXBTC15M").map((r) => r.series!),
+    ...(researchRules.length ? ["KXETH15M", "KXSOL15M", "KXXRP15M", "KXDOGE15M", "KXBNB15M", "KXHYPE15M", "KXZEC15M", "KXNEAR15M"] : [])])];
   const coinMarkets = Promise.all(coinSeries.map((cs) => {
-    const from = Math.min(...momRules.filter((r) => r.series === cs).map((r) => Date.parse(r.since)));
+    const from = Math.min(researchFrom, ...momRules.filter((r) => r.series === cs).map((r) => Date.parse(r.since)));
     return json<{ markets?: { ticker: string; close_time: string; result?: string }[] }>(`${KALSHI}/markets?series_ticker=${cs}&min_close_ts=${Math.floor(from / 1000)}&limit=1000`).catch(() => null);
   }));
   const [picks, saved, k15, b55, momPicks, coinK] = await Promise.all([
@@ -779,6 +790,8 @@ async function paperRules(): Promise<PaperRule[] | null> {
       : rpc<{ ticker: string; ts: string; side: string; price: number }[]>("paper15_rule", { p_since: r.since, p_lo: r.lo, p_hi: r.hi, p_smin: r.smin, p_smax: r.smax, p_mom_s: r.mom })).catch(() => []))),
     coinMarkets,
   ]);
+  const researchPicks = await Promise.all(researchRules.map((r) =>
+    rpc<{ ticker: string; ts: string; side: string; price: number }[]>("paper15_research", { p_rule: r.id, p_since: r.since }).catch(() => [])));
   // A paused promoted rule shows no liveSince (the app drops its PROMOTED card) and livePaused true.
   const promos = (await rpc<{ id: string; promoted_at: string; paused: boolean }[]>("list_rule_promotions", {}).catch(() => []) ?? []);
   const live = new Map(promos.filter((x) => !x.paused).map((x) => [x.id, new Date(x.promoted_at).toISOString()]));
@@ -816,7 +829,7 @@ async function paperRules(): Promise<PaperRule[] | null> {
     const d = await json<{ market?: { result?: string } }>(`${KALSHI}/markets/${encodeURIComponent(s.ticker)}`);
     hourlyRes.set(s.ticker, d?.market?.result);
   }));
-  const raw: Record<string, { ticker: string; side: "yes" | "no"; label: string; priceCents: number; placedAt: string; closeTime: string; res?: string }[]> = { looser: [], fav72: [], strict: [], hourly70: [], money_maker: [], hourly85: [], band55: [], ...Object.fromEntries(momRules.map((r) => [r.id, []])) };
+  const raw: Record<string, { ticker: string; side: "yes" | "no"; label: string; priceCents: number; placedAt: string; closeTime: string; res?: string }[]> = { looser: [], fav72: [], strict: [], hourly70: [], money_maker: [], hourly85: [], band55: [], ...Object.fromEntries([...momRules, ...researchRules].map((r) => [r.id, []])) };
   const upDown = (s: "yes" | "no") => s === "yes" ? "Up" : "Down";
   for (const p of picks) {
     const m = m15.get(p.ticker);
@@ -854,6 +867,15 @@ async function paperRules(): Promise<PaperRule[] | null> {
       raw[r.id].push({ ticker: p.ticker, side: p.side, label: `${upDown(p.side)} at ${Math.round(p.price)}%`, priceCents: p.price, placedAt: p.ts, closeTime: m.close_time, res });
     }
   });
+  researchRules.forEach((r, i) => {
+    for (const p of (researchPicks[i] ?? []) as { ticker: string; ts: string; side: string; price: number }[]) {
+      const m = m15.get(p.ticker);
+      if (!m || (p.side !== "yes" && p.side !== "no")) continue;
+      const res = m.result === "yes" || m.result === "no" ? m.result : undefined;
+      const coin = p.ticker.slice(2, p.ticker.indexOf("15M-"));
+      raw[r.id].push({ ticker: p.ticker, side: p.side, label: `${coin === "BTC" ? "Bitcoin" : coin} ${upDown(p.side)} at ${Math.round(p.price)}%`, priceCents: p.price, placedAt: p.ts, closeTime: m.close_time, res });
+    }
+  });
   for (const s of saved.filter((s) => s.rule === "hourly70" || s.rule === "money_maker" || s.rule === "hourly85")) {
     const strike = /-T([0-9.]+)$/.exec(s.ticker)?.[1];
     const line = strike ? `$${Math.round(Number(strike)).toLocaleString("en-US")}` : s.ticker;
@@ -885,10 +907,11 @@ const PROMOTABLE_IDS = new Set(["fav80", "late60", "early50", "eth_early50", "et
 // Dec 20 5:10 AM PT (the owner: "Yes"): the HYPE rules stay on paper only (src/lib/loose15.ts PAPER_ONLY).
 // Dec 20 7:15 AM PT (the owner: "Yes"): XRP Late60, ZEC Mid50 and ETH Late55 too.
 // Dec 20 7:25 AM PT (the owner: "Bitcoin, BNB, DOGE"): Fav72 and BNB Late65 too.
-const PAPER_ONLY_IDS = new Set(["hype_early55", "hype_mid50", "hype_late50", "xrp_late60", "zec_mid50", "eth_late55", "fav72", "bnb_late65"]);
+// Dec 20 8 AM PT (the owner: "Yes move BNB Late50 to paper and add the three paper rules"): BNB Late50 and the research rules.
+const PAPER_ONLY_IDS = new Set(["hype_early55", "hype_mid50", "hype_late50", "xrp_late60", "zec_mid50", "eth_late55", "fav72", "bnb_late65", "bnb_late50", "lock95", "run30", "hourfav"]);
 // Dec 20 7:25 AM PT (the owner: "Bitcoin, BNB, DOGE"): live full-time (src/lib/loose15.ts ALWAYS_LIVE). A loss drops the bet
 // to $5 in the bot; it never pauses these here.
-const ALWAYS_LIVE_IDS = new Set(["fav80", "late60", "bnb_late50", "bnb_fav85", "doge_mid50"]);
+const ALWAYS_LIVE_IDS = new Set(["fav80", "late60", "bnb_fav85", "doge_mid50"]);
 // Dec 18 2:40 PM PT (the owner: "let's drop it from 3 wins to 2"): 2+ wins and ahead of $3.
 const PROMOTE_WINS = 2;
 // Dec 19 5:45 AM PT: the paper account must be this much ahead of its $3 start (see jobPromote).
