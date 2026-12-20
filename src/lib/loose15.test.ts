@@ -170,7 +170,8 @@ import { promoBet, promotedCfg, PROMOTABLE, ruleOfFill } from "./loose15";
 
 describe("promoted rules at $2 (Dec 19 7:40 AM PT)", () => {
   it("every promoted rule bets a flat $5 with a $10 day stop (Dec 19 3:42 PM PT)", () => {
-    expect(promoBet(2, 35, "zec_mid50")).toEqual({ cents: 1500, dayStopCents: 3000 });
+    expect(promoBet(2, 35, "zec_mid50")).toEqual({ cents: 500, dayStopCents: 1000 });
+    expect(promoBet(2, 35, "doge_mid50")).toEqual({ cents: 1500, dayStopCents: 3000 });
     expect(promoBet(0, 0)).toEqual({ cents: 1500, dayStopCents: 3000 });
   });
 });
