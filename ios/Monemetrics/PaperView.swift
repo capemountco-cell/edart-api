@@ -9,6 +9,9 @@ import SwiftUI
 struct PaperView: View {
     @Environment(AppModel.self) private var model
     @AppStorage("paper.startCents") private var startCents: Double = PaperSettings().startCents
+    /// Dec 19 (the owner: "it always should match what I'm getting but allow me to change that bet amount"): 0 = what
+    /// real money bets on each rule; anything else = that flat amount on every bet.
+    @AppStorage("paper.betCents") private var betCents: Double = 0
     @State private var range: Range = .hour
     /// When "From now" was last tapped: the live setup at the Start with amount from that moment.
     @AppStorage("paper.simFrom") private var simFrom: Double = 0
@@ -32,6 +35,7 @@ struct PaperView: View {
 
     enum Field: String, Identifiable {
         case start = "Starting balance"
+        case bet = "Bet per round (0 = same as real)"
         var id: String { rawValue }
     }
 
@@ -52,7 +56,7 @@ struct PaperView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     copyView
-                    PaperRulesView(rules: model.feed?.paperRules ?? [], now: model.now, startCents: startCents)
+                    PaperRulesView(rules: model.feed?.paperRules ?? [], now: model.now, startCents: startCents, betCents: betCents)
                 }
                 .padding(.bottom, 24)
             }
@@ -62,9 +66,9 @@ struct PaperView: View {
 
     private var copyView: some View {
         let since = sinceDate
-        let run = LiveSim.run(model.feed?.paperRules ?? [], since: since, startCents: startCents, now: model.now)
+        let run = LiveSim.run(model.feed?.paperRules ?? [], since: since, startCents: startCents, betCents: betCents, now: model.now)
         return VStack(alignment: .leading, spacing: 0) {
-            startPill.frame(maxWidth: .infinity).padding(.top, 14)
+            HStack(spacing: 8) { startPill; betPill }.frame(maxWidth: .infinity).padding(.top, 14)
             summary(run).padding(.top, 12)
             chart(run, since: since).padding(.top, 14)
             HStack(spacing: 8) {
@@ -91,12 +95,31 @@ struct PaperView: View {
                 .padding(.horizontal, 20).padding(.top, 10)
         }
         .alert(editing?.rawValue ?? "", isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) {
-            TextField("Dollars", text: $draft).keyboardType(.numberPad)
+            TextField("Dollars", text: $draft).keyboardType(editing == .bet ? .decimalPad : .numberPad)
             Button("Save") { save() }
             Button("Cancel", role: .cancel) { editing = nil }
         } message: {
-            Text("In dollars, whole numbers.")
+            Text(editing == .bet ? "In dollars, like 5 or 0.25. 0 bets what real money bets." : "In dollars, whole numbers.")
         }
+    }
+
+    /// Dec 19: the bet every paper copy uses; "Same as real" until the owner sets an amount.
+    private var betPill: some View {
+        Button {
+            draft = betCents > 0 ? String(format: betCents.truncatingRemainder(dividingBy: 100) == 0 ? "%.0f" : "%.2f", betCents / 100) : "0"
+            editing = .bet
+        } label: {
+            HStack(spacing: 8) {
+                Text("Bet").foregroundStyle(Theme.muted)
+                Text(betCents > 0 ? Format.stake(betCents) : "Same as real").fontWeight(.bold).monospacedDigit().foregroundStyle(Theme.text)
+                Image(systemName: "pencil").font(.caption).foregroundStyle(Theme.muted)
+            }
+            .font(.subheadline)
+            .padding(.horizontal, 16).frame(minHeight: 44)
+            .background(Theme.surface, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Change the bet the paper copies use; 0 matches real money")
     }
 
     /// The one amount on the screen: the copy of real and every test rule start with it.
@@ -203,7 +226,7 @@ struct PaperView: View {
             HStack {
                 Text("Each bet").foregroundStyle(Theme.light)
                 Spacer()
-                Text("Same % as real, up to 50%").foregroundStyle(Theme.muted)
+                Text(betCents > 0 ? Format.stake(betCents) : "Same as real").foregroundStyle(Theme.muted)
             }
             .font(.subheadline).padding(.vertical, 10)
         }
@@ -234,6 +257,7 @@ struct PaperView: View {
     private func label(_ f: Field) -> String {
         switch f {
         case .start: return "Start with"
+        case .bet: return "Bet per round"
         }
     }
 
@@ -283,16 +307,19 @@ struct PaperView: View {
     }
 
     private var footnote: String {
-        "Today's live setup, run on the amount in Start with: every round a live rule would have bought for real, 10% of the free cash a bet ($2 at least), at most 20% of the account on one round, each rule's day stop and the 20% day stop, Kalshi's fee. A rule counts only while it is live (2+ paper wins, $1 ahead, last round won) and never at 66–75%. Not replayed: the line checks at the moment of buying, and how much of a bigger order fills."
+        "Today's live setup, run on the amount in Start with: every round a live rule would have bought for real, at real money's bet ($5; $1 HYPE Late50; $0.25 Fav72) or the amount in Bet, only at 50–60% (Fav72 72–79%), at most 20% of the account on one round, each rule's day stop and the 20% day stop, Kalshi's fee. A rule counts only while it is live (2+ paper wins, $1 ahead, last round won). Not replayed yet: the line checks at the moment of buying, and order fills."
     }
 
     private func save() {
         defer { editing = nil }
-        guard let f = editing, let d = Double(draft.filter(\.isNumber)), d > 0 else { return }
-        let c = min(d, 1_000_000) * 100
-        switch f {
-        case .start: startCents = c
+        guard let f = editing else { return }
+        if f == .bet {
+            guard let d = Double(draft.filter { $0.isNumber || $0 == "." }), d >= 0 else { return }
+            betCents = (min(d, 100_000) * 100).rounded()
+            return
         }
+        guard let d = Double(draft.filter(\.isNumber)), d > 0 else { return }
+        startCents = min(d, 1_000_000) * 100
     }
 }
 
@@ -452,7 +479,12 @@ struct PaperRulesView: View {
     var now: Date
     /// Dec 19: the amount set in Start with. Each rule's $3 test is shown at this start, every bet the same share.
     var startCents: Double = 300
-    private func k(_ r: PaperRule) -> Double { r.startCents > 0 ? startCents / r.startCents : 1 }
+    /// Dec 19 (the owner: "Make this card bet a flat $5 ... allow me to change that bet amount"): every paper bet at a flat
+    /// amount, real money's own unless the owner set one; a bet's profit scales with its stake (fee rounding aside).
+    var betCents: Double = 0
+    private func bet(_ r: PaperRule) -> Double { LiveSim.betCents(r.id, override: betCents) }
+    private func flat(_ b: PaperRule.Bet, _ r: PaperRule) -> Double { b.stakeCents > 0 ? (b.profitCents ?? 0) * bet(r) / b.stakeCents : 0 }
+    private func balance(_ r: PaperRule) -> Double { startCents + r.bets.filter { $0.result != nil }.reduce(0) { $0 + flat($1, r) } }
     @AppStorage("paper.rule") private var pick: String = "looser"
 
     /// Dec 18 (the owner: "only show the positive results hide everything else & hide the coins that are live trading real
@@ -495,9 +527,9 @@ struct PaperRulesView: View {
 
     private func todayCard(_ r: PaperRule) -> some View {
         let t = today(r)
-        let p = t.compactMap(\.profitCents).reduce(0, +) * k(r)
+        let p = t.reduce(0) { $0 + flat($1, r) }
         let won = t.filter { $0.result == "won" }.count
-        let line = t.isEmpty ? "No bets yet today" : "\(won) won · \(t.count - won) lost · \(Format.money(r.balanceCents * k(r), signed: false)) of \(Format.money(startCents, signed: false))"
+        let line = t.isEmpty ? "No bets yet today" : "\(won) won · \(t.count - won) lost · \(Format.money(balance(r), signed: false)) of \(Format.money(startCents, signed: false))"
         return HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Today · \(r.name)").font(.footnote.weight(.medium)).foregroundStyle(Theme.muted)
@@ -548,9 +580,9 @@ struct PaperRulesView: View {
         let ahead = e.winPct >= e.breakEvenPct
         let color = ahead ? Theme.win : Theme.loss
         let gap = abs(e.winPct - e.breakEvenPct)
-        let stake = 100 * k(r)
-        let goal = (r.startCents + 100) * k(r)
-        let toGo = max(0, goal - r.balanceCents * k(r))
+        let stake = bet(r)
+        let goal = r.startCents + 100
+        let toGo = max(0, goal - r.balanceCents)
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("Wins vs break-even · \(r.name)").font(.footnote.weight(.medium)).foregroundStyle(Theme.muted).lineLimit(1)
@@ -571,7 +603,7 @@ struct PaperRulesView: View {
             Text("\(e.won) of \(e.settled) won. At about \(Format.pct(e.avgPrice)) a \(Format.stake(stake)) bet wins +\(Format.money(e.winPer1 * stake, signed: false)) and loses −\(Format.money(e.lossPer1 * stake, signed: false)), so it must win \(Format.pct1(e.breakEvenPct)) of bets just to stay even.")
                 .font(.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             if r.liveSince == nil {
-                Text(toGo > 0 ? "Goes live at \(Format.money(goal, signed: false)) ($1 ahead on its $3 test): \(Format.money(toGo, signed: false)) to go." : "Ahead enough to go live once its newest round is a win.")
+                Text(toGo > 0 ? "Goes live when its $3 test reaches \(Format.money(goal, signed: false)) ($1 ahead): \(Format.money(toGo, signed: false)) to go." : "Ahead enough to go live once its newest round is a win.")
                     .font(.caption.weight(.medium)).foregroundStyle(Theme.text.opacity(0.8)).fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -606,8 +638,8 @@ struct PaperRulesView: View {
                     Spacer()
                     VStack(alignment: .trailing, spacing: 2) {
                         Text("If it wins").font(.footnote).foregroundStyle(faint)
-                        Text(Format.money(payout(o) * k(r))).font(.system(size: 26, weight: .bold)).monospacedDigit().foregroundStyle(Theme.upText)
-                        Text("bet \(Format.stake(o.stakeCents * k(r)))").font(.footnote).foregroundStyle(faint)
+                        Text(Format.money(o.stakeCents > 0 ? payout(o) * bet(r) / o.stakeCents : 0)).font(.system(size: 26, weight: .bold)).monospacedDigit().foregroundStyle(Theme.upText)
+                        Text("bet \(Format.stake(bet(r)))").font(.footnote).foregroundStyle(faint)
                     }
                 }
             } else {
@@ -671,7 +703,7 @@ struct PaperRulesView: View {
             ForEach(shown) { r in
                 let on = r.id == sel.id
                 let t = today(r)
-                let p = t.compactMap(\.profitCents).reduce(0, +) * k(r)
+                let p = t.reduce(0) { $0 + flat($1, r) }
                 let played = r.wins + r.losses > 0
                 Button { withAnimation(.snappy) { pick = r.id } } label: {
                     HStack(spacing: 6) {
@@ -696,7 +728,7 @@ struct PaperRulesView: View {
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        Text(Format.money(r.balanceCents * k(r), signed: false))
+                        Text(Format.money(balance(r), signed: false))
                             .font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.text)
                             .lineLimit(1).minimumScaleFactor(0.6)
                             .frame(width: 62, alignment: .trailing)
@@ -723,7 +755,7 @@ struct PaperRulesView: View {
                 .accessibilityAddTraits(on ? .isSelected : [])
                 .accessibilityHint(r.what)
             }
-            Text("Only paper accounts that are ahead and not live with real money. Each starts with \(Format.stake(startCents)) and bets the same share as its $3 test ($1 of $3). Today is since midnight, after Kalshi's fee. Under each name: won % / the win % its prices need to break even.")
+            Text("Only paper accounts that are ahead and not live with real money. Each starts with \(Format.stake(startCents)) and bets \(betCents > 0 ? Format.stake(betCents) : "what real money bets ($5; $1 HYPE Late50; $0.25 Fav72)") every round. Today is since midnight, after Kalshi's fee. Under each name: won % / the win % its prices need to break even.")
                 .font(.caption2).foregroundStyle(Theme.muted).padding(.horizontal, 10).padding(.top, 4)
         }
         .padding(.horizontal, 6).padding(.vertical, 10)
@@ -754,14 +786,14 @@ struct PaperRulesView: View {
             .padding(.horizontal, 4).padding(.top, 6)
             VStack(spacing: 0) {
                 ForEach(shown) { b in
-                    let c = (b.profitCents ?? 0) * k(r)
+                    let c = flat(b, r)
                     let won = b.result == "won"
                     HStack(spacing: 10) {
                         RoundedRectangle(cornerRadius: 3).fill(won ? Theme.win : Theme.loss).frame(width: 10, height: 10)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(t.isEmpty ? Format.dayTime(b.closeTime) : Format.time(b.closeTime))
                                 .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
-                            Text("\(b.label) · bet \(Format.stake(b.stakeCents * k(r)))").font(.caption).foregroundStyle(Theme.muted)
+                            Text("\(b.label) · bet \(Format.stake(bet(r)))").font(.caption).foregroundStyle(Theme.muted)
                         }
                         Spacer()
                         Text(Format.money(c)).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(Theme.moneyText(c))
