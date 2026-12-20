@@ -8,7 +8,7 @@ import Foundation
 /// - the rule is not past its day stop (2 bets' worth, $4 at least), today is not down 20%, cash plus open is $1+;
 /// - at most 20% of the account rides on one 15-minute round (a round's first bet is never cut).
 /// Dec 19, 2026 (the owner: "it always should match what I'm getting but allow me to change that bet amount"): each bet is
-/// the flat amount real money bets ($5; $1 HYPE Mid50/Late50; $0.25 Fav72), or the amount set in the app's Bet button, at
+/// the flat amount real money bets ($5), or the amount set in the app's Bet button, at
 /// the paper price with Kalshi's fee; real money buys only at 50-60% (Fav72 at its own 72-79%).
 /// Not replayed: the line checks at the moment of buying (the paper rounds don't keep the coin price), and order fills.
 enum LiveSim {
@@ -18,11 +18,11 @@ enum LiveSim {
                                             "sol_early50", "sol_late60", "zec_mid50", "fav72"]
     static let share = 0.1, minBetCents = 200.0, ruleDayStopCents = 400.0, dayStop = 0.2, roundCap = 0.2, floorCents = 100.0
 
-    /// What real money bets on a live rule now (src/lib/loose15.ts promoBet): $5, $1 HYPE Mid50/Late50, $0.25 Fav72.
+    /// What real money bets on a live rule now (src/lib/loose15.ts promoBet): $5 for every rule (Dec 19 6:16 PM PT).
     static func realBetCents(_ id: String) -> Double {
         switch id {
-        case "fav72": return 25
-        case "hype_late50": return 100
+        case "fav72": return 500
+        case "hype_late50": return 500
         default: return 500
         }
     }

@@ -923,10 +923,10 @@ final class AnalyticsTests: XCTestCase {
         let run = LiveSim.run([zec, hype, paperOnly], since: t0, startCents: 5000, now: t0.addingTimeInterval(9000))
         // Rounds 1-2 are not live yet (no wins); round 4 is at 70%, which the live bot skips; band55 never goes live.
         XCTAssertEqual(run.bets.count, 2)
-        // ZEC: $5, 10 contracts at 50c + 18c fee, won $10.00. HYPE Late50: real money's $1, 2 contracts + 4c fee, lost.
+        // ZEC: $5, 10 contracts at 50c + 18c fee, won $10.00. HYPE Late50: $5 cut to the round cap room ($10 - $5.18), 9.64 contracts + 17c fee, lost.
         XCTAssertEqual(run.bets.first { $0.rule == "zec_mid50" }?.profitCents ?? 0, 482, accuracy: 0.001)
-        XCTAssertEqual(run.bets.first { $0.rule == "hype_late50" }?.profitCents ?? 0, -104, accuracy: 0.001)
-        XCTAssertEqual(run.endCents, 5378, accuracy: 0.001)
+        XCTAssertEqual(run.bets.first { $0.rule == "hype_late50" }?.profitCents ?? 0, -499, accuracy: 0.001)
+        XCTAssertEqual(run.endCents, 4983, accuracy: 0.001)
         // Bet set to $10: ZEC 20 contracts + 35c fee; HYPE's bet no longer fits the 20% round cap ($10 - $10.35).
         let ten = LiveSim.run([zec, hype, paperOnly], since: t0, startCents: 5000, betCents: 1000, now: t0.addingTimeInterval(9000))
         XCTAssertEqual(ten.bets.count, 1)

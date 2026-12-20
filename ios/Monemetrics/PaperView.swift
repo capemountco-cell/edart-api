@@ -307,7 +307,7 @@ struct PaperView: View {
     }
 
     private var footnote: String {
-        "Today's live setup, run on the amount in Start with: every round a live rule would have bought for real, at real money's bet ($5; $1 HYPE Late50; $0.25 Fav72) or the amount in Bet, only at 50–60% (Fav72 72–79%), at most 20% of the account on one round, each rule's day stop and the 20% day stop, Kalshi's fee. A rule counts only while it is live (2+ paper wins, $1 ahead, last round won). Not replayed yet: the line checks at the moment of buying, and order fills."
+        "Today's live setup, run on the amount in Start with: every round a live rule would have bought for real, at real money's bet ($5) or the amount in Bet, only at 50–60% (Fav72 72–79%), at most 20% of the account on one round, each rule's day stop and the 20% day stop, Kalshi's fee. A rule counts only while it is live (2+ paper wins, $1 ahead, last round won). Not replayed yet: the line checks at the moment of buying, and order fills."
     }
 
     private func save() {
@@ -755,7 +755,7 @@ struct PaperRulesView: View {
                 .accessibilityAddTraits(on ? .isSelected : [])
                 .accessibilityHint(r.what)
             }
-            Text("Only paper accounts that are ahead and not live with real money. Each starts with \(Format.stake(startCents)) and bets \(betCents > 0 ? Format.stake(betCents) : "what real money bets ($5; $1 HYPE Late50; $0.25 Fav72)") every round. Today is since midnight, after Kalshi's fee. Under each name: won % / the win % its prices need to break even.")
+            Text("Only paper accounts that are ahead and not live with real money. Each starts with \(Format.stake(startCents)) and bets \(betCents > 0 ? Format.stake(betCents) : "what real money bets ($5)") every round. Today is since midnight, after Kalshi's fee. Under each name: won % / the win % its prices need to break even.")
                 .font(.caption2).foregroundStyle(Theme.muted).padding(.horizontal, 10).padding(.top, 4)
         }
         .padding(.horizontal, 6).padding(.vertical, 10)
