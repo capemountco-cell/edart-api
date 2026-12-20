@@ -237,11 +237,14 @@ export const PROMO_QUARTER = new Set<string>([]);
 // only ALWAYS_LIVE below.
 // Dec 20, 2026 8 AM PT (the owner: "Yes move BNB Late50 to paper and add the three paper rules"): BNB Late50 too (22 days of
 // Kalshi's official results: 45% wins at 53% prices, -10c per $1).
-export const PAPER_ONLY = new Set<string>(["hype_early55", "hype_mid50", "hype_late50", "xrp_late60", "zec_mid50", "eth_late55", "fav72", "bnb_late65", "bnb_late50"]);
+export const PAPER_ONLY = new Set<string>(["hype_early55", "hype_mid50", "hype_late50", "xrp_late60", "zec_mid50", "eth_late55", "fav72", "bnb_late65", "bnb_late50", "late60", "doge_mid50"]);
+// Dec 20, 2026 8:35 AM PT (the owner: "So then we put these on paper only too"): Late60 and DOGE Mid50 too (22 days of
+// Kalshi results at 50-60%: about break-even together). Real money is Hour fav (HOURFAV) only; Fav80 and BNB Fav85 stay
+// listed below but cannot buy (their prices are outside 50-60%).
 /** Dec 20, 2026 7:25 AM PT (the owner: "Bitcoin, BNB, DOGE"): these bet real money full-time. A loss no longer pauses them
  * (the promote job keeps them live); it drops the bet back to $5 (PROMO_LADDER), and the $20 day stop still holds.
  * Paper at the $5 ladder over Dec 19-20: Fav80 +$58.55, BNB Late50 +$25.26, BNB Fav85 +$16.22, Late60 +$10.59, DOGE Mid50 +$3.93. */
-export const ALWAYS_LIVE = new Set<string>(["fav80", "late60", "bnb_fav85", "doge_mid50"]);
+export const ALWAYS_LIVE = new Set<string>(["fav80", "bnb_fav85"]);
 export const PROMO_FIVE = new Set<string>(["hype_early55", "hype_late50", "zec_mid50", "hype_mid50"]);
 /** Dec 20, 2026 4:15 AM PT (the owner: "Yes do it all"): one real bet per round on these coins. Once any rule holds a
  * round, the other live rules on that coin skip it (either side), so two rules never stack their losses. */

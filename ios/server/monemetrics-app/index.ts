@@ -908,11 +908,12 @@ const PROMOTABLE_IDS = new Set(["fav80", "late60", "early50", "eth_early50", "et
 // Dec 20 7:15 AM PT (the owner: "Yes"): XRP Late60, ZEC Mid50 and ETH Late55 too.
 // Dec 20 7:25 AM PT (the owner: "Bitcoin, BNB, DOGE"): Fav72 and BNB Late65 too.
 // Dec 20 8 AM PT (the owner: "Yes move BNB Late50 to paper and add the three paper rules"): BNB Late50 and the research rules.
-const PAPER_ONLY_IDS = new Set(["hype_early55", "hype_mid50", "hype_late50", "xrp_late60", "zec_mid50", "eth_late55", "fav72", "bnb_late65", "bnb_late50", "lock95", "run30"]);
+const PAPER_ONLY_IDS = new Set(["hype_early55", "hype_mid50", "hype_late50", "xrp_late60", "zec_mid50", "eth_late55", "fav72", "bnb_late65", "bnb_late50", "lock95", "run30", "late60", "doge_mid50"]);
 // Dec 20 8:30 AM PT (the owner: "Yes"): Hour fav bets real money at $0.25 (src/lib/loose15.ts HOURFAV); the promote job never touches it.
 // Dec 20 7:25 AM PT (the owner: "Bitcoin, BNB, DOGE"): live full-time (src/lib/loose15.ts ALWAYS_LIVE). A loss drops the bet
 // to $5 in the bot; it never pauses these here.
-const ALWAYS_LIVE_IDS = new Set(["fav80", "late60", "bnb_fav85", "doge_mid50"]);
+// Dec 20 8:35 AM PT (the owner: "So then we put these on paper only too"): Late60 and DOGE Mid50 to paper.
+const ALWAYS_LIVE_IDS = new Set(["fav80", "bnb_fav85"]);
 // Dec 18 2:40 PM PT (the owner: "let's drop it from 3 wins to 2"): 2+ wins and ahead of $3.
 const PROMOTE_WINS = 2;
 // Dec 19 5:45 AM PT: the paper account must be this much ahead of its $3 start (see jobPromote).
