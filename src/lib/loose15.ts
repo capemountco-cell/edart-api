@@ -248,8 +248,16 @@ export function movedItsWay(outcome: "yes" | "no", now: number | null, then: num
  * 2W 2L, -2%. 56-65% made +3c (paper) / +49% (live), 50-55% +14c (paper). Paper keeps betting that range, to watch it.
  */
 export const PROMOTED_SKIP_PRICE = { lo: 66, hi: 75 } as const;
+/**
+ * Dec 19, 2026 4:10 PM PT (the owner: "we want 55-60% right"): real money buys only at 50-60%. Paper, last 100 bets of each
+ * coin rule: 50-55% 93 bets +7.3c per $1, 55-60% 164 bets +10.4c, 60-65% 89 bets +2.1c, 65-70% -7.3c, 75-80% -2.4c,
+ * 80-95% 90 bets about +1c. Real fills run about 2c worse than paper, which takes ~3-4c per $1 off at these prices, so
+ * only 50-60% stays clearly ahead. Paper keeps betting every range, to watch it.
+ */
+export const PROMOTED_LIVE_PRICE = { lo: 50, hi: 60 } as const;
 export function promotedSkipsPrice(priceCents: number): boolean {
-  return priceCents >= PROMOTED_SKIP_PRICE.lo && priceCents <= PROMOTED_SKIP_PRICE.hi;
+  return priceCents < PROMOTED_LIVE_PRICE.lo || priceCents > PROMOTED_LIVE_PRICE.hi
+    || (priceCents >= PROMOTED_SKIP_PRICE.lo && priceCents <= PROMOTED_SKIP_PRICE.hi);
 }
 
 /**
