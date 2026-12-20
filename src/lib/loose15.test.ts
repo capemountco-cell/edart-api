@@ -488,3 +488,26 @@ describe("HYPE Late50 steps (Dec 20, 2026)", () => {
     expect(rt("KXHYPE15M-26DEC201415-15", new Set(["KXHYPE15M-26DEC201415-15"]), new Set())).toBe(true);
   });
 });
+
+import { late50Trend, LATE50_TREND_N } from "./loose15";
+describe("HYPE Late50 trend rule", () => {
+  const bet = (i: number, won: boolean, stake = 5000, price = 52) => ({ result: won ? "won" : "lost", stakeCents: stake, profitCents: won ? Math.round(stake * (100 - price) / price) : -stake, closeTime: new Date(Date.UTC(2026, 11, 20, 0, i * 15)).toISOString() });
+  it("bets only while the last 15 paper bets are ahead", () => {
+    expect(LATE50_TREND_N).toBe(15);
+    const ahead = Array.from({ length: 15 }, (_, i) => bet(i, i % 3 !== 0)); // 10 won, 5 lost
+    expect(late50Trend(ahead).ok).toBe(true);
+    const behind = Array.from({ length: 15 }, (_, i) => bet(i, i % 2 === 1)); // 7 won, 8 lost at 52%
+    expect(late50Trend(behind).ok).toBe(false);
+  });
+  it("uses only the newest 15 settled bets, per $1 staked", () => {
+    const old = Array.from({ length: 20 }, (_, i) => bet(i, false));
+    const recent = Array.from({ length: 15 }, (_, i) => bet(20 + i, i % 3 !== 0, 100 + i * 1000));
+    const open = { result: null, stakeCents: 5000, profitCents: null, closeTime: new Date(Date.UTC(2026, 11, 21)).toISOString() };
+    const r = late50Trend([open, ...recent.reverse(), ...old]);
+    expect(r.n).toBe(15);
+    expect(r.ok).toBe(true);
+  });
+  it("waits with fewer than 15 settled paper bets", () => {
+    expect(late50Trend(Array.from({ length: 10 }, (_, i) => bet(i, true))).ok).toBe(false);
+  });
+});
