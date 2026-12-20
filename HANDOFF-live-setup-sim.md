@@ -124,3 +124,14 @@ Bet sizes:
   - The real measure is won % against break-even %: HYPE Mid50 73% vs 57.4%, HYPE Early55 70% vs 58.5%.
 - The owner wants those HYPE wins to have been real bets. That's the URGENT bug above.
 - Discuss rule changes before making them (pros and cons), except for bug fixes.
+
+**5:22 PM findings on the URGENT bug:**
+- Fav72 (live, not paused) got a paper pick at 5:20:40 PM: NO at 75%, KXBTC15M round closing 5:30, inside its 520–560 s window.
+- Not one bot reply after that mentions "fav72", not even a skip line.
+- The timer (`cron job 1`, `monemetrics.tick()`) posts `tick_body()`, which does contain `promoted` and `paperPicks`.
+- So the live-rule block in tick.ts (around line 494: `promos` → `looseTest`) is producing nothing.
+- Check:
+  1. Is `fromRunner` true? `promos` is empty when it isn't.
+  2. Does `PROMOTABLE.find` match each id?
+  3. Does `looseTest` hit `nowMs >= T.until`, or have empty `picks` because `T.paperSides` misses the ticker?
+- Add a temporary diagnostic line to the tick response (for example, `promos.length` and each rule's picks count), deploy outside minutes 44–47, and read `net._http_response`.
