@@ -184,10 +184,14 @@ export const PROMO_STEPS = [
 ] as const;
 // Dec 19, 2026 4:25 PM PT (the owner: "why don't we put this back and start at $1"): HYPE Mid50 and HYPE Late50 were put
 // back live by hand after their 4:15 PM losses, at $1 a round ($2 day stop) instead of $5.
-export const PROMO_ONE_DOLLAR = new Set<string>(["hype_mid50", "hype_late50"]);
+export const PROMO_ONE_DOLLAR = new Set<string>(["hype_late50"]);
+/** Dec 19, 2026 5:10 PM PT (the owner: "they get more size just lower bets can't we start it at $0.25"): HYPE Mid50 and
+ * HYPE Early55 (won 73% / 70% on paper against 57-59% break-even) bet $0.25 for real; size grows only once fresh results hold.
+ * Dec 19, 2026 5:46 PM PT (the owner: "Yes raise this to $5"): both back to the $5 default. */
+export const PROMO_QUARTER = new Set<string>([]);
 export function promoBet(rounds: number, totalCents: number, id?: string): { cents: number; dayStopCents: number } {
   if (id && PROMO_ONE_DOLLAR.has(id)) return { cents: 100, dayStopCents: 200 };
-  if (id === "fav72") return { cents: 25, dayStopCents: 100 };
+  if (id === "fav72" || (id && PROMO_QUARTER.has(id))) return { cents: 25, dayStopCents: 100 };
   const step = PROMO_STEPS.find((x) => rounds >= x.rounds && totalCents >= x.aheadCents);
   return step ? { cents: step.cents, dayStopCents: step.dayStopCents } : { ...PROMO_START };
 }
@@ -584,10 +588,17 @@ export async function looseTest(
       out.push(`${L}: skipped ${p.market.ticker}, no ${nowSpot === null || !(nowSpot > 0) ? "coin price" : "start line"} to check`);
       continue;
     }
-    if (T.promoted && behindLine(p.pick!.outcome, nowSpot, p.market.target)) continue;
+    // Dec 19, 2026 5:35 PM PT (the owner: "Drop the behind-line check"): out of sample it flipped (Dec 8-15 skipped bets
+    // -1.4c per $1; unseen Dec 16-19 +21c), and live copies sat out paper's winners. The near-line check stays.
     // Fav72 buys at 72-79% by design (the owner added it live at $0.25, Dec 19 4:25 PM PT), so the 50-60% range skips it.
-    if (T.promoted && T.tag !== "fav72" && promotedSkipsPrice(p.pick!.priceCents)) continue;
-    if (T.promoted && tooNearLine(nowSpot, p.market.target)) continue;
+    if (T.promoted && T.tag !== "fav72" && promotedSkipsPrice(p.pick!.priceCents)) {
+      out.push(`${L}: skipped ${p.market.ticker}, ${p.pick!.priceCents}% is outside 50-60%`);
+      continue;
+    }
+    if (T.promoted && tooNearLine(nowSpot, p.market.target)) {
+      out.push(`${L}: skipped ${p.market.ticker}, coin too near the line`);
+      continue;
+    }
     const round = roundOf(p.market.ticker);
     const used = T.roundCap?.heldByRound.get(round) ?? 0;
     const capped = T.roundCap ? roundCapBetCents(betCents, T.roundCap.worthCents, used) : betCents;

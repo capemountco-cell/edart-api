@@ -804,6 +804,8 @@ export const Route = createFileRoute("/api/kalshi/tick")({
             late60: await late60P,
             fav80: await fav80P,
             promoted: await promoP.then((r) => (r.length ? r : null)).catch(() => null),
+            // Dec 19, 2026 5:25 PM PT: diagnostic for live rules buying nothing since 3:19 PM (remove once fixed).
+            promoDiag: { fromRunner, ids: promos.map((T) => `${T.tag}:${Object.keys(T.paperSides ?? {}).length}`), bodyIds: Object.keys(body.promoted ?? {}), open: open.map((o) => o.market.ticker.split("-")[0]) },
             hourly70: await h70P,
             buyProblems: [...actions.entries()]
               .filter(([c, a]) => c.decision.order?.action === "buy" && !a.placed && a.orderError)
