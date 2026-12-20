@@ -295,7 +295,8 @@ export const PROMO_QUARTER = new Set<string>([]);
 // only ALWAYS_LIVE below.
 // Dec 20, 2026 8 AM PT (the owner: "Yes move BNB Late50 to paper and add the three paper rules"): BNB Late50 too (22 days of
 // Kalshi's official results: 45% wins at 53% prices, -10c per $1).
-export const PAPER_ONLY = new Set<string>(["hype_early55", "hype_late50", "xrp_late60", "zec_mid50", "eth_late55", "fav72", "bnb_late65", "late60", "doge_mid50", "fav80", "bnb_fav85"]);
+export const PAPER_ONLY = new Set<string>(["hype_early55", "hype_late50", "xrp_late60", "zec_mid50", "eth_late55", "fav72", "bnb_late65", "late60", "doge_mid50", "fav80", "bnb_fav85", "bnb_late50"]);
+// Dec 20, 2026 12:40 PM PT (the owner: "Move bnb late50 back to paper"): BNB Late50 off real money again.
 // Dec 20, 2026 12:20 PM PT (the owner: "Just BNB Late50 at $0.25 then"): BNB Late50 back on real money at a flat $0.25 a bet,
 // $3 day stop (PROMO_FLAT). Replay at $0.25 since Nov 29 (Kalshi results): 500 bets, 53% won at 53%, -$4.95 (-$9.47 with
 // fills 2c worse), worst day -$3.94; last week +$3.64. A live read at the smallest size, on the owner's say-so.
@@ -307,14 +308,14 @@ export const PAPER_ONLY = new Set<string>(["hype_early55", "hype_late50", "xrp_l
 /** Dec 20, 2026 7:25 AM PT (the owner: "Bitcoin, BNB, DOGE"): these bet real money full-time. A loss no longer pauses them
  * (the promote job keeps them live); it drops the bet back to $5 (PROMO_LADDER), and the $20 day stop still holds.
  * Paper at the $5 ladder over Dec 19-20: Fav80 +$58.55, BNB Late50 +$25.26, BNB Fav85 +$16.22, Late60 +$10.59, DOGE Mid50 +$3.93. */
-export const ALWAYS_LIVE = new Set<string>(["hype_mid50", "bnb_late50"]);
+export const ALWAYS_LIVE = new Set<string>(["hype_mid50"]);
 /**
  * Dec 20, 2026 10:20 AM PT (the owner: "Yes"): HYPE Mid50 back on real money at a flat $1 a bet (no ladder, no day brake),
  * $10 day stop. 22 days of Kalshi's official results at $5: 637 bets, 60% won at 55% prices, +$215, ahead in every week
  * (+$4.37 a day with fills 2c worse). Real HYPE Dec 18-20 won 32 of 49 yet lost $66 on $15-$28 bets, so the size stays
  * flat. Step to $5 ($25 stop) only on the owner's say-so after about 100 real bets whose fills match paper within ~1c.
  */
-export const PROMO_FLAT: Record<string, { cents: number; dayStopCents: number }> = { hype_mid50: { cents: 100, dayStopCents: 1000 }, bnb_late50: { cents: 25, dayStopCents: 300 } };
+export const PROMO_FLAT: Record<string, { cents: number; dayStopCents: number }> = { hype_mid50: { cents: 100, dayStopCents: 1000 } };
 export const PROMO_FIVE = new Set<string>(["hype_early55", "hype_late50", "zec_mid50", "hype_mid50"]);
 /** Dec 20, 2026 4:15 AM PT (the owner: "Yes do it all"): one real bet per round on these coins. Once any rule holds a
  * round, the other live rules on that coin skip it (either side), so two rules never stack their losses. */
