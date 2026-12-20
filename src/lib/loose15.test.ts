@@ -308,3 +308,12 @@ describe("dayRoomCents", () => {
     expect(dayRoomCents(3000, 31800, 0)).toBe(5760 + 3000);
   });
 });
+
+describe("HYPE Mid50 and Late50 at $1 (Dec 19 4:25 PM PT)", () => {
+  it("bets $1 with a $2 day stop", async () => {
+    const { promoBet } = await import("./loose15");
+    expect(promoBet(0, 0, "hype_mid50")).toEqual({ cents: 100, dayStopCents: 200 });
+    expect(promoBet(0, 0, "hype_late50")).toEqual({ cents: 100, dayStopCents: 200 });
+    expect(promoBet(0, 0, "bnb_late50").cents).toBe(500);
+  });
+});
