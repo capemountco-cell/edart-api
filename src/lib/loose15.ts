@@ -213,13 +213,23 @@ export function roundTaken(ticker: string, boughtTickers: Set<string>, heldTicke
 // of the day (Las Vegas time) it goes back to $15 until midnight. Judge after 20 real bets at $25.
 export const PROMO_RAISED = new Set<string>(["fav72", "doge_mid50"]);
 export const PROMO_RAISED_BET = { cents: 2500, dayStopCents: 5000 } as const;
-export function promoBet(rounds: number, totalCents: number, id?: string, lostToday = false): { cents: number; dayStopCents: number } {
-  if (id && PROMO_RAISED.has(id)) return { cents: lostToday ? PROMO_START.cents : PROMO_RAISED_BET.cents, dayStopCents: PROMO_RAISED_BET.dayStopCents };
-  if (id && PROMO_ONE_DOLLAR.has(id)) return { cents: 100, dayStopCents: 200 };
-  if (id && PROMO_QUARTER.has(id)) return { cents: 25, dayStopCents: 100 };
-  if (id && PROMO_FIVE.has(id)) return { cents: 500, dayStopCents: 1000 };
-  const step = PROMO_STEPS.find((x) => rounds >= x.rounds && totalCents >= x.aheadCents);
-  return step ? { cents: step.cents, dayStopCents: step.dayStopCents } : { ...PROMO_START };
+// Dec 20, 2026 7:00 AM PT (the owner, after BNB Late50 lost $15.51 at 6:25 AM: "stop betting $15 ... we were suppose to bet $5
+// then gradually increase if it was a trend of wins"): every live rule starts each day (Las Vegas time) at $5 and steps up
+// only on its own real-money wins in a row today: $10 after 3, $15 after 6 (Fav72 and DOGE Mid50: $25 after 9). Any loss
+// drops it straight back to $5. Day stop $20 a rule.
+export const PROMO_LADDER = [
+  { wins: 0, cents: 500 },
+  { wins: 3, cents: 1000 },
+  { wins: 6, cents: 1500 },
+] as const;
+export const PROMO_LADDER_RAISED = { wins: 9, cents: 2500 } as const;
+export const PROMO_DAY_STOP_CENTS = 2000;
+export function promoBet(rounds: number, totalCents: number, id?: string, lostToday = false, winStreak = 0): { cents: number; dayStopCents: number } {
+  void rounds; void totalCents; void lostToday;
+  let cents: number = PROMO_LADDER[0].cents;
+  for (const st of PROMO_LADDER) if (winStreak >= st.wins) cents = st.cents;
+  if (id && PROMO_RAISED.has(id) && winStreak >= PROMO_LADDER_RAISED.wins) cents = PROMO_LADDER_RAISED.cents;
+  return { cents, dayStopCents: PROMO_DAY_STOP_CENTS };
 }
 
 /** When a 15-minute round closes (epoch ms), from its ticker (e.g. KXBTC15M-26DEC181515-15 = Dec 18 2026 3:15 PM New York). */
@@ -422,7 +432,7 @@ export function dayNetCents(fills: Fill[], settlements: Settlement[], series = L
  * The test's real results since it went live: settled Bitcoin 15-minute rounds in time order. `day` is the net of rounds
  * settled since dayStartSec; `dropped` is true once the running net has ever been down dropAfterCents (then it stays $0.25).
  */
-export function runNet(allFills: Fill[], settlements: Settlement[], dayStartSec: number, t: TestCfg = LOOSE15): { total: number; day: number; dropped: boolean; rounds: number; lostToday: boolean } {
+export function runNet(allFills: Fill[], settlements: Settlement[], dayStartSec: number, t: TestCfg = LOOSE15): { total: number; day: number; dropped: boolean; rounds: number; lostToday: boolean; winStreak: number } {
   const fills = ownFills(allFills, t);
   const cost = new Map<string, number>();
   // What each round pays this test back: its own contracts on the winning side ($1 each). Without the result, Kalshi's
@@ -448,6 +458,7 @@ export function runNet(allFills: Fill[], settlements: Settlement[], dayStartSec:
   let day = 0;
   let dropped = false;
   let lostToday = false;
+  let winStreak = 0;
   for (const s of done) {
     const w = won.get(s.ticker!)!;
     const back = s.market_result === "yes" ? w.yes * 100 : s.market_result === "no" ? w.no * 100 : Number(s.revenue ?? 0);
@@ -456,10 +467,11 @@ export function runNet(allFills: Fill[], settlements: Settlement[], dayStartSec:
     if (Date.parse(s.settled_time ?? "") / 1000 >= dayStartSec) {
       day += n;
       if (n < 0) lostToday = true;
+      winStreak = n < 0 ? 0 : winStreak + 1;
     }
     if (total <= -t.dropAfterCents) dropped = true;
   }
-  return { total, day, dropped, rounds: done.length, lostToday };
+  return { total, day, dropped, rounds: done.length, lostToday, winStreak };
 }
 
 /** The bet size now: $1 until the test has been down $1, then $0.25. */
@@ -569,7 +581,7 @@ export async function looseTest(
   const fills = { fills: cache.fills };
   const setts = cache.setts.filter((x) => Date.parse(x.settled_time ?? "") / 1000 >= testSince);
   const run = runNet(cache.fills, setts, Math.max(testSince, pacificMidnightSec(nowMs)), T);
-  const promo = T.promoted ? promoBet(run.rounds, run.total, T.tag, run.lostToday) : null;
+  const promo = T.promoted ? promoBet(run.rounds, run.total, T.tag, run.lostToday, run.winStreak) : null;
   // Dec 18 9:00 PM PT (the owner: "too many that have 0 wins and 1 loss, keep that tight so the $ grows"): a 15-minute rule
   // that is down on the day (Las Vegas time) stops betting real money until midnight.
   // Dec 18 10:25 PM PT (the owner: "Remove that rule"): the down-on-the-day stop above is gone; the day stop below stays.
