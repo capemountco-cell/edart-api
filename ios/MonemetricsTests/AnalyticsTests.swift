@@ -211,6 +211,10 @@ final class AnalyticsTests: XCTestCase {
         let eth = trade("2026-12-18T20:09:00Z", 10, ticker: "KXETH15M-26DEC181515-15", price: 67)
         XCTAssertEqual([band, late, fav, early, eth].map { Analytics.fifteenRule($0) }, ["band55", "late60", "fav80", "early50", "eth_mid65"])
         XCTAssertEqual(Analytics.fifteenName(eth), "ETH Mid65")
+        // Dec 20, 2026: Bitcoin 72-79% at about 9 min left is Fav72 (it read Band55). KXBTC15M-26DEC200445-45 closes 09:45Z.
+        let fav72 = trade("2026-12-20T09:36:00Z", 5, ticker: "KXBTC15M-26DEC200445-45", price: 75)
+        XCTAssertEqual(Analytics.fifteenRule(fav72), "fav72")
+        XCTAssertEqual(Analytics.fifteenName(fav72), "Fav72")
         let promoted = [PaperRule(id: "early50", name: "Early50 15-min", what: "50–60%, 10–14 min left, Bitcoin moving its way", startCents: 300,
                                   startedAt: d("2026-12-18T19:30:00Z"), balanceCents: 330, wins: 3, losses: 1, bust: false, open: nil, bets: [],
                                   liveSince: d("2026-12-18T19:55:00Z")),
