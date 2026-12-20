@@ -207,9 +207,12 @@ enum Analytics {
     /// `promoted` is the paper accounts the bot promoted (liveSince set), oldest first.
     static func liveRules(_ trades: [Trade], series: String, since start: Date, promoted: [PaperRule] = []) -> [LiveRuleDay] {
         var out = LiveRule.fixed.map { LiveRuleDay(rule: $0) }
-        let promos = promoted.filter { $0.liveSince != nil }.sorted { $0.liveSince! < $1.liveSince! }
+        // Dec 20, 2026 7:35 AM PT: the app crashed on open when the server listed Fav80 and Late60 as promoted while they are
+        // also fixed rules here (the same id twice). A promoted rule with a fixed rule's id is skipped, and ids never trap.
+        let fixedIds = Set(out.map { $0.rule.id })
+        let promos = promoted.filter { $0.liveSince != nil && !fixedIds.contains($0.id) }.sorted { $0.liveSince! < $1.liveSince! }
         out += promos.map { LiveRuleDay(rule: .promoted($0), since: $0.liveSince) }
-        let index = Dictionary(uniqueKeysWithValues: out.enumerated().map { ($0.element.rule.id, $0.offset) })
+        let index = Dictionary(out.enumerated().map { ($0.element.rule.id, $0.offset) }, uniquingKeysWith: { first, _ in first })
         var be: [Int: [Double]] = [:]
         func add(_ i: Int, _ t: Trade, fifteen: Bool) {
             if fifteen {
