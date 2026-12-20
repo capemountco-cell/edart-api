@@ -1032,3 +1032,4 @@ safety stop and $5 floor stay on.
 - Dec 20, 2026 8:30 AM PT: Hour fav (any coin, 70-89%, 2-10 min left, rounds closing 00:00-00:45 and 10:00-10:45 UTC) on real money at a flat $0.25, $3 day stop for all coins together (the owner: "Yes"). First round: 4 PM PT.
 - Dec 20, 2026 8:35 AM PT: Late60 and DOGE Mid50 to paper (the owner: "So then we put these on paper only too"). Real money: Hour fav only.
 - Dec 20, 2026 8:50 AM PT: Hour fav's $3 day stop counts its open bets as lost (a hard cap, never more than $3 down in a day).
+- Dec 20, 2026 9:10 AM PT: Hour fav steps up on its own real results (the owner: "Yes do the faster step up"): $0.25 -> $1 after 3 windows while ahead -> $5 after 3 more winning windows; any losing window drops a step. Day stop $3 / $12 / $60.
