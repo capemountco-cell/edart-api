@@ -245,7 +245,7 @@ describe("promoted bets grow with the account (Dec 19 7:50 AM PT)", () => {
     const { PROMO_SHARE, PROMO_START } = await import("./loose15");
     expect(PROMO_SHARE).toBe(0);
     expect(Math.max(PROMO_START.cents, Math.floor(5000 * PROMO_SHARE))).toBe(1500);
-    expect(Math.max(PROMO_START.cents, Math.floor(1000 * PROMO_SHARE))).toBe(500);
+    expect(Math.max(PROMO_START.cents, Math.floor(1000 * PROMO_SHARE))).toBe(1500);
   });
 });
 
