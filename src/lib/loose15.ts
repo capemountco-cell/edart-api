@@ -189,8 +189,11 @@ export const HOURFAV_STEPS = [
   { cents: 500, dayStopCents: 3500 },
 ] as const;
 export const HOURFAV_STEP_WINDOWS = 3;
+/** Dec 20, 2026 11:55 AM PT (the owner: "Start Hour fav at $1 from 4 PM"): Hour fav starts at the $1 step ($12 day stop);
+ * $5 after 3 winning windows, a losing window drops it to $0.25. 22-day replay at $1: about +$3 a typical day, worst about -$7. */
+export const HOURFAV_START_LEVEL = 1;
 /** Hour fav's step (index into HOURFAV_STEPS) from its own real buys and Kalshi's results; only finished windows count. */
-export function hourfavLevel(allFills: Fill[], settlements: Settlement[], nowMs: number): { level: number; windows: number; totalCents: number } {
+export function hourfavLevel(allFills: Fill[], settlements: Settlement[], nowMs: number, start: number = HOURFAV_START_LEVEL): { level: number; windows: number; totalCents: number } {
   const own = allFills.filter((f) => f.action === "buy" && ruleOfFill(f) === HOURFAV_ID);
   const cost = new Map<string, number>();
   const got = new Map<string, { yes: number; no: number }>();
@@ -218,7 +221,7 @@ export function hourfavLevel(allFills: Fill[], settlements: Settlement[], nowMs:
     }
     windows.set(hour, w);
   }
-  let level = 0, count = 0, total = 0, n = 0;
+  let level = start, count = 0, total = 0, n = 0;
   for (const [hour, w] of [...windows].sort((a, b) => a[0] - b[0])) {
     if (!w.done || nowMs < hour + 50 * 60_000) continue;
     n++;

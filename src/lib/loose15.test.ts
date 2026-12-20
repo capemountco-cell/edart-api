@@ -427,7 +427,7 @@ describe("Hour fav step-up", () => {
     return { fill, st };
   };
   const level = (ws: { fill: object; st: object }[], now = Date.parse("2026-12-31T00:00:00Z")) =>
-    hourfavLevel(ws.map((w) => w.fill) as never, ws.map((w) => w.st) as never, now).level;
+    hourfavLevel(ws.map((w) => w.fill) as never, ws.map((w) => w.st) as never, now, 0).level;
   it("starts at $0.25", () => {
     expect(level([])).toBe(0);
     expect(HOURFAV_STEPS.map((s) => [s.cents, s.dayStopCents])).toEqual([[25, 300], [100, 1200], [500, 3500]]);
@@ -441,6 +441,12 @@ describe("Hour fav step-up", () => {
   it("not while behind, and a losing window drops a step", () => {
     expect(level([win(21, false), win(22, true), win(23, true)])).toBe(0);
     expect(level([win(21, true), win(22, true), win(23, true), win(24, false)])).toBe(0);
+  });
+  it("starts at $1 from Dec 20 4 PM (the owner's call), $5 after 3 winning windows, $0.25 after a loss", () => {
+    const lv = (ws: { fill: object; st: object }[]) => hourfavLevel(ws.map((w) => w.fill) as never, ws.map((w) => w.st) as never, Date.parse("2026-12-31T00:00:00Z")).level;
+    expect(lv([])).toBe(1);
+    expect(lv([win(21, true, 100), win(22, true, 100), win(23, true, 100)])).toBe(2);
+    expect(lv([win(21, false, 100)])).toBe(0);
   });
   it("an unfinished window doesn't count", () => {
     expect(level([win(21, true), win(22, true), win(23, true)], Date.parse("2026-12-23T00:30:00Z"))).toBe(0);
