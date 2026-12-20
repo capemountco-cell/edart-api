@@ -143,8 +143,8 @@ export const PROMOTABLE: PromoDef[] = [
   { id: "sol_late60", series: "KXSOL15M", product: "SOL-USD", lo: 60, hi: 65, smin: 180, smax: 299, mom: 120 },
   { id: "zec_mid50", series: "KXZEC15M", product: "ZEC-USD", lo: 50, hi: 65, smin: 300, smax: 449, mom: 60 },
   // Dec 19, 2026 4:25 PM PT (the owner: "adding Fav72 but let's keep it to $0.25"): Bitcoin 72-79% at about 9 min left
-  // (paper15_picks fv: 520-560 s), no momentum check, live at $0.25 a round. Kept out of the promote job (not in
-  // PROMOTABLE_IDS), so it stays live until switched off by hand.
+  // (paper15_picks fv: 520-560 s), no momentum check, live at $0.25 a round. Same gate as every promoted rule (the owner:
+  // "No [nothing] should operate that way"): live only while its paper account passes, paused after a loss.
   { id: "fav72", series: "KXBTC15M", product: "BTC-USD", lo: 72, hi: 79, smin: 520, smax: 560, mom: 0 },
 ];
 
