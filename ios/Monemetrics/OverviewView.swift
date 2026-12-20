@@ -727,45 +727,25 @@ struct OneTapRow: View {
     var body: some View {
         let snap = shown
         VStack(alignment: .leading, spacing: 10) {
-            if !hasPin {
-                Button { showPin = true } label: {
-                    Text("Set up Lower").font(.body.weight(.bold)).frame(maxWidth: .infinity, minHeight: 52)
-                        .foregroundStyle(.black).background(Theme.upText, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                }
-                .buttonStyle(.plain)
-            } else if Date() >= snap.deadline {
-                Text("Locked: the \(Format.time(snap.betTime)) bet goes through at \(snap.betText)").font(.footnote).foregroundStyle(Theme.muted)
-            } else {
-                // Dec 16 (the owner: "if it's risky we want to be able to one tap lower a bet"): Lower replaced Raise.
-                Group {
-                    if snap.lowerTapped || snap.raiseTapped {
-                        HStack(spacing: 8) {
-                            Label(snap.lowerTapped ? snap.lowerSetText : snap.raiseSetText, systemImage: "checkmark.circle.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.upText)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            Button { Task { await send(0) } } label: {
-                                Text("Undo").font(.body.weight(.semibold)).frame(minWidth: 88, minHeight: 48)
-                                    .foregroundStyle(Theme.text).background(Theme.raised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    } else if let t = snap.lowerButtonText {
-                        Button { Task { await send(1) } } label: {
-                            // Dec 16 (the owner, /design: "tied to every other element"): the same 14-point corners as the cards
-                            // above it, tinted with the hour's risk colour so it reads as the answer to the warning.
-                            let risky = (snap.signs?.count ?? 0) > 0
-                            Label(t, systemImage: "arrow.down.circle.fill").font(.body.weight(.bold)).frame(maxWidth: .infinity, minHeight: 52)
-                                .foregroundStyle(risky ? Theme.downText : Theme.text)
-                                .background(risky ? Theme.downText.opacity(0.14) : Theme.raised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(risky ? Theme.downText.opacity(0.45) : Theme.hairline, lineWidth: 1))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityHint("Cuts the \(Format.time(snap.betTime)) bet to a quarter. You can undo it until \(Format.time(snap.tapDeadline)).")
-                    } else {
-                        Text("The bot skips this hour: 2 or more warning signs").font(.footnote).foregroundStyle(Theme.muted)
+            // Dec 20, 2026 (the owner, /design: "Replace \"lower to\" as an ElevenLabs and Claude powered button"): Talk to
+            // Emma took the Lower button's place. A lower set from the Live Activity still shows here with its Undo.
+            if (snap.lowerTapped || snap.raiseTapped) && Date() < snap.deadline {
+                HStack(spacing: 8) {
+                    Label(snap.lowerTapped ? snap.lowerSetText : snap.raiseSetText, systemImage: "checkmark.circle.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.upText)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button { Task { await send(0) } } label: {
+                        Text("Undo").font(.body.weight(.semibold)).frame(minWidth: 88, minHeight: 48)
+                            .foregroundStyle(Theme.text).background(Theme.raised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
                     }
+                    .buttonStyle(.plain)
+                    .disabled(busy || !hasPin)
                 }
-                .disabled(busy)
+            }
+            EmmaButton()
+            if !hasPin {
+                // The PIN also registers the phone for the :45 push.
+                Button("Set up one-tap PIN") { showPin = true }.font(.footnote.weight(.semibold)).foregroundStyle(Theme.upText)
             }
             if let note { Text(note).font(.footnote).foregroundStyle(Theme.light) }
         }
@@ -778,7 +758,7 @@ struct OneTapRow: View {
                         Text("The same PIN you saved as MONEMETRICS_PIN in Supabase (Edge Functions › Secrets). It stays on this phone.")
                     }
                 }
-                .navigationTitle("Lower PIN")
+                .navigationTitle("One-tap PIN")
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { showPin = false } }
                     ToolbarItem(placement: .confirmationAction) {

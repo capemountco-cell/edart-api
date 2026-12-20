@@ -24,3 +24,18 @@ One-time setup:
    (The timed jobs and the database side are already set up.)
 3. In Xcode, the Monemetrics target › Signing & Capabilities shows Push Notifications (from Monemetrics.entitlements). Run
    the app once on the phone with the one-tap PIN saved: it registers for push.
+
+## Talk to Emma (Dec 20, 2026)
+
+The Now screen's "Talk to Emma" button (it replaced "Lower to $…") opens a voice call with Emma, an ElevenLabs
+Conversational AI agent ("Emma (Monemetrics)", `EmmaConfig.agentID`) that runs on Claude through ElevenLabs. The app
+streams the microphone over ElevenLabs' WebSocket (`EmmaCall.swift`, no SDK) and sends Emma the numbers it shows
+(`EmmaContext.swift`): today's live rules, the last real bets and the paper accounts. The real balance is never sent.
+Emma can't change bets or rules.
+
+- "Emma Morpheus" (or the Morpheus button): she says "Powering down, Mr Sheriff.", then her voice is muted; she keeps
+  listening and her replies show as text, and you can type to her.
+- "Emma, resume" (or Resume voice): her voice comes back.
+
+The agent is public (no key in the app), so anyone with its id could start a call on the ElevenLabs account; calls
+stop after 10 minutes.
