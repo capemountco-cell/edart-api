@@ -229,13 +229,14 @@ describe("promoted rules skip a side the coin is already behind on (Dec 18 9:25 
 });
 
 describe("promotedSkipsPrice", () => {
-  it("skips 66-75% and keeps the rest", () => {
-    expect(promotedSkipsPrice(65)).toBe(false);
-    expect(promotedSkipsPrice(66)).toBe(true);
-    expect(promotedSkipsPrice(70.5)).toBe(true);
-    expect(promotedSkipsPrice(75)).toBe(true);
-    expect(promotedSkipsPrice(76)).toBe(false);
+  it("buys for real only at 50-60% (Dec 19 4:10 PM PT)", () => {
+    expect(promotedSkipsPrice(49)).toBe(true);
+    expect(promotedSkipsPrice(50)).toBe(false);
     expect(promotedSkipsPrice(55)).toBe(false);
+    expect(promotedSkipsPrice(60)).toBe(false);
+    expect(promotedSkipsPrice(61)).toBe(true);
+    expect(promotedSkipsPrice(70.5)).toBe(true);
+    expect(promotedSkipsPrice(85)).toBe(true);
   });
 });
 
