@@ -263,7 +263,8 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           // bets since Dec 12: 90.3% won against a 92.7% break-even, -$313). Its whole :45 step is off; its pick is paper traded in the
           // app server (ios/server/monemetrics-app, paper rule money_maker) since Dec 19, 2026.
           // Dec 20, 2026 7:10 AM PT (the owner: "Put it back and yeah with the rule"): back on, 93-95% only, $5 step-up ladder (src/lib/hourly.ts moneyMakerLadder).
-          const MONEY_MAKER_LIVE = true;
+          // Dec 20, 2026 7:25 AM PT (the owner: "Bitcoin, BNB, DOGE"): the hourly money-maker back to paper only.
+          const MONEY_MAKER_LIVE = false;
           const favP = fromRunner && MONEY_MAKER_LIVE
             ? recentTrades(creds, FAV ? untilLossLookbackDays(FAV, Date.now(), RULES.drawdownStop?.days ?? 7) : RULES.drawdownStop?.days ?? 7).catch(() => [] as Trade[]).then((recent) => hourlyFavStep(creds, now, FAV, { balanceCents: cryptoSpendableCents(balance), trades: mergeTrades(recent, ledger.trades).filter((t) => !isHourly70Position(t.ticker, { side: "yes", entryCents: t.boughtAtCents })), blocked, held: [...held0], override: fromRunner ? body.betOverride ?? null : null, widths: fromRunner ? body.hourWidths ?? null : null })).catch((e: unknown) => ({ verdict: `hourly favourite error: ${message(e)}` }))
             : Promise.resolve(null);

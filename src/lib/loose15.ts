@@ -146,6 +146,10 @@ export const PROMOTABLE: PromoDef[] = [
   // (paper15_picks fv: 520-560 s), no momentum check, live at $0.25 a round. Same gate as every promoted rule (the owner:
   // "No [nothing] should operate that way"): live only while its paper account passes, paused after a loss.
   { id: "fav72", series: "KXBTC15M", product: "BTC-USD", lo: 72, hi: 79, smin: 520, smax: 560, mom: 0 },
+  // Dec 20, 2026 7:25 AM PT (the owner: "Bitcoin, BNB, DOGE"): Bitcoin Fav80 and Late60 back on real money as promoted rules
+  // (their own live tests ended Dec 19), on the $5 ladder. Fav80 from 81% so its fills never read as Band55's (fillRule).
+  { id: "fav80", series: "KXBTC15M", product: "BTC-USD", lo: 81, hi: 85, smin: 450, smax: 599, mom: 120 },
+  { id: "late60", series: "KXBTC15M", product: "BTC-USD", lo: 55, hi: 70, smin: 60, smax: 179, mom: 60 },
 ];
 
 /** The live test for a promoted paper rule, live from sinceMs. paperSides (ticker -> side), when the timer sends it, is
@@ -201,7 +205,13 @@ export const PROMO_QUARTER = new Set<string>([]);
 // whatever the promotion job says, until the owner says otherwise.
 // Dec 20, 2026 7:15 AM PT (the owner: "Yes"): XRP Late60, ZEC Mid50 and ETH Late55 join them (real money since Dec 19:
 // XRP 1 of 4, -$8.55; ZEC 3 of 8, -$13.95; ETH 3 of 5, -$0.37; -$22.87 together).
-export const PAPER_ONLY = new Set<string>(["hype_early55", "hype_mid50", "hype_late50", "xrp_late60", "zec_mid50", "eth_late55"]);
+// Dec 20, 2026 7:25 AM PT (the owner: "Bitcoin, BNB, DOGE"): Bitcoin Fav72 and BNB Late65 go to paper too. Real money is
+// only ALWAYS_LIVE below.
+export const PAPER_ONLY = new Set<string>(["hype_early55", "hype_mid50", "hype_late50", "xrp_late60", "zec_mid50", "eth_late55", "fav72", "bnb_late65"]);
+/** Dec 20, 2026 7:25 AM PT (the owner: "Bitcoin, BNB, DOGE"): these bet real money full-time. A loss no longer pauses them
+ * (the promote job keeps them live); it drops the bet back to $5 (PROMO_LADDER), and the $20 day stop still holds.
+ * Paper at the $5 ladder over Dec 19-20: Fav80 +$58.55, BNB Late50 +$25.26, BNB Fav85 +$16.22, Late60 +$10.59, DOGE Mid50 +$3.93. */
+export const ALWAYS_LIVE = new Set<string>(["fav80", "late60", "bnb_late50", "bnb_fav85", "doge_mid50"]);
 export const PROMO_FIVE = new Set<string>(["hype_early55", "hype_late50", "zec_mid50", "hype_mid50"]);
 /** Dec 20, 2026 4:15 AM PT (the owner: "Yes do it all"): one real bet per round on these coins. Once any rule holds a
  * round, the other live rules on that coin skip it (either side), so two rules never stack their losses. */

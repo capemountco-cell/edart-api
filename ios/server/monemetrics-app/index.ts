@@ -880,10 +880,15 @@ async function paperRules(): Promise<PaperRule[] | null> {
 // lift it to $1"): every 5 minutes (cron), a paper account with 3+ wins that is ahead of its $3 start is recorded in
 // monemetrics.rule_promotions (once; rule-promotions.sql), and the bot's timer passes it to the bot, which bets it for real
 // (src/lib/loose15.ts PROMOTABLE). Not Band55, Late60, Fav80 or Hourly70 (live already) or Fav72 (inside live Band55).
-const PROMOTABLE_IDS = new Set(["early50", "eth_early50", "eth_mid65", "eth_fav55", "eth_late55", "hype_mid50", "hype_late50", "hype_early55", "bnb_late65", "bnb_late50", "bnb_fav85", "doge_late60", "doge_mid50", "xrp_late60", "sol_early50", "sol_late60", "zec_mid50", "fav72"]);
+// Dec 20 7:25 AM PT: Bitcoin Fav80 and Late60 are promoted rules too (src/lib/loose15.ts PROMOTABLE).
+const PROMOTABLE_IDS = new Set(["fav80", "late60", "early50", "eth_early50", "eth_mid65", "eth_fav55", "eth_late55", "hype_mid50", "hype_late50", "hype_early55", "bnb_late65", "bnb_late50", "bnb_fav85", "doge_late60", "doge_mid50", "xrp_late60", "sol_early50", "sol_late60", "zec_mid50", "fav72"]);
 // Dec 20 5:10 AM PT (the owner: "Yes"): the HYPE rules stay on paper only (src/lib/loose15.ts PAPER_ONLY).
 // Dec 20 7:15 AM PT (the owner: "Yes"): XRP Late60, ZEC Mid50 and ETH Late55 too.
-const PAPER_ONLY_IDS = new Set(["hype_early55", "hype_mid50", "hype_late50", "xrp_late60", "zec_mid50", "eth_late55"]);
+// Dec 20 7:25 AM PT (the owner: "Bitcoin, BNB, DOGE"): Fav72 and BNB Late65 too.
+const PAPER_ONLY_IDS = new Set(["hype_early55", "hype_mid50", "hype_late50", "xrp_late60", "zec_mid50", "eth_late55", "fav72", "bnb_late65"]);
+// Dec 20 7:25 AM PT (the owner: "Bitcoin, BNB, DOGE"): live full-time (src/lib/loose15.ts ALWAYS_LIVE). A loss drops the bet
+// to $5 in the bot; it never pauses these here.
+const ALWAYS_LIVE_IDS = new Set(["fav80", "late60", "bnb_late50", "bnb_fav85", "doge_mid50"]);
 // Dec 18 2:40 PM PT (the owner: "let's drop it from 3 wins to 2"): 2+ wins and ahead of $3.
 const PROMOTE_WINS = 2;
 // Dec 19 5:45 AM PT: the paper account must be this much ahead of its $3 start (see jobPromote).
@@ -941,6 +946,11 @@ async function jobPromote(): Promise<Response> {
     // Dec 20 5:10 AM PT (the owner: "Yes", HYPE back to paper): held paused, never promoted or resumed.
     if (PAPER_ONLY_IDS.has(r.id)) {
       if (known.has(r.id) && !known.get(r.id) && await rpc<boolean>("set_rule_paused", { p_id: r.id, p_paused: true, p_lost_at: r.bets.find((b) => b.result === "lost")?.closeTime ?? null })) paused.push(r.id);
+      continue;
+    }
+    if (ALWAYS_LIVE_IDS.has(r.id)) {
+      if (!known.has(r.id)) { if (await rpc<boolean>("promote_rule", { p_id: r.id, p_wins: r.wins, p_losses: r.losses, p_balance: r.balanceCents })) promoted.push(r.id); }
+      else if (known.get(r.id) && await rpc<boolean>("set_rule_paused", { p_id: r.id, p_paused: false, p_lost_at: null })) resumed.push(r.id);
       continue;
     }
     // Dec 18 4:55 PM PT (the owner: "a single loss let's remove [it] ... back to paper trading until their trend improves on
