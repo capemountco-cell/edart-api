@@ -146,7 +146,7 @@ struct NowView: View {
                         Rectangle().fill(Theme.hairline).frame(width: 1, height: 36)
                         stat("\(lost)", "lost today", lost > 0 ? Theme.downText : Theme.text)
                         Rectangle().fill(Theme.hairline).frame(width: 1, height: 36)
-                        stat("\(streak)", best > streak ? "won in a row · best \(best)" : "won in a row", streak > 0 ? Theme.upText : Theme.text)
+                        stat("\(streak)", best > streak ? "wins in a row · best \(best)" : "wins in a row", streak > 0 ? Theme.upText : Theme.text)
                     }
                     .padding(.top, 14)
                     .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
