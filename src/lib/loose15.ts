@@ -653,6 +653,15 @@ export async function looseTest(
   // One bet per round: a round already bought today (by this test; by any, for the older tests) is skipped. Late60 and
   // Fav80 may join a round another rule holds, but only on the same side (a buy of the other side would cancel it out).
   const buys = (fills.fills ?? []).filter((f) => f.action === "buy");
+  // Hour fav's $3 day stop is a hard cap: bets still open count as lost, so the day can never end more than $3 down
+  // (without this, a round of up to 9 coins could start at $2.99 down and end $5+ down).
+  let hfRoom = Infinity;
+  if (T.tag === HOURFAV_ID) {
+    const settled = new Set(cache.setts.map((x) => x.ticker ?? ""));
+    const open = ownFills(buys, T).filter((f) => !settled.has(f.ticker ?? f.market_ticker ?? ""))
+      .reduce((n, f) => n + Number(f.count_fp ?? 0) * Number(f.outcome_side === "no" ? f.no_price_dollars : f.yes_price_dollars) * 100 + Number(f.fee_cost ?? 0) * 100, 0);
+    hfRoom = dayStop + run.day - open;
+  }
   const bought = new Set((T.tag ? ownFills(buys, T) : buys).map((f) => f.ticker ?? f.market_ticker ?? ""));
   const sides = new Map<string, Set<string>>();
   for (const f of buys) {
@@ -721,6 +730,10 @@ export async function looseTest(
       out.push(`${L}: skipped ${p.market.ticker}, only $${(Math.max(0, room) / 100).toFixed(2)} left under today's ${Math.round(ALL_RULES_DAY_STOP * 100)}% stop with open bets counted as lost`);
       continue;
     }
+    if (betHere + 1 > hfRoom) {
+      out.push(`${L}: skipped ${p.market.ticker}, only $${(Math.max(0, hfRoom) / 100).toFixed(2)} left under its $${(dayStop / 100).toFixed(2)} day stop with open bets counted as lost`);
+      continue;
+    }
     tried.set(key(p.market.ticker), nowMs);
     const count = looseCount(p.pick!.priceCents, betHere);
     if (count <= 0) continue;
@@ -729,6 +742,7 @@ export async function looseTest(
     const placed = await place(creds, order, T.tag ?? (T.label ? "band55" : "loose15"), 0, `${L}|${order.ticker}`);
     if (placed.filled > 0) {
       T.roundCap?.heldByRound.set(round, used + placed.filled * order.priceCents);
+      hfRoom -= placed.filled * order.priceCents + 1;
       if (T.roundCap?.dayRoom) T.roundCap.dayRoom.cents -= placed.filled * order.priceCents;
       markHighBuy(order.ticker, order.outcome === "yes" ? "up" : "down", nowMs);
       cache = null; // read the new fill next time
