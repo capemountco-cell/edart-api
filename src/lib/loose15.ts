@@ -178,7 +178,11 @@ export const PROMO_SHARE = 0;
 export const PROMO_STEPS = [
   { rounds: 80, aheadCents: 600, cents: 500, dayStopCents: 1000 }, // Dec 19 3:42 PM PT: flat $5 (the owner: "$5 bets")
 ] as const;
+// Dec 19, 2026 4:25 PM PT (the owner: "why don't we put this back and start at $1"): HYPE Mid50 and HYPE Late50 were put
+// back live by hand after their 4:15 PM losses, at $1 a round ($2 day stop) instead of $5.
+export const PROMO_ONE_DOLLAR = new Set<string>(["hype_mid50", "hype_late50"]);
 export function promoBet(rounds: number, totalCents: number, id?: string): { cents: number; dayStopCents: number } {
+  if (id && PROMO_ONE_DOLLAR.has(id)) return { cents: 100, dayStopCents: 200 };
   const step = PROMO_STEPS.find((x) => rounds >= x.rounds && totalCents >= x.aheadCents);
   return step ? { cents: step.cents, dayStopCents: step.dayStopCents } : { ...PROMO_START };
 }
