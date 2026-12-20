@@ -1026,3 +1026,6 @@ safety stop and $5 floor stay on.
 - Dec 20, 2026 7:10 AM PT: money-maker (hourly Bitcoin favourite) back on real money, 93-95% only, $5 step-up ladder like the 15-min rules ($10 after 3 wins in a row today, $15 after 6, $5 after a loss, day stop $20). Owner: "Put it back and yeah with the rule". Real 93-95% bets Dec 6-20: 97 of 101 won, +3.7c per $1.
 - Dec 20 7:15 AM PT: XRP Late60, ZEC Mid50, ETH Late55 moved to paper only (owner: "Yes"); real since Dec 19 -$22.87 together.
 - Dec 20 7:25 AM PT: real money full-time only on Bitcoin Fav80 and Late60, BNB Late50 and Fav85, DOGE Mid50 ($5 ladder, a loss drops to $5, $20 day stop, no pause). Fav72, BNB Late65 and the hourly money-maker to paper (owner: "Bitcoin, BNB, DOGE").
+- Dec 20, 2026 8 AM PT (the owner: "Yes move BNB Late50 to paper and add the three paper rules"): BNB Late50 to paper only
+  (22 days of Kalshi's official results: 45% wins at 53% prices). Real money: Bitcoin Fav80 and Late60, BNB Fav85, DOGE Mid50.
+  New paper-only rules on every 15-minute coin from 8:15 AM PT: Lock95, Run30 and Hour fav (ios/server/monemetrics-app/paper15-research.sql).
