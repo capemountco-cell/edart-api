@@ -75,6 +75,8 @@ describe("looser 15-minute test, live again Dec 17 2:15 PM PT", () => {
     ];
     const r = runNet(fills, setts, Date.parse("2026-12-18T08:00:00Z") / 1000);
     expect(r.day).toBeCloseTo(-70, 5);
+    expect(r.lostToday).toBe(true);
+    expect(runNet(fills, setts.slice(0, 1), Date.parse("2026-12-18T08:00:00Z") / 1000).lostToday).toBe(false); // lost yesterday only
     expect(r.total).toBeCloseTo(-140, 5);
   });
 });
@@ -171,7 +173,12 @@ import { promoBet, promotedCfg, PROMOTABLE, ruleOfFill } from "./loose15";
 describe("promoted rules at $2 (Dec 19 7:40 AM PT)", () => {
   it("every promoted rule bets a flat $5 with a $10 day stop (Dec 19 3:42 PM PT)", () => {
     expect(promoBet(2, 35, "zec_mid50")).toEqual({ cents: 500, dayStopCents: 1000 });
-    expect(promoBet(2, 35, "doge_mid50")).toEqual({ cents: 1500, dayStopCents: 3000 });
+    // Dec 20, 2026 4:10 AM PT (the owner: "Yes"): the winners bet $25, back to $15 after the day's first real loss.
+    expect(promoBet(2, 35, "doge_mid50")).toEqual({ cents: 2500, dayStopCents: 5000 });
+    expect(promoBet(2, 35, "fav72")).toEqual({ cents: 2500, dayStopCents: 5000 });
+    expect(promoBet(2, 35, "fav72", true)).toEqual({ cents: 1500, dayStopCents: 5000 });
+    expect(promoBet(2, 35, "doge_mid50", true)).toEqual({ cents: 1500, dayStopCents: 5000 });
+    expect(promoBet(2, 35, "xrp_late60", true)).toEqual({ cents: 1500, dayStopCents: 3000 });
     expect(promoBet(0, 0)).toEqual({ cents: 1500, dayStopCents: 3000 });
   });
 });
@@ -322,9 +329,9 @@ describe("HYPE Mid50 and Late50 at $1 (Dec 19 4:25 PM PT)", () => {
 });
 
 describe("Fav72 live at $0.25 (Dec 19 4:25 PM PT)", () => {
-  it("bets $0.25 with a $1 day stop", async () => {
+  it("bets $25 with a $50 day stop (Dec 20, 2026 4:10 AM PT)", async () => {
     const { promoBet, PROMOTABLE } = await import("./loose15");
-    expect(promoBet(0, 0, "fav72")).toEqual({ cents: 1500, dayStopCents: 3000 });
+    expect(promoBet(0, 0, "fav72")).toEqual({ cents: 2500, dayStopCents: 5000 });
     expect(PROMOTABLE.find((d) => d.id === "fav72")).toMatchObject({ series: "KXBTC15M", lo: 72, hi: 79 });
   });
 });
