@@ -73,7 +73,9 @@ private struct TapRow: View {
     var snap: BetSnapshot
     var locked: Bool
     var body: some View {
-        if locked {
+        if snap.paperOnly == true {
+            Text("The hourly bet is on paper only: no real money goes in this hour").font(.caption).foregroundStyle(W.faint)
+        } else if locked {
             Text("Locked: goes through at \(Format.time(snap.betTime))").font(.caption).foregroundStyle(W.faint)
         } else if snap.lowerTapped || snap.raiseTapped {
             HStack(spacing: 6) {
@@ -94,7 +96,7 @@ private struct TapRow: View {
             .buttonStyle(.plain).foregroundStyle(.white)
             .background(W.card, in: RoundedRectangle(cornerRadius: 9))
         } else {
-            Text("The bot skips this hour (2+ warning signs)").font(.caption).foregroundStyle(W.faint)
+            Text("The bot skips this hour (warning signs)").font(.caption).foregroundStyle(W.faint)
         }
     }
 }
@@ -230,9 +232,9 @@ private struct BetActivityLock: View {
                 }
                 TapRow(snap: s, locked: Date() >= s.deadline)
                 HStack {
-                    Text(s.noMarket == true ? "Kalshi's crypto markets are closed" : s.note ?? s.lastResultText ?? "Tap Lower by \(Format.time(s.deadline))")
+                    Text(s.paperOnly == true ? "Paper only" : s.noMarket == true ? "Kalshi's crypto markets are closed" : s.note ?? s.lastResultText ?? "Tap Lower by \(Format.time(s.deadline))")
                     Spacer()
-                    Text(s.noMarket == true ? "No bet yet" : "Goes through \(Format.time(s.betTime))")
+                    Text(s.paperOnly == true ? "Nothing goes through" : s.noMarket == true ? "No bet yet" : "Goes through \(Format.time(s.betTime))")
                 }.font(.caption).foregroundStyle(W.faint)
             case .inPlay:
                 HStack(alignment: .bottom) {
@@ -300,7 +302,7 @@ struct BetLiveActivity: Widget {
                         switch phase {
                         case .deciding:
                             TapRow(snap: s, locked: Date() >= s.deadline)
-                            Text(s.note ?? "Tap Lower by \(Format.time(s.deadline)) · goes through \(Format.time(s.betTime))")
+                            Text(s.paperOnly == true ? "Hourly bet on paper only · nothing goes through" : s.note ?? "Tap Lower by \(Format.time(s.deadline)) · goes through \(Format.time(s.betTime))")
                                 .font(.caption).foregroundStyle(W.faint)
                         case .inPlay:
                             Text((s.placedText ?? "") + " · held to \(Format.time(s.resultTime))").font(.caption).foregroundStyle(W.faint)

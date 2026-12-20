@@ -57,6 +57,9 @@ struct BetSnapshot: Codable, Hashable {
     /// Dec 17 (the owner, a 12:54 AM card showing "Wild $25–$37" while Kalshi listed no Bitcoin hour): true when Kalshi
     /// hasn't listed this hour's market 5+ minutes after the hour, so there is nothing to bet on yet.
     var noMarket: Bool? = nil
+    /// Dec 20, 2026 (the owner's lock screen showed "$5, goes through 7:45 AM" after the hourly bet moved to paper): true
+    /// while the hourly money-maker bets on paper only, so nothing goes through at :45.
+    var paperOnly: Bool? = nil
 
     /// When the card stops being true as is: the :44 lock while deciding, the open bet's close while in play.
     var staleDate: Date { placed?.closeTime ?? deadline }
@@ -114,6 +117,9 @@ struct BetSnapshot: Codable, Hashable {
         if let w = f.hour?.warn { snap.signs = w.signs; snap.signCapCents = min(Analytics.maxBetCents, max(1, (f.balanceCents * 0.10).rounded(.down))) }
         if Self.noMarket(hourListed: f.hour != nil, betTime: bet, now: now) {
             snap.noMarket = true; snap.kind = "No market"; snap.betCents = nil; snap.rangeText = nil; snap.signs = nil
+        }
+        if f.rules.moneyMakerLive == false {
+            snap.paperOnly = true; snap.kind = "Paper only"; snap.betCents = nil; snap.rangeText = nil; snap.signs = nil; snap.canRaise = false
         }
         if let p = f.inPlay, p.closeTime > now { snap.placed = p }
         if let t = f.trades.filter({ $0.ticker.hasPrefix(f.rules.series + "-") }).max(by: { $0.closedAt < $1.closedAt }),
@@ -191,6 +197,7 @@ struct BetSnapshot: Codable, Hashable {
 
     /// The forecast size: both sizes while :45 can still land on either, else the one size.
     var betText: String {
+        if paperOnly == true { return "Paper" }
         // Dec 16: the warning signs settle the size once the line is known: 2+ skip, 1 at most 10% of the cash (25% until Dec 18).
         if let n = signs?.count, n >= 1 { return "Skip" }
         if lowerTapped, let c = plannedCents { return Format.stake(Self.lowered(c)) }

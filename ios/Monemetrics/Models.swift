@@ -258,6 +258,8 @@ struct Rules: Codable, Equatable {
     var jumpyBand: JumpyBand? = nil
     /// Calm hours bet this fixed amount (cents) while set (the bot's calmFixed rule, still active).
     var calmFixedCents: Double? = nil
+    /// Dec 20, 2026: false while the hourly money-maker bets on paper only (nil from an older server: live).
+    var moneyMakerLive: Bool? = nil
     /// Jumpy hours just above the calm cutoff bet this fixed amount (the bot's nearCalm rule, Dec 8).
     var nearCalm: NearCalm? = nil
     /// The calm raise, when the bot has one.
