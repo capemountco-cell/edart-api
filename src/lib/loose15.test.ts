@@ -387,3 +387,31 @@ describe("Dec 20 live set", () => {
     expect(ruleOfFill(f("2026-12-20T15:21:30Z", "0.83"))).toBe("fav80");
   });
 });
+
+import { HOURFAV_ID, hourfavCfg, hourfavRound, productOfTicker, promotedSkipsPrice as skipsPrice } from "./loose15";
+describe("Hour fav live", () => {
+  it("bets a flat $0.25 with a $3 day stop", () => {
+    expect(promoBet(0, 0, HOURFAV_ID, true, 10)).toEqual({ cents: 25, dayStopCents: 300 });
+  });
+  it("only plays rounds closing 00:00-00:45 or 10:00-10:45 UTC", () => {
+    // Dec 20 2026 7:00 PM New York = Dec 21 00:00 UTC
+    expect(hourfavRound("KXDOGE15M-26DEC201900-00")).toBe(true);
+    expect(hourfavRound("KXBTC15M-26DEC201945-45")).toBe(true);
+    expect(hourfavRound("KXBTC15M-26DEC202000-00")).toBe(false);
+    expect(hourfavRound("KXETH15M-26DEC210515-15")).toBe(true); // 10:15 UTC
+    expect(hourfavRound("KXETH15M-26DEC210600-00")).toBe(false);
+    expect(hourfavRound("KXBTCD-26DEC2019")).toBe(false);
+  });
+  it("follows paper picks only, across coins, at 70-89%", () => {
+    const T = hourfavCfg(0);
+    expect(T.paperSides).toEqual({});
+    expect([T.fromCents, T.toCents, T.minSecondsLeft, T.maxSecondsLeft, T.tag]).toEqual([70, 89, 120, 600, "hourfav"]);
+    expect(skipsPrice(75)).toBe(true); // the 50-60% range would skip it; looseTest exempts Hour fav
+    expect(productOfTicker("KXZEC15M-26DEC201900-00")).toBe("ZEC-USD");
+  });
+  it("its fills from today are its own", () => {
+    expect(ruleOfFill({ ticker: "KXBTC15M-26DEC201915-15", created_time: "2026-12-21T00:08:00Z", outcome_side: "yes", yes_price_dollars: "0.82", action: "buy" } as never)).toBe("hourfav");
+    expect(ruleOfFill({ ticker: "KXDOGE15M-26DEC201915-15", created_time: "2026-12-21T00:10:00Z", outcome_side: "no", no_price_dollars: "0.55", action: "buy" } as never)).toBe("doge_mid50");
+    expect(ruleOfFill({ ticker: "KXBTC15M-26DEC191945-45", created_time: "2026-12-20T00:36:00Z", outcome_side: "yes", yes_price_dollars: "0.75", action: "buy" } as never)).toBe("fav72");
+  });
+});
