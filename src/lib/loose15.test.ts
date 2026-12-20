@@ -358,7 +358,7 @@ describe("one HYPE bet per round (Dec 20, 2026 4:15 AM PT)", () => {
 import { PAPER_ONLY } from "./loose15";
 describe("PAPER_ONLY", () => {
   it("keeps the three HYPE rules off real money", () => {
-    expect([...PAPER_ONLY].sort()).toEqual(["eth_late55", "hype_early55", "hype_late50", "hype_mid50", "xrp_late60", "zec_mid50"]);
+    expect([...PAPER_ONLY].sort()).toEqual(["bnb_late65", "eth_late55", "fav72", "hype_early55", "hype_late50", "hype_mid50", "xrp_late60", "zec_mid50"]);
   });
 });
 
@@ -372,5 +372,18 @@ describe("$5 start, step up on wins (Dec 20, 2026 7:00 AM PT)", () => {
     expect(promoBet(0, 0, "bnb_late50", false, 20).cents).toBe(1500);
     expect(promoBet(0, 0, "fav72", false, 9).cents).toBe(2500);
     expect(promoBet(0, 0, "fav72", true, 0)).toEqual({ cents: 500, dayStopCents: 2000 });
+  });
+});
+import { ALWAYS_LIVE } from "./loose15";
+describe("Dec 20 live set", () => {
+  it("bets only Bitcoin Fav80 and Late60, BNB Late50 and Fav85 and DOGE Mid50 full-time", () => {
+    expect([...ALWAYS_LIVE].sort()).toEqual(["bnb_fav85", "bnb_late50", "doge_mid50", "fav80", "late60"]);
+    for (const id of ALWAYS_LIVE) expect(PROMOTABLE.some((d) => d.id === id)).toBe(true);
+    for (const id of ALWAYS_LIVE) expect(PAPER_ONLY.has(id)).toBe(false);
+  });
+  it("tells Fav80 and Late60 Bitcoin fills apart", () => {
+    const f = (at: string, p: string) => ({ ticker: "KXBTC15M-26DEC201030-30", created_time: at, outcome_side: "yes", yes_price_dollars: p, no_price_dollars: String(1 - Number(p)) });
+    expect(ruleOfFill(f("2026-12-20T15:28:00Z", "0.62"))).toBe("late60");
+    expect(ruleOfFill(f("2026-12-20T15:21:30Z", "0.83"))).toBe("fav80");
   });
 });
