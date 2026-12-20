@@ -105,3 +105,7 @@ end $function$;
 
 update monemetrics.rule_promotions set paused = true, paused_at = now(), forced_at = null
   where id in ('fav80','bnb_fav85') and paused is distinct from true;
+
+-- Dec 20, 2026 12:20 PM PT (the owner: "Just BNB Late50 at $0.25 then"): BNB Late50 live at a flat $0.25, $3 day stop.
+-- Guard: bnb_late50 moved from refuse-unpause to refuse-pause (same function body as above with that one change).
+update monemetrics.rule_promotions set paused=false, paused_at=null, promoted_at=now() where id='bnb_late50';
