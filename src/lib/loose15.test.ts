@@ -320,7 +320,7 @@ describe("dayRoomCents", () => {
 describe("HYPE Mid50 and Late50 at $1 (Dec 19 4:25 PM PT)", () => {
   it("bets $1 with a $2 day stop", async () => {
     const { promoBet } = await import("./loose15");
-    expect(promoBet(0, 0, "hype_mid50")).toEqual({ cents: 1500, dayStopCents: 3000 });
+    expect(promoBet(0, 0, "hype_mid50")).toEqual({ cents: 500, dayStopCents: 1000 }); // Dec 20 4:15 AM PT: $5
     expect(promoBet(0, 0, "hype_early55")).toEqual({ cents: 500, dayStopCents: 1000 });
     expect(promoBet(0, 0, "hype_late50")).toEqual({ cents: 500, dayStopCents: 1000 });
     expect(promoBet(100, 600, "hype_late50")).toEqual({ cents: 500, dayStopCents: 1000 });
@@ -340,5 +340,17 @@ describe("Fav72 fills are its own (Dec 19 4:25 PM PT)", () => {
   it("a Bitcoin buy at 75% with 9 min left is Fav72's", async () => {
     const { ruleOfFill } = await import("./loose15");
     expect(ruleOfFill({ ticker: "KXBTC15M-26DEC191945-45", created_time: "2026-12-20T00:36:00Z", outcome_side: "yes", yes_price_dollars: "0.75", action: "buy" } as never)).toBe("fav72");
+  });
+});
+
+describe("one HYPE bet per round (Dec 20, 2026 4:15 AM PT)", () => {
+  it("skips a HYPE round another rule holds, either side; other coins may still share", async () => {
+    const { roundTaken } = await import("./loose15");
+    const T = "KXHYPE15M-26DEC200715-15";
+    expect(roundTaken(T, new Set([T]), new Set())).toBe(true); // bought by Early55
+    expect(roundTaken(T, new Set(), new Set([`${T}|yes`]))).toBe(true); // held, fill not listed yet
+    expect(roundTaken(T, new Set(), new Set([`${T}|no`]))).toBe(true);
+    expect(roundTaken(T, new Set(["KXHYPE15M-26DEC200700-00"]), new Set())).toBe(false); // an earlier round
+    expect(roundTaken("KXBNB15M-26DEC200715-15", new Set(["KXBNB15M-26DEC200715-15"]), new Set())).toBe(false);
   });
 });

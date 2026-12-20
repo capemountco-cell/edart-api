@@ -194,7 +194,16 @@ export const PROMO_QUARTER = new Set<string>([]);
 // Dec 20, 2026 2:35 AM PT (the owner: "Yes" to lowering the two HYPE rules that lost at $15 tonight): HYPE Early55 and
 // HYPE Late50 bet $5 a round ($10 day stop); every other live rule stays at $15.
 // Dec 20, 2026 3:05 AM PT (the owner: "Yes please"): ZEC Mid50 joins at $5 (lost 3 of its last 4 real bets).
-export const PROMO_FIVE = new Set<string>(["hype_early55", "hype_late50", "zec_mid50"]);
+// Dec 20, 2026 4:15 AM PT (the owner: "Yes do it all"): HYPE Mid50 joins at $5 (its $15 bet stacked on HYPE Early55's $5
+// in the 4:15 AM round; both lost, -$20.60).
+export const PROMO_FIVE = new Set<string>(["hype_early55", "hype_late50", "zec_mid50", "hype_mid50"]);
+/** Dec 20, 2026 4:15 AM PT (the owner: "Yes do it all"): one real bet per round on these coins. Once any rule holds a
+ * round, the other live rules on that coin skip it (either side), so two rules never stack their losses. */
+export const ONE_BET_PER_ROUND = ["KXHYPE15M-"] as const;
+export function roundTaken(ticker: string, boughtTickers: Set<string>, heldTickers: Set<string>): boolean {
+  if (!ONE_BET_PER_ROUND.some((s) => ticker.startsWith(s))) return false;
+  return boughtTickers.has(ticker) || heldTickers.has(`${ticker}|yes`) || heldTickers.has(`${ticker}|no`);
+}
 // Dec 20, 2026 4:10 AM PT (the owner: "Yes" to testing bigger bets on the winners): Fav72 (Bitcoin, 7 of 7 real since the
 // $15 switch, +$21.96) and DOGE Mid50 (4 of 5, +$18.67) bet $25 a round ($50 day stop). After the rule's first real loss
 // of the day (Las Vegas time) it goes back to $15 until midnight. Judge after 20 real bets at $25.
@@ -588,8 +597,13 @@ export async function looseTest(
   if (T.momS !== undefined || T.promoted) nowSpot = (await coinbaseSpotSigma(product, nowMs).then((x) => x.spot).catch(() => null)) ?? (await spotFallback(product, nowMs).catch(() => null));
   const thenSpot = T.momS !== undefined ? priceNear(product, nowMs - T.momS * 1000, 15_000) : null;
   const out: string[] = [];
+  const anyBought = new Set(buys.map((f) => f.ticker ?? f.market_ticker ?? ""));
   for (const p of fresh) {
     if (bought.has(p.market.ticker)) continue;
+    if (T.promoted && roundTaken(p.market.ticker, anyBought, heldTickers)) {
+      out.push(`${L}: skipped ${p.market.ticker}, another rule already bet this round (one bet per round)`);
+      continue;
+    }
     const other = p.pick!.outcome === "yes" ? "no" : "yes";
     if (T.tag && (sides.get(p.market.ticker)?.has(other) || heldTickers.has(`${p.market.ticker}|${other}`))) continue;
     // Dec 18 12:27 PM PT: Late60 bought the same round twice, 43 s apart (Kalshi's fill list lagged on the second look).

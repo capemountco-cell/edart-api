@@ -3,6 +3,7 @@
 // the account. Pure reconstruction plus one network reader.
 
 import { COINS, kalshi, type KalshiCredentials } from "./kalshi";
+import { ruleOfFill } from "./loose15";
 
 /** A fill as Kalshi returns it (only the fields used here). */
 export type RawFill = {
@@ -80,6 +81,8 @@ type Open = {
   soldCents: number;
   buyFeesCents: number;
   feesCents: number;
+  /** Each opening fill (time, contracts, cost in cents, fee in cents), to split a round two rules bought (splitByRule). */
+  buys?: { at: string; count: number; cents: number; fee: number }[];
 };
 
 /**
@@ -128,6 +131,27 @@ export function tierOf(t: Pick<Trade, "ticker" | "openedAt" | "costCents">): Tie
   if (left < 300) return "addon";
   if (left <= 600) return "high";
   return "medium";
+}
+
+/**
+ * Dec 20, 2026 4:15 AM PT (the owner: History showed "HYPE Early55, bet $21" for a round HYPE Early55 bought for $5 and
+ * HYPE Mid50 for $15): a 15-minute round held to the close by more than one live rule is one trade per rule, each with its
+ * own buys, so History shows each rule's own bet. Rules are told apart the bot's way (ruleOfFill: seconds left and price).
+ */
+export function splitByRule(o: Open): Open[] {
+  if (!/15M-/.test(o.ticker) || !o.buys || o.buys.length < 2) return [o];
+  const groups = new Map<string, NonNullable<Open["buys"]>>();
+  for (const b of o.buys) {
+    const price = b.count > 0 ? b.cents / b.count : 0;
+    const yesCents = o.side === "up" ? price : 100 - price;
+    const rule = ruleOfFill({ ticker: o.ticker, created_time: b.at, outcome_side: o.side === "up" ? "yes" : "no", yes_price_dollars: String(yesCents / 100), no_price_dollars: String((100 - yesCents) / 100) });
+    (groups.get(rule) ?? groups.set(rule, []).get(rule)!).push(b);
+  }
+  if (groups.size < 2) return [o];
+  return [...groups.values()].map((list) => {
+    const fee = list.reduce((a, b) => a + b.fee, 0);
+    return { side: o.side, ticker: o.ticker, openedAt: list[0]!.at, bought: list.reduce((a, b) => a + b.count, 0), boughtCents: list.reduce((a, b) => a + b.cents, 0), sold: 0, soldCents: 0, buyFeesCents: fee, feesCents: fee, buys: list };
+  });
 }
 
 export function tradesFrom(fills: RawFill[], settlements: RawSettlement[]): Trade[] {
@@ -189,6 +213,7 @@ export function tradesFrom(fills: RawFill[], settlements: RawSettlement[]): Trad
           o.bought += part;
           o.boughtCents += part * price;
           o.buyFeesCents += partFee;
+          (o.buys ??= []).push({ at, count: part, cents: part * price, fee: partFee });
         } else {
           o.sold += part;
           o.soldCents += part * price;
@@ -208,7 +233,9 @@ export function tradesFrom(fills: RawFill[], settlements: RawSettlement[]): Trad
       if (s && (s.market_result === "yes" || s.market_result === "no")) {
         const won = (open.side === "up") === (s.market_result === "yes");
         // Fees were all charged on the fills; a settlement's fee_cost repeats their total, so it is not added again.
-        close(open, s.settled_time ?? "", won ? "settled-won" : "settled-lost", num(s.revenue), 0);
+        const how = won ? "settled-won" : "settled-lost";
+        const parts = open.sold === 0 ? splitByRule(open) : [open];
+        for (const part of parts) close(part, s.settled_time ?? "", how, open.bought > 0 ? num(s.revenue) * (part.bought / open.bought) : 0, 0);
       }
     }
   }
