@@ -81,3 +81,27 @@ begin
   return found;
 end $function$;
 update monemetrics.rule_promotions set paused = false, paused_at = null where id = 'hype_mid50';
+
+-- Dec 20, 2026 10:40 AM PT (the owner: "Yes keep money on just those two"): real money is Hour fav and HYPE Mid50 only.
+-- Fav80 and BNB Fav85 go to paper (guard flipped, then paused).
+CREATE OR REPLACE FUNCTION public.set_rule_paused(p_id text, p_paused boolean, p_lost_at timestamp with time zone)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+  if p_paused and p_id = any (array['hourfav','hype_mid50']) then return false; end if;
+  if not p_paused and p_id = any (array['hype_early55','hype_late50','xrp_late60','zec_mid50','eth_late55','fav72','bnb_late65','bnb_late50','lock95','run30','late60','doge_mid50','fav80','bnb_fav85']) then return false; end if;
+  if p_paused and exists (select 1 from monemetrics.rule_promotions where id = p_id and forced_at is not null
+       and (p_lost_at is null or p_lost_at <= forced_at))
+     and not monemetrics.forced_lost(p_id) then return false; end if;
+  if not p_paused and exists (select 1 from monemetrics.rule_promotions where id = p_id and benched_until > now()) then return false; end if;
+  update monemetrics.rule_promotions set paused = p_paused, paused_at = case when p_paused then now() else null end,
+    forced_at = case when p_paused then null else forced_at end
+    where id = p_id and paused is distinct from p_paused;
+  return found;
+end $function$;
+
+update monemetrics.rule_promotions set paused = true, paused_at = now(), forced_at = null
+  where id in ('fav80','bnb_fav85') and paused is distinct from true;

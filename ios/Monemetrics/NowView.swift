@@ -720,7 +720,7 @@ struct MoneyMakersSection: View {
                     .foregroundStyle(Theme.moneyText(total)).padding(.bottom, 6)
             }
             ForEach(days) { d in row(d) }
-            Text("Real money. Tests stay small. A promoted rule lifts to $1 on its own after \(Analytics.promoLiftRounds) live rounds while ahead; every other raise is yours.")
+            Text("Real money. Hour fav steps up on its own real results (and back down after a losing window); every other raise is yours.")
                 .font(.caption).foregroundStyle(Theme.muted).padding(.top, 8)
         }
         .padding(.horizontal, 20).padding(.top, 22).padding(.bottom, 16)
@@ -759,7 +759,10 @@ struct MoneyMakersSection: View {
                     Text(sizeLine(d)).font(.footnote).foregroundStyle(Theme.light).padding(.leading, 24)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                if d.rule == .band55 || (d.rule.promoted && !Analytics.promoDollar.contains(d.rule.id)) {
+                // Dec 20, 2026 10:40 AM PT: Hour fav and HYPE Mid50 show their own sizing (src/lib/loose15.ts HOURFAV_STEPS, PROMO_FLAT).
+                if let t = Self.sizing[d.rule.id] {
+                    Text(t).font(.caption).foregroundStyle(Theme.muted).padding(.leading, 24).fixedSize(horizontal: false, vertical: true)
+                } else if d.rule == .band55 || (d.rule.promoted && !Analytics.promoDollar.contains(d.rule.id)) {
                     let n = d.rule.promoted ? Analytics.promoLiftRounds : Analytics.band55CheckRounds
                     VStack(alignment: .leading, spacing: 5) {
                         ProgressView(value: Double(min(d.allRounds, n)), total: Double(n)).tint(Self.color(d.rule))
@@ -786,6 +789,11 @@ struct MoneyMakersSection: View {
         let be = d.breakEvenPct.map { " vs \(Int($0.rounded()))% break-even" } ?? ""
         return line + " · since live: \(d.allWins) of \(d.allRounds) won (\(won)%)\(be), \(Format.money(d.allProfitCents))"
     }
+
+    static let sizing: [String: String] = [
+        "hourfav": "$0.25 a bet → $1 after 3 windows while ahead → $5 after 3 more winning windows · a losing window steps it down · day stop $3 / $12 / $35",
+        "hype_mid50": "Flat $1 a bet · $10 day stop · $5 only on your yes, after about 100 real bets",
+    ]
 
     private func progressText(_ d: Analytics.LiveRuleDay, _ n: Int) -> String {
         if d.rule.promoted {

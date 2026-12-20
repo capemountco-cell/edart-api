@@ -14,6 +14,9 @@ import { cashRoomCents, ladderWidthPct } from "@/lib/hourly";
  */
 /** Cents an Hourly70 buy may pay above the listed price (Dec 19, 2026 10:40 PM PT). */
 export const HOURLY70_SLIP_CENTS = 2;
+/** Dec 20, 2026 10:40 AM PT (the owner: "Yes keep money on just those two" - Hour fav and HYPE Mid50): Hourly70 places no
+ * real bets. Its paper account (monemetrics-app) keeps running; set back to true only on the owner's say-so. */
+export const HOURLY70_LIVE = false;
 export const HOURLY70 = {
   series: "KXBTCD",
   minLeft: 1620, // 27 min
@@ -161,6 +164,7 @@ export function boughtThisHour(orders: OrderRow[], closeSec: number): boolean {
 
 /** The test's step: null when there is nothing to do; otherwise what it bought or why not. */
 export async function hourly70Step(creds: KalshiCredentials, nowMs: number, okToBuy: boolean, sinceSec: number, dayRoom?: { cents: number }): Promise<string[] | null> {
+  if (!HOURLY70_LIVE) return null;
   const T = HOURLY70;
   const closeSec = Math.ceil(nowMs / 3_600_000) * 3600;
   const left = closeSec - nowMs / 1000;
