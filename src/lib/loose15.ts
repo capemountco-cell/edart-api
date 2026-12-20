@@ -152,6 +152,34 @@ export const PROMOTABLE: PromoDef[] = [
   { id: "late60", series: "KXBTC15M", product: "BTC-USD", lo: 55, hi: 70, smin: 60, smax: 179, mom: 60 },
 ];
 
+/**
+ * Dec 20, 2026 8:30 AM PT (the owner: "Want me to put Hour fav on real money at $0.25 a bet with a $3 day stop, starting with
+ * the 4 PM round today? Yes"): Hour fav, one live rule across every coin. It follows its paper account ("hourfav",
+ * paper15_research): the side at 70-89% with 2-10 min left, only in rounds closing 00:00-00:45 or 10:00-10:45 UTC
+ * (4-4:45 PM and 2-2:45 AM Las Vegas time in winter). Flat $0.25 a bet, $3 day stop for all coins together, outside the
+ * 50-60% real-money range. 7-day replay at $0.25 with Kalshi's fees: 478 bets, 396 won, +$7.05; 12 of 15 sessions up.
+ */
+export const HOURFAV_ID = "hourfav";
+export const HOURFAV = { lo: 70, hi: 89, smin: 120, smax: 600, closeHoursUtc: [0, 10], betCents: 25, dayStopCents: 300 } as const;
+/** Fills from this time on that fit Hour fav's window are Hour fav's (older ones keep the rule they had). */
+export const HOURFAV_FROM = Date.parse("2026-12-20T16:30:00Z");
+const COIN_PRODUCTS: Record<string, string> = { KXBTC15M: "BTC-USD", KXETH15M: "ETH-USD", KXSOL15M: "SOL-USD", KXXRP15M: "XRP-USD", KXDOGE15M: "DOGE-USD", KXBNB15M: "BNB-USD", KXHYPE15M: "HYPE-USD", KXZEC15M: "ZEC-USD", KXNEAR15M: "NEAR-USD" };
+export function productOfTicker(ticker: string): string | null {
+  return COIN_PRODUCTS[ticker.split("-")[0] ?? ""] ?? null;
+}
+/** True for a coin 15-minute round that closes in one of Hour fav's hours (UTC). */
+export function hourfavRound(ticker: string): boolean {
+  if (!productOfTicker(ticker)) return false;
+  const close = closeMsOfTicker(ticker);
+  return close !== null && (HOURFAV.closeHoursUtc as readonly number[]).includes(new Date(close).getUTCHours());
+}
+export function hourfavCfg(sinceMs: number, paperSides?: Record<string, "yes" | "no">): TestCfg {
+  // Live only on rounds its paper account picked: with no picks sent, no bets.
+  return { paperSides: paperSides ?? {}, label: `${HOURFAV_ID} live test`, tag: HOURFAV_ID, promoted: true, since: sinceMs, until: PROMO_UNTIL, series: "KX",
+    fromCents: HOURFAV.lo, toCents: HOURFAV.hi, minSecondsLeft: HOURFAV.smin, maxSecondsLeft: HOURFAV.smax, betCents: HOURFAV.betCents,
+    smallBetCents: HOURFAV.betCents, dropAfterCents: 1_000_000, dayStopCents: HOURFAV.dayStopCents };
+}
+
 /** The live test for a promoted paper rule, live from sinceMs. paperSides (ticker -> side), when the timer sends it, is
  * the side the rule's paper account took in each open round: the live copy then buys only that side (see looseTest). */
 export function promotedCfg(d: PromoDef, sinceMs: number, paperSides?: Record<string, "yes" | "no">): TestCfg {
@@ -240,6 +268,7 @@ export const PROMO_LADDER_RAISED = { wins: 9, cents: 2500 } as const;
 export const PROMO_DAY_STOP_CENTS = 2000;
 export function promoBet(rounds: number, totalCents: number, id?: string, lostToday = false, winStreak = 0): { cents: number; dayStopCents: number } {
   void rounds; void totalCents; void lostToday;
+  if (id === HOURFAV_ID) return { cents: HOURFAV.betCents, dayStopCents: HOURFAV.dayStopCents };
   let cents: number = PROMO_LADDER[0].cents;
   for (const st of PROMO_LADDER) if (winStreak >= st.wins) cents = st.cents;
   if (id && PROMO_RAISED.has(id) && winStreak >= PROMO_LADDER_RAISED.wins) cents = PROMO_LADDER_RAISED.cents;
@@ -275,6 +304,10 @@ export function ruleOfFill(f: Fill): string {
   const at = Date.parse(f.created_time ?? "");
   const left = close !== null && Number.isFinite(at) ? (close - at) / 1000 : null;
   const price = Math.round(Number(f.outcome_side === "no" ? f.no_price_dollars : f.yes_price_dollars) * 100);
+  // Hour fav (live from Dec 20, 2026 8:30 AM PT): any coin at 70-89% with 2-10 min left in its hours. No other live rule
+  // buys at 70%+ for real then (the others buy only at 50-60%).
+  if (Number.isFinite(at) && at >= HOURFAV_FROM && left !== null && left >= HOURFAV.smin - 20 && left <= HOURFAV.smax + 1
+    && price >= HOURFAV.lo && price <= HOURFAV.hi + 1 && hourfavRound(tk)) return HOURFAV_ID;
   // Fav72 (live from Dec 19 4:25 PM PT): Bitcoin at 72-79% with about 9 min left. The older Bitcoin tests have all ended.
   if (tk.startsWith("KXBTC15M-") && left !== null && left >= 500 && left <= 561 && price >= 72 && price <= 80) return "fav72";
   if (tk.startsWith("KXBTC15M-")) return left !== null && left > 605 ? "early50" : fillRule(f);
@@ -610,7 +643,9 @@ export async function looseTest(
   // bet grew a median $100 to $574 and lost half 0% of the time (5% if the win rate is 6 points lower); 40% grew less
   // (median $1,399) and lost half 17% of the time (64% at 6 points lower).
   const grown = promo && T.cashCents !== undefined && brake.cents === promo.cents ? Math.max(brake.cents, Math.floor(T.cashCents * PROMO_SHARE)) : brake.cents;
-  const betCents = promo && T.cashCents !== undefined ? Math.min(grown, Math.max(0, T.cashCents - 10)) : brake.cents;
+  // Hour fav is a flat $0.25 (no day brake, no ladder).
+  const betCents = T.tag === HOURFAV_ID ? Math.min(HOURFAV.betCents, Math.max(0, (T.cashCents ?? HOURFAV.betCents + 10) - 10))
+    : promo && T.cashCents !== undefined ? Math.min(grown, Math.max(0, T.cashCents - 10)) : brake.cents;
   if (promo && betCents < 25) return [`${L}: not enough free cash for a bet`];
   // One bet per round: a round already bought today (by this test; by any, for the older tests) is skipped. Late60 and
   // Fav80 may join a round another rule holds, but only on the same side (a buy of the other side would cancel it out).
@@ -630,6 +665,7 @@ export async function looseTest(
   const anyBought = new Set(buys.map((f) => f.ticker ?? f.market_ticker ?? ""));
   for (const p of fresh) {
     if (bought.has(p.market.ticker)) continue;
+    if (T.tag === HOURFAV_ID && !hourfavRound(p.market.ticker)) continue;
     if (T.promoted && roundTaken(p.market.ticker, anyBought, heldTickers)) {
       out.push(`${L}: skipped ${p.market.ticker}, another rule already bet this round (one bet per round)`);
       continue;
@@ -647,6 +683,11 @@ export async function looseTest(
     // Dec 19, 2026 9:23 AM PT: ZEC Mid50 bought Up for real at 47% with ZEC 0.1% under the line (lost $1.91): Coinbase's
     // price read failed, and the behind-the-line and near-the-line checks let a missing price through. A promoted rule
     // now skips the buy when it has no coin price or no start line to check against.
+    // Hour fav spans every coin: its price check reads the round's own coin.
+    if (T.tag === HOURFAV_ID) {
+      const pr = productOfTicker(p.market.ticker) ?? product;
+      nowSpot = (await coinbaseSpotSigma(pr, nowMs).then((x) => x.spot).catch(() => null)) ?? (await spotFallback(pr, nowMs).catch(() => null));
+    }
     if (T.promoted && (nowSpot === null || !(nowSpot > 0) || typeof p.market.target !== "number" || !(p.market.target > 0))) {
       out.push(`${L}: skipped ${p.market.ticker}, no ${nowSpot === null || !(nowSpot > 0) ? "coin price" : "start line"} to check`);
       continue;
@@ -654,7 +695,7 @@ export async function looseTest(
     // Dec 19, 2026 5:35 PM PT (the owner: "Drop the behind-line check"): out of sample it flipped (Dec 8-15 skipped bets
     // -1.4c per $1; unseen Dec 16-19 +21c), and live copies sat out paper's winners. The near-line check stays.
     // Fav72 buys at 72-79% by design (the owner added it live at $0.25, Dec 19 4:25 PM PT), so the 50-60% range skips it.
-    if (T.promoted && T.tag !== "fav72" && promotedSkipsPrice(p.pick!.priceCents)) {
+    if (T.promoted && T.tag !== "fav72" && T.tag !== HOURFAV_ID && promotedSkipsPrice(p.pick!.priceCents)) {
       out.push(`${L}: skipped ${p.market.ticker}, ${p.pick!.priceCents}% is outside 50-60%`);
       continue;
     }

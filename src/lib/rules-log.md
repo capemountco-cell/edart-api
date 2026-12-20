@@ -1029,3 +1029,4 @@ safety stop and $5 floor stay on.
 - Dec 20, 2026 8 AM PT (the owner: "Yes move BNB Late50 to paper and add the three paper rules"): BNB Late50 to paper only
   (22 days of Kalshi's official results: 45% wins at 53% prices). Real money: Bitcoin Fav80 and Late60, BNB Fav85, DOGE Mid50.
   New paper-only rules on every 15-minute coin from 8:15 AM PT: Lock95, Run30 and Hour fav (ios/server/monemetrics-app/paper15-research.sql).
+- Dec 20, 2026 8:30 AM PT: Hour fav (any coin, 70-89%, 2-10 min left, rounds closing 00:00-00:45 and 10:00-10:45 UTC) on real money at a flat $0.25, $3 day stop for all coins together (the owner: "Yes"). First round: 4 PM PT.
