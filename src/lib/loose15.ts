@@ -195,7 +195,13 @@ export const PROMO_QUARTER = new Set<string>([]);
 // HYPE Late50 bet $5 a round ($10 day stop); every other live rule stays at $15.
 // Dec 20, 2026 3:05 AM PT (the owner: "Yes please"): ZEC Mid50 joins at $5 (lost 3 of its last 4 real bets).
 export const PROMO_FIVE = new Set<string>(["hype_early55", "hype_late50", "zec_mid50"]);
-export function promoBet(rounds: number, totalCents: number, id?: string): { cents: number; dayStopCents: number } {
+// Dec 20, 2026 4:10 AM PT (the owner: "Yes" to testing bigger bets on the winners): Fav72 (Bitcoin, 7 of 7 real since the
+// $15 switch, +$21.96) and DOGE Mid50 (4 of 5, +$18.67) bet $25 a round ($50 day stop). After the rule's first real loss
+// of the day (Las Vegas time) it goes back to $15 until midnight. Judge after 20 real bets at $25.
+export const PROMO_RAISED = new Set<string>(["fav72", "doge_mid50"]);
+export const PROMO_RAISED_BET = { cents: 2500, dayStopCents: 5000 } as const;
+export function promoBet(rounds: number, totalCents: number, id?: string, lostToday = false): { cents: number; dayStopCents: number } {
+  if (id && PROMO_RAISED.has(id)) return { cents: lostToday ? PROMO_START.cents : PROMO_RAISED_BET.cents, dayStopCents: PROMO_RAISED_BET.dayStopCents };
   if (id && PROMO_ONE_DOLLAR.has(id)) return { cents: 100, dayStopCents: 200 };
   if (id && PROMO_QUARTER.has(id)) return { cents: 25, dayStopCents: 100 };
   if (id && PROMO_FIVE.has(id)) return { cents: 500, dayStopCents: 1000 };
@@ -403,7 +409,7 @@ export function dayNetCents(fills: Fill[], settlements: Settlement[], series = L
  * The test's real results since it went live: settled Bitcoin 15-minute rounds in time order. `day` is the net of rounds
  * settled since dayStartSec; `dropped` is true once the running net has ever been down dropAfterCents (then it stays $0.25).
  */
-export function runNet(allFills: Fill[], settlements: Settlement[], dayStartSec: number, t: TestCfg = LOOSE15): { total: number; day: number; dropped: boolean; rounds: number } {
+export function runNet(allFills: Fill[], settlements: Settlement[], dayStartSec: number, t: TestCfg = LOOSE15): { total: number; day: number; dropped: boolean; rounds: number; lostToday: boolean } {
   const fills = ownFills(allFills, t);
   const cost = new Map<string, number>();
   // What each round pays this test back: its own contracts on the winning side ($1 each). Without the result, Kalshi's
@@ -428,15 +434,19 @@ export function runNet(allFills: Fill[], settlements: Settlement[], dayStartSec:
   let total = 0;
   let day = 0;
   let dropped = false;
+  let lostToday = false;
   for (const s of done) {
     const w = won.get(s.ticker!)!;
     const back = s.market_result === "yes" ? w.yes * 100 : s.market_result === "no" ? w.no * 100 : Number(s.revenue ?? 0);
     const n = back - cost.get(s.ticker!)!;
     total += n;
-    if (Date.parse(s.settled_time ?? "") / 1000 >= dayStartSec) day += n;
+    if (Date.parse(s.settled_time ?? "") / 1000 >= dayStartSec) {
+      day += n;
+      if (n < 0) lostToday = true;
+    }
     if (total <= -t.dropAfterCents) dropped = true;
   }
-  return { total, day, dropped, rounds: done.length };
+  return { total, day, dropped, rounds: done.length, lostToday };
 }
 
 /** The bet size now: $1 until the test has been down $1, then $0.25. */
@@ -546,7 +556,7 @@ export async function looseTest(
   const fills = { fills: cache.fills };
   const setts = cache.setts.filter((x) => Date.parse(x.settled_time ?? "") / 1000 >= testSince);
   const run = runNet(cache.fills, setts, Math.max(testSince, pacificMidnightSec(nowMs)), T);
-  const promo = T.promoted ? promoBet(run.rounds, run.total, T.tag) : null;
+  const promo = T.promoted ? promoBet(run.rounds, run.total, T.tag, run.lostToday) : null;
   // Dec 18 9:00 PM PT (the owner: "too many that have 0 wins and 1 loss, keep that tight so the $ grows"): a 15-minute rule
   // that is down on the day (Las Vegas time) stops betting real money until midnight.
   // Dec 18 10:25 PM PT (the owner: "Remove that rule"): the down-on-the-day stop above is gone; the day stop below stays.
