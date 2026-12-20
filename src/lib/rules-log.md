@@ -1036,3 +1036,4 @@ safety stop and $5 floor stay on.
 - Dec 20, 2026 9:15 AM PT: Hour fav's day stop at $5 is $25, not $60 (the owner).
 - Dec 20, 2026 10:00 AM PT: Hour fav's day stop at $5 is $35 (the owner: "Yes"); no early selling (replay: it lowered profit at every sell point).
 - Dec 20, 2026 10:20 AM PT: HYPE Mid50 back on real money at a flat $1 a bet, $10 day stop (the owner: "Yes"). Early55 and Late50 stay paper.
+- Dec 20, 2026 10:40 AM PT: real money is Hour fav and HYPE Mid50 only (the owner: "Yes keep money on just those two"). Hourly70 stops real bets (HOURLY70_LIVE=false); Fav80 and BNB Fav85 go to paper. App list shows only the two, with their real sizing.
