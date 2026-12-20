@@ -99,19 +99,19 @@ struct BetSnapshot: Codable, Hashable {
         if let r = f.rules.calmRaise, r.share() > 0, next.mood != .comeback {
             let normal = f.rules.calmFixedCents ?? 0
             let c = min((f.balanceCents * r.share()).rounded(.down), 100000, f.balanceCents.rounded(.down))
-            if c > normal { snap.raiseCents = c }
+            if min(c, Analytics.maxBetCents) > normal { snap.raiseCents = min(c, Analytics.maxBetCents) }
         }
         // Dec 16 (the owner: "all should say the same thing"): outside Still, the live-test size is set at :45 by the width
         // and the price then, so a single number flips between screens read a minute apart. Every screen shows both sizes.
         // Dec 18: both sizes within the bot's cash cap (20% of the cash since Dec 18 11:55 AM PT, Analytics.nextBet), like the bet itself.
         let raw = Analytics.liveTestSizes(balanceCents: f.balanceCents)
-        let cashCap = max(1, (f.balanceCents * 0.20).rounded(.down))
+        let cashCap = min(Analytics.maxBetCents, max(1, (f.balanceCents * 0.20).rounded(.down)))
         let sz = (part: min(raw.part, cashCap), full: min(raw.full, cashCap))
         if k != .calm, k != .none, (f.rules.liveTest ?? Analytics.alwaysLiveTest) != nil, sz.part < sz.full,
            next.cents == sz.full || next.cents == sz.part {
             snap.rangeText = "\(Format.stake(sz.part))–\(Format.stake(sz.full))"
         } else if k == .band, let w = width { snap.rangeText = Self.bandRange(widthPct: w, cents: next.cents, rules: f.rules) }
-        if let w = f.hour?.warn { snap.signs = w.signs; snap.signCapCents = max(1, (f.balanceCents * 0.10).rounded(.down)) }
+        if let w = f.hour?.warn { snap.signs = w.signs; snap.signCapCents = min(Analytics.maxBetCents, max(1, (f.balanceCents * 0.10).rounded(.down))) }
         if Self.noMarket(hourListed: f.hour != nil, betTime: bet, now: now) {
             snap.noMarket = true; snap.kind = "No market"; snap.betCents = nil; snap.rangeText = nil; snap.signs = nil
         }

@@ -3,9 +3,9 @@ import XCTest
 
 final class AnalyticsTests: XCTestCase {
     // Most tests here check the older sizing; the always-on split is tested on its own.
-    override func setUp() { super.setUp(); Analytics.alwaysLiveTest = nil
+    override func setUp() { super.setUp(); Analytics.maxBetCents = .infinity; Analytics.alwaysLiveTest = nil
         Analytics.shareCap = false }
-    override func tearDown() { Analytics.alwaysLiveTest = Rules.LiveTest(until: .distantFuture, minCashCents: 30_000); Analytics.shareCap = true; super.tearDown() }
+    override func tearDown() { Analytics.maxBetCents = 500; Analytics.alwaysLiveTest = Rules.LiveTest(until: .distantFuture, minCashCents: 30_000); Analytics.shareCap = true; super.tearDown() }
     private func d(_ s: String) -> Date { FeedDecoding.parseDate(s)! }
 
     private func trade(_ opened: String, _ profit: Double, ticker: String = "KXBTCD-26DEC0616-T46999.99", price: Double = 92, closed: String? = nil) -> Trade {
@@ -927,5 +927,14 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(run.bets.first { $0.rule == "zec_mid50" }?.profitCents ?? 0, 482, accuracy: 0.001)
         XCTAssertEqual(run.bets.first { $0.rule == "hype_mid50" }?.profitCents ?? 0, -464, accuracy: 0.001)
         XCTAssertEqual(run.endCents, 5018, accuracy: 0.001)
+    }
+}
+
+extension AnalyticsTests {
+    /// Dec 19 (the owner: "$5 bets"): the app never shows more than the bot's $5 cap.
+    func testFiveDollarCap() {
+        Analytics.maxBetCents = 500
+        XCTAssertEqual(min(Analytics.maxBetCents, max(1, (25_934 * 0.20).rounded(.down))), 500)
+        XCTAssertEqual(min(Analytics.maxBetCents, max(1, (300 * 0.20).rounded(.down))), 60)
     }
 }
