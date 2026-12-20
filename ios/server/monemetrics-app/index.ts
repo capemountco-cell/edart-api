@@ -882,7 +882,8 @@ async function paperRules(): Promise<PaperRule[] | null> {
 // (src/lib/loose15.ts PROMOTABLE). Not Band55, Late60, Fav80 or Hourly70 (live already) or Fav72 (inside live Band55).
 const PROMOTABLE_IDS = new Set(["early50", "eth_early50", "eth_mid65", "eth_fav55", "eth_late55", "hype_mid50", "hype_late50", "hype_early55", "bnb_late65", "bnb_late50", "bnb_fav85", "doge_late60", "doge_mid50", "xrp_late60", "sol_early50", "sol_late60", "zec_mid50", "fav72"]);
 // Dec 20 5:10 AM PT (the owner: "Yes"): the HYPE rules stay on paper only (src/lib/loose15.ts PAPER_ONLY).
-const PAPER_ONLY_IDS = new Set(["hype_early55", "hype_mid50", "hype_late50"]);
+// Dec 20 7:15 AM PT (the owner: "Yes"): XRP Late60, ZEC Mid50 and ETH Late55 too.
+const PAPER_ONLY_IDS = new Set(["hype_early55", "hype_mid50", "hype_late50", "xrp_late60", "zec_mid50", "eth_late55"]);
 // Dec 18 2:40 PM PT (the owner: "let's drop it from 3 wins to 2"): 2+ wins and ahead of $3.
 const PROMOTE_WINS = 2;
 // Dec 19 5:45 AM PT: the paper account must be this much ahead of its $3 start (see jobPromote).
