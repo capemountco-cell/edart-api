@@ -587,10 +587,19 @@ export async function looseTest(
       out.push(`${L}: skipped ${p.market.ticker}, no ${nowSpot === null || !(nowSpot > 0) ? "coin price" : "start line"} to check`);
       continue;
     }
-    if (T.promoted && behindLine(p.pick!.outcome, nowSpot, p.market.target)) continue;
+    if (T.promoted && behindLine(p.pick!.outcome, nowSpot, p.market.target)) {
+      out.push(`${L}: skipped ${p.market.ticker}, coin is behind the line`);
+      continue;
+    }
     // Fav72 buys at 72-79% by design (the owner added it live at $0.25, Dec 19 4:25 PM PT), so the 50-60% range skips it.
-    if (T.promoted && T.tag !== "fav72" && promotedSkipsPrice(p.pick!.priceCents)) continue;
-    if (T.promoted && tooNearLine(nowSpot, p.market.target)) continue;
+    if (T.promoted && T.tag !== "fav72" && promotedSkipsPrice(p.pick!.priceCents)) {
+      out.push(`${L}: skipped ${p.market.ticker}, ${p.pick!.priceCents}% is outside 50-60%`);
+      continue;
+    }
+    if (T.promoted && tooNearLine(nowSpot, p.market.target)) {
+      out.push(`${L}: skipped ${p.market.ticker}, coin too near the line`);
+      continue;
+    }
     const round = roundOf(p.market.ticker);
     const used = T.roundCap?.heldByRound.get(round) ?? 0;
     const capped = T.roundCap ? roundCapBetCents(betCents, T.roundCap.worthCents, used) : betCents;
