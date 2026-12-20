@@ -191,9 +191,13 @@ export const PROMO_ONE_DOLLAR = new Set<string>([]);
  * HYPE Early55 (won 73% / 70% on paper against 57-59% break-even) bet $0.25 for real; size grows only once fresh results hold.
  * Dec 19, 2026 5:46 PM PT (the owner: "Yes raise this to $5"): both back to the $5 default. */
 export const PROMO_QUARTER = new Set<string>([]);
+// Dec 20, 2026 2:35 AM PT (the owner: "Yes" to lowering the two HYPE rules that lost at $15 tonight): HYPE Early55 and
+// HYPE Late50 bet $5 a round ($10 day stop); every other live rule stays at $15.
+export const PROMO_FIVE = new Set<string>(["hype_early55", "hype_late50"]);
 export function promoBet(rounds: number, totalCents: number, id?: string): { cents: number; dayStopCents: number } {
   if (id && PROMO_ONE_DOLLAR.has(id)) return { cents: 100, dayStopCents: 200 };
   if (id && PROMO_QUARTER.has(id)) return { cents: 25, dayStopCents: 100 };
+  if (id && PROMO_FIVE.has(id)) return { cents: 500, dayStopCents: 1000 };
   const step = PROMO_STEPS.find((x) => rounds >= x.rounds && totalCents >= x.aheadCents);
   return step ? { cents: step.cents, dayStopCents: step.dayStopCents } : { ...PROMO_START };
 }
