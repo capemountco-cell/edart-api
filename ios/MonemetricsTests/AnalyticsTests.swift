@@ -906,7 +906,7 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertNil(PaperEdge(none))
     }
 
-    /// The live setup at $50: only rounds of a live rule, 10% a bet, the second bet of a round cut to the 20% cap.
+    /// The live setup at $50: only rounds of a live rule, at real money's flat bets ($5; $1 HYPE Mid50), or the Bet amount.
     func testLiveSimAtFifty() {
         let t0 = Date(timeIntervalSince1970: 1_797_700_000)
         func bet(_ coin: String, _ k: Int, _ won: Bool, price: Double = 50, lag: Double = 0) -> PaperRule.Bet {
@@ -923,10 +923,14 @@ final class AnalyticsTests: XCTestCase {
         let run = LiveSim.run([zec, hype, paperOnly], since: t0, startCents: 5000, now: t0.addingTimeInterval(9000))
         // Rounds 1-2 are not live yet (no wins); round 4 is at 70%, which the live bot skips; band55 never goes live.
         XCTAssertEqual(run.bets.count, 2)
-        // ZEC: $5.00, 10 contracts at 50c + 18c fee, won $10.00. HYPE: 10% of $44.82 = $4.48, under the $10 round cap less $5.18.
+        // ZEC: $5, 10 contracts at 50c + 18c fee, won $10.00. HYPE Mid50: real money's $1, 2 contracts + 4c fee, lost.
         XCTAssertEqual(run.bets.first { $0.rule == "zec_mid50" }?.profitCents ?? 0, 482, accuracy: 0.001)
-        XCTAssertEqual(run.bets.first { $0.rule == "hype_mid50" }?.profitCents ?? 0, -464, accuracy: 0.001)
-        XCTAssertEqual(run.endCents, 5018, accuracy: 0.001)
+        XCTAssertEqual(run.bets.first { $0.rule == "hype_mid50" }?.profitCents ?? 0, -104, accuracy: 0.001)
+        XCTAssertEqual(run.endCents, 5378, accuracy: 0.001)
+        // Bet set to $10: ZEC 20 contracts + 35c fee; HYPE's bet no longer fits the 20% round cap ($10 - $10.35).
+        let ten = LiveSim.run([zec, hype, paperOnly], since: t0, startCents: 5000, betCents: 1000, now: t0.addingTimeInterval(9000))
+        XCTAssertEqual(ten.bets.count, 1)
+        XCTAssertEqual(ten.endCents, 5965, accuracy: 0.001)
     }
 }
 

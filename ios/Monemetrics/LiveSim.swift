@@ -7,14 +7,29 @@ import Foundation
 /// - the price is not 66-75%;
 /// - the rule is not past its day stop (2 bets' worth, $4 at least), today is not down 20%, cash plus open is $1+;
 /// - at most 20% of the account rides on one 15-minute round (a round's first bet is never cut).
-/// Each bet is 10% of the free cash ($2 at least, never more than the cash less 10c), at the paper price, with Kalshi's fee.
+/// Dec 19, 2026 (the owner: "it always should match what I'm getting but allow me to change that bet amount"): each bet is
+/// the flat amount real money bets ($5; $1 HYPE Mid50/Late50; $0.25 Fav72), or the amount set in the app's Bet button, at
+/// the paper price with Kalshi's fee; real money buys only at 50-60% (Fav72 at its own 72-79%).
 /// Not replayed: the line checks at the moment of buying (the paper rounds don't keep the coin price), and order fills.
 enum LiveSim {
     /// The rules the bot can put live (monemetrics-app PROMOTABLE_IDS), used when the feed doesn't say.
     static let promotableIDs: Set<String> = ["early50", "eth_early50", "eth_mid65", "eth_fav55", "eth_late55", "hype_mid50", "hype_late50",
                                             "hype_early55", "bnb_late65", "bnb_late50", "bnb_fav85", "doge_late60", "doge_mid50", "xrp_late60",
-                                            "sol_early50", "sol_late60", "zec_mid50"]
+                                            "sol_early50", "sol_late60", "zec_mid50", "fav72"]
     static let share = 0.1, minBetCents = 200.0, ruleDayStopCents = 400.0, dayStop = 0.2, roundCap = 0.2, floorCents = 100.0
+
+    /// What real money bets on a live rule now (src/lib/loose15.ts promoBet): $5, $1 HYPE Mid50/Late50, $0.25 Fav72.
+    static func realBetCents(_ id: String) -> Double {
+        switch id {
+        case "fav72": return 25
+        case "hype_mid50", "hype_late50": return 100
+        default: return 500
+        }
+    }
+    /// The bet the paper copies use: the amount the owner set (over 0), else real money's.
+    static func betCents(_ id: String, override: Double) -> Double { override > 0 ? override : realBetCents(id) }
+    /// Real money buys only at 50-60% (PROMOTED_LIVE_PRICE), Fav72 inside its own band.
+    static func realPriceOK(_ id: String, _ priceCents: Double) -> Bool { id == "fav72" || (50...60).contains(priceCents) }
 
     struct Bet: Equatable, Identifiable {
         var rule: String
@@ -61,14 +76,14 @@ enum LiveSim {
                 let bal = r.startCents + done.reduce(0) { $0 + ($1.profitCents ?? 0) }
                 let last = done.max(by: { $0.closeTime < $1.closeTime })
                 guard wins >= 2, bal > r.startCents + 100, last?.result == "won" else { continue }
-                guard !(66...75).contains(b.priceCents) else { continue }
+                guard !(66...75).contains(b.priceCents), realPriceOK(r.id, b.priceCents) else { continue }
                 out.append((r, b))
             }
         }
         return out.sorted { $0.bet.placedAt < $1.bet.placedAt }
     }
 
-    static func run(_ rules: [PaperRule], since: Date, startCents: Double, now: Date = Date()) -> Run {
+    static func run(_ rules: [PaperRule], since: Date, startCents: Double, betCents override: Double = 0, now: Date = Date()) -> Run {
         var run = Run(startCents: startCents)
         var cash = startCents
         struct Open { var close: Date; var ruleID: String; var rule: String; var label: String; var placed: Date; var cost: Double; var payout: Double; var settled: Bool }
@@ -92,9 +107,9 @@ enum LiveSim {
             let worth = cash + held
             let today = day.values.reduce(0, +)
             guard worth >= floorCents, !(worth - today > 0 && today <= -dayStop * (worth - today)) else { continue }
-            let grown = (cash * share).rounded(.down)
-            guard day[r.id, default: 0] > -max(ruleDayStopCents, 2 * grown) else { continue }
-            var bet = min(max(minBetCents, grown), max(0, cash - 10))
+            let flat = betCents(r.id, override: override)
+            guard day[r.id, default: 0] > -max(100, 2 * flat) else { continue }
+            var bet = min(flat, max(0, cash - 10))
             let round = b.ticker.split(separator: "-").dropFirst().first.map(String.init) ?? b.ticker
             let used = open.filter { ($0.label.split(separator: "|").first.map(String.init) ?? "") == round }.reduce(0) { $0 + $1.cost }
             if used > 0 {
