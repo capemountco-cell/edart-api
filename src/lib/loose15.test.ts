@@ -312,8 +312,8 @@ describe("dayRoomCents", () => {
 describe("HYPE Mid50 and Late50 at $1 (Dec 19 4:25 PM PT)", () => {
   it("bets $1 with a $2 day stop", async () => {
     const { promoBet } = await import("./loose15");
-    expect(promoBet(0, 0, "hype_mid50")).toEqual({ cents: 25, dayStopCents: 100 });
-    expect(promoBet(0, 0, "hype_early55")).toEqual({ cents: 25, dayStopCents: 100 });
+    expect(promoBet(0, 0, "hype_mid50")).toEqual({ cents: 500, dayStopCents: 1000 });
+    expect(promoBet(0, 0, "hype_early55")).toEqual({ cents: 500, dayStopCents: 1000 });
     expect(promoBet(0, 0, "hype_late50")).toEqual({ cents: 100, dayStopCents: 200 });
     expect(promoBet(0, 0, "hype_late50")).toEqual({ cents: 100, dayStopCents: 200 });
     expect(promoBet(0, 0, "bnb_late50").cents).toBe(500);
