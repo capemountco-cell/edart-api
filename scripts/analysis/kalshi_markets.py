@@ -6,7 +6,8 @@ def get(u):
         try: return json.load(urllib.request.urlopen(urllib.request.Request(u,headers={"User-Agent":"bot"}),timeout=30))
         except Exception as e: time.sleep(3+i*3)
     raise SystemExit("fail "+u)
-out={}
+import os,sys
+out=json.load(open(sys.argv[1])) if os.path.exists(sys.argv[1]) else {}  # keep older markets (warm-up history)
 for s in ["KXBTC15M","KXETH15M","KXBNB15M","KXDOGE15M","KXHYPE15M","KXSOL15M","KXXRP15M","KXZEC15M"]:
     cur="";n=0
     while True:
@@ -17,4 +18,4 @@ for s in ["KXBTC15M","KXETH15M","KXBNB15M","KXDOGE15M","KXHYPE15M","KXSOL15M","K
         if not cur or not d.get("markets"): break
         time.sleep(0.5)
     print(s,n,flush=True)
-json.dump(out,open(__import__("sys").argv[1],"w"))
+json.dump(out,open(sys.argv[1],"w"))
