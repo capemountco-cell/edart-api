@@ -173,6 +173,61 @@ export function hourfavRound(ticker: string): boolean {
   const close = closeMsOfTicker(ticker);
   return close !== null && (HOURFAV.closeHoursUtc as readonly number[]).includes(new Date(close).getUTCHours());
 }
+/**
+ * Dec 20, 2026 9:10 AM PT (the owner: "Yes do the faster step up"): Hour fav's bet steps up on its own real results, one
+ * window (the 4 rounds closing in one of its hours) at a time: $0.25 to start; $1 after 3 windows while its real total is
+ * ahead; $5 after 3 more winning windows at $1. Any losing window drops it one step (and the count starts again). The day
+ * stop follows the step: $3, $12, $60, with open bets counted as lost. 22 days of Kalshi results: worst day -$2.10 at
+ * $0.25 (-$42 at $5), average +$0.38 (+$7.60 at $5).
+ */
+export const HOURFAV_STEPS = [
+  { cents: 25, dayStopCents: 300 },
+  { cents: 100, dayStopCents: 1200 },
+  { cents: 500, dayStopCents: 6000 },
+] as const;
+export const HOURFAV_STEP_WINDOWS = 3;
+/** Hour fav's step (index into HOURFAV_STEPS) from its own real buys and Kalshi's results; only finished windows count. */
+export function hourfavLevel(allFills: Fill[], settlements: Settlement[], nowMs: number): { level: number; windows: number; totalCents: number } {
+  const own = allFills.filter((f) => f.action === "buy" && ruleOfFill(f) === HOURFAV_ID);
+  const cost = new Map<string, number>();
+  const got = new Map<string, { yes: number; no: number }>();
+  for (const f of own) {
+    const tk = f.ticker ?? f.market_ticker ?? "";
+    const price = Number(f.outcome_side === "no" ? f.no_price_dollars : f.yes_price_dollars);
+    cost.set(tk, (cost.get(tk) ?? 0) + Number(f.count_fp ?? 0) * price * 100 + Number(f.fee_cost ?? 0) * 100);
+    const w = got.get(tk) ?? { yes: 0, no: 0 };
+    w[f.outcome_side === "no" ? "no" : "yes"] += Number(f.count_fp ?? 0);
+    got.set(tk, w);
+  }
+  const sett = new Map(settlements.map((x) => [x.ticker ?? "", x]));
+  const windows = new Map<number, { net: number; done: boolean }>();
+  for (const [tk, c] of cost) {
+    const close = closeMsOfTicker(tk);
+    if (close === null) continue;
+    const hour = Math.floor(close / 3_600_000) * 3_600_000; // rounds closing hh:00-hh:45 are one window
+    const w = windows.get(hour) ?? { net: 0, done: true };
+    const st = sett.get(tk);
+    if (!st) w.done = false;
+    else {
+      const g = got.get(tk)!;
+      const back = st.market_result === "yes" ? g.yes * 100 : st.market_result === "no" ? g.no * 100 : Number(st.revenue ?? 0);
+      w.net += back - c;
+    }
+    windows.set(hour, w);
+  }
+  let level = 0, count = 0, total = 0, n = 0;
+  for (const [hour, w] of [...windows].sort((a, b) => a[0] - b[0])) {
+    if (!w.done || nowMs < hour + 50 * 60_000) continue;
+    n++;
+    total += w.net;
+    if (w.net < 0) { level = Math.max(0, level - 1); count = 0; continue; }
+    if (level === 0 || w.net > 0) count++;
+    if (count >= HOURFAV_STEP_WINDOWS && level < HOURFAV_STEPS.length - 1 && (level > 0 || total > 0)) { level++; count = 0; }
+  }
+  return { level, windows: n, totalCents: total };
+}
+let hfCache: { ms: number; fills: Fill[]; setts: Settlement[] } | null = null;
+
 export function hourfavCfg(sinceMs: number, paperSides?: Record<string, "yes" | "no">): TestCfg {
   // Live only on rounds its paper account picked: with no picks sent, no bets.
   return { paperSides: paperSides ?? {}, label: `${HOURFAV_ID} live test`, tag: HOURFAV_ID, promoted: true, since: sinceMs, until: PROMO_UNTIL, series: "KX",
@@ -631,7 +686,18 @@ export async function looseTest(
   const fills = { fills: cache.fills };
   const setts = cache.setts.filter((x) => Date.parse(x.settled_time ?? "") / 1000 >= testSince);
   const run = runNet(cache.fills, setts, Math.max(testSince, pacificMidnightSec(nowMs)), T);
-  const promo = T.promoted ? promoBet(run.rounds, run.total, T.tag, run.lostToday, run.winStreak) : null;
+  let promo = T.promoted ? promoBet(run.rounds, run.total, T.tag, run.lostToday, run.winStreak) : null;
+  // Hour fav's step reads every real fill since it went live (the shared read covers only since yesterday).
+  if (T.tag === HOURFAV_ID) {
+    if (!hfCache || nowMs - hfCache.ms >= 30_000) {
+      const [f, s] = await Promise.all([
+        readAll<Fill>(creds, `/portfolio/fills?min_ts=${testSince}&limit=200`, "fills"),
+        readAll<Settlement>(creds, `/portfolio/settlements?min_ts=${testSince}&limit=200`, "settlements"),
+      ]);
+      hfCache = { ms: nowMs, fills: f, setts: s };
+    }
+    promo = HOURFAV_STEPS[hourfavLevel(hfCache.fills, hfCache.setts, nowMs).level]!;
+  }
   // Dec 18 9:00 PM PT (the owner: "too many that have 0 wins and 1 loss, keep that tight so the $ grows"): a 15-minute rule
   // that is down on the day (Las Vegas time) stops betting real money until midnight.
   // Dec 18 10:25 PM PT (the owner: "Remove that rule"): the down-on-the-day stop above is gone; the day stop below stays.
@@ -647,7 +713,7 @@ export async function looseTest(
   // (median $1,399) and lost half 17% of the time (64% at 6 points lower).
   const grown = promo && T.cashCents !== undefined && brake.cents === promo.cents ? Math.max(brake.cents, Math.floor(T.cashCents * PROMO_SHARE)) : brake.cents;
   // Hour fav is a flat $0.25 (no day brake, no ladder).
-  const betCents = T.tag === HOURFAV_ID ? Math.min(HOURFAV.betCents, Math.max(0, (T.cashCents ?? HOURFAV.betCents + 10) - 10))
+  const betCents = T.tag === HOURFAV_ID && promo ? Math.min(promo.cents, Math.max(0, (T.cashCents ?? promo.cents + 10) - 10))
     : promo && T.cashCents !== undefined ? Math.min(grown, Math.max(0, T.cashCents - 10)) : brake.cents;
   if (promo && betCents < 25) return [`${L}: not enough free cash for a bet`];
   // One bet per round: a round already bought today (by this test; by any, for the older tests) is skipped. Late60 and
