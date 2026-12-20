@@ -324,7 +324,7 @@ describe("HYPE Mid50 and Late50 at $1 (Dec 19 4:25 PM PT)", () => {
     expect(promoBet(0, 0, "hype_early55")).toEqual({ cents: 500, dayStopCents: 2000 });
     expect(promoBet(0, 0, "hype_late50")).toEqual({ cents: 500, dayStopCents: 2000 });
     expect(promoBet(100, 600, "hype_late50")).toEqual({ cents: 500, dayStopCents: 2000 });
-    expect(promoBet(0, 0, "bnb_late50").cents).toBe(500);
+    expect(promoBet(0, 0, "eth_late55").cents).toBe(500);
   });
 });
 
@@ -358,18 +358,18 @@ describe("one HYPE bet per round (Dec 20, 2026 4:15 AM PT)", () => {
 import { PAPER_ONLY } from "./loose15";
 describe("PAPER_ONLY", () => {
   it("keeps the three HYPE rules off real money", () => {
-    expect([...PAPER_ONLY].sort()).toEqual(["bnb_fav85", "bnb_late50", "bnb_late65", "doge_mid50", "eth_late55", "fav72", "fav80", "hype_early55", "hype_late50", "late60", "xrp_late60", "zec_mid50"]);
+    expect([...PAPER_ONLY].sort()).toEqual(["bnb_fav85", "bnb_late65", "doge_mid50", "eth_late55", "fav72", "fav80", "hype_early55", "hype_late50", "late60", "xrp_late60", "zec_mid50"]);
   });
 });
 
 
 describe("$5 start, step up on wins (Dec 20, 2026 7:00 AM PT)", () => {
   it("bets $5, $10 after 3 wins in a row, $15 after 6, back to $5 after a loss", () => {
-    expect(promoBet(0, 0, "bnb_late50", false, 0).cents).toBe(500);
-    expect(promoBet(0, 0, "bnb_late50", false, 2).cents).toBe(500);
-    expect(promoBet(0, 0, "bnb_late50", false, 3).cents).toBe(1000);
-    expect(promoBet(0, 0, "bnb_late50", false, 6).cents).toBe(1500);
-    expect(promoBet(0, 0, "bnb_late50", false, 20).cents).toBe(1500);
+    expect(promoBet(0, 0, "eth_late55", false, 0).cents).toBe(500);
+    expect(promoBet(0, 0, "eth_late55", false, 2).cents).toBe(500);
+    expect(promoBet(0, 0, "eth_late55", false, 3).cents).toBe(1000);
+    expect(promoBet(0, 0, "eth_late55", false, 6).cents).toBe(1500);
+    expect(promoBet(0, 0, "eth_late55", false, 20).cents).toBe(1500);
     expect(promoBet(0, 0, "fav72", false, 9).cents).toBe(2500);
     expect(promoBet(0, 0, "fav72", true, 0)).toEqual({ cents: 500, dayStopCents: 2000 });
   });
@@ -377,7 +377,7 @@ describe("$5 start, step up on wins (Dec 20, 2026 7:00 AM PT)", () => {
 import { ALWAYS_LIVE } from "./loose15";
 describe("Dec 20 live set", () => {
   it("bets only Bitcoin Fav80 and Late60, BNB Late50 and Fav85 and DOGE Mid50 full-time", () => {
-    expect([...ALWAYS_LIVE].sort()).toEqual(["hype_mid50"]);
+    expect([...ALWAYS_LIVE].sort()).toEqual(["bnb_late50", "hype_mid50"]);
     for (const id of ALWAYS_LIVE) expect(PROMOTABLE.some((d) => d.id === id)).toBe(true);
     for (const id of ALWAYS_LIVE) expect(PAPER_ONLY.has(id)).toBe(false);
   });
@@ -444,5 +444,13 @@ describe("Hour fav step-up", () => {
   });
   it("an unfinished window doesn't count", () => {
     expect(level([win(21, true), win(22, true), win(23, true)], Date.parse("2026-12-23T00:30:00Z"))).toBe(0);
+  });
+});
+
+describe("BNB Late50 at $0.25 (Dec 20, 2026)", () => {
+  it("bets a flat $0.25 with a $3 day stop and is live, not paper", () => {
+    expect(promoBet(0, 0, "bnb_late50", false, 9)).toEqual({ cents: 25, dayStopCents: 300 });
+    expect(ALWAYS_LIVE.has("bnb_late50")).toBe(true);
+    expect(PAPER_ONLY.has("bnb_late50")).toBe(false);
   });
 });
