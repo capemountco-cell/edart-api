@@ -142,6 +142,10 @@ export const PROMOTABLE: PromoDef[] = [
   { id: "sol_early50", series: "KXSOL15M", product: "SOL-USD", lo: 50, hi: 55, smin: 600, smax: 869, mom: 120 },
   { id: "sol_late60", series: "KXSOL15M", product: "SOL-USD", lo: 60, hi: 65, smin: 180, smax: 299, mom: 120 },
   { id: "zec_mid50", series: "KXZEC15M", product: "ZEC-USD", lo: 50, hi: 65, smin: 300, smax: 449, mom: 60 },
+  // Dec 19, 2026 4:25 PM PT (the owner: "adding Fav72 but let's keep it to $0.25"): Bitcoin 72-79% at about 9 min left
+  // (paper15_picks fv: 520-560 s), no momentum check, live at $0.25 a round. Kept out of the promote job (not in
+  // PROMOTABLE_IDS), so it stays live until switched off by hand.
+  { id: "fav72", series: "KXBTC15M", product: "BTC-USD", lo: 72, hi: 79, smin: 520, smax: 560, mom: 0 },
 ];
 
 /** The live test for a promoted paper rule, live from sinceMs. paperSides (ticker -> side), when the timer sends it, is
@@ -183,6 +187,7 @@ export const PROMO_STEPS = [
 export const PROMO_ONE_DOLLAR = new Set<string>(["hype_mid50", "hype_late50"]);
 export function promoBet(rounds: number, totalCents: number, id?: string): { cents: number; dayStopCents: number } {
   if (id && PROMO_ONE_DOLLAR.has(id)) return { cents: 100, dayStopCents: 200 };
+  if (id === "fav72") return { cents: 25, dayStopCents: 100 };
   const step = PROMO_STEPS.find((x) => rounds >= x.rounds && totalCents >= x.aheadCents);
   return step ? { cents: step.cents, dayStopCents: step.dayStopCents } : { ...PROMO_START };
 }
@@ -215,8 +220,10 @@ export function ruleOfFill(f: Fill): string {
   const close = closeMsOfTicker(tk);
   const at = Date.parse(f.created_time ?? "");
   const left = close !== null && Number.isFinite(at) ? (close - at) / 1000 : null;
-  if (tk.startsWith("KXBTC15M-")) return left !== null && left > 605 ? "early50" : fillRule(f);
   const price = Math.round(Number(f.outcome_side === "no" ? f.no_price_dollars : f.yes_price_dollars) * 100);
+  // Fav72 (live from Dec 19 4:25 PM PT): Bitcoin at 72-79% with about 9 min left. The older Bitcoin tests have all ended.
+  if (tk.startsWith("KXBTC15M-") && left !== null && left >= 500 && left <= 561 && price >= 72 && price <= 80) return "fav72";
+  if (tk.startsWith("KXBTC15M-")) return left !== null && left > 605 ? "early50" : fillRule(f);
   const mine = PROMOTABLE.filter((d) => tk.startsWith(`${d.series}-`) && left !== null && left >= d.smin - 20 && left <= d.smax + 1);
   const best = mine.sort((a, b) => dist(price, a) - dist(price, b))[0];
   return best?.id ?? "other";
@@ -578,7 +585,8 @@ export async function looseTest(
       continue;
     }
     if (T.promoted && behindLine(p.pick!.outcome, nowSpot, p.market.target)) continue;
-    if (T.promoted && promotedSkipsPrice(p.pick!.priceCents)) continue;
+    // Fav72 buys at 72-79% by design (the owner added it live at $0.25, Dec 19 4:25 PM PT), so the 50-60% range skips it.
+    if (T.promoted && T.tag !== "fav72" && promotedSkipsPrice(p.pick!.priceCents)) continue;
     if (T.promoted && tooNearLine(nowSpot, p.market.target)) continue;
     const round = roundOf(p.market.ticker);
     const used = T.roundCap?.heldByRound.get(round) ?? 0;
