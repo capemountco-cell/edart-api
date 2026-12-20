@@ -68,6 +68,17 @@ The Paper tab's "Live setup at $X" card (ios/Monemetrics/LiveSim.swift, PaperVie
   - Update testLiveSimAtFifty and add tests.
 - Log the change in src/lib/rules-log.md. Update the Design artifact. Send the .ipa.
 
+## Live rule state (Dec 19, 4:35 PM PT)
+
+Every rule, Fav72 included, follows the same live gate. The owner said nothing should stay on by hand.
+- Live only while its paper account is more than $1 ahead of its $3 start, with 2+ wins.
+- Paused after a paper or live loss; back after the next paper win.
+
+Bet sizes:
+- Promoted rules: $5.
+- HYPE Mid50 and HYPE Late50: $1.
+- Fav72: $0.25, exempt from the 50-60% range.
+
 ## Other open items
 
 - **Missed real bets.** Find out why real money did not buy BNB Late50 Up 53% (3:45 PM round) and BNB Fav85 Up 88% (4:00 PM round, before the 50-60% rule) on Dec 19, although both rules were live. Kalshi 429s were frequent from 3:30 PM. The tick drops a coin whose market lookup fails (`open` in src/routes/api/kalshi/tick.ts), so look there first.
