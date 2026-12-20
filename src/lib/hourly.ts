@@ -2,6 +2,7 @@ import { dayBraked, yesterdayNetCents } from "@/lib/daybrake";
 import { btcLive, btcTicker } from "./btcprice";
 import { kalshi, type KalshiCredentials } from "@/lib/kalshi";
 import { place, type Order } from "@/lib/apitrade";
+import { pacificMidnightSec, PROMO_LADDER, PROMO_DAY_STOP_CENTS } from "@/lib/loose15";
 
 /**
  * ONE-OFF hourly Bitcoin test the user asked for (Nov 28, ~6:35 PM PT): "if it's positive just place a small
@@ -955,6 +956,34 @@ export function hourlyFavCap(cfg: HourlyFav, nowMs: number, trades: { ticker: st
   return cfg.maxBetCents ?? Infinity;
 }
 
+/**
+ * Dec 20, 2026 7:10 AM PT (the owner: "Put it back and yeah with the rule"): the money-maker is back on real money, only at
+ * 93-95% (real bets Dec 6-20: 97 of 101 won, +3.7c per $1; 90-92% lost 6.2c per $1), sized like the live 15-minute rules:
+ * $5 at the start of each Las Vegas day, $10 after 3 real wins in a row today, $15 after 6, back to $5 after a loss, and no
+ * more bets once today is down $20. Each hour counts once (all its money-maker trades, opened at :40 or later).
+ */
+export const MONEY_MAKER_BAND = { loCents: 93, hiCents: 95 } as const;
+export function moneyMakerLadder(trades: { ticker: string; profitCents: number; openedAt: string }[], series: string, nowMs: number): { cents: number; streak: number; dayNetCents: number } {
+  const since = pacificMidnightSec(nowMs) * 1000;
+  const byHour = new Map<string, { at: number; net: number }>();
+  for (const t of trades) {
+    const at = Date.parse(t.openedAt);
+    if (!t.ticker.startsWith(`${series}-`) || !(at >= since) || new Date(at).getUTCMinutes() < 40) continue;
+    const ev = t.ticker.split("-T")[0]!;
+    const h = byHour.get(ev) ?? { at, net: 0 };
+    h.net += t.profitCents;
+    byHour.set(ev, h);
+  }
+  let streak = 0, dayNetCents = 0;
+  for (const h of [...byHour.values()].sort((a, b) => a.at - b.at)) {
+    dayNetCents += h.net;
+    streak = h.net < 0 ? 0 : streak + 1;
+  }
+  let cents: number = PROMO_LADDER[0].cents;
+  for (const st of PROMO_LADDER) if (streak >= st.wins) cents = st.cents;
+  return { cents, streak, dayNetCents };
+}
+
 export async function hourlyFavStep(
   creds: KalshiCredentials, nowMs: number, cfg: HourlyFav | null,
   ctx: { balanceCents: number; trades: { ticker: string; boughtAtCents: number; profitCents: number; openedAt: string; costCents?: number }[]; blocked: string | null; held: [string, { side: string; entryCents: number }][]; override?: { closeSec: number; cents: number } | null; widths?: Record<string, number> | null },
@@ -1269,6 +1298,12 @@ export async function hourlyFavStep(
     betCents = loweredCents(betCents);
     momentum += ` (owner lower tap: ${Math.round(was) / 100} -> ${Math.round(betCents) / 100} dollar bet)`;
   }
+  // Dec 20, 2026 7:10 AM PT: the $5 step-up ladder and the 93-95% band decide the bet (see moneyMakerLadder).
+  if (price < MONEY_MAKER_BAND.loCents || price > MONEY_MAKER_BAND.hiCents) return { verdict: `hourly favourite: no buy (${price}% is outside 93-95%)` };
+  const mm = moneyMakerLadder(ctx.trades, cfg.series, nowMs);
+  if (mm.dayNetCents <= -PROMO_DAY_STOP_CENTS) return { verdict: `hourly favourite: no buy (today is down ${(-mm.dayNetCents / 100).toFixed(2)}; day stop)` };
+  betCents = Math.min(mm.cents, Math.floor(ctx.balanceCents));
+  momentum += ` (step-up: ${Math.round(betCents) / 100} dollar bet, ${mm.streak} wins in a row today)`;
   const room = cashRoomCents(ctx.balanceCents, price);
   if (betCents > room) { betCents = room; momentum += ` (fee room: ${Math.round(room) / 100} dollar)`; }
   const count = Math.floor((betCents / price) * 100) / 100;
