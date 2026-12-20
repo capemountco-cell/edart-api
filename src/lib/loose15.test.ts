@@ -317,3 +317,18 @@ describe("HYPE Mid50 and Late50 at $1 (Dec 19 4:25 PM PT)", () => {
     expect(promoBet(0, 0, "bnb_late50").cents).toBe(500);
   });
 });
+
+describe("Fav72 live at $0.25 (Dec 19 4:25 PM PT)", () => {
+  it("bets $0.25 with a $1 day stop", async () => {
+    const { promoBet, PROMOTABLE } = await import("./loose15");
+    expect(promoBet(0, 0, "fav72")).toEqual({ cents: 25, dayStopCents: 100 });
+    expect(PROMOTABLE.find((d) => d.id === "fav72")).toMatchObject({ series: "KXBTC15M", lo: 72, hi: 79 });
+  });
+});
+
+describe("Fav72 fills are its own (Dec 19 4:25 PM PT)", () => {
+  it("a Bitcoin buy at 75% with 9 min left is Fav72's", async () => {
+    const { ruleOfFill } = await import("./loose15");
+    expect(ruleOfFill({ ticker: "KXBTC15M-26DEC191945-45", created_time: "2026-12-20T00:36:00Z", outcome_side: "yes", yes_price_dollars: "0.75", action: "buy" } as never)).toBe("fav72");
+  });
+});

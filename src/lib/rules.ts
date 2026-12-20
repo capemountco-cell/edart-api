@@ -582,7 +582,7 @@ export function modelEdgeConfig(raw: unknown): ModelEdge | null {
 
 /** Paper-only research (RULES.paperResearch): true when this buy must not reach Kalshi. Only the money-maker ("hfav") buys for real. */
 /** Tags of auto-promoted paper rules (src/lib/loose15.ts PROMOTABLE): they trade for real once promoted. */
-const PROMOTED_TAGS = new Set(["early50", "eth_early50", "eth_mid65", "eth_fav55", "eth_late55", "hype_mid50", "hype_late50", "hype_early55", "bnb_late65", "bnb_late50", "bnb_fav85", "doge_late60", "doge_mid50", "xrp_late60", "sol_early50", "sol_late60", "zec_mid50"]);
+const PROMOTED_TAGS = new Set(["early50", "eth_early50", "eth_mid65", "eth_fav55", "eth_late55", "hype_mid50", "hype_late50", "hype_early55", "bnb_late65", "bnb_late50", "bnb_fav85", "doge_late60", "doge_mid50", "xrp_late60", "sol_early50", "sol_late60", "zec_mid50", "fav72"]);
 export function paperOnly(order: { action: string }, tag?: string, rules: Pick<Rules, "paperResearch"> = RULES): boolean {
   return !!rules.paperResearch && order.action === "buy" && tag !== "hfav" && tag !== "live15" && tag !== "loose15" && tag !== "band55" && tag !== "hourly70" && tag !== "late60" && tag !== "fav80" && !PROMOTED_TAGS.has(tag ?? "");
 }

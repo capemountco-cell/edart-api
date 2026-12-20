@@ -1005,3 +1005,4 @@ safety stop and $5 floor stay on.
 - Dec 19 3:55 PM PT: promote job no longer frozen by Kalshi 429s: with market data missing it can still resume/promote a rule whose closed rounds all have results, but never pauses one (HYPE Late50 stayed paused after its 3:30 PM paper win).
 - Dec 19 4:10 PM PT: promoted rules buy with real money only at 50-60% (PROMOTED_LIVE_PRICE); paper last-100 per rule: 50-55% +7.3c, 55-60% +10.4c per $1, 60-65% +2.1c, 65-70% -7.3c. Owner: "we want 55-60% right".
 - Dec 19 4:25 PM PT: HYPE Mid50 and HYPE Late50 put back live by hand after their 4:15 PM paper losses, at $1 a round ($2 day stop) (PROMO_ONE_DOLLAR). Owner: "put this back and start at $1".
+- Dec 19 4:25 PM PT: Fav72 (Bitcoin 72-79%, ~9 min left) live at $0.25 a round, $1 day stop, exempt from the 50-60% range; not in the promote job, so it stays live until switched off. Owner: "adding Fav72 but let's keep it to $0.25".
