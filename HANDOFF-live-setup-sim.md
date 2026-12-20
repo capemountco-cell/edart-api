@@ -84,3 +84,43 @@ Bet sizes:
 - **Missed real bets.** Find out why real money did not buy BNB Late50 Up 53% (3:45 PM round) and BNB Fav85 Up 88% (4:00 PM round, before the 50-60% rule) on Dec 19, although both rules were live. Kalshi 429s were frequent from 3:30 PM. The tick drops a coin whose market lookup fails (`open` in src/routes/api/kalshi/tick.ts), so look there first.
 - **Review on Dec 20, 4:11 PM PT.** Price-range review of 50-60%; a reminder is scheduled. Discuss it with the owner.
 - **Near-line study.** Study whether to widen the near-line minimum, using the HYPE 3:30 PM and DOGE noon losses on Dec 19.
+
+## Update: Dec 19, 5:15 PM PT (read this first)
+
+**Live now (real money):**
+- bnb_late50, bnb_fav85, fav72 ($0.25), hype_early55 ($0.25), hype_mid50 ($0.25; put back by hand at 5:10 PM, `forced_at` set).
+- HYPE Late50 is $1 (paused).
+- Everything else is $5, at 50–60% prices only.
+- Sizes are in `promoBet` in src/lib/loose15.ts (`PROMO_QUARTER`, `PROMO_ONE_DOLLAR`).
+- Merged in PR 728 and deployed 5:10 PM.
+
+**URGENT open bug: no real 15-minute bet since 3:19 PM.**
+- Live rules keep picking rounds on paper at 50–60% (see `monemetrics.paper_live_picks`), and real money never copies them.
+- Every bot reply in `net._http_response` (it only keeps about 20 minutes) shows `"promoted":null`, so `looseTest` returned nothing: no skip line and no buy line. That means its `picks` were empty or the round was filtered out silently.
+- Suspects:
+  1. `loosePick` needs the ask still in the band at the very tick it runs.
+  2. `body.paperPicks` timing: `tick_body` only includes picks from the last 16 minutes for rules that aren't paused.
+  3. 429 errors dropping coins from `open` in tick.ts.
+- Next step: watch a live pick in real time (HYPE Early55 buys at 10–14.5 min left; BNB Late50 at 2–5 min left) and log why `looseTest` returns null.
+- Fix it as a bug: the owner wants real bets placed.
+
+**Approved and done this session:**
+- Out-of-sample tests published as a Data artifact, "Rule tests: what held up on unseen days": https://claude.ai/artifact/4wQwCbYDY353ELbBVUFazn
+- Results:
+  - Near-line skip at 0.02%: kept.
+  - Plain sliding scale: failed on unseen days, not used.
+  - Designs B (today's gate + last 20 paper bets ahead) and E (size by evidence; a loss steps down one size instead of pausing), plus the behind-line skip: tracked on paper from 5 PM via scripts/analysis/gate_shadow.py and kalshi_markets.py.
+- The :07 rundown task and the Dec 20 4:11 PM review task carry the steps. **Never grant `public.scratch_hist_picks` to anon:** it holds rule settings.
+- The owner wants analyses sent as **Data (dashboard) artifacts** with an easy-to-read UI, plus a short chat summary.
+- App PR 727 (not merged yet; the iOS build check is running):
+  - Paper list and Live setup bet real money's flat sizes and only at 50–60%.
+  - New "Bet" button: any flat amount; 0 = same as real.
+  - When the build passes: merge, download the .ipa into ipa-build/<version>/, send it, and push "app build ready".
+- Merged earlier: PR 724 ("wins in a row" label), PR 725 and PR 726 (analysis scripts).
+
+**Owner's points this hour:**
+- "$1100 and $1200 from $259 is incredible."
+  - Be honest: that card bet a third of the balance each time, so streaks compound. The same sizing shows ZEC −$442 and DOGE −$357 today.
+  - The real measure is won % against break-even %: HYPE Mid50 73% vs 57.4%, HYPE Early55 70% vs 58.5%.
+- The owner wants those HYPE wins to have been real bets. That's the URGENT bug above.
+- Discuss rule changes before making them (pros and cons), except for bug fixes.
