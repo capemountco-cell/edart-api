@@ -688,9 +688,12 @@ describe("HYPE Late50 $0.25 test day stop start", () => {
 import { ownPicks } from "./loose15";
 describe("HYPE Late50 acts on paper's rule itself", () => {
   it("only HYPE Late50 (with its momentum check) picks before paper", () => {
-    expect(ownPicks({ tag: "hype_late50", momS: 60 })).toBe(true);
-    expect(ownPicks({ tag: "hype_late50" })).toBe(false);
-    expect(ownPicks({ tag: "hourfav", momS: 60 })).toBe(false);
-    expect(ownPicks({ tag: "hype_mid50", momS: 60 })).toBe(false);
+    const st = { "KXHYPE15M-X": 65 };
+    expect(ownPicks({ tag: "hype_late50", momS: 60, spotThen: st })).toBe(true);
+    // No tick-log price from 60 s back: wait for paper's pick, as before.
+    expect(ownPicks({ tag: "hype_late50", momS: 60 })).toBe(false);
+    expect(ownPicks({ tag: "hype_late50", spotThen: st })).toBe(false);
+    expect(ownPicks({ tag: "hourfav", momS: 60, spotThen: st })).toBe(false);
+    expect(ownPicks({ tag: "hype_mid50", momS: 60, spotThen: st })).toBe(false);
   });
 });

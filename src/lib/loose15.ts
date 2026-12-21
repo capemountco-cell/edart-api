@@ -109,7 +109,7 @@ export const FAV80 = {
   dayStopCents: 100,
 } as const;
 
-export type TestCfg = { since: number; until: number; series: string; fromCents: number; toCents: number; minSecondsLeft: number; maxSecondsLeft: number; betCents: number; smallBetCents: number; dropAfterCents: number; dayStopCents: number; label?: string; raiseAfterMs?: number; tag?: string; momS?: number; product?: string; promoted?: boolean; cashCents?: number; paperSides?: Record<string, "yes" | "no"> | undefined; roundCap?: RoundCap };
+export type TestCfg = { since: number; until: number; series: string; fromCents: number; toCents: number; minSecondsLeft: number; maxSecondsLeft: number; betCents: number; smallBetCents: number; dropAfterCents: number; dayStopCents: number; label?: string; raiseAfterMs?: number; tag?: string; momS?: number; product?: string; promoted?: boolean; cashCents?: number; paperSides?: Record<string, "yes" | "no"> | undefined; roundCap?: RoundCap; spotThen?: Record<string, number> | undefined };
 
 /**
  * AUTO-PROMOTED PAPER RULES (the owner, Dec 18 1:25 PM PT: "Any that has 3 wins should automatically go live at $0.25 bets
@@ -752,8 +752,8 @@ export function loosePick(m: Pick<ZecMarket, "secondsLeft" | "upAsk" | "downAsk"
 
 /** HYPE Late50's live copy may act on paper's rule itself before paper's pick arrives (see looseTest). */
 export const LATE50_OWN_PICK = true;
-export function ownPicks(t: Pick<TestCfg, "tag" | "momS">): boolean {
-  return LATE50_OWN_PICK && t.tag === LATE50_ID && t.momS !== undefined;
+export function ownPicks(t: Pick<TestCfg, "tag" | "momS" | "spotThen">): boolean {
+  return LATE50_OWN_PICK && t.tag === LATE50_ID && t.momS !== undefined && t.spotThen !== undefined;
 }
 
 const missedSaid = new Set<string>();
@@ -1101,7 +1101,12 @@ export async function looseTest(
     // The account's position is read fresh every step: holding more of this side than the other tests' fills explain
     // means this test already bought it.
     if (T.tag && heldCounts && alreadyHeld(heldCounts.get(`${p.market.ticker}|${p.pick!.outcome}`) ?? 0, buys, p.market.ticker, p.pick!.outcome, T)) continue;
-    if (T.momS !== undefined && (!T.paperSides || T.paperSides[p.market.ticker] === undefined) && !movedItsWay(p.pick!.outcome, nowSpot, thenSpot)) continue;
+    if (T.momS !== undefined && !T.paperSides && !movedItsWay(p.pick!.outcome, nowSpot, thenSpot)) continue;
+    // Dec 21, 2026 1:40 PM PT: HYPE Late50's own pick bought Up at 52% while HYPE was 0.005 under its price 60 s before in
+    // the tick log, so paper's rule (which reads the tick log) skipped that round: the live copy's 60 s look-back came from
+    // this server copy's own price memory. Its own picks now use the tick log's price 60 s back (the timer's spotThen),
+    // exactly what paper compares against; no logged price, no own pick.
+    if (T.momS !== undefined && T.paperSides && T.paperSides[p.market.ticker] === undefined && !movedItsWay(p.pick!.outcome, nowSpot, T.spotThen?.[p.market.ticker] ?? null)) continue;
     // Dec 18 9:25 PM PT (the owner: "every loss we study & mitigate"): a promoted coin rule doesn't buy a side the coin is
     // already behind on (exchange price on the wrong side of the round's start line). Replay of 173 paper bets of the
     // promoted rules, Dec 18: behind at buy 45 bets, 51% won, -15c per $1; level or ahead 128 bets, 74% won, +20c per $1.

@@ -23,7 +23,7 @@ import { balanceCents, bestBidSince, cryptoSpendableCents, COINS, credentialsFro
 import { liveResearchCents, paperOnly, RULES } from "@/lib/rules";
 import { hourlyTest, hourlyFavStep, hourlyFavSellEarly, untilLossLookbackDays, isHourlyFavPosition, closeFavStep, isCloseFavPosition, mergeTrades, modelEdgeStep, isModelEdgePosition } from "@/lib/hourly";
 import { fadeTest, isFadePosition } from "@/lib/fade";
-import { ALL_RULES_DAY_STOP, allRulesDayStop, dayRoomCents, dayStopProfitCents, roundOf, BAND55, FAV80, LATE60, looseTest, pacificMidnightSec, PAPER_ONLY, PROMOTABLE, promotedCfg, HOURFAV_ID, hourfavCfg, BOT_LIVE } from "@/lib/loose15";
+import { ALL_RULES_DAY_STOP, allRulesDayStop, dayRoomCents, dayStopProfitCents, roundOf, BAND55, FAV80, LATE60, looseTest, pacificMidnightSec, PAPER_ONLY, PROMOTABLE, promotedCfg, HOURFAV_ID, hourfavCfg, BOT_LIVE, LATE50_ID } from "@/lib/loose15";
 import { hourly70Step, isHourly70Position } from "@/lib/hourly70";
 import { loadCutTimers, saveCutTimers } from "@/lib/cuttimer";
 import { bounceBetCents, breaker, breakerState, noteOrder, sellWithinHeld, withinSizeCap } from "@/lib/guards";
@@ -66,6 +66,9 @@ const Body = z.object({
   promoted: z.record(z.string().max(40), z.number().int().min(0)).optional(),
   /** The side each promoted rule's paper account took in each open round (monemetrics.paper_live_picks): rule id -> ticker -> side. */
   paperPicks: z.record(z.string().max(40), z.record(z.string().max(80), z.enum(["yes", "no"]))).optional(),
+  /** Each open HYPE round's coin price in the tick log 60 s ago (monemetrics.tick_body): ticker -> price. HYPE Late50's own
+   * picks compare with it, as paper does. */
+  spotThen: z.record(z.string().max(80), z.number().positive()).optional(),
 });
 
 function safeEqual(a: string, b: string) {
@@ -511,7 +514,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
             if (id === HOURFAV_ID) return [{ ...hourfavCfg(ms, body.paperPicks?.[id] ?? {}), cashCents: cryptoSpendableCents(balance), roundCap }];
             const d = PAPER_ONLY.has(id) ? undefined : PROMOTABLE.find((x) => x.id === id);
             // With the timer's paperPicks (Dec 18 5:35 PM PT), each rule buys only the rounds and sides its paper copy picked.
-            return d ? [{ ...promotedCfg(d, ms, body.paperPicks ? body.paperPicks[id] ?? {} : undefined), cashCents: cryptoSpendableCents(balance), roundCap }] : [];
+            return d ? [{ ...promotedCfg(d, ms, body.paperPicks ? body.paperPicks[id] ?? {} : undefined), cashCents: cryptoSpendableCents(balance), roundCap, spotThen: id === LATE50_ID ? body.spotThen : undefined }] : [];
           }), ...botLive];
           const promoP = promos.reduce<Promise<string[]>>((prev, T) => prev.then(async (acc) => {
             const r = await looseTest(creds, Date.now(), open.map((o) => ({ coin: o.coin.coin, market: o.market })), aboveFloor && !blocked, sidesHeld, T, heldCounts).catch((e: unknown) => [`${T.tag} live test error: ${message(e)}`]);
