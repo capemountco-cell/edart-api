@@ -200,7 +200,7 @@ export const HOURFAV_TREND_N = 10;
 export const HOURFAV_START_LEVEL = 1;
 /** Hour fav's step (index into HOURFAV_STEPS) from its own real buys and Kalshi's results; only finished windows count. */
 export function hourfavLevel(allFills: Fill[], settlements: Settlement[], nowMs: number, start: number = HOURFAV_START_LEVEL): { level: number; windows: number; totalCents: number; lastNetCents: number; lastN: number } {
-  const own = allFills.filter((f) => f.action === "buy" && ruleOfFill(f) === HOURFAV_ID);
+  const own = allFills.filter((f) => isBuyFill(f) && ruleOfFill(f) === HOURFAV_ID);
   const cost = new Map<string, number>();
   const got = new Map<string, { yes: number; no: number }>();
   for (const f of own) {
@@ -270,7 +270,7 @@ export function late50Level(allFills: Fill[], settlements: Settlement[], nowMs: 
   const sett = new Map(settlements.map((x) => [x.ticker ?? "", x]));
   const per = new Map<string, { cost: number; yes: number; no: number }>();
   for (const f of allFills) {
-    if (f.action !== "buy" || Date.parse(f.created_time ?? "") < LATE50_FROM || ruleOfFill(f) !== LATE50_ID) continue;
+    if (!isBuyFill(f) || Date.parse(f.created_time ?? "") < LATE50_FROM || ruleOfFill(f) !== LATE50_ID) continue;
     const tk = f.ticker ?? f.market_ticker ?? "";
     const w = per.get(tk) ?? { cost: 0, yes: 0, no: 0 };
     const price = Number(f.outcome_side === "no" ? f.no_price_dollars : f.yes_price_dollars);
@@ -720,7 +720,17 @@ export function pacificMidnightSec(nowMs: number): number {
   return Math.floor((p.getTime() + offsetMs) / 1000);
 }
 
-type Fill = { ticker?: string; market_ticker?: string; action?: string; outcome_side?: string; count_fp?: string; yes_price_dollars?: string; no_price_dollars?: string; fee_cost?: string; created_time?: string };
+type Fill = { ticker?: string; market_ticker?: string; action?: string; outcome_side?: string; book_side?: string; count_fp?: string; yes_price_dollars?: string; no_price_dollars?: string; fee_cost?: string; created_time?: string };
+/**
+ * Dec 21, 2026 2:00 AM PT (bug): Kalshi reports a buy of NO (Down) as action "sell" on the ask side of the YES book
+ * (outcome_side "no", book_side "ask"), so every `action === "buy"` check here skipped every Down bet: Hour fav's step never
+ * counted its 9 Down wins at 4:45 PM (it stayed at $1 for the 2 AM window), and the rules' day stops missed their Down losses.
+ * A fill opens a position when it moves the book toward its own side: YES on the bid, NO on the ask.
+ */
+export function isBuyFill(f: { action?: string; outcome_side?: string; book_side?: string }): boolean {
+  if (f.book_side === "bid" || f.book_side === "ask") return (f.outcome_side === "no") === (f.book_side === "ask");
+  return f.action === "buy";
+}
 type Settlement = { ticker?: string; revenue?: number; settled_time?: string; market_result?: string };
 
 /** Today's net on settled Bitcoin 15-minute rounds, in cents (what came back minus what was paid, fees included). */
@@ -728,7 +738,7 @@ export function dayNetCents(fills: Fill[], settlements: Settlement[], series = L
   const cost = new Map<string, number>();
   for (const f of fills) {
     const t = f.ticker ?? f.market_ticker ?? "";
-    if (!t.startsWith(series) || f.action !== "buy") continue;
+    if (!t.startsWith(series) || !isBuyFill(f)) continue;
     const price = Number(f.outcome_side === "no" ? f.no_price_dollars : f.yes_price_dollars);
     cost.set(t, (cost.get(t) ?? 0) + Number(f.count_fp ?? 0) * price * 100 + Number(f.fee_cost ?? 0) * 100);
   }
@@ -753,14 +763,14 @@ export function runNet(allFills: Fill[], settlements: Settlement[], dayStartSec:
   const won = new Map<string, { yes: number; no: number }>();
   for (const f of fills) {
     const tk = f.ticker ?? f.market_ticker ?? "";
-    if (!tk.startsWith(t.series) || f.action !== "buy") continue;
+    if (!tk.startsWith(t.series) || !isBuyFill(f)) continue;
     const w = won.get(tk) ?? { yes: 0, no: 0 };
     w[f.outcome_side === "no" ? "no" : "yes"] += Number(f.count_fp ?? 0);
     won.set(tk, w);
   }
   for (const f of fills) {
     const tk = f.ticker ?? f.market_ticker ?? "";
-    if (!tk.startsWith(t.series) || f.action !== "buy") continue;
+    if (!tk.startsWith(t.series) || !isBuyFill(f)) continue;
     const price = Number(f.outcome_side === "no" ? f.no_price_dollars : f.yes_price_dollars);
     cost.set(tk, (cost.get(tk) ?? 0) + Number(f.count_fp ?? 0) * price * 100 + Number(f.fee_cost ?? 0) * 100);
   }
@@ -980,7 +990,7 @@ export async function looseTest(
   if (promo && betCents < 25) return [`${L}: not enough free cash for a bet`];
   // One bet per round: a round already bought today (by this test; by any, for the older tests) is skipped. Late60 and
   // Fav80 may join a round another rule holds, but only on the same side (a buy of the other side would cancel it out).
-  const buys = (fills.fills ?? []).filter((f) => f.action === "buy");
+  const buys = (fills.fills ?? []).filter((f) => isBuyFill(f));
   // Hour fav's $3 day stop is a hard cap: bets still open count as lost, so the day can never end more than $3 down
   // (without this, a round of up to 9 coins could start at $2.99 down and end $5+ down).
   let hfRoom = Infinity;
