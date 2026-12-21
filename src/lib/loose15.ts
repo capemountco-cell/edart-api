@@ -295,6 +295,9 @@ export const LATE50_FROM = Date.parse("2026-12-20T22:00:00Z");
  * paper's side, at least 80% filled, and the real result is within about 10c per $1 of paper (the owner decides).
  */
 export const LATE50_TEST = { cents: 25, dayStopCents: 300 } as const;
+/** When the $0.25 test went live (PR #781 merged). Its day stop counts only from here, so the old $5-size losses earlier the
+ * same day can't hold it (Dec 21: a 1:30 AM PT $4.79 loss kept it at "today is down 4.79" all day and it never bet). */
+export const LATE50_TEST_FROM = Date.parse("2026-12-21T16:27:00Z");
 /** HYPE Late50's step from its own real buys since LATE50_FROM and Kalshi's results. */
 export function late50Level(allFills: Fill[], settlements: Settlement[], nowMs: number): { level: number; bets: number } {
   const sett = new Map(settlements.map((x) => [x.ticker ?? "", x]));
@@ -990,7 +993,8 @@ export async function looseTest(
   // A flat rule's day counts only from its own flat start (PROMO_FLAT_FROM), so losses at an older, bigger size that same
   // day can't hold it at its new, smaller day stop (HYPE Mid50 sat at "down 15.45" from a 4 AM $15 loss after its 10:20 AM
   // restart at $1).
-  const run = runNet(cache.fills, setts, Math.max(testSince, pacificMidnightSec(nowMs), Math.floor((PROMO_FLAT_FROM[T.tag ?? ""] ?? 0) / 1000)), T);
+  const ownFrom = T.tag === LATE50_ID ? LATE50_TEST_FROM : (PROMO_FLAT_FROM[T.tag ?? ""] ?? 0);
+  const run = runNet(cache.fills, setts, Math.max(testSince, pacificMidnightSec(nowMs), Math.floor(ownFrom / 1000)), T);
   let promo = T.promoted ? promoBet(run.rounds, run.total, T.tag, run.lostToday, run.winStreak) : null;
   // Hour fav's step reads every real fill since it went live (the shared read covers only since yesterday).
   if (T.tag === HOURFAV_ID) {
