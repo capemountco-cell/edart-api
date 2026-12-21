@@ -485,6 +485,8 @@ export const ALWAYS_LIVE = new Set<string>(["hype_mid50", "hype_late50"]);
  */
 // Dec 20, 2026 5:05 PM PT (the owner: "Can't we test $0.25? Right now"): SOL Late60 and BNB Late50 at a flat $0.25, $3 day stop.
 export const PROMO_FLAT: Record<string, { cents: number; dayStopCents: number }> = { hype_mid50: { cents: 100, dayStopCents: 1000 }, sol_late60: { cents: 25, dayStopCents: 300 }, bnb_late50: { cents: 25, dayStopCents: 300 } };
+/** When each PROMO_FLAT rule started at its flat size (its day stop counts from here, or Las Vegas midnight if later). */
+export const PROMO_FLAT_FROM: Record<string, number> = { hype_mid50: Date.parse("2026-12-20T18:20:00Z"), sol_late60: BOT_LIVE.sol_late60!, bnb_late50: BOT_LIVE.bnb_late50! };
 export const PROMO_FIVE = new Set<string>(["hype_early55", "hype_late50", "zec_mid50", "hype_mid50"]);
 /** Dec 20, 2026 4:15 AM PT (the owner: "Yes do it all"): one real bet per round on these coins. Once any rule holds a
  * round, the other live rules on that coin skip it (either side), so two rules never stack their losses. */
@@ -898,7 +900,10 @@ export async function looseTest(
   }
   const fills = { fills: cache.fills };
   const setts = cache.setts.filter((x) => Date.parse(x.settled_time ?? "") / 1000 >= testSince);
-  const run = runNet(cache.fills, setts, Math.max(testSince, pacificMidnightSec(nowMs)), T);
+  // A flat rule's day counts only from its own flat start (PROMO_FLAT_FROM), so losses at an older, bigger size that same
+  // day can't hold it at its new, smaller day stop (HYPE Mid50 sat at "down 15.45" from a 4 AM $15 loss after its 10:20 AM
+  // restart at $1).
+  const run = runNet(cache.fills, setts, Math.max(testSince, pacificMidnightSec(nowMs), Math.floor((PROMO_FLAT_FROM[T.tag ?? ""] ?? 0) / 1000)), T);
   let promo = T.promoted ? promoBet(run.rounds, run.total, T.tag, run.lostToday, run.winStreak) : null;
   // Hour fav's step reads every real fill since it went live (the shared read covers only since yesterday).
   if (T.tag === HOURFAV_ID) {

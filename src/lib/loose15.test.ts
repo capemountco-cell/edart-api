@@ -567,3 +567,11 @@ describe("Hour fav retries an unfilled buy", () => {
     expect(retryKey(base, ids)).toBeNull();
   });
 });
+
+import { PROMO_FLAT_FROM, PROMO_FLAT as PF } from "./loose15";
+describe("flat rules' day stop counts from their flat start", () => {
+  it("every flat rule has a start; HYPE Mid50's is Dec 20 10:20 AM PT", () => {
+    expect(Object.keys(PROMO_FLAT_FROM).sort()).toEqual(Object.keys(PF).sort());
+    expect(PROMO_FLAT_FROM.hype_mid50).toBe(Date.parse("2026-12-20T18:20:00Z"));
+  });
+});
