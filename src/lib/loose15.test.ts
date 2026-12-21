@@ -512,6 +512,14 @@ describe("HYPE Late50 trend rule", () => {
   });
 });
 
+import { paperOnly as po } from "./rules";
+import { HOURFAV_ID as HF } from "./loose15";
+describe("live rules reach Kalshi", () => {
+  it("every always-live rule's buys are sent for real", () => {
+    for (const tag of [HF, "hype_mid50", "hype_late50"]) expect(po({ action: "buy" }, tag, { paperResearch: true } as never)).toBe(false);
+  });
+});
+
 import { retryKey, HOURFAV_RETRIES } from "./loose15";
 import { roundOrderId } from "./apitrade";
 describe("Hour fav retries an unfilled buy", () => {
