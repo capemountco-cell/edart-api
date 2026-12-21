@@ -910,31 +910,30 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertNil(PaperEdge(none))
     }
 
-    /// The live setup at $50: only rounds of a live rule, at real money's flat bets ($5; $1 HYPE Mid50), or the Bet amount.
-    func testLiveSimAtFifty() {
-        let t0 = Date(timeIntervalSince1970: 1_797_700_000)
-        func bet(_ coin: String, _ k: Int, _ won: Bool, price: Double = 50, lag: Double = 0) -> PaperRule.Bet {
-            PaperRule.Bet(ticker: "KX\(coin)15M-R\(k)-00", side: "yes", label: "Up at \(Int(price))%", priceCents: price, stakeCents: 100,
-                          placedAt: t0.addingTimeInterval(Double(900 * k - 600) + lag), closeTime: t0.addingTimeInterval(Double(900 * k)),
-                          result: won ? "won" : "lost", profitCents: won ? 60 : -100)
+    /// The live setup (Dec 21): only Hour fav (in its windows, $10) and HYPE Late50 ($0.25, last 15 paper bets ahead) count.
+    func testLiveSimRealSetup() {
+        // 2026-12-22 00:00 UTC is in Hour fav's 4 PM PT window; 02:00 UTC is not.
+        let t0 = Date(timeIntervalSince1970: 1_797_897_600)
+        func bet(_ coin: String, close: Date, _ won: Bool, price: Double = 50) -> PaperRule.Bet {
+            PaperRule.Bet(ticker: "KX\(coin)15M-R\(Int(close.timeIntervalSince1970))-00", side: "yes", label: "Up at \(Int(price))%", priceCents: price, stakeCents: 100,
+                          placedAt: close.addingTimeInterval(-200), closeTime: close, result: won ? "won" : "lost", profitCents: won ? 100 - price : -price)
         }
         func rule(_ id: String, _ bets: [PaperRule.Bet]) -> PaperRule {
             PaperRule(id: id, name: id, what: "", startCents: 300, startedAt: t0, balanceCents: 300, wins: 0, losses: 0, bust: false, open: nil, bets: bets.reversed())
         }
-        let zec = rule("zec_mid50", [bet("ZEC", 1, true), bet("ZEC", 2, true), bet("ZEC", 3, true), bet("ZEC", 4, true, price: 70)])
-        let hype = rule("hype_late50", [bet("HYPE", 1, true), bet("HYPE", 2, true), bet("HYPE", 3, false, lag: 1)])
-        let paperOnly = rule("band55", [bet("BTC", 1, true), bet("BTC", 2, true), bet("BTC", 3, true)])
-        let run = LiveSim.run([zec, hype, paperOnly], since: t0, startCents: 5000, now: t0.addingTimeInterval(9000))
-        // Rounds 1-2 are not live yet (no wins); round 4 is at 70%, which the live bot skips; band55 never goes live.
-        XCTAssertEqual(run.bets.count, 2)
-        // ZEC: $5, 10 contracts at 50c + 18c fee, won $10.00. HYPE Late50: $5 cut to the round cap room ($10 - $5.18), 9.64 contracts + 17c fee, lost.
-        XCTAssertEqual(run.bets.first { $0.rule == "zec_mid50" }?.profitCents ?? 0, 482, accuracy: 0.001)
-        XCTAssertEqual(run.bets.first { $0.rule == "hype_late50" }?.profitCents ?? 0, -499, accuracy: 0.001)
-        XCTAssertEqual(run.endCents, 4983, accuracy: 0.001)
-        // Bet set to $10: ZEC 20 contracts + 35c fee; HYPE's bet no longer fits the 20% round cap ($10 - $10.35).
-        let ten = LiveSim.run([zec, hype, paperOnly], since: t0, startCents: 5000, betCents: 1000, now: t0.addingTimeInterval(9000))
-        XCTAssertEqual(ten.bets.count, 1)
-        XCTAssertEqual(ten.endCents, 5965, accuracy: 0.001)
+        let hf = rule("hourfav", [bet("BTC", close: t0, true, price: 80), bet("ETH", close: t0.addingTimeInterval(7200), true, price: 80)])
+        // 15 earlier HYPE Late50 paper bets, 10 won at 50%: ahead, so the 16th counts.
+        let early = (0..<15).map { bet("HYPE", close: t0.addingTimeInterval(Double(-900 * (16 - $0))), $0 < 10) }
+        let l50 = rule("hype_late50", early + [bet("HYPE", close: t0.addingTimeInterval(900), true)])
+        let other = rule("fav72", [bet("SOL", close: t0, true, price: 75)])
+        let run = LiveSim.run([hf, l50, other], since: t0.addingTimeInterval(-1000), startCents: 20_000, now: t0.addingTimeInterval(9000))
+        // Hour fav at 00:00 UTC ($10: 12.5 contracts at 80c + 14c fee), not the 02:00 round; HYPE Late50 $0.25 (0.5 at 50c + 1c fee); no Fav72.
+        XCTAssertEqual(run.bets.map(\.rule).sorted(), ["hourfav", "hype_late50"])
+        XCTAssertEqual(run.bets.first { $0.rule == "hourfav" }?.profitCents ?? 0, 1250 - 1014, accuracy: 0.001)
+        XCTAssertEqual(run.bets.first { $0.rule == "hype_late50" }?.profitCents ?? 0, 50 - 26, accuracy: 0.001)
+        // HYPE Late50 behind on its last 15: no real bet.
+        let behind = rule("hype_late50", (0..<15).map { bet("HYPE", close: t0.addingTimeInterval(Double(-900 * (16 - $0))), $0 < 5) } + [bet("HYPE", close: t0.addingTimeInterval(900), true)])
+        XCTAssertEqual(LiveSim.run([behind], since: t0.addingTimeInterval(-1000), startCents: 20_000, now: t0.addingTimeInterval(9000)).bets.count, 0)
     }
 }
 
