@@ -721,6 +721,13 @@ export function roundCapBetCents(betCents: number, worthCents: number, usedCents
 /** Dec 19, 2026 12:40 PM PT (the owner: "reset this only for today as I want the money when it's deposited to go to work
  * immediately"): today the day stop counts only trades closed from this time; from tomorrow, from midnight as usual. */
 export const ALL_RULES_DAY_STOP_FROM = "2026-12-19T20:40:00Z";
+/** Dec 21, 2026 3:52 PM PT (the owner: "Lift it for today only", when the 20% stop held Hour fav's first $10 window because
+ * of this morning's losses from rules now on paper): no 20% stop until midnight Las Vegas time tonight. Each rule's own day
+ * stop (Hour fav $35, HYPE Late50 $3) still applies. */
+export const ALL_RULES_DAY_STOP_OFF_UNTIL = Date.parse("2026-12-22T08:00:00Z");
+export function allRulesDayStopOff(nowMs: number): boolean {
+  return nowMs < ALL_RULES_DAY_STOP_OFF_UNTIL;
+}
 /** Today's settled profit for the day stop: trades closed since midnight, or since ALL_RULES_DAY_STOP_FROM if later. */
 export function dayStopProfitCents(trades: { closedAt: string; profitCents: number }[], midnightSec: number, from = ALL_RULES_DAY_STOP_FROM): number {
   const since = Math.max(midnightSec * 1000, Date.parse(from) || 0);

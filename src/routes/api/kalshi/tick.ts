@@ -23,7 +23,7 @@ import { balanceCents, bestBidSince, cryptoSpendableCents, COINS, credentialsFro
 import { liveResearchCents, paperOnly, RULES } from "@/lib/rules";
 import { hourlyTest, hourlyFavStep, hourlyFavSellEarly, untilLossLookbackDays, isHourlyFavPosition, closeFavStep, isCloseFavPosition, mergeTrades, modelEdgeStep, isModelEdgePosition } from "@/lib/hourly";
 import { fadeTest, isFadePosition } from "@/lib/fade";
-import { ALL_RULES_DAY_STOP, allRulesDayStop, dayRoomCents, dayStopProfitCents, roundOf, BAND55, FAV80, LATE60, looseTest, pacificMidnightSec, PAPER_ONLY, PROMOTABLE, promotedCfg, HOURFAV_ID, hourfavCfg, BOT_LIVE, LATE50_ID } from "@/lib/loose15";
+import { ALL_RULES_DAY_STOP, allRulesDayStop, dayRoomCents, dayStopProfitCents, roundOf, BAND55, FAV80, LATE60, looseTest, pacificMidnightSec, PAPER_ONLY, PROMOTABLE, promotedCfg, HOURFAV_ID, hourfavCfg, BOT_LIVE, LATE50_ID, allRulesDayStopOff } from "@/lib/loose15";
 import { hourly70Step, isHourly70Position } from "@/lib/hourly70";
 import { loadCutTimers, saveCutTimers } from "@/lib/cuttimer";
 import { bounceBetCents, breaker, breakerState, noteOrder, sellWithinHeld, withinSizeCap } from "@/lib/guards";
@@ -233,7 +233,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           // The day stop across all rules (loose15.ts allRulesDayStop): no new buys once today is down 20% of the day's start.
           // dayRoom (loose15.ts dayRoomCents): what can still be put at risk today, open bets counted as lost.
           const dayRoom = { cents: Infinity };
-          if (!blocked) {
+          if (!blocked && !allRulesDayStopOff(Date.now())) {
             const heldNow = [...held.values()].reduce((s, p) => s + (p.costCents ?? p.contracts * p.entryCents), 0);
             const dayP = dayStopProfitCents(ledger.trades, pacificMidnightSec(Date.now()));
             dayRoom.cents = dayRoomCents(dayP, balance + heldNow, heldNow);
