@@ -697,3 +697,11 @@ describe("HYPE Late50 acts on paper's rule itself", () => {
     expect(ownPicks({ tag: "hype_mid50", momS: 60, spotThen: st })).toBe(false);
   });
 });
+
+import { allRulesDayStopOff } from "./loose15";
+describe("20% day stop lifted for Dec 21 only", () => {
+  it("is off until midnight Las Vegas time and back after", () => {
+    expect(allRulesDayStopOff(Date.parse("2026-12-22T00:00:00Z"))).toBe(true);
+    expect(allRulesDayStopOff(Date.parse("2026-12-22T08:00:00Z"))).toBe(false);
+  });
+});
