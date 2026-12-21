@@ -287,6 +287,14 @@ export const LATE50_STEP_BETS = 15;
 export const LATE50_MIN_LEVEL = 1;
 export const LATE50_MAX_LEVEL = 1;
 export const LATE50_FROM = Date.parse("2026-12-20T22:00:00Z");
+/**
+ * Dec 21, 2026 8:45 AM PT (the owner: "Yes" to "fix the paper-to-real matching first, then put HYPE Late50 back on real money
+ * at $0.25 to test it against paper"): HYPE Late50 bets a flat $0.25 ($3 day stop) on real money, only its paper picks
+ * (the same side, now that the live picker and the paper record break timestamp ties the same way), only while its last 15
+ * paper bets are ahead. The test checks execution, not the edge: after about 20 real bets, $1 only if at least 95% were the
+ * paper's side, at least 80% filled, and the real result is within about 10c per $1 of paper (the owner decides).
+ */
+export const LATE50_TEST = { cents: 25, dayStopCents: 300 } as const;
 /** HYPE Late50's step from its own real buys since LATE50_FROM and Kalshi's results. */
 export function late50Level(allFills: Fill[], settlements: Settlement[], nowMs: number): { level: number; bets: number } {
   const sett = new Map(settlements.map((x) => [x.ticker ?? "", x]));
@@ -492,7 +500,7 @@ export const PROMO_QUARTER = new Set<string>([]);
 // Dec 21, 2026 6:15 AM PT (the owner: "Yes stop those four, keep Hour fav"): HYPE Mid50, HYPE Late50, SOL Late60 and BNB
 // Late50 go to paper only (real money since the $5 change: 3 of 13 won, -$40.83 together with BNB's 4:45 AM loss). Hour fav
 // is the only real-money rule; a rule here never buys for real, whether the timer promotes it or the bot runs it (BOT_LIVE).
-export const PAPER_ONLY = new Set<string>(["hype_early55", "xrp_late60", "zec_mid50", "eth_late55", "fav72", "bnb_late65", "late60", "doge_mid50", "fav80", "bnb_fav85", "bnb_late50", "hype_mid50", "hype_late50", "sol_late60"]);
+export const PAPER_ONLY = new Set<string>(["hype_early55", "xrp_late60", "zec_mid50", "eth_late55", "fav72", "bnb_late65", "late60", "doge_mid50", "fav80", "bnb_fav85", "bnb_late50", "hype_mid50", "sol_late60"]);
 // Dec 20, 2026 12:40 PM PT (the owner: "Move bnb late50 back to paper"): BNB Late50 off real money again.
 // Dec 20, 2026 12:20 PM PT (the owner: "Just BNB Late50 at $0.25 then"): BNB Late50 back on real money at a flat $0.25 a bet,
 // $3 day stop (PROMO_FLAT). Replay at $0.25 since Nov 29 (Kalshi results): 500 bets, 53% won at 53%, -$4.95 (-$9.47 with
@@ -505,7 +513,7 @@ export const PAPER_ONLY = new Set<string>(["hype_early55", "xrp_late60", "zec_mi
 /** Dec 20, 2026 7:25 AM PT (the owner: "Bitcoin, BNB, DOGE"): these bet real money full-time. A loss no longer pauses them
  * (the promote job keeps them live); it drops the bet back to $5 (PROMO_LADDER), and the $20 day stop still holds.
  * Paper at the $5 ladder over Dec 19-20: Fav80 +$58.55, BNB Late50 +$25.26, BNB Fav85 +$16.22, Late60 +$10.59, DOGE Mid50 +$3.93. */
-export const ALWAYS_LIVE = new Set<string>([]);
+export const ALWAYS_LIVE = new Set<string>(["hype_late50"]);
 /**
  * Dec 20, 2026 10:20 AM PT (the owner: "Yes"): HYPE Mid50 back on real money at a flat $1 a bet (no ladder, no day brake),
  * $10 day stop. 22 days of Kalshi's official results at $5: 637 bets, 60% won at 55% prices, +$215, ahead in every week
@@ -984,7 +992,7 @@ export async function looseTest(
       ]);
       l50Cache = { ms: nowMs, fills: f, setts: s };
     }
-    promo = LATE50_STEPS[Math.min(LATE50_MAX_LEVEL, Math.max(LATE50_MIN_LEVEL, late50Level(l50Cache.fills, l50Cache.setts, nowMs).level))]!;
+    promo = { ...LATE50_TEST };
     // Trend rule: real money only while its last 15 paper bets are ahead. No paper record (feed down) means no bet.
     const pb = await late50PaperBets(nowMs);
     if (!pb) return [`${L}: waiting, its paper record couldn't be read`];
