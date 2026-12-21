@@ -8,7 +8,14 @@ import SwiftUI
 /// the same share of the paper balance as the real bet was of the real balance, so paper moves by the same % as real.
 struct PaperView: View {
     @Environment(AppModel.self) private var model
-    @AppStorage("paper.startCents") private var startCents: Double = PaperSettings().startCents
+    @AppStorage("paper.startCents") private var savedStartCents: Double = PaperSettings().startCents
+    /// Dec 21, 2026 (the owner: "Our balance was adjusted so in paper it should auto adjust too"): Start with follows the
+    /// real account until the owner types an amount; typing 0 goes back to following it.
+    @AppStorage("paper.startAuto2") private var startAuto: Bool = true
+    private var startCents: Double {
+        if startAuto, let b = model.feed?.balanceCents, b > 0 { return b }
+        return savedStartCents
+    }
     /// Dec 19 (the owner: "it always should match what I'm getting but allow me to change that bet amount"): 0 = what
     /// real money bets on each rule; anything else = that flat amount on every bet.
     @AppStorage("paper.betCents") private var betCents: Double = 0
@@ -34,7 +41,7 @@ struct PaperView: View {
     }
 
     enum Field: String, Identifiable {
-        case start = "Starting balance"
+        case start = "Starting balance (0 = the real account)"
         case bet = "Bet per round (0 = same as real)"
         var id: String { rawValue }
     }
@@ -138,7 +145,7 @@ struct PaperView: View {
             .background(Theme.surface, in: Capsule())
         }
         .buttonStyle(.plain)
-        .accessibilityHint("Change the starting amount for the copy of real and every test rule")
+        .accessibilityHint(startAuto ? "Follows the real account; tap to set your own amount" : "Your amount; type 0 to follow the real account")
     }
 
     private func summary(_ run: LiveSim.Run) -> some View {
@@ -307,7 +314,7 @@ struct PaperView: View {
     }
 
     private var footnote: String {
-        "Today's live setup, run on the amount in Start with: every round a live rule would have bought for real, at real money's bet ($5) or the amount in Bet, only at 50–60% (Fav72 72–79%), at most 20% of the account on one round, each rule's day stop and the 20% day stop, Kalshi's fee. A rule counts only while it is live (2+ paper wins, $1 ahead, last round won). Not replayed yet: the line checks at the moment of buying, and order fills."
+        "What real money bets now, run on the amount in Start with (\(startAuto ? "the real account, updated as it changes; type 0 to follow it again" : "your amount; type 0 to follow the real account")): Hour fav in its 4 PM and 2 AM windows at \(betCents > 0 ? Format.stake(betCents) : "$10") ($35 day stop), and HYPE Late50 at \(betCents > 0 ? Format.stake(betCents) : "$0.25") ($3 day stop) while its last 15 paper bets are ahead. Kalshi's fee included. Not replayed: the line checks at the moment of buying, and order fills. The other rules are paper only."
     }
 
     private func save() {
@@ -318,8 +325,10 @@ struct PaperView: View {
             betCents = (min(d, 100_000) * 100).rounded()
             return
         }
-        guard let d = Double(draft.filter(\.isNumber)), d > 0 else { return }
-        startCents = min(d, 1_000_000) * 100
+        guard let d = Double(draft.filter(\.isNumber)) else { return }
+        if d <= 0 { startAuto = true; return }
+        savedStartCents = min(d, 1_000_000) * 100
+        startAuto = false
     }
 }
 

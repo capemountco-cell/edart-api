@@ -11,25 +11,41 @@ import Foundation
 /// the flat amount real money bets ($5), or the amount set in the app's Bet button, at
 /// the paper price with Kalshi's fee; real money buys only at 50-60% (Fav72 at its own 72-79%).
 /// Not replayed: the line checks at the moment of buying (the paper rounds don't keep the coin price), and order fills.
+/// Dec 21, 2026 (the owner: "why did you say it's done when we aren't up like paper?!"): the card said "Live setup" but
+/// replayed the Dec 19 promotion rules (any rule with 2+ paper wins going live at $5), which real money no longer does: since
+/// Dec 21 6:15 AM PT only Hour fav and HYPE Late50 bet real money. It now replays exactly those two:
+/// - Hour fav: rounds closing 4:00-4:45 PM and 2:00-2:45 AM Las Vegas time, at its current step ($10), $35 day stop;
+/// - HYPE Late50: $0.25, $3 day stop, only while its last 15 paper bets are ahead (per $1);
+/// - or the amount set in the app's Bet button, at the paper price with Kalshi's fee.
+/// Not replayed: the line checks at the moment of buying, and order fills (the real copy can miss a round paper took).
 enum LiveSim {
-    /// The rules the bot can put live (monemetrics-app PROMOTABLE_IDS), used when the feed doesn't say.
-    static let promotableIDs: Set<String> = ["early50", "eth_early50", "eth_mid65", "eth_fav55", "eth_late55", "hype_mid50", "hype_late50",
-                                            "hype_early55", "bnb_late65", "bnb_late50", "bnb_fav85", "doge_late60", "doge_mid50", "xrp_late60",
-                                            "sol_early50", "sol_late60", "zec_mid50", "fav72"]
-    static let share = 0.1, minBetCents = 200.0, ruleDayStopCents = 400.0, dayStop = 0.2, roundCap = 0.2, floorCents = 100.0
+    /// The rules that bet real money now (src/lib/loose15.ts: Hour fav and the HYPE Late50 test).
+    static let liveIDs: Set<String> = ["hourfav", "hype_late50"]
+    static let floorCents = 100.0, late50TrendN = 15
 
-    /// What real money bets on a live rule now (src/lib/loose15.ts promoBet): $5 for every rule (Dec 19 6:16 PM PT).
+    /// What real money bets on a live rule now: Hour fav's step ($10 from Dec 21 4 PM PT), HYPE Late50's $0.25 test.
     static func realBetCents(_ id: String) -> Double {
         switch id {
-        case "fav72": return 500
-        case "hype_late50": return 500
-        default: return 500
+        case "hourfav": return 1000
+        case "hype_late50": return 25
+        default: return 0
         }
+    }
+    /// Each live rule's day stop at its real bet (Hour fav $35 at $10, HYPE Late50 $3), scaled with the Bet button.
+    static func dayStopCents(_ id: String, bet: Double) -> Double {
+        let real = realBetCents(id)
+        let stop: Double = id == "hourfav" ? 3500 : 300
+        return real > 0 ? stop * bet / real : stop
     }
     /// The bet the paper copies use: the amount the owner set (over 0), else real money's.
     static func betCents(_ id: String, override: Double) -> Double { override > 0 ? override : realBetCents(id) }
-    /// Real money buys only at 50-60% (PROMOTED_LIVE_PRICE), Fav72 inside its own band.
-    static func realPriceOK(_ id: String, _ priceCents: Double) -> Bool { id == "fav72" || (50...60).contains(priceCents) }
+
+    /// Hour fav's windows: rounds closing in the 0:00 and 10:00 UTC hours (4 PM and 2 AM Las Vegas time).
+    static func hourfavRound(_ close: Date) -> Bool {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(identifier: "UTC")!
+        return [0, 10].contains(c.component(.hour, from: close))
+    }
 
     struct Bet: Equatable, Identifiable {
         var rule: String
@@ -66,17 +82,18 @@ enum LiveSim {
     /// The bets the live bot would have copied, oldest first, settled or open.
     static func candidates(_ rules: [PaperRule]) -> [(rule: PaperRule, bet: PaperRule.Bet)] {
         var out: [(rule: PaperRule, bet: PaperRule.Bet)] = []
-        for r in rules where r.promotable ?? promotableIDs.contains(r.id) {
+        for r in rules where liveIDs.contains(r.id) {
             let settled = r.bets.filter { $0.result != nil }
             var all = settled
             if let o = r.open, !all.contains(where: { $0.id == o.id }) { all.append(o) }
             for b in all.sorted(by: { $0.placedAt < $1.placedAt }) {
-                let done = settled.filter { $0.closeTime <= b.placedAt }
-                let wins = done.filter { $0.result == "won" }.count
-                let bal = r.startCents + done.reduce(0) { $0 + ($1.profitCents ?? 0) }
-                let last = done.max(by: { $0.closeTime < $1.closeTime })
-                guard wins >= 2, bal > r.startCents + 100, last?.result == "won" else { continue }
-                guard !(66...75).contains(b.priceCents), realPriceOK(r.id, b.priceCents) else { continue }
+                if r.id == "hourfav" {
+                    guard hourfavRound(b.closeTime) else { continue }
+                } else {
+                    let done = settled.filter { $0.closeTime <= b.placedAt && $0.stakeCents > 0 }.sorted { $0.closeTime < $1.closeTime }.suffix(late50TrendN)
+                    let net = done.reduce(0) { $0 + ($1.profitCents ?? 0) / $1.stakeCents }
+                    guard done.count >= late50TrendN, net > 0 else { continue }
+                }
                 out.append((r, b))
             }
         }
@@ -104,19 +121,13 @@ enum LiveSim {
             let d = Analytics.startOfDay(b.placedAt)
             if d != dayKey { dayKey = d; day = [:] }
             let held = open.reduce(0) { $0 + $1.cost }
-            let worth = cash + held
-            let today = day.values.reduce(0, +)
-            guard worth >= floorCents, !(worth - today > 0 && today <= -dayStop * (worth - today)) else { continue }
+            guard cash + held >= floorCents else { continue }
             let flat = betCents(r.id, override: override)
-            guard day[r.id, default: 0] > -max(100, 2 * flat) else { continue }
-            var bet = min(flat, max(0, cash - 10))
+            // Bets still open count as lost against the rule's day stop (as the bot does).
+            let openHere = open.filter { $0.ruleID == r.id }.reduce(0) { $0 + $1.cost }
+            guard day[r.id, default: 0] - openHere - flat >= -dayStopCents(r.id, bet: flat) - 0.5 else { continue }
+            let bet = min(flat, max(0, cash - 10))
             let round = b.ticker.split(separator: "-").dropFirst().first.map(String.init) ?? b.ticker
-            let used = open.filter { ($0.label.split(separator: "|").first.map(String.init) ?? "") == round }.reduce(0) { $0 + $1.cost }
-            if used > 0 {
-                let room = (roundCap * worth - used).rounded(.down)
-                if room < 100 { continue }
-                bet = min(bet, room)
-            }
             guard bet >= 25 else { continue }
             let contracts = (bet / b.priceCents * 100).rounded(.down) / 100
             guard contracts > 0 else { continue }
