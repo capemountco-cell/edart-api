@@ -684,3 +684,13 @@ describe("HYPE Late50 $0.25 test day stop start", () => {
     expect(LATE50_TEST_FROM).toBeGreaterThan(L50F);
   });
 });
+
+import { ownPicks } from "./loose15";
+describe("HYPE Late50 acts on paper's rule itself", () => {
+  it("only HYPE Late50 (with its momentum check) picks before paper", () => {
+    expect(ownPicks({ tag: "hype_late50", momS: 60 })).toBe(true);
+    expect(ownPicks({ tag: "hype_late50" })).toBe(false);
+    expect(ownPicks({ tag: "hourfav", momS: 60 })).toBe(false);
+    expect(ownPicks({ tag: "hype_mid50", momS: 60 })).toBe(false);
+  });
+});
