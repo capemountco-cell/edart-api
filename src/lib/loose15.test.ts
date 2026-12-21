@@ -516,7 +516,35 @@ import { paperOnly as po } from "./rules";
 import { HOURFAV_ID as HF } from "./loose15";
 describe("live rules reach Kalshi", () => {
   it("every always-live rule's buys are sent for real", () => {
-    for (const tag of [HF, ...ALWAYS_LIVE]) expect(po({ action: "buy" }, tag, { paperResearch: true } as never)).toBe(false);
+    for (const tag of [HF, ...ALWAYS_LIVE, ...Object.keys(BOT_LIVE)]) expect(po({ action: "buy" }, tag, { paperResearch: true } as never)).toBe(false);
+  });
+});
+
+import { BOT_LIVE, TREND_N, paperTrend, paperProfitCents, PROMO_FLAT } from "./loose15";
+describe("each rule's own trend gate (Dec 20, 2026)", () => {
+  const b = (i: number, won: boolean, price = 55) => ({ result: won ? "won" : "lost", profitCents: paperProfitCents(price, won), stakeCents: 100, closeTime: new Date(Date.UTC(2026, 11, 20, 0, i * 15)).toISOString() });
+  it("HYPE Mid50 last 10, SOL Late60 last 10, BNB Late50 last 20", () => {
+    expect(TREND_N).toEqual({ hype_mid50: 10, sol_late60: 10, bnb_late50: 20 });
+  });
+  it("SOL Late60 and BNB Late50 bet a flat $0.25 ($3 stop), are known rules, and start at 5:05 PM PT", () => {
+    for (const id of Object.keys(BOT_LIVE)) {
+      expect(PROMO_FLAT[id]).toEqual({ cents: 25, dayStopCents: 300 });
+      expect(PROMOTABLE.some((d) => d.id === id)).toBe(true);
+      expect(BOT_LIVE[id]).toBe(Date.parse("2026-12-21T01:05:00Z"));
+    }
+  });
+  it("paper profit per $1: a 55% win pays about +$0.79, a loss costs about $1.03", () => {
+    expect(paperProfitCents(55, true)).toBeCloseTo(100 * 45 / 55 - 3.15, 5);
+    expect(paperProfitCents(55, false)).toBeCloseTo(-103.15, 5);
+  });
+  it("ahead over the last n only, and needs n settled bets", () => {
+    const ten = Array.from({ length: 10 }, (_, i) => b(i, i % 2 === 0 || i === 9)); // 6 of 10 at 55%: ahead
+    expect(paperTrend(ten, 10).ok).toBe(true);
+    expect(paperTrend(ten.slice(0, 9), 10).ok).toBe(false);
+    const behind = Array.from({ length: 10 }, (_, i) => b(i, i < 5)); // 5 of 10 at 55%: behind
+    expect(paperTrend(behind, 10).ok).toBe(false);
+    // older losses don't count once 10 newer bets are ahead
+    expect(paperTrend([...Array.from({ length: 5 }, (_, i) => b(i, false)), ...ten.map((x, i) => ({ ...x, closeTime: new Date(Date.UTC(2026, 11, 21, 0, i * 15)).toISOString() }))], 10).ok).toBe(true);
   });
 });
 

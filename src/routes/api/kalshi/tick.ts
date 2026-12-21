@@ -23,7 +23,7 @@ import { balanceCents, bestBidSince, cryptoSpendableCents, COINS, credentialsFro
 import { liveResearchCents, paperOnly, RULES } from "@/lib/rules";
 import { hourlyTest, hourlyFavStep, hourlyFavSellEarly, untilLossLookbackDays, isHourlyFavPosition, closeFavStep, isCloseFavPosition, mergeTrades, modelEdgeStep, isModelEdgePosition } from "@/lib/hourly";
 import { fadeTest, isFadePosition } from "@/lib/fade";
-import { ALL_RULES_DAY_STOP, allRulesDayStop, dayRoomCents, dayStopProfitCents, roundOf, BAND55, FAV80, LATE60, looseTest, pacificMidnightSec, PAPER_ONLY, PROMOTABLE, promotedCfg, HOURFAV_ID, hourfavCfg } from "@/lib/loose15";
+import { ALL_RULES_DAY_STOP, allRulesDayStop, dayRoomCents, dayStopProfitCents, roundOf, BAND55, FAV80, LATE60, looseTest, pacificMidnightSec, PAPER_ONLY, PROMOTABLE, promotedCfg, HOURFAV_ID, hourfavCfg, BOT_LIVE } from "@/lib/loose15";
 import { hourly70Step, isHourly70Position } from "@/lib/hourly70";
 import { loadCutTimers, saveCutTimers } from "@/lib/cuttimer";
 import { bounceBetCents, breaker, breakerState, noteOrder, sellWithinHeld, withinSizeCap } from "@/lib/guards";
@@ -499,13 +499,19 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           const heldByRound = new Map<string, number>();
           for (const [t, p] of held0) if (/15M-/.test(t)) heldByRound.set(roundOf(t), (heldByRound.get(roundOf(t)) ?? 0) + (p.costCents ?? p.contracts * p.entryCents));
           const roundCap = { worthCents: balance + [...held0].reduce((s, [, p]) => s + (p.costCents ?? p.contracts * p.entryCents), 0), heldByRound, dayRoom };
-          const promos = Object.entries(fromRunner ? body.promoted ?? {} : {}).flatMap(([id, ms]) => {
+          // Dec 20, 2026 5:05 PM PT: SOL Late60 and BNB Late50 run on real money from the bot itself (loose15.ts BOT_LIVE),
+          // picking rounds on their own rule (no timer picks); the promotion job's entry for them is ignored.
+          const botLive = Object.entries(fromRunner ? BOT_LIVE : {}).flatMap(([id, ms]) => {
+            const d = PROMOTABLE.find((x) => x.id === id);
+            return d && Date.now() >= ms ? [{ ...promotedCfg(d, ms, undefined), cashCents: cryptoSpendableCents(balance), roundCap }] : [];
+          });
+          const promos = [...Object.entries(fromRunner ? body.promoted ?? {} : {}).filter(([id]) => BOT_LIVE[id] === undefined).flatMap(([id, ms]) => {
             // Hour fav (Dec 20, 2026): one live rule across every coin, $0.25 flat, $3 day stop (loose15.ts HOURFAV).
             if (id === HOURFAV_ID) return [{ ...hourfavCfg(ms, body.paperPicks?.[id] ?? {}), cashCents: cryptoSpendableCents(balance), roundCap }];
             const d = PAPER_ONLY.has(id) ? undefined : PROMOTABLE.find((x) => x.id === id);
             // With the timer's paperPicks (Dec 18 5:35 PM PT), each rule buys only the rounds and sides its paper copy picked.
             return d ? [{ ...promotedCfg(d, ms, body.paperPicks ? body.paperPicks[id] ?? {} : undefined), cashCents: cryptoSpendableCents(balance), roundCap }] : [];
-          });
+          }), ...botLive];
           const promoP = promos.reduce<Promise<string[]>>((prev, T) => prev.then(async (acc) => {
             const r = await looseTest(creds, Date.now(), open.map((o) => ({ coin: o.coin.coin, market: o.market })), aboveFloor && !blocked, sidesHeld, T, heldCounts).catch((e: unknown) => [`${T.tag} live test error: ${message(e)}`]);
             return r ? [...acc, ...r] : acc;
