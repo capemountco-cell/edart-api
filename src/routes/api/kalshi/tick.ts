@@ -501,7 +501,8 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           const roundCap = { worthCents: balance + [...held0].reduce((s, [, p]) => s + (p.costCents ?? p.contracts * p.entryCents), 0), heldByRound, dayRoom };
           // Dec 20, 2026 5:05 PM PT: SOL Late60 and BNB Late50 run on real money from the bot itself (loose15.ts BOT_LIVE),
           // picking rounds on their own rule (no timer picks); the promotion job's entry for them is ignored.
-          const botLive = Object.entries(fromRunner ? BOT_LIVE : {}).flatMap(([id, ms]) => {
+          // Dec 21, 2026 (the owner: "Yes stop those four"): a PAPER_ONLY rule never runs here either.
+          const botLive = Object.entries(fromRunner ? BOT_LIVE : {}).filter(([id]) => !PAPER_ONLY.has(id)).flatMap(([id, ms]) => {
             const d = PROMOTABLE.find((x) => x.id === id);
             return d && Date.now() >= ms ? [{ ...promotedCfg(d, ms, undefined), cashCents: cryptoSpendableCents(balance), roundCap }] : [];
           });
