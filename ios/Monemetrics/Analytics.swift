@@ -125,9 +125,20 @@ enum Analytics {
     /// left = early50, under 240 s = late60, priced 81%+ = fav80, else band55; other coins by the promoted rule whose window
     /// and band fit. nil for anything else (and for Bitcoin 15-minute bets before Band55 went live).
     static let fav72Since = FeedDecoding.parseDate("2026-12-20T00:25:00Z")!
+    /// Hour fav (src/lib/loose15.ts HOURFAV, live from Dec 20, 2026 8:15 AM PT): any coin at 70-89% with 2-10 min left, in
+    /// rounds closing 4:00-4:45 PM or 2:00-2:45 AM Las Vegas time. Checked first: no other live rule buys at 70%+ then.
+    static let hourfavSince = FeedDecoding.parseDate("2026-12-20T16:15:00Z")!
+    static func isHourfav(_ t: Trade, close: Date, left: TimeInterval) -> Bool {
+        guard t.openedAt >= hourfavSince, left >= 100, left <= 601, t.boughtAtCents >= 70, t.boughtAtCents <= 90 else { return false }
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+        let c = cal.dateComponents([.hour, .minute], from: close)
+        return (c.hour == 16 || c.hour == 2) && (c.minute ?? 0) <= 45
+    }
     static func fifteenRule(_ t: Trade) -> String? {
         guard let close = closeOfTicker(t.ticker) else { return nil }
         let left = close.timeIntervalSince(t.openedAt)
+        if isHourfav(t, close: close, left: left) { return "hourfav" }
         if t.ticker.hasPrefix("KXBTC15M-") {
             guard t.openedAt >= band55Since else { return nil }
             // Dec 20, 2026: Fav72 (live from Dec 19 4:25 PM PT, Bitcoin 72-79% at about 9 min left) was shown as Band55.
@@ -151,6 +162,7 @@ enum Analytics {
         case "fav80": return "Fav80"
         case "early50": return "Early50"
         case "fav72": return "Fav72"
+        case "hourfav": return "Hour fav"
         default:
             let parts = r.split(separator: "_")
             guard parts.count == 2 else { return r }
