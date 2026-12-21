@@ -1045,3 +1045,4 @@ safety stop and $5 floor stay on.
 - Dec 20, 2026 4:08 PM PT: bug fix, Hour fav's buys were treated as paper (tag missing from PROMOTED_TAGS), so its orders never reached Kalshi.
 - Dec 20, 2026 4:30 PM PT: bug fix (owner: "Yeah we need to fix this!"): Hour fav retries an unfilled buy up to 6 times in the same round, a fresh price each try, still one order id per try across bot copies.
 - Dec 20, 2026 4:35 PM PT (owner: "stop letting this happen"): a live rule's buy kept as paper now logs ORDER NOT SENT (read by the hourly order check, which pushes "Blocked buys"); test covers every live rule.
+- Dec 20, 2026 4:45 PM PT: Hour fav now steps at the end of each window on its last 10 real bets: ahead steps up one ($1 to $5), behind drops one; fewer than 10 holds. Replaces the 3-window wait (owner: "Yes!"). Replay in its hours, 395 bets at 2c worse: last 10 ahead +8.0c a $1 bet, behind +3.9c.

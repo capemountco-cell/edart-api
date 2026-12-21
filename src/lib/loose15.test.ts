@@ -417,39 +417,42 @@ describe("Hour fav live", () => {
 });
 
 import { hourfavLevel, HOURFAV_STEPS } from "./loose15";
-describe("Hour fav step-up", () => {
-  // One window = the rounds closing 00:00-00:45 UTC (Dec 21-26 2026; tickers are New York time, 19:00-19:45 the day before).
+describe("Hour fav steps on its last 10 real bets", () => {
+  // One window = the rounds closing 00:00-00:45 UTC on Dec d (tickers are New York time, 19:xx the day before).
   const day = (d: number) => String(d).padStart(2, "0");
-  const win = (d: number, won: boolean, cents = 25) => {
-    const tk = `KXBTC15M-26DEC${day(d - 1)}1915-15`; // closes Dec d 00:15 UTC
-    const fill = { ticker: tk, action: "buy", outcome_side: "yes", count_fp: String(cents / 75), yes_price_dollars: "0.75", fee_cost: "0.01", created_time: `2026-12-${day(d)}T00:08:00Z` };
+  const coins = ["BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE", "ZEC", "NEAR"];
+  // A window of bets at 75%: results[i] true = won; each bet on its own coin, $1.
+  const win = (d: number, results: boolean[]) => results.map((won, i) => {
+    const tk = `KX${coins[i % coins.length]}15M-26DEC${day(d - 1)}1915-15`;
+    const fill = { ticker: tk, action: "buy", outcome_side: "yes", count_fp: String(100 / 75), yes_price_dollars: "0.75", fee_cost: "0.01", created_time: `2026-12-${day(d)}T00:08:00Z` };
     const st = { ticker: tk, market_result: won ? "yes" : "no", settled_time: `2026-12-${day(d)}T00:16:00Z` };
     return { fill, st };
-  };
+  });
+  const T = true, F = false;
   const level = (ws: { fill: object; st: object }[], now = Date.parse("2026-12-31T00:00:00Z")) =>
-    hourfavLevel(ws.map((w) => w.fill) as never, ws.map((w) => w.st) as never, now, 0).level;
-  it("starts at $0.25", () => {
-    expect(level([])).toBe(0);
+    hourfavLevel(ws.map((w) => w.fill) as never, ws.map((w) => w.st) as never, now).level;
+  it("starts at $1; steps are $0.25, $1, $5", () => {
+    expect(level([])).toBe(1);
     expect(HOURFAV_STEPS.map((s) => [s.cents, s.dayStopCents])).toEqual([[25, 300], [100, 1200], [500, 3500]]);
   });
-  it("$1 after 3 windows while ahead, $5 after 3 more winning windows", () => {
-    expect(level([win(21, true), win(22, true)])).toBe(0);
-    expect(level([win(21, true), win(22, true), win(23, true)])).toBe(1);
-    expect(level([win(21, true), win(22, true), win(23, true), win(24, true), win(25, true)])).toBe(1);
-    expect(level([win(21, true), win(22, true), win(23, true), win(24, true), win(25, true), win(26, true)])).toBe(2);
+  it("holds with fewer than 10 settled bets", () => {
+    expect(level(win(21, [T, T, T, T, T, T, T]))).toBe(1);
   });
-  it("not while behind, and a losing window drops a step", () => {
-    expect(level([win(21, false), win(22, true), win(23, true)])).toBe(0);
-    expect(level([win(21, true), win(22, true), win(23, true), win(24, false)])).toBe(0);
+  it("one window with the last 10 ahead steps up to $5 (no 3-window wait)", () => {
+    expect(level(win(21, [T, T, T, T, T, T, T, T, F]).concat(win(22, [T])))).toBe(2);
   });
-  it("starts at $1 from Dec 20 4 PM (the owner's call), $5 after 3 winning windows, $0.25 after a loss", () => {
-    const lv = (ws: { fill: object; st: object }[]) => hourfavLevel(ws.map((w) => w.fill) as never, ws.map((w) => w.st) as never, Date.parse("2026-12-31T00:00:00Z")).level;
-    expect(lv([])).toBe(1);
-    expect(lv([win(21, true, 100), win(22, true, 100), win(23, true, 100)])).toBe(2);
-    expect(lv([win(21, false, 100)])).toBe(0);
+  it("last 10 behind drops a step", () => {
+    // 10 bets, 6 won at 75%: 6*~32c - 4*~101c < 0
+    expect(level(win(21, [T, T, T, T, T, T, F, F, F]).concat(win(22, [F])))).toBe(0);
+    expect(level(win(21, [T, T, T, T, T, T, T, T, T]).concat(win(22, [T]), win(23, [F, F, F, F, F, F])))).toBe(1);
+  });
+  it("only the last 10 count", () => {
+    const old = win(21, [F, F, F, F, F, F, F, F, F]); // drop to $0.25
+    expect(level(old.concat(win(22, [F])))).toBe(0);
+    expect(level(old.concat(win(22, [F]), win(23, [T, T, T, T, T, T, T, T, T])))).toBe(1);
   });
   it("an unfinished window doesn't count", () => {
-    expect(level([win(21, true), win(22, true), win(23, true)], Date.parse("2026-12-23T00:30:00Z"))).toBe(0);
+    expect(level(win(21, [T, T, T, T, T, T, T, T, T]).concat(win(22, [T])), Date.parse("2026-12-22T00:30:00Z"))).toBe(1);
   });
 });
 

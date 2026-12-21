@@ -179,6 +179,7 @@ export function hourfavRound(ticker: string): boolean {
  * ahead; $5 after 3 more winning windows at $1. Any losing window drops it one step (and the count starts again). The day
  * stop follows the step: $3, $12, $60, with open bets counted as lost. 22 days of Kalshi results: worst day -$2.10 at
  * $0.25 (-$42 at $5), average +$0.38 (+$7.60 at $5).
+ * (The 3-window counting was replaced at 4:45 PM PT the same day by the last-10-bets trend below.)
  */
 export const HOURFAV_STEPS = [
   { cents: 25, dayStopCents: 300 },
@@ -188,12 +189,17 @@ export const HOURFAV_STEPS = [
   // holding every bet; average +$14.82 a day). Selling early was replayed and lowered profit at every sell point (20-60%).
   { cents: 500, dayStopCents: 3500 },
 ] as const;
-export const HOURFAV_STEP_WINDOWS = 3;
-/** Dec 20, 2026 11:55 AM PT (the owner: "Start Hour fav at $1 from 4 PM"): Hour fav starts at the $1 step ($12 day stop);
- * $5 after 3 winning windows, a losing window drops it to $0.25. 22-day replay at $1: about +$3 a typical day, worst about -$7. */
+/**
+ * Dec 20, 2026 4:45 PM PT (the owner: "Yes!" to "at the end of each window, step Hour fav from $1 to $5 if its last 10
+ * real bets are ahead. If they fall behind, drop back a step. This replaces the 3-window wait"). Replay of its rule in
+ * its own hours (395 bets, 10 days, 2c worse): after the last 10 ahead +8.0c a $1 bet, after them behind +3.9c; last 15
+ * ahead +7.5c, last 5 ahead +7.6c. Fewer than 10 settled real bets holds the step.
+ */
+export const HOURFAV_TREND_N = 10;
+/** Dec 20, 2026 11:55 AM PT (the owner: "Start Hour fav at $1 from 4 PM"): Hour fav starts at the $1 step ($12 day stop). */
 export const HOURFAV_START_LEVEL = 1;
 /** Hour fav's step (index into HOURFAV_STEPS) from its own real buys and Kalshi's results; only finished windows count. */
-export function hourfavLevel(allFills: Fill[], settlements: Settlement[], nowMs: number, start: number = HOURFAV_START_LEVEL): { level: number; windows: number; totalCents: number } {
+export function hourfavLevel(allFills: Fill[], settlements: Settlement[], nowMs: number, start: number = HOURFAV_START_LEVEL): { level: number; windows: number; totalCents: number; lastNetCents: number; lastN: number } {
   const own = allFills.filter((f) => f.action === "buy" && ruleOfFill(f) === HOURFAV_ID);
   const cost = new Map<string, number>();
   const got = new Map<string, { yes: number; no: number }>();
@@ -206,31 +212,34 @@ export function hourfavLevel(allFills: Fill[], settlements: Settlement[], nowMs:
     got.set(tk, w);
   }
   const sett = new Map(settlements.map((x) => [x.ticker ?? "", x]));
-  const windows = new Map<number, { net: number; done: boolean }>();
+  const windows = new Map<number, { bets: { close: number; tk: string; net: number }[]; done: boolean }>();
   for (const [tk, c] of cost) {
     const close = closeMsOfTicker(tk);
     if (close === null) continue;
     const hour = Math.floor(close / 3_600_000) * 3_600_000; // rounds closing hh:00-hh:45 are one window
-    const w = windows.get(hour) ?? { net: 0, done: true };
+    const w = windows.get(hour) ?? { bets: [], done: true };
     const st = sett.get(tk);
     if (!st) w.done = false;
     else {
       const g = got.get(tk)!;
       const back = st.market_result === "yes" ? g.yes * 100 : st.market_result === "no" ? g.no * 100 : Number(st.revenue ?? 0);
-      w.net += back - c;
+      w.bets.push({ close, tk, net: back - c });
     }
     windows.set(hour, w);
   }
-  let level = start, count = 0, total = 0, n = 0;
+  let level = start, total = 0, n = 0, lastNet = 0, lastN = 0;
+  const bets: number[] = [];
   for (const [hour, w] of [...windows].sort((a, b) => a[0] - b[0])) {
     if (!w.done || nowMs < hour + 50 * 60_000) continue;
     n++;
-    total += w.net;
-    if (w.net < 0) { level = Math.max(0, level - 1); count = 0; continue; }
-    if (level === 0 || w.net > 0) count++;
-    if (count >= HOURFAV_STEP_WINDOWS && level < HOURFAV_STEPS.length - 1 && (level > 0 || total > 0)) { level++; count = 0; }
+    for (const b of w.bets.sort((x, y) => x.close - y.close || x.tk.localeCompare(y.tk))) { bets.push(b.net); total += b.net; }
+    const last = bets.slice(-HOURFAV_TREND_N);
+    lastN = last.length;
+    lastNet = last.reduce((a, b) => a + b, 0);
+    if (lastN < HOURFAV_TREND_N) continue;
+    level = lastNet > 0 ? Math.min(HOURFAV_STEPS.length - 1, level + 1) : Math.max(0, level - 1);
   }
-  return { level, windows: n, totalCents: total };
+  return { level, windows: n, totalCents: total, lastNetCents: lastNet, lastN };
 }
 let hfCache: { ms: number; fills: Fill[]; setts: Settlement[] } | null = null;
 
