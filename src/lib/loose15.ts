@@ -332,6 +332,72 @@ async function late50PaperBets(nowMs: number): Promise<PaperBet[] | null> {
   return bets;
 }
 
+/**
+ * Dec 20, 2026 5:05 PM PT (the owner: "Yes" to a last-10 trend gate on HYPE Mid50; "Can't we test $0.25? Right now" for
+ * SOL Late60 and BNB Late50): each of these bets real money only while its own last TREND_N[id] settled paper bets are
+ * ahead (per $1). Replay Nov 29-Dec 20, Kalshi results, $1 bets 2c worse: HYPE Mid50 all +$18.87, last 10 ahead +$26.57;
+ * SOL Late60 all -$6.87, last 10 ahead +$5.75 (last 5 +$8.87, last 15 +$0.49, last 20 +$1.68); BNB Late50 all -$24.19,
+ * last 20 ahead +$8.72 (last 15 +$1.11). Each rule has its own number. The paper record is read straight from the price
+ * log (paper15_rule_s, the same picks as the app's paper accounts, which stop once their $3 runs out) and Kalshi's results.
+ */
+export const TREND_N: Record<string, number> = { hype_mid50: 10, sol_late60: 10, bnb_late50: 20 };
+/** Rules the bot runs on real money itself (outside the promotion job), live from the given time. */
+export const BOT_LIVE: Record<string, number> = { sol_late60: Date.parse("2026-12-21T01:05:00Z"), bnb_late50: Date.parse("2026-12-21T01:05:00Z") };
+export function paperTrend(bets: PaperBet[], n: number): { ok: boolean; netPerDollar: number; n: number } {
+  const done = bets
+    .filter((b) => (b.result === "won" || b.result === "lost") && typeof b.profitCents === "number" && Number(b.stakeCents) > 0)
+    .sort((a, b) => Date.parse(a.closeTime ?? "") - Date.parse(b.closeTime ?? ""))
+    .slice(-n);
+  const net = done.reduce((t, b) => t + (b.profitCents as number) / Number(b.stakeCents), 0);
+  return { ok: done.length >= n && net > 0, netPerDollar: Math.round(net * 100) / 100, n: done.length };
+}
+/** A $1 paper bet at priceCents: won pays (100-P)/P less Kalshi's fee, lost costs the stake plus the fee. */
+export function paperProfitCents(priceCents: number, won: boolean): number {
+  const fee = 7 * (100 - priceCents) / 100; // cents per $1 staked (0.07 * P * (100-P) / 100 per contract, 100/P contracts)
+  return won ? (100 * (100 - priceCents)) / priceCents - fee : -100 - fee;
+}
+const ruleTrendCache = new Map<string, { ms: number; bets: PaperBet[] | null }>();
+async function rulePaperBets(d: PromoDef, nowMs: number): Promise<PaperBet[] | null> {
+  const c = ruleTrendCache.get(d.id);
+  if (c && nowMs - c.ms < 60_000) return c.bets;
+  let bets: PaperBet[] | null = null;
+  try {
+    const since = new Date(nowMs - 3 * 86_400_000).toISOString();
+    const sb = "https://owmjaetntlnugtaelvkr.supabase.co/rest/v1/rpc/paper15_rule_s";
+    const [picks, mk] = await Promise.all([
+      fetch(sb, { method: "POST", headers: { apikey: FEED_KEY, Authorization: `Bearer ${FEED_KEY}`, "Content-Type": "application/json" }, signal: AbortSignal.timeout(15_000),
+        body: JSON.stringify({ p_series: d.series, p_since: since, p_lo: d.lo, p_hi: d.hi, p_smin: d.smin, p_smax: d.smax, p_mom_s: d.mom }) })
+        .then((r) => (r.ok ? r.json() : null)) as Promise<{ ticker: string; side: string; price: number }[] | null>,
+      kalshiSettled(d.series, Math.floor(Date.parse(since) / 1000)),
+    ]);
+    if (picks && mk?.markets) {
+      const res = new Map(mk.markets.map((m) => [m.ticker, m]));
+      bets = picks.flatMap((p) => {
+        const m = res.get(p.ticker);
+        if (!m || (m.result !== "yes" && m.result !== "no") || (p.side !== "yes" && p.side !== "no")) return [];
+        const won = m.result === p.side;
+        return [{ result: won ? "won" : "lost", profitCents: paperProfitCents(Number(p.price), won), stakeCents: 100, closeTime: m.close_time ?? null }];
+      });
+    }
+  } catch {
+    bets = null;
+  }
+  // A failed read (Kalshi rate limits) keeps the last good record for up to 10 minutes rather than stopping the rule.
+  if (!bets && c?.bets && nowMs - c.ms < 600_000) return c.bets;
+  ruleTrendCache.set(d.id, { ms: nowMs, bets });
+  return bets;
+}
+type SettledMarkets = { markets?: { ticker: string; result?: string; close_time?: string }[] } | null;
+async function kalshiSettled(series: string, minCloseSec: number): Promise<SettledMarkets> {
+  const url = `https://api.elections.kalshi.com/trade-api/v2/markets?series_ticker=${series}&status=settled&min_close_ts=${minCloseSec}&limit=1000`;
+  for (let i = 0; i < 2; i++) {
+    const r = await fetch(url, { signal: AbortSignal.timeout(15_000) }).catch(() => null);
+    if (r?.ok) return (await r.json()) as SettledMarkets;
+    await new Promise((ok) => setTimeout(ok, 1500));
+  }
+  return null;
+}
+
 export function hourfavCfg(sinceMs: number, paperSides?: Record<string, "yes" | "no">): TestCfg {
   // Live only on rounds its paper account picked: with no picks sent, no bets.
   return { paperSides: paperSides ?? {}, label: `${HOURFAV_ID} live test`, tag: HOURFAV_ID, promoted: true, since: sinceMs, until: PROMO_UNTIL, series: "KX",
@@ -417,7 +483,8 @@ export const ALWAYS_LIVE = new Set<string>(["hype_mid50", "hype_late50"]);
  * (+$4.37 a day with fills 2c worse). Real HYPE Dec 18-20 won 32 of 49 yet lost $66 on $15-$28 bets, so the size stays
  * flat. Step to $5 ($25 stop) only on the owner's say-so after about 100 real bets whose fills match paper within ~1c.
  */
-export const PROMO_FLAT: Record<string, { cents: number; dayStopCents: number }> = { hype_mid50: { cents: 100, dayStopCents: 1000 } };
+// Dec 20, 2026 5:05 PM PT (the owner: "Can't we test $0.25? Right now"): SOL Late60 and BNB Late50 at a flat $0.25, $3 day stop.
+export const PROMO_FLAT: Record<string, { cents: number; dayStopCents: number }> = { hype_mid50: { cents: 100, dayStopCents: 1000 }, sol_late60: { cents: 25, dayStopCents: 300 }, bnb_late50: { cents: 25, dayStopCents: 300 } };
 export const PROMO_FIVE = new Set<string>(["hype_early55", "hype_late50", "zec_mid50", "hype_mid50"]);
 /** Dec 20, 2026 4:15 AM PT (the owner: "Yes do it all"): one real bet per round on these coins. Once any rule holds a
  * round, the other live rules on that coin skip it (either side), so two rules never stack their losses. */
@@ -859,6 +926,15 @@ export async function looseTest(
     if (!pb) return [`${L}: waiting, its paper record couldn't be read`];
     const tr = late50Trend(pb);
     if (!tr.ok) return [`${L}: waiting on paper, its last ${tr.n} paper bets are ${tr.netPerDollar >= 0 ? "+" : ""}${tr.netPerDollar.toFixed(2)} per $1 (needs to be ahead)`];
+  }
+  // Each rule's own trend gate (TREND_N): real money only while its last N paper bets are ahead.
+  const trendN = T.tag !== undefined && T.tag !== LATE50_ID ? TREND_N[T.tag] : undefined;
+  if (trendN !== undefined) {
+    const def = PROMOTABLE.find((x) => x.id === T.tag);
+    const pb = def ? await rulePaperBets(def, nowMs) : null;
+    if (!pb) return [`${L}: waiting, its paper record couldn't be read`];
+    const tr = paperTrend(pb, trendN);
+    if (!tr.ok) return [`${L}: waiting on paper, its last ${tr.n} paper bets are ${tr.netPerDollar >= 0 ? "+" : ""}${tr.netPerDollar.toFixed(2)} per $1 (needs ${trendN}, ahead)`];
   }
   // Flat or stepped bets (Hour fav, HYPE Late50, PROMO_FLAT): the day stop is exactly the rule's own, never grown with cash.
   const fixedSize = T.tag === HOURFAV_ID || T.tag === LATE50_ID || (T.tag !== undefined && PROMO_FLAT[T.tag] !== undefined);
