@@ -661,3 +661,18 @@ describe("HYPE Late50's $0.25 real test (Dec 21)", () => {
     expect(LATE50_TEST).toEqual({ cents: 25, dayStopCents: 300 });
   });
 });
+
+import { missedPaperPicks as _missed, promotedCfg as _pcfg, PROMOTABLE as _PROM } from "./loose15";
+describe("Dec 21: a paper pick the live copy can't buy is named once", () => {
+  it("names the out-of-band ask once per round", () => {
+    const d = _PROM.find((x) => x.id === "hype_late50")!;
+    const T = _pcfg(d, 0, { "KXHYPE15M-26DEC211345-45": "no" });
+    const mk = [{ market: { ticker: "KXHYPE15M-26DEC211345-45", secondsLeft: 286, upAsk: 36, downAsk: 65 } }];
+    const a = _missed(mk, T, []);
+    expect(a).toHaveLength(1);
+    expect(a[0]).toContain("Down");
+    expect(a[0]).toContain("65%");
+    expect(_missed(mk, T, [])).toHaveLength(0);
+    expect(_missed([{ market: { ticker: "KXHYPE15M-26DEC211400-00", secondsLeft: 286, upAsk: 36, downAsk: 65 } }], T, [])).toHaveLength(0);
+  });
+});
