@@ -260,6 +260,10 @@ export const LATE50_STEPS = [
   { cents: 1500, dayStopCents: 7500 },
 ] as const;
 export const LATE50_STEP_BETS = 15;
+/** Dec 20, 2026 5:40 PM PT (the owner: "Yes set them to $5 now"): HYPE Late50 bets its $5 step ($25 stop) and goes no higher
+ * for now; $10 waits on the account size (see PROMO_FLAT). */
+export const LATE50_MIN_LEVEL = 1;
+export const LATE50_MAX_LEVEL = 1;
 export const LATE50_FROM = Date.parse("2026-12-20T22:00:00Z");
 /** HYPE Late50's step from its own real buys since LATE50_FROM and Kalshi's results. */
 export function late50Level(allFills: Fill[], settlements: Settlement[], nowMs: number): { level: number; bets: number } {
@@ -484,7 +488,11 @@ export const ALWAYS_LIVE = new Set<string>(["hype_mid50", "hype_late50"]);
  * flat. Step to $5 ($25 stop) only on the owner's say-so after about 100 real bets whose fills match paper within ~1c.
  */
 // Dec 20, 2026 5:05 PM PT (the owner: "Can't we test $0.25? Right now"): SOL Late60 and BNB Late50 at a flat $0.25, $3 day stop.
-export const PROMO_FLAT: Record<string, { cents: number; dayStopCents: number }> = { hype_mid50: { cents: 100, dayStopCents: 1000 }, sol_late60: { cents: 25, dayStopCents: 300 }, bnb_late50: { cents: 25, dayStopCents: 300 } };
+// Dec 20, 2026 5:40 PM PT (the owner: "Yes set them to $5 now"): HYPE Mid50, SOL Late60 and BNB Late50 at a flat $5 a bet,
+// $25 day stop each (HYPE Late50 held at its $5 step, LATE50_MIN_LEVEL/LATE50_MAX_LEVEL). Replay Nov 29-Dec 20 of the live
+// rules with their trend gates, fills 2c worse, at $10: +$50.10 a day average, worst day -$45.65, worst drop -$187; $5 is
+// half. $10 waits until the account is big enough that a -$190 drop costs under a third of it.
+export const PROMO_FLAT: Record<string, { cents: number; dayStopCents: number }> = { hype_mid50: { cents: 500, dayStopCents: 2500 }, sol_late60: { cents: 500, dayStopCents: 2500 }, bnb_late50: { cents: 500, dayStopCents: 2500 } };
 /** When each PROMO_FLAT rule started at its flat size (its day stop counts from here, or Las Vegas midnight if later). */
 export const PROMO_FLAT_FROM: Record<string, number> = { hype_mid50: Date.parse("2026-12-20T18:20:00Z"), sol_late60: BOT_LIVE["sol_late60"]!, bnb_late50: BOT_LIVE["bnb_late50"]! };
 export const PROMO_FIVE = new Set<string>(["hype_early55", "hype_late50", "zec_mid50", "hype_mid50"]);
@@ -925,7 +933,7 @@ export async function looseTest(
       ]);
       l50Cache = { ms: nowMs, fills: f, setts: s };
     }
-    promo = LATE50_STEPS[late50Level(l50Cache.fills, l50Cache.setts, nowMs).level]!;
+    promo = LATE50_STEPS[Math.min(LATE50_MAX_LEVEL, Math.max(LATE50_MIN_LEVEL, late50Level(l50Cache.fills, l50Cache.setts, nowMs).level))]!;
     // Trend rule: real money only while its last 15 paper bets are ahead. No paper record (feed down) means no bet.
     const pb = await late50PaperBets(nowMs);
     if (!pb) return [`${L}: waiting, its paper record couldn't be read`];
