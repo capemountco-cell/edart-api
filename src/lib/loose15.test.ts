@@ -676,3 +676,11 @@ describe("Dec 21: a paper pick the live copy can't buy is named once", () => {
     expect(_missed([{ market: { ticker: "KXHYPE15M-26DEC211400-00", secondsLeft: 286, upAsk: 36, downAsk: 65 } }], T, [])).toHaveLength(0);
   });
 });
+
+import { LATE50_TEST_FROM, LATE50_FROM as L50F } from "./loose15";
+describe("HYPE Late50 $0.25 test day stop start", () => {
+  it("counts only from the test's own start, after the older $5-size run", () => {
+    expect(LATE50_TEST_FROM).toBe(Date.parse("2026-12-21T16:27:00Z"));
+    expect(LATE50_TEST_FROM).toBeGreaterThan(L50F);
+  });
+});
