@@ -597,3 +597,24 @@ describe("each live rule's own price range", () => {
     expect(liveSkipsPrice("hourfav", 80)).toBe(false);
   });
 });
+
+import { isBuyFill } from "./loose15";
+describe("Down (NO) buys, as Kalshi reports them", () => {
+  it("a NO buy comes as action sell on the ask; a YES buy as buy on the bid", () => {
+    expect(isBuyFill({ action: "sell", outcome_side: "no", book_side: "ask" })).toBe(true);
+    expect(isBuyFill({ action: "buy", outcome_side: "yes", book_side: "bid" })).toBe(true);
+    expect(isBuyFill({ action: "sell", outcome_side: "yes", book_side: "ask" })).toBe(false);
+    expect(isBuyFill({ action: "buy", outcome_side: "no", book_side: "bid" })).toBe(false);
+    expect(isBuyFill({ action: "buy", outcome_side: "no" })).toBe(true);
+  });
+  it("Hour fav's step counts its Down bets (Dec 20 4 PM window: 9 Down wins at 4:45 PM)", () => {
+    const fills: Record<string, string>[] = [];
+    const setts: Record<string, string | number>[] = [];
+    const tks = ["BNB", "BTC", "DOGE", "ETH", "HYPE", "NEAR", "SOL", "XRP", "ZEC"].map((c) => `KX${c}15M-26DEC201945-45`);
+    for (const tk of ["KXETH15M-26DEC201930-30", ...tks]) {
+      fills.push({ ticker: tk, created_time: tk.endsWith("30-30") ? "2026-12-21T00:22:30Z" : "2026-12-21T00:35:23Z", action: "sell", outcome_side: "no", book_side: "ask", count_fp: "1.2", yes_price_dollars: "0.18", no_price_dollars: "0.82", fee_cost: "0.01" });
+      setts.push({ ticker: tk, market_result: "no", revenue: 120, settled_time: tk.endsWith("30-30") ? "2026-12-21T00:30:03Z" : "2026-12-21T00:45:03Z" });
+    }
+    expect(hourfavLevel(fills as never, setts as never, Date.parse("2026-12-21T09:50:00Z")).level).toBe(2);
+  });
+});
