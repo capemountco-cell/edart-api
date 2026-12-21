@@ -433,7 +433,7 @@ describe("Hour fav steps on its last 10 real bets", () => {
     hourfavLevel(ws.map((w) => w.fill) as never, ws.map((w) => w.st) as never, now).level;
   it("starts at $1; steps are $0.25, $1, $5", () => {
     expect(level([])).toBe(1);
-    expect(HOURFAV_STEPS.map((s) => [s.cents, s.dayStopCents])).toEqual([[25, 300], [100, 1200], [500, 3500], [1000, 3500]]);
+    expect(HOURFAV_STEPS.map((s) => [s.cents, s.dayStopCents])).toEqual([[25, 300], [100, 1200], [500, 3500], [1000, 3500], [1500, 5000], [2500, 9000], [5000, 17500], [10000, 35000]]);
   });
   it("holds with fewer than 10 settled bets", () => {
     expect(level(win(21, [T, T, T, T, T, T, T]))).toBe(1);
@@ -636,5 +636,21 @@ describe("Hour fav fills Kalshi filled cheaper than 70%", () => {
   });
   it("a 50-55% buy is still not Hour fav's", () => {
     expect(ruleOfFill(f("KXBNB15M-26DEC210545-45", "2026-12-21T10:42:00Z", "0.53") as never)).not.toBe(HF);
+  });
+});
+
+import { hourfavMaxLevel } from "./loose15";
+describe("Hour fav's ladder to $100 (Dec 21)", () => {
+  it("steps above $10 only when their day stop is under a third of the account", () => {
+    expect(hourfavMaxLevel(undefined)).toBe(3);
+    expect(hourfavMaxLevel(10_000)).toBe(3); // $100: $10
+    expect(hourfavMaxLevel(15_001)).toBe(4); // $15 needs over $150
+    expect(hourfavMaxLevel(27_001)).toBe(5); // $25 needs over $270
+    expect(hourfavMaxLevel(52_501)).toBe(6); // $50 needs over $525
+    expect(hourfavMaxLevel(105_001)).toBe(7); // $100 needs over $1,050
+    expect(hourfavMaxLevel(15_000)).toBe(3);
+  });
+  it("a capped level stays capped", () => {
+    expect(hourfavLevel([], [], Date.UTC(2026, 11, 31), 6, 4).level).toBe(4);
   });
 });
