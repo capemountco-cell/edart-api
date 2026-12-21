@@ -626,3 +626,15 @@ describe("Dec 21: only Hour fav bets real money", () => {
     expect(PAPER_ONLY.has(HF)).toBe(false);
   });
 });
+
+describe("Hour fav fills Kalshi filled cheaper than 70%", () => {
+  const f = (tk: string, at: string, p: string, side = "yes") => ({ ticker: tk, created_time: at, outcome_side: side, book_side: side === "no" ? "ask" : "bid", action: side === "no" ? "sell" : "buy", yes_price_dollars: side === "no" ? String(1 - Number(p)) : p, no_price_dollars: side === "no" ? p : String(1 - Number(p)), count_fp: "7" });
+  it("BTC at 67% and XRP at 66% in the 2:30-2:45 AM rounds are Hour fav's", () => {
+    expect(ruleOfFill(f("KXBTC15M-26DEC210545-45", "2026-12-21T10:38:18Z", "0.67") as never)).toBe(HF);
+    expect(ruleOfFill(f("KXXRP15M-26DEC210530-30", "2026-12-21T10:20:48Z", "0.66") as never)).toBe(HF);
+    expect(ruleOfFill(f("KXBNB15M-26DEC210500-00", "2026-12-21T09:52:02Z", "0.69", "no") as never)).toBe(HF);
+  });
+  it("a 50-55% buy is still not Hour fav's", () => {
+    expect(ruleOfFill(f("KXBNB15M-26DEC210545-45", "2026-12-21T10:42:00Z", "0.53") as never)).not.toBe(HF);
+  });
+});
