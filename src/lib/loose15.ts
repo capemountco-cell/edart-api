@@ -884,8 +884,8 @@ export async function looseTest(
   if (!okToBuy) return [`${L}: buys are paused (safety stop or balance floor)`];
   for (const [t, ms] of tried) if (nowMs - ms > 1_200_000) tried.delete(t);
   const key = (tk: string) => `${L}|${tk}`;
-  // Hour fav retries a missed buy within seconds (HOURFAV_RETRIES); the others wait 20 s.
-  const fresh = picks.filter((p) => nowMs - (tried.get(key(p.market.ticker)) ?? 0) >= (T.tag === HOURFAV_ID ? 4_000 : 20_000));
+  // Every live rule retries a missed buy within seconds (HOURFAV_RETRIES, fresh order id each try); the older tests wait 20 s.
+  const fresh = picks.filter((p) => nowMs - (tried.get(key(p.market.ticker)) ?? 0) >= (T.promoted ? 4_000 : 20_000));
   if (!fresh.length) return null;
   // Dec 18 (the owner): from yesterday's start too, for the day brake (src/lib/daybrake.ts); the test's own totals still
   // count only rounds from T.since (runNet ignores what settled before it).
@@ -1059,7 +1059,9 @@ export async function looseTest(
     const order: Order = { ticker: p.market.ticker, outcome: p.pick!.outcome, action: "buy", count, priceCents: p.pick!.priceCents };
     // One order per test per round, across every bot copy (roundOrderId); Hour fav may retry an unfilled one (retryKey).
     let onceKey = `${L}|${order.ticker}`;
-    if (T.tag === HOURFAV_ID) {
+    // Dec 20, 2026 5:50 PM PT (bug): every live rule, not only Hour fav, retries an unfilled buy with a fresh order id
+    // (HYPE Mid50 and Late50's $5 buys went unfilled and every retry got "409 order already exists").
+    if (T.promoted) {
       const ids = await unfilledOrderIds(creds, order.ticker, Math.floor(nowMs / 1000) - 1200);
       const k = ids ? retryKey(onceKey, ids) : onceKey;
       if (k === null) { out.push(`${L}: skipped ${order.ticker}, ${HOURFAV_RETRIES + 1} tries filled nothing`); continue; }
