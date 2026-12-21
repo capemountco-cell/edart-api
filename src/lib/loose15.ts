@@ -467,7 +467,10 @@ export const PROMO_QUARTER = new Set<string>([]);
 // Dec 20, 2026 8 AM PT (the owner: "Yes move BNB Late50 to paper and add the three paper rules"): BNB Late50 too (22 days of
 // Kalshi's official results: 45% wins at 53% prices, -10c per $1).
 // Dec 20, 2026 2:05 PM PT: HYPE Late50 back on real money (LATE50_STEPS).
-export const PAPER_ONLY = new Set<string>(["hype_early55", "xrp_late60", "zec_mid50", "eth_late55", "fav72", "bnb_late65", "late60", "doge_mid50", "fav80", "bnb_fav85", "bnb_late50"]);
+// Dec 21, 2026 6:15 AM PT (the owner: "Yes stop those four, keep Hour fav"): HYPE Mid50, HYPE Late50, SOL Late60 and BNB
+// Late50 go to paper only (real money since the $5 change: 3 of 13 won, -$40.83 together with BNB's 4:45 AM loss). Hour fav
+// is the only real-money rule; a rule here never buys for real, whether the timer promotes it or the bot runs it (BOT_LIVE).
+export const PAPER_ONLY = new Set<string>(["hype_early55", "xrp_late60", "zec_mid50", "eth_late55", "fav72", "bnb_late65", "late60", "doge_mid50", "fav80", "bnb_fav85", "bnb_late50", "hype_mid50", "hype_late50", "sol_late60"]);
 // Dec 20, 2026 12:40 PM PT (the owner: "Move bnb late50 back to paper"): BNB Late50 off real money again.
 // Dec 20, 2026 12:20 PM PT (the owner: "Just BNB Late50 at $0.25 then"): BNB Late50 back on real money at a flat $0.25 a bet,
 // $3 day stop (PROMO_FLAT). Replay at $0.25 since Nov 29 (Kalshi results): 500 bets, 53% won at 53%, -$4.95 (-$9.47 with
@@ -480,7 +483,7 @@ export const PAPER_ONLY = new Set<string>(["hype_early55", "xrp_late60", "zec_mi
 /** Dec 20, 2026 7:25 AM PT (the owner: "Bitcoin, BNB, DOGE"): these bet real money full-time. A loss no longer pauses them
  * (the promote job keeps them live); it drops the bet back to $5 (PROMO_LADDER), and the $20 day stop still holds.
  * Paper at the $5 ladder over Dec 19-20: Fav80 +$58.55, BNB Late50 +$25.26, BNB Fav85 +$16.22, Late60 +$10.59, DOGE Mid50 +$3.93. */
-export const ALWAYS_LIVE = new Set<string>(["hype_mid50", "hype_late50"]);
+export const ALWAYS_LIVE = new Set<string>([]);
 /**
  * Dec 20, 2026 10:20 AM PT (the owner: "Yes"): HYPE Mid50 back on real money at a flat $1 a bet (no ladder, no day brake),
  * $10 day stop. 22 days of Kalshi's official results at $5: 637 bets, 60% won at 55% prices, +$215, ahead in every week

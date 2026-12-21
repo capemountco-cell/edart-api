@@ -358,7 +358,7 @@ describe("one HYPE bet per round (Dec 20, 2026 4:15 AM PT)", () => {
 import { PAPER_ONLY } from "./loose15";
 describe("PAPER_ONLY", () => {
   it("keeps the three HYPE rules off real money", () => {
-    expect([...PAPER_ONLY].sort()).toEqual(["bnb_fav85", "bnb_late50", "bnb_late65", "doge_mid50", "eth_late55", "fav72", "fav80", "hype_early55", "late60", "xrp_late60", "zec_mid50"]);
+    expect([...PAPER_ONLY].sort()).toEqual(["bnb_fav85", "bnb_late50", "bnb_late65", "doge_mid50", "eth_late55", "fav72", "fav80", "hype_early55", "hype_late50", "hype_mid50", "late60", "sol_late60", "xrp_late60", "zec_mid50"]);
   });
 });
 
@@ -377,7 +377,7 @@ describe("$5 start, step up on wins (Dec 20, 2026 7:00 AM PT)", () => {
 import { ALWAYS_LIVE } from "./loose15";
 describe("Dec 20 live set", () => {
   it("bets only Bitcoin Fav80 and Late60, BNB Late50 and Fav85 and DOGE Mid50 full-time", () => {
-    expect([...ALWAYS_LIVE].sort()).toEqual(["hype_late50", "hype_mid50"]);
+    expect([...ALWAYS_LIVE].sort()).toEqual([]);
     for (const id of ALWAYS_LIVE) expect(PROMOTABLE.some((d) => d.id === id)).toBe(true);
     for (const id of ALWAYS_LIVE) expect(PAPER_ONLY.has(id)).toBe(false);
   });
@@ -472,8 +472,8 @@ describe("HYPE Late50 steps (Dec 20, 2026)", () => {
   it("starts at $1 and is live", () => {
     expect(lv([])).toBe(0);
     expect(LATE50_STEPS.map((s) => [s.cents, s.dayStopCents])).toEqual([[100, 1000], [500, 2500], [1000, 5000], [1500, 7500]]);
-    expect(ALWAYS_LIVE.has(LATE50_ID)).toBe(true);
-    expect(PAPER_ONLY.has(LATE50_ID)).toBe(false);
+    expect(ALWAYS_LIVE.has(LATE50_ID)).toBe(false);
+    expect(PAPER_ONLY.has(LATE50_ID)).toBe(true);
   });
   it("$5 after 15 real bets while ahead, then $10 and $15", () => {
     const day = (d: number, n: number) => Array.from({ length: n }, (_, i) => bet(d, 1 + Math.floor(i / 4), (i % 4) * 15, i % 3 !== 2));
@@ -616,5 +616,13 @@ describe("Down (NO) buys, as Kalshi reports them", () => {
       setts.push({ ticker: tk, market_result: "no", revenue: 120, settled_time: tk.endsWith("30-30") ? "2026-12-21T00:30:03Z" : "2026-12-21T00:45:03Z" });
     }
     expect(hourfavLevel(fills as never, setts as never, Date.parse("2026-12-21T09:50:00Z")).level).toBe(2);
+  });
+});
+
+describe("Dec 21: only Hour fav bets real money", () => {
+  it("HYPE Mid50, HYPE Late50, SOL Late60 and BNB Late50 are paper only", () => {
+    for (const id of ["hype_mid50", "hype_late50", "sol_late60", "bnb_late50"]) expect(PAPER_ONLY.has(id)).toBe(true);
+    for (const id of Object.keys(BOT_LIVE)) expect(PAPER_ONLY.has(id)).toBe(true);
+    expect(PAPER_ONLY.has(HF)).toBe(false);
   });
 });
