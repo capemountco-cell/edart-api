@@ -584,3 +584,16 @@ describe("$5 bets (Dec 20, 2026 5:40 PM PT)", () => {
     expect(LATE50_MAX_LEVEL).toBe(LATE50_MIN_LEVEL);
   });
 });
+
+import { liveSkipsPrice } from "./loose15";
+describe("each live rule's own price range", () => {
+  it("SOL Late60 buys at 60-65%; other promoted rules keep 50-60%", () => {
+    expect(liveSkipsPrice("sol_late60", 64)).toBe(false);
+    expect(liveSkipsPrice("sol_late60", 61)).toBe(false);
+    expect(liveSkipsPrice("bnb_late50", 53)).toBe(false);
+    expect(liveSkipsPrice("hype_mid50", 64)).toBe(true);
+    expect(liveSkipsPrice("hype_mid50", 55)).toBe(false);
+    expect(liveSkipsPrice("fav72", 75)).toBe(false);
+    expect(liveSkipsPrice("hourfav", 80)).toBe(false);
+  });
+});

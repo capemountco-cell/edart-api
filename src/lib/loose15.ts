@@ -610,6 +610,15 @@ export const PROMOTED_SKIP_PRICE = { lo: 66, hi: 75 } as const;
  * only 50-60% stays clearly ahead. Paper keeps betting every range, to watch it.
  */
 export const PROMOTED_LIVE_PRICE = { lo: 50, hi: 60 } as const;
+/**
+ * Dec 20, 2026 11:10 PM PT: SOL Late60 (bought by the bot itself, BOT_LIVE) picks at 60-65% by design, and the 50-60% range
+ * skipped every one of its picks ("64% is outside 50-60%") since it went live at 5:05 PM. Fav72, Hour fav and the BOT_LIVE
+ * rules buy only their own price range; the 50-60% range applies to the other promoted rules.
+ */
+export function liveSkipsPrice(tag: string | undefined, priceCents: number): boolean {
+  if (tag === "fav72" || tag === HOURFAV_ID || (tag !== undefined && BOT_LIVE[tag] !== undefined)) return false;
+  return promotedSkipsPrice(priceCents);
+}
 export function promotedSkipsPrice(priceCents: number): boolean {
   return priceCents < PROMOTED_LIVE_PRICE.lo || priceCents > PROMOTED_LIVE_PRICE.hi
     || (priceCents >= PROMOTED_SKIP_PRICE.lo && priceCents <= PROMOTED_SKIP_PRICE.hi);
@@ -1026,7 +1035,7 @@ export async function looseTest(
     // Dec 19, 2026 5:35 PM PT (the owner: "Drop the behind-line check"): out of sample it flipped (Dec 8-15 skipped bets
     // -1.4c per $1; unseen Dec 16-19 +21c), and live copies sat out paper's winners. The near-line check stays.
     // Fav72 buys at 72-79% by design (the owner added it live at $0.25, Dec 19 4:25 PM PT), so the 50-60% range skips it.
-    if (T.promoted && T.tag !== "fav72" && T.tag !== HOURFAV_ID && promotedSkipsPrice(p.pick!.priceCents)) {
+    if (T.promoted && liveSkipsPrice(T.tag, p.pick!.priceCents)) {
       out.push(`${L}: skipped ${p.market.ticker}, ${p.pick!.priceCents}% is outside 50-60%`);
       continue;
     }
