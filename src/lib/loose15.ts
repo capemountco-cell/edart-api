@@ -968,6 +968,12 @@ export async function looseTest(
       onceKey = k;
     }
     const placed = await place(creds, order, T.tag ?? (T.label ? "band55" : "loose15"), 0, onceKey);
+    // Dec 20, 2026 4:35 PM PT (the owner: "stop letting this happen"): a live rule's buy that was kept as paper never
+    // reaches Kalshi. Say so loudly (promo_log and the hourly order check read this line) instead of "filled 0".
+    if (T.promoted && placed.orderId.startsWith("paper-")) {
+      out.push(`${L}: ORDER NOT SENT ${order.ticker}: this live rule's buy was kept as paper (rules.ts paperOnly), a bug`);
+      continue;
+    }
     if (placed.filled > 0) {
       T.roundCap?.heldByRound.set(round, used + placed.filled * order.priceCents);
       hfRoom -= placed.filled * order.priceCents + 1;

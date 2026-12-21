@@ -1044,3 +1044,4 @@ safety stop and $5 floor stay on.
 - Dec 20, 2026 2:55 PM PT: HYPE Late50 trend rule (owner: "Yes add the trend rule to HYPE Late50"): real money only while its last 15 paper bets are ahead per $1; replay 215 of 491 bets, +$4.11 at 2c worse vs -$13.81 for all.
 - Dec 20, 2026 4:08 PM PT: bug fix, Hour fav's buys were treated as paper (tag missing from PROMOTED_TAGS), so its orders never reached Kalshi.
 - Dec 20, 2026 4:30 PM PT: bug fix (owner: "Yeah we need to fix this!"): Hour fav retries an unfilled buy up to 6 times in the same round, a fresh price each try, still one order id per try across bot copies.
+- Dec 20, 2026 4:35 PM PT (owner: "stop letting this happen"): a live rule's buy kept as paper now logs ORDER NOT SENT (read by the hourly order check, which pushes "Blocked buys"); test covers every live rule.
