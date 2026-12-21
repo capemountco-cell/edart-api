@@ -188,6 +188,10 @@ export const HOURFAV_STEPS = [
   // Dec 20, 2026 10:00 AM PT (the owner: "Yes"): $35, just above the worst day in 22 days of Kalshi results at $5 (-$34.55,
   // holding every bet; average +$14.82 a day). Selling early was replayed and lowered profit at every sell point (20-60%).
   { cents: 500, dayStopCents: 3500 },
+  // Dec 21, 2026 6:50 AM PT (the owner: "$35" to "$10 bets with the day stop kept at $35"): a $10 step above $5, reached
+  // the same way (last 10 real bets ahead at the end of a window) and left the same way (back to $5 after them behind).
+  // The day stop stays $35. Replay (22 days of Kalshi results): average day about +$29.64 at $10 vs +$14.82 at $5.
+  { cents: 1000, dayStopCents: 3500 },
 ] as const;
 /**
  * Dec 20, 2026 4:45 PM PT (the owner: "Yes!" to "at the end of each window, step Hour fav from $1 to $5 if its last 10

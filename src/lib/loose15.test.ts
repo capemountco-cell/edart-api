@@ -433,7 +433,7 @@ describe("Hour fav steps on its last 10 real bets", () => {
     hourfavLevel(ws.map((w) => w.fill) as never, ws.map((w) => w.st) as never, now).level;
   it("starts at $1; steps are $0.25, $1, $5", () => {
     expect(level([])).toBe(1);
-    expect(HOURFAV_STEPS.map((s) => [s.cents, s.dayStopCents])).toEqual([[25, 300], [100, 1200], [500, 3500]]);
+    expect(HOURFAV_STEPS.map((s) => [s.cents, s.dayStopCents])).toEqual([[25, 300], [100, 1200], [500, 3500], [1000, 3500]]);
   });
   it("holds with fewer than 10 settled bets", () => {
     expect(level(win(21, [T, T, T, T, T, T, T]))).toBe(1);
