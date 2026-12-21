@@ -747,6 +747,23 @@ export function loosePick(m: Pick<ZecMarket, "secondsLeft" | "upAsk" | "downAsk"
   return null;
 }
 
+const missedSaid = new Set<string>();
+/** Paper picks of a promoted rule the live copy can't buy right now (ask out of its band), each named once per rule and round. */
+export function missedPaperPicks(markets: { market: Pick<ZecMarket, "ticker" | "secondsLeft" | "upAsk" | "downAsk"> }[], t: TestCfg, buyable: string[]): string[] {
+  const out: string[] = [];
+  for (const { market: m } of markets) {
+    const want = t.paperSides?.[m.ticker];
+    if (!want || buyable.includes(m.ticker) || m.secondsLeft < t.minSecondsLeft || m.secondsLeft > t.maxSecondsLeft) continue;
+    const k = `${t.tag ?? t.label}|${m.ticker}`;
+    if (missedSaid.has(k)) continue;
+    missedSaid.add(k);
+    if (missedSaid.size > 500) missedSaid.delete(missedSaid.values().next().value as string);
+    const ask = want === "yes" ? m.upAsk : m.downAsk;
+    out.push(`skipped ${m.ticker}, paper took ${want === "yes" ? "Up" : "Down"} but its ask is ${ask == null ? "missing" : `${Math.ceil(ask)}%`} now (band ${t.fromCents}-${t.toCents}%)`);
+  }
+  return out;
+}
+
 /** Contracts for a bet of betCents at priceCents, to 0.01. */
 export function looseCount(priceCents: number, betCents: number = LOOSE15.betCents): number {
   return Math.floor((betCents / priceCents) * 100) / 100;
@@ -939,7 +956,10 @@ export async function looseTest(
     .filter((x) => !T.paperSides || T.paperSides[x.market.ticker] !== undefined)
     .map((x) => ({ ...x, pick: loosePick(x.market, T, T.paperSides?.[x.market.ticker]) }))
     .filter((x) => x.pick);
-  if (!picks.length) return null;
+  // Dec 21, 2026 (the hourly order check: HYPE Late50's paper copy took Down at 55% at 10:40:09 AM PT, the ask was 65% four
+  // seconds later, and the live copy skipped it without a word): say once per round why a paper pick was not bought.
+  const missed = T.paperSides ? missedPaperPicks(markets, T, picks.map((x) => x.market.ticker)) : [];
+  if (!picks.length) return missed.length ? missed.map((m) => `${L}: ${m}`) : null;
   if (!okToBuy) return [`${L}: buys are paused (safety stop or balance floor)`];
   for (const [t, ms] of tried) if (nowMs - ms > 1_200_000) tried.delete(t);
   const key = (tk: string) => `${L}|${tk}`;
