@@ -558,6 +558,13 @@ export function fillRule(f: Fill): "late60" | "fav80" | "band55" {
 }
 
 /** Which live rule a 15-minute buy fill belongs to, from the seconds left when it filled and its price. */
+/**
+ * Dec 21, 2026 (bug): Hour fav's limit is 70%+, but Kalshi often fills it cheaper (BTC 67%, XRP 66% at 2:30-2:45 AM PT).
+ * Those fills read as no rule's, so Hour fav kept retrying a round it already held (repeated 409s) and its step and day
+ * stop left them out. Since Dec 21 6:30 AM PT Hour fav is the only real-money rule, so a buy in its rounds and time left
+ * down to 62% is its own (the 15-min rules that bought at 50-60% are paper only).
+ */
+export const HOURFAV_FILL_LO = 62;
 export function ruleOfFill(f: Fill): string {
   const tk = f.ticker ?? f.market_ticker ?? "";
   const close = closeMsOfTicker(tk);
@@ -567,7 +574,7 @@ export function ruleOfFill(f: Fill): string {
   // Hour fav (live from Dec 20, 2026 8:30 AM PT): any coin at 70-89% with 2-10 min left in its hours. No other live rule
   // buys at 70%+ for real then (the others buy only at 50-60%).
   if (Number.isFinite(at) && at >= HOURFAV_FROM && left !== null && left >= HOURFAV.smin - 20 && left <= HOURFAV.smax + 1
-    && price >= HOURFAV.lo && price <= HOURFAV.hi + 1 && hourfavRound(tk)) return HOURFAV_ID;
+    && price >= HOURFAV_FILL_LO && price <= HOURFAV.hi + 1 && hourfavRound(tk)) return HOURFAV_ID;
   // Fav72 (live from Dec 19 4:25 PM PT): Bitcoin at 72-79% with about 9 min left. The older Bitcoin tests have all ended.
   if (tk.startsWith("KXBTC15M-") && left !== null && left >= 500 && left <= 561 && price >= 72 && price <= 80) return "fav72";
   if (tk.startsWith("KXBTC15M-")) return left !== null && left > 605 ? "early50" : fillRule(f);
