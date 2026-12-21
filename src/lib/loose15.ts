@@ -1,6 +1,6 @@
 import { dayBraked } from "@/lib/daybrake";
 import { kalshi, type KalshiCredentials, type ZecMarket } from "@/lib/kalshi";
-import { coinbaseSpotSigma, markHighBuy, priceNear, place, spotFallback, type Order } from "@/lib/apitrade";
+import { coinbaseSpotSigma, markHighBuy, priceNear, place, roundOrderId, spotFallback, type Order } from "@/lib/apitrade";
 
 /**
  * LOOSER 15-MINUTE LIVE TEST (the owner, Dec 17 3 AM PT: "always do paper trading and this + live trading just limited
@@ -744,6 +744,29 @@ async function sharedDrop(): Promise<void> {
   }
 }
 const tried = new Map<string, number>();
+/**
+ * Dec 20, 2026 4:25 PM PT (the owner: "Yeah we need to fix this!"): Hour fav's buys are immediate-or-cancel at the ask it
+ * read, and in its first live round 6 of 7 came back unfilled (the ask had moved) and, with one order id per round, were never
+ * tried again. Hour fav now retries an unfilled buy up to HOURFAV_RETRIES times in the same round (fresh price each try),
+ * every try still one id across all bot copies: try n's key is the round's key plus "|rN", where N counts this rule's earlier
+ * tries on that market that Kalshi shows as filled nothing.
+ */
+export const HOURFAV_RETRIES = 6;
+export function retryKey(base: string, unfilledIds: Set<string>, max = HOURFAV_RETRIES): string | null {
+  for (let n = 0; n <= max; n++) {
+    const k = n === 0 ? base : `${base}|r${n}`;
+    if (!unfilledIds.has(roundOrderId(k))) return k;
+  }
+  return null;
+}
+async function unfilledOrderIds(creds: KalshiCredentials, ticker: string, sinceSec: number): Promise<Set<string> | null> {
+  try {
+    const r = await kalshi<{ orders?: { client_order_id?: string; fill_count_fp?: string; status?: string }[] }>(creds, "GET", `/portfolio/orders?ticker=${encodeURIComponent(ticker)}&min_ts=${sinceSec}&limit=200`);
+    return new Set((r.orders ?? []).filter((o) => Number(o.fill_count_fp ?? 0) === 0 && o.status !== "resting").map((o) => o.client_order_id ?? ""));
+  } catch {
+    return null;
+  }
+}
 
 /** The looser test's step: null when there is nothing to do; otherwise what it bought or why not. */
 export async function looseTest(
@@ -775,7 +798,8 @@ export async function looseTest(
   if (!okToBuy) return [`${L}: buys are paused (safety stop or balance floor)`];
   for (const [t, ms] of tried) if (nowMs - ms > 1_200_000) tried.delete(t);
   const key = (tk: string) => `${L}|${tk}`;
-  const fresh = picks.filter((p) => nowMs - (tried.get(key(p.market.ticker)) ?? 0) >= 20_000);
+  // Hour fav retries a missed buy within seconds (HOURFAV_RETRIES); the others wait 20 s.
+  const fresh = picks.filter((p) => nowMs - (tried.get(key(p.market.ticker)) ?? 0) >= (T.tag === HOURFAV_ID ? 4_000 : 20_000));
   if (!fresh.length) return null;
   // Dec 18 (the owner): from yesterday's start too, for the day brake (src/lib/daybrake.ts); the test's own totals still
   // count only rounds from T.since (runNet ignores what settled before it).
@@ -935,8 +959,15 @@ export async function looseTest(
     const count = looseCount(p.pick!.priceCents, betHere);
     if (count <= 0) continue;
     const order: Order = { ticker: p.market.ticker, outcome: p.pick!.outcome, action: "buy", count, priceCents: p.pick!.priceCents };
-    // One order per test per round, across every bot copy (roundOrderId).
-    const placed = await place(creds, order, T.tag ?? (T.label ? "band55" : "loose15"), 0, `${L}|${order.ticker}`);
+    // One order per test per round, across every bot copy (roundOrderId); Hour fav may retry an unfilled one (retryKey).
+    let onceKey = `${L}|${order.ticker}`;
+    if (T.tag === HOURFAV_ID) {
+      const ids = await unfilledOrderIds(creds, order.ticker, Math.floor(nowMs / 1000) - 1200);
+      const k = ids ? retryKey(onceKey, ids) : onceKey;
+      if (k === null) { out.push(`${L}: skipped ${order.ticker}, ${HOURFAV_RETRIES + 1} tries filled nothing`); continue; }
+      onceKey = k;
+    }
+    const placed = await place(creds, order, T.tag ?? (T.label ? "band55" : "loose15"), 0, onceKey);
     if (placed.filled > 0) {
       T.roundCap?.heldByRound.set(round, used + placed.filled * order.priceCents);
       hfRoom -= placed.filled * order.priceCents + 1;
