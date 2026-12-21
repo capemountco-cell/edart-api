@@ -519,3 +519,20 @@ describe("live rules reach Kalshi", () => {
     for (const tag of [HF, "hype_mid50", "hype_late50"]) expect(po({ action: "buy" }, tag, { paperResearch: true } as never)).toBe(false);
   });
 });
+
+import { retryKey, HOURFAV_RETRIES } from "./loose15";
+import { roundOrderId } from "./apitrade";
+describe("Hour fav retries an unfilled buy", () => {
+  const base = "hourfav live test|KXDOGE15M-26DEC201915-15";
+  it("first try uses the round's own key", () => {
+    expect(retryKey(base, new Set())).toBe(base);
+  });
+  it("each unfilled try moves to the next key, the same for every bot copy", () => {
+    const ids = new Set([roundOrderId(base), roundOrderId(`${base}|r1`)]);
+    expect(retryKey(base, ids)).toBe(`${base}|r2`);
+  });
+  it("stops after the last retry", () => {
+    const ids = new Set([roundOrderId(base), ...Array.from({ length: HOURFAV_RETRIES }, (_, i) => roundOrderId(`${base}|r${i + 1}`))]);
+    expect(retryKey(base, ids)).toBeNull();
+  });
+});
