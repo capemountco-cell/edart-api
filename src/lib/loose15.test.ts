@@ -320,7 +320,7 @@ describe("dayRoomCents", () => {
 describe("HYPE Mid50 and Late50 at $1 (Dec 19 4:25 PM PT)", () => {
   it("bets $5 with a $20 day stop", async () => {
     const { promoBet } = await import("./loose15");
-    expect(promoBet(0, 0, "hype_mid50", true, 9)).toEqual({ cents: 100, dayStopCents: 1000 }); // Dec 20 10:20 AM PT: flat $1
+    expect(promoBet(0, 0, "hype_mid50", true, 9)).toEqual({ cents: 500, dayStopCents: 2500 }); // Dec 20 5:40 PM PT: flat $5
     expect(promoBet(0, 0, "hype_early55")).toEqual({ cents: 500, dayStopCents: 2000 });
     expect(promoBet(0, 0, "hype_late50")).toEqual({ cents: 500, dayStopCents: 2000 });
     expect(promoBet(100, 600, "hype_late50")).toEqual({ cents: 500, dayStopCents: 2000 });
@@ -529,9 +529,9 @@ describe("each rule's own trend gate (Dec 20, 2026)", () => {
   it("HYPE Mid50 last 10, SOL Late60 last 10, BNB Late50 last 20", () => {
     expect(TREND_N).toEqual({ hype_mid50: 10, sol_late60: 10, bnb_late50: 20 });
   });
-  it("SOL Late60 and BNB Late50 bet a flat $0.25 ($3 stop), are known rules, and start at 5:05 PM PT", () => {
+  it("SOL Late60 and BNB Late50 bet a flat $5 ($25 stop), are known rules, and start at 5:05 PM PT", () => {
     for (const id of Object.keys(BOT_LIVE)) {
-      expect(PROMO_FLAT[id]).toEqual({ cents: 25, dayStopCents: 300 });
+      expect(PROMO_FLAT[id]).toEqual({ cents: 500, dayStopCents: 2500 });
       expect(PROMOTABLE.some((d) => d.id === id)).toBe(true);
       expect(BOT_LIVE[id]).toBe(Date.parse("2026-12-21T01:05:00Z"));
     }
@@ -573,5 +573,14 @@ describe("flat rules' day stop counts from their flat start", () => {
   it("every flat rule has a start; HYPE Mid50's is Dec 20 10:20 AM PT", () => {
     expect(Object.keys(PROMO_FLAT_FROM).sort()).toEqual(Object.keys(PF).sort());
     expect(PROMO_FLAT_FROM["hype_mid50"]).toBe(Date.parse("2026-12-20T18:20:00Z"));
+  });
+});
+
+import { LATE50_MIN_LEVEL, LATE50_MAX_LEVEL } from "./loose15";
+describe("$5 bets (Dec 20, 2026 5:40 PM PT)", () => {
+  it("HYPE Mid50, SOL Late60, BNB Late50 flat $5 with a $25 stop; HYPE Late50 held at its $5 step", () => {
+    for (const id of ["hype_mid50", "sol_late60", "bnb_late50"]) expect(PF[id]).toEqual({ cents: 500, dayStopCents: 2500 });
+    expect(LATE50_STEPS[LATE50_MIN_LEVEL]).toEqual({ cents: 500, dayStopCents: 2500 });
+    expect(LATE50_MAX_LEVEL).toBe(LATE50_MIN_LEVEL);
   });
 });
