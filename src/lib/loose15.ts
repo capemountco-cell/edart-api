@@ -352,21 +352,28 @@ export function late50Trend(bets: PaperBet[]): { ok: boolean; netPerDollar: numb
 // The app feed (public anon key, the same one the iOS app ships with).
 const FEED_URL = "https://owmjaetntlnugtaelvkr.supabase.co/functions/v1/monemetrics-app";
 const FEED_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im93bWphZXRudGxudWd0YWVsdmtyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ0MDEyMjcsImV4cCI6MjEwOTk3NzIyN30.kTSvV_Y8KbizdTVPid5mQhkbblzNGY6CpcIDwduZkrI";
-let trendCache: { ms: number; bets: PaperBet[] | null } | null = null;
-async function late50PaperBets(nowMs: number): Promise<PaperBet[] | null> {
-  if (trendCache && nowMs - trendCache.ms < 60_000) return trendCache.bets;
-  let bets: PaperBet[] | null = null;
+// Dec 21, 2026 2:12 PM PT (HYPE Late50's first real buys): the app feed read before each buy took several seconds and
+// sometimes failed ("its paper record couldn't be read"), so orders reached Kalshi 8-12 s after the pick. The last good
+// read is kept for 15 minutes (the record changes only when a HYPE round settles) and refreshed in the background.
+let trendCache: { ms: number; bets: PaperBet[] } | null = null;
+let trendLoading: Promise<PaperBet[] | null> | null = null;
+async function readLate50Paper(nowMs: number): Promise<PaperBet[] | null> {
   try {
     const r = await fetch(FEED_URL, { headers: { Authorization: `Bearer ${FEED_KEY}`, apikey: FEED_KEY }, signal: AbortSignal.timeout(15_000) });
-    if (r.ok) {
-      const d = (await r.json()) as { paperRules?: { id?: string; bets?: PaperBet[] }[] };
-      bets = d.paperRules?.find((x) => x.id === LATE50_ID)?.bets ?? null;
-    }
+    if (!r.ok) return null;
+    const d = (await r.json()) as { paperRules?: { id?: string; bets?: PaperBet[] }[] };
+    const bets = d.paperRules?.find((x) => x.id === LATE50_ID)?.bets ?? null;
+    if (bets) trendCache = { ms: nowMs, bets };
+    return bets;
   } catch {
-    bets = null;
+    return null;
   }
-  trendCache = { ms: nowMs, bets };
-  return bets;
+}
+async function late50PaperBets(nowMs: number): Promise<PaperBet[] | null> {
+  const age = trendCache ? nowMs - trendCache.ms : Infinity;
+  if (age >= 60_000 && !trendLoading) trendLoading = readLate50Paper(nowMs).finally(() => { trendLoading = null; });
+  if (trendCache && age < 15 * 60_000) return trendCache.bets;
+  return trendLoading ? await trendLoading : null;
 }
 
 /**
