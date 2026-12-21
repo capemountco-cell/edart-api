@@ -750,6 +750,12 @@ export function loosePick(m: Pick<ZecMarket, "secondsLeft" | "upAsk" | "downAsk"
   return null;
 }
 
+/** HYPE Late50's live copy may act on paper's rule itself before paper's pick arrives (see looseTest). */
+export const LATE50_OWN_PICK = true;
+export function ownPicks(t: Pick<TestCfg, "tag" | "momS">): boolean {
+  return LATE50_OWN_PICK && t.tag === LATE50_ID && t.momS !== undefined;
+}
+
 const missedSaid = new Set<string>();
 /** Paper picks of a promoted rule the live copy can't buy right now (ask out of its band), each named once per rule and round. */
 export function missedPaperPicks(markets: { market: Pick<ZecMarket, "ticker" | "secondsLeft" | "upAsk" | "downAsk"> }[], t: TestCfg, buyable: string[]): string[] {
@@ -956,7 +962,12 @@ export async function looseTest(
     // had bought Up at 5:10:10 PM in the same round): a promoted rule's live copy follows its paper copy. With the timer's
     // paperSides it buys a round only after paper has picked it, only paper's side, and only while that ask is in the band
     // (paper already checked the momentum). No paper pick for a round, no live bet.
-    .filter((x) => !T.paperSides || T.paperSides[x.market.ticker] !== undefined)
+    // Dec 21, 2026 12:55 PM PT (the owner: "Make sure HYPE Late50 actually bets now"): paper's pick reaches the live copy
+    // 10-20 s late (tick log every 10 s, picks every 10 s), and HYPE's ask left the 50-55% band within 2-10 s of the pick in
+    // 23 of the last 25 rounds. HYPE Late50's live copy runs paper's own rule on the same 2-second prices before paper's pick
+    // arrives (same band, window, 60 s momentum, Up first when both sides are in the band); once paper has picked, it
+    // follows that side as before.
+    .filter((x) => !T.paperSides || T.paperSides[x.market.ticker] !== undefined || ownPicks(T))
     .map((x) => ({ ...x, pick: loosePick(x.market, T, T.paperSides?.[x.market.ticker]) }))
     .filter((x) => x.pick);
   // Dec 21, 2026 (the hourly order check: HYPE Late50's paper copy took Down at 55% at 10:40:09 AM PT, the ask was 65% four
@@ -1090,7 +1101,7 @@ export async function looseTest(
     // The account's position is read fresh every step: holding more of this side than the other tests' fills explain
     // means this test already bought it.
     if (T.tag && heldCounts && alreadyHeld(heldCounts.get(`${p.market.ticker}|${p.pick!.outcome}`) ?? 0, buys, p.market.ticker, p.pick!.outcome, T)) continue;
-    if (T.momS !== undefined && !T.paperSides && !movedItsWay(p.pick!.outcome, nowSpot, thenSpot)) continue;
+    if (T.momS !== undefined && (!T.paperSides || T.paperSides[p.market.ticker] === undefined) && !movedItsWay(p.pick!.outcome, nowSpot, thenSpot)) continue;
     // Dec 18 9:25 PM PT (the owner: "every loss we study & mitigate"): a promoted coin rule doesn't buy a side the coin is
     // already behind on (exchange price on the wrong side of the round's start line). Replay of 173 paper bets of the
     // promoted rules, Dec 18: behind at buy 45 bets, 51% won, -15c per $1; level or ahead 128 bets, 74% won, +20c per $1.
