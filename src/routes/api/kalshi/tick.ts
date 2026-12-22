@@ -69,6 +69,7 @@ const Body = z.object({
   /** Each open HYPE round's coin price in the tick log 60 s ago (monemetrics.tick_body): ticker -> price. HYPE Late50's own
    * picks compare with it, as paper does. */
   spotThen: z.record(z.string().max(80), z.number().positive()).optional(),
+  late50Paper: z.object({ ms: z.number(), bets: z.array(z.object({ result: z.string().nullish(), profitCents: z.number().nullish(), stakeCents: z.number().nullish(), closeTime: z.string().nullish() })).max(200) }).optional(),
 });
 
 function safeEqual(a: string, b: string) {
@@ -514,7 +515,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
             if (id === HOURFAV_ID) return [{ ...hourfavCfg(ms, body.paperPicks?.[id] ?? {}), cashCents: cryptoSpendableCents(balance), roundCap }];
             const d = PAPER_ONLY.has(id) ? undefined : PROMOTABLE.find((x) => x.id === id);
             // With the timer's paperPicks (Dec 18 5:35 PM PT), each rule buys only the rounds and sides its paper copy picked.
-            return d ? [{ ...promotedCfg(d, ms, body.paperPicks ? body.paperPicks[id] ?? {} : undefined), cashCents: cryptoSpendableCents(balance), roundCap, spotThen: id === LATE50_ID ? body.spotThen : undefined }] : [];
+            return d ? [{ ...promotedCfg(d, ms, body.paperPicks ? body.paperPicks[id] ?? {} : undefined), cashCents: cryptoSpendableCents(balance), roundCap, spotThen: id === LATE50_ID ? body.spotThen : undefined, late50Paper: id === LATE50_ID ? body.late50Paper : undefined }] : [];
           }), ...botLive];
           const promoP = promos.reduce<Promise<string[]>>((prev, T) => prev.then(async (acc) => {
             const r = await looseTest(creds, Date.now(), open.map((o) => ({ coin: o.coin.coin, market: o.market })), aboveFloor && !blocked, sidesHeld, T, heldCounts).catch((e: unknown) => [`${T.tag} live test error: ${message(e)}`]);
