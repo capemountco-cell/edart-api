@@ -125,9 +125,22 @@ enum Analytics {
     /// left = early50, under 240 s = late60, priced 81%+ = fav80, else band55; other coins by the promoted rule whose window
     /// and band fit. nil for anything else (and for Bitcoin 15-minute bets before Band55 went live).
     static let fav72Since = FeedDecoding.parseDate("2026-12-20T00:25:00Z")!
+    static let hourfavSince = FeedDecoding.parseDate("2026-12-20T16:30:00Z")!
+    /// Hour fav's rounds close in UTC hours 0 and 10 (4:00-4:45 PM and 2:00-2:45 AM PT); same as LiveSim.hourfavRound.
+    static func utcHour(_ d: Date) -> Int {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(identifier: "UTC")!
+        return c.component(.hour, from: d)
+    }
     static func fifteenRule(_ t: Trade) -> String? {
         guard let close = closeOfTicker(t.ticker) else { return nil }
         let left = close.timeIntervalSince(t.openedAt)
+        // Dec 21, 2026 4:35 PM PT (the owner: "How are we at $127 we lost? I thought we were winning?"): Hour fav's real bets
+        // (any coin at 70-89%, Kalshi may fill down to 62%, 2-10 min left, rounds closing 4:00-4:45 PM and 2:00-2:45 AM PT)
+        // were named ETH Fav55, HYPE Mid50 or Fav80 by time and price, or left out. Same match as the server (loose15.ts
+        // ruleOfFill), checked first.
+        if t.openedAt >= hourfavSince && left >= 100 && left <= 601 && t.boughtAtCents >= 62 && t.boughtAtCents <= 90
+            && [0, 10].contains(utcHour(close)) { return "hourfav" }
         if t.ticker.hasPrefix("KXBTC15M-") {
             guard t.openedAt >= band55Since else { return nil }
             // Dec 20, 2026: Fav72 (live from Dec 19 4:25 PM PT, Bitcoin 72-79% at about 9 min left) was shown as Band55.
@@ -151,6 +164,7 @@ enum Analytics {
         case "fav80": return "Fav80"
         case "early50": return "Early50"
         case "fav72": return "Fav72"
+        case "hourfav": return "Hour fav"
         default:
             let parts = r.split(separator: "_")
             guard parts.count == 2 else { return r }

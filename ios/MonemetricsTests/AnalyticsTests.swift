@@ -215,6 +215,13 @@ final class AnalyticsTests: XCTestCase {
         let fav72 = trade("2026-12-20T09:36:00Z", 5, ticker: "KXBTC15M-26DEC200445-45", price: 75)
         XCTAssertEqual(Analytics.fifteenRule(fav72), "fav72")
         XCTAssertEqual(Analytics.fifteenName(fav72), "Fav72")
+        // Dec 21, 2026: Hour fav's 4:15 PM PT round (closes 00:15Z) read as ETH Fav55; a 66% fill is Hour fav's too.
+        let hf = trade("2026-12-22T00:05:24Z", 299, ticker: "KXETH15M-26DEC211915-15", price: 76)
+        let hfCheap = trade("2026-12-22T00:05:24Z", 300, ticker: "KXXRP15M-26DEC211915-15", price: 66)
+        XCTAssertEqual([hf, hfCheap].map { Analytics.fifteenRule($0) }, ["hourfav", "hourfav"])
+        XCTAssertEqual(Analytics.fifteenName(hf), "Hour fav")
+        // Outside its hours it is not Hour fav (3:45 PM PT round, closes 23:45Z).
+        XCTAssertNotEqual(Analytics.fifteenRule(trade("2026-12-21T23:38:00Z", 10, ticker: "KXETH15M-26DEC211845-45", price: 76)), "hourfav")
         let promoted = [PaperRule(id: "early50", name: "Early50 15-min", what: "50–60%, 10–14 min left, Bitcoin moving its way", startCents: 300,
                                   startedAt: d("2026-12-18T19:30:00Z"), balanceCents: 330, wins: 3, losses: 1, bust: false, open: nil, bets: [],
                                   liveSince: d("2026-12-18T19:55:00Z")),
