@@ -126,6 +126,8 @@ enum Analytics {
     /// and band fit. nil for anything else (and for Bitcoin 15-minute bets before Band55 went live).
     static let fav72Since = FeedDecoding.parseDate("2026-12-20T00:25:00Z")!
     static let hourfavSince = FeedDecoding.parseDate("2026-12-20T16:30:00Z")!
+    /// When BTC 73-80's $0.25 real test started (src/lib/loose15.ts BTC7380_FROM).
+    static let btc7380Since = FeedDecoding.parseDate("2026-12-22T05:50:00Z")!
     /// Hour fav's rounds close in UTC hours 0 and 10 (4:00-4:45 PM and 2:00-2:45 AM PT); same as LiveSim.hourfavRound.
     static func utcHour(_ d: Date) -> Int {
         var c = Calendar(identifier: .gregorian)
@@ -143,6 +145,10 @@ enum Analytics {
         // ruleOfFill), checked first.
         if t.openedAt >= hourfavSince && left >= 100 && left <= 601 && t.boughtAtCents >= 62 && t.boughtAtCents <= 90
             && [0, 10].contains(utcHour(close)) { return "hourfav" }
+        // Dec 21, 2026 9:50 PM PT (the owner: "Start the $0.25 real test on 73-80% now"): Bitcoin outside Hour fav's hours,
+        // 5-10 min left, filled at 62-81% (same match as the server, loose15.ts ruleOfFill).
+        if t.ticker.hasPrefix("KXBTC15M-") && t.openedAt >= btc7380Since && left >= 280 && left <= 601 && t.boughtAtCents >= 62
+            && t.boughtAtCents <= 81 && ![0, 10].contains(utcHour(close)) { return "btc7380" }
         if t.ticker.hasPrefix("KXBTC15M-") {
             guard t.openedAt >= band55Since else { return nil }
             // Dec 20, 2026: Fav72 (live from Dec 19 4:25 PM PT, Bitcoin 72-79% at about 9 min left) was shown as Band55.
@@ -167,6 +173,7 @@ enum Analytics {
         case "early50": return "Early50"
         case "fav72": return "Fav72"
         case "hourfav": return "Hour fav"
+        case "btc7380": return "BTC 73-80"
         default:
             let parts = r.split(separator: "_")
             guard parts.count == 2 else { return r }
