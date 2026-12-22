@@ -801,3 +801,20 @@ describe("Hour fav one bet per round at $10 (Dec 22, 2026 2:55 AM PT)", () => {
     expect(roundOf("KXXRP15M-26DEC220530-30")).not.toBe(roundOf("KXXRP15M-26DEC220545-45"));
   });
 });
+
+describe("Hour fav small bets after the 20% stop, paper decides (Dec 22, 2026)", () => {
+  it("scores paper one bet per round (first coin each round) and needs it ahead", async () => {
+    const { hourfavPaperGate, HOURFAV_SMALL_CENTS } = await import("./loose15");
+    expect(HOURFAV_SMALL_CENTS).toBe(25);
+    const b = (coin: string, round: string, at: string, result: string, price = 75) =>
+      ({ ticker: `KX${coin}15M-26DEC22${round}-${round.slice(2)}`, placedAt: `2026-12-22T${at}Z`, closeTime: `2026-12-22T10:${round.slice(2)}:00Z`, result, priceCents: price });
+    // Round 0530: XRP first (lost), BTC later (won) -> counts as lost. Round 0545: won.
+    const bets = [b("BTC", "0530", "10:21:00", "won"), b("XRP", "0530", "10:20:00", "lost"), b("ETH", "0545", "10:35:00", "won"), b("SOL", "0515", "10:05:00", "won"), b("HYPE", "0500", "09:50:00", "won")];
+    const g = hourfavPaperGate(bets);
+    expect(g.rounds).toBe(4);
+    expect(g.netPerDollar).toBeCloseTo(0); // 3 wins at 75% (+1.00) and one loss (-1)
+    expect(g.ok).toBe(false);
+    expect(hourfavPaperGate([...bets, b("DOGE", "0445", "09:35:00", "won")]).ok).toBe(true);
+    expect(hourfavPaperGate(bets.slice(2)).ok).toBe(false); // fewer than 4 rounds
+  });
+});

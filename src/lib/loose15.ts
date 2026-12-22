@@ -109,7 +109,7 @@ export const FAV80 = {
   dayStopCents: 100,
 } as const;
 
-export type TestCfg = { since: number; until: number; series: string; fromCents: number; toCents: number; minSecondsLeft: number; maxSecondsLeft: number; betCents: number; smallBetCents: number; dropAfterCents: number; dayStopCents: number; label?: string; raiseAfterMs?: number; tag?: string; momS?: number; product?: string; promoted?: boolean; cashCents?: number; paperSides?: Record<string, "yes" | "no"> | undefined; roundCap?: RoundCap; spotThen?: Record<string, number> | undefined; late50Paper?: { ms: number; bets: PaperBet[] } | undefined; btcOpen?: Record<string, { spot: number; skip: boolean }> | undefined };
+export type TestCfg = { since: number; until: number; series: string; fromCents: number; toCents: number; minSecondsLeft: number; maxSecondsLeft: number; betCents: number; smallBetCents: number; dropAfterCents: number; dayStopCents: number; label?: string; raiseAfterMs?: number; tag?: string; momS?: number; product?: string; promoted?: boolean; cashCents?: number; paperSides?: Record<string, "yes" | "no"> | undefined; roundCap?: RoundCap; spotThen?: Record<string, number> | undefined; late50Paper?: { ms: number; bets: PaperBet[] } | undefined; hourfavPaper?: { ms: number; bets: HourfavPaperBet[] } | undefined; smallMode?: boolean; btcOpen?: Record<string, { spot: number; skip: boolean }> | undefined };
 
 /**
  * AUTO-PROMOTED PAPER RULES (the owner, Dec 18 1:25 PM PT: "Any that has 3 wins should automatically go live at $0.25 bets
@@ -234,6 +234,27 @@ export const HOURFAV_SET2_LEVEL = 3;
  * 118 won, +$49, worst round -$94 (Dec 22 2 AM window -$116); first coin per round 13 of 15 won, +$25, worst round -$15.
  */
 export const HOURFAV_ONE_PER_ROUND = true;
+/**
+ * Dec 22, 2026 8:00 AM PT (the owner: "Let paper decide if 4pm happens at a small bet size"): once the 20% account day
+ * stop has tripped, Hour fav may still bet HOURFAV_SMALL_CENTS ($0.25), one bet per round, only while paper's Hour fav,
+ * scored one bet per round (the first coin paper picked each round), is ahead over its last HOURFAV_PAPER_ROUNDS settled
+ * rounds. Every other live rule stays stopped. Its own day stop ($35, open bets counted as lost) still applies.
+ */
+export const HOURFAV_SMALL_CENTS = 25;
+export const HOURFAV_PAPER_ROUNDS = 8;
+export type HourfavPaperBet = { ticker?: string | null | undefined; placedAt?: string | null | undefined; closeTime?: string | null | undefined; result?: string | null | undefined; priceCents?: number | null | undefined };
+export function hourfavPaperGate(bets: HourfavPaperBet[], n = HOURFAV_PAPER_ROUNDS): { ok: boolean; rounds: number; netPerDollar: number } {
+  const first = new Map<string, HourfavPaperBet>();
+  for (const b of bets) {
+    if (!b.ticker || (b.result !== "won" && b.result !== "lost") || !(Number(b.priceCents) > 0)) continue;
+    const k = roundOf(b.ticker);
+    const f = first.get(k);
+    if (!f || (b.placedAt ?? "") < (f.placedAt ?? "")) first.set(k, b);
+  }
+  const last = [...first.values()].sort((a, b) => (a.closeTime ?? "").localeCompare(b.closeTime ?? "")).slice(-n);
+  const net = last.reduce((s, b) => s + (b.result === "won" ? (100 - Number(b.priceCents)) / Number(b.priceCents) : -1), 0);
+  return { ok: last.length >= Math.min(4, n) && net > 0, rounds: last.length, netPerDollar: Math.round(net * 100) / 100 };
+}
 /** The highest step Hour fav may reach with this account worth: above $10, a step's day stop must be under a third of it. */
 export function hourfavMaxLevel(worthCents: number | undefined): number {
   if (worthCents === undefined || !Number.isFinite(worthCents)) return HOURFAV_FREE_LEVEL;
@@ -1136,6 +1157,13 @@ export async function looseTest(
       hfCache = { ms: nowMs, fills: f, setts: s };
     }
     promo = HOURFAV_STEPS[hourfavLevel(hfCache.fills, hfCache.setts, nowMs, HOURFAV_START_LEVEL, hourfavMaxLevel(T.roundCap?.worthCents)).level]!;
+    if (T.smallMode) {
+      const hp = T.hourfavPaper && Array.isArray(T.hourfavPaper.bets) && nowMs - T.hourfavPaper.ms < 15 * 60_000 ? T.hourfavPaper.bets : null;
+      if (!hp) return [`${L}: 20% day stop reached; small bets wait, paper's record couldn't be read`];
+      const g = hourfavPaperGate(hp);
+      if (!g.ok) return [`${L}: 20% day stop reached; small bets wait on paper, its last ${g.rounds} rounds (one bet each) are ${g.netPerDollar >= 0 ? "+" : ""}${g.netPerDollar.toFixed(2)} per $1 (needs to be ahead)`];
+      promo = { cents: HOURFAV_SMALL_CENTS, dayStopCents: promo.dayStopCents };
+    }
   }
   if (T.tag === LATE50_ID) {
     if (!l50Cache || nowMs - l50Cache.ms >= 30_000) {
@@ -1268,7 +1296,8 @@ export async function looseTest(
       out.push(`${L}: skipped ${p.market.ticker}, $${(used / 100).toFixed(2)} already rides on this round (${Math.round(ROUND_CAP * 100)}% cap)`);
       continue;
     }
-    const room = T.roundCap?.dayRoom?.cents ?? Infinity;
+    // Small bets after the 20% stop (HOURFAV_SMALL_CENTS) are outside the account's day room by the owner's choice.
+    const room = T.smallMode ? Infinity : T.roundCap?.dayRoom?.cents ?? Infinity;
     const betHere = Math.min(capped, room);
     if (betHere < 100 && betHere < capped) {
       out.push(`${L}: skipped ${p.market.ticker}, only $${(Math.max(0, room) / 100).toFixed(2)} left under today's ${Math.round(ALL_RULES_DAY_STOP * 100)}% stop with open bets counted as lost`);

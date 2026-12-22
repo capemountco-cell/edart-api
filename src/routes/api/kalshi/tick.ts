@@ -23,7 +23,7 @@ import { balanceCents, bestBidSince, cryptoSpendableCents, COINS, credentialsFro
 import { liveResearchCents, paperOnly, RULES } from "@/lib/rules";
 import { hourlyTest, hourlyFavStep, hourlyFavSellEarly, untilLossLookbackDays, isHourlyFavPosition, closeFavStep, isCloseFavPosition, mergeTrades, modelEdgeStep, isModelEdgePosition } from "@/lib/hourly";
 import { fadeTest, isFadePosition } from "@/lib/fade";
-import { ALL_RULES_DAY_STOP, allRulesDayStop, dayRoomCents, dayStopProfitCents, roundOf, BAND55, FAV80, LATE60, looseTest, pacificMidnightSec, PAPER_ONLY, PROMOTABLE, promotedCfg, HOURFAV_ID, hourfavCfg, BTC7380_ID, btc7380Cfg, BOT_LIVE, LATE50_ID, allRulesDayStopOff } from "@/lib/loose15";
+import { type TestCfg, ALL_RULES_DAY_STOP, allRulesDayStop, dayRoomCents, dayStopProfitCents, roundOf, BAND55, FAV80, LATE60, looseTest, pacificMidnightSec, PAPER_ONLY, PROMOTABLE, promotedCfg, HOURFAV_ID, hourfavCfg, BTC7380_ID, btc7380Cfg, BOT_LIVE, LATE50_ID, allRulesDayStopOff } from "@/lib/loose15";
 import { hourly70Step, isHourly70Position } from "@/lib/hourly70";
 import { loadCutTimers, saveCutTimers } from "@/lib/cuttimer";
 import { bounceBetCents, breaker, breakerState, noteOrder, sellWithinHeld, withinSizeCap } from "@/lib/guards";
@@ -70,6 +70,7 @@ const Body = z.object({
    * picks compare with it, as paper does. */
   spotThen: z.record(z.string().max(80), z.number().positive()).optional(),
   btcOpen: z.record(z.string().max(80), z.object({ spot: z.number(), skip: z.boolean() })).optional(),
+  hourfavPaper: z.object({ ms: z.number(), bets: z.array(z.object({ ticker: z.string().nullish(), placedAt: z.string().nullish(), closeTime: z.string().nullish(), result: z.string().nullish(), priceCents: z.number().nullish() })).max(200) }).optional(),
   late50Paper: z.object({ ms: z.number(), bets: z.array(z.object({ result: z.string().nullish(), profitCents: z.number().nullish(), stakeCents: z.number().nullish(), closeTime: z.string().nullish() })).max(200) }).optional(),
 });
 
@@ -278,6 +279,9 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           await loadCutTimers(timerKeys).catch(() => undefined);
           // The refusal breaker: after many Kalshi refusals in a row, no new buys for a while.
           if (!blocked && fromRunner) blocked = breakerState(breaker, Date.now()).blocked;
+          // Dec 22, 2026 (the owner: "Let paper decide if 4pm happens at a small bet size"): with only the 20% day stop in
+          // the way (no breaker, above the floor), Hour fav may still place $0.25 bets while paper is ahead (loose15.ts).
+          const hfSmall = !!blocked && blocked.startsWith("day stop:") && !(fromRunner && breakerState(breaker, Date.now()).blocked);
           // Buys and spending for the daily limits, from Kalshi's own fills.
           const day = { buys: ledger.buys, spentCents: ledger.spentCents };
           const open = LOOKED.flatMap((coin, i) => {
@@ -511,9 +515,9 @@ export const Route = createFileRoute("/api/kalshi/tick")({
             const d = PROMOTABLE.find((x) => x.id === id);
             return d && Date.now() >= ms ? [{ ...promotedCfg(d, ms, undefined), cashCents: cryptoSpendableCents(balance), roundCap }] : [];
           });
-          const promos = [...Object.entries(fromRunner ? body.promoted ?? {} : {}).filter(([id]) => BOT_LIVE[id] === undefined).flatMap(([id, ms]) => {
+          const promos = [...Object.entries(fromRunner ? body.promoted ?? {} : {}).filter(([id]) => BOT_LIVE[id] === undefined).flatMap(([id, ms]): TestCfg[] => {
             // Hour fav (Dec 20, 2026): one live rule across every coin, $0.25 flat, $3 day stop (loose15.ts HOURFAV).
-            if (id === HOURFAV_ID) return [{ ...hourfavCfg(ms, body.paperPicks?.[id] ?? {}), cashCents: cryptoSpendableCents(balance), roundCap }];
+            if (id === HOURFAV_ID) return [{ ...hourfavCfg(ms, body.paperPicks?.[id] ?? {}), cashCents: cryptoSpendableCents(balance), roundCap, smallMode: hfSmall, hourfavPaper: body.hourfavPaper }];
             // BTC 73-80 (Dec 21, 2026 9:40 PM PT, the owner): Bitcoin only, $0.25 flat, $3 day stop (loose15.ts BTC7380).
             if (id === BTC7380_ID) return [{ ...btc7380Cfg(ms, body.paperPicks?.[id] ?? {}), cashCents: cryptoSpendableCents(balance), roundCap, btcOpen: body.btcOpen }];
             const d = PAPER_ONLY.has(id) ? undefined : PROMOTABLE.find((x) => x.id === id);
@@ -521,7 +525,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
             return d ? [{ ...promotedCfg(d, ms, body.paperPicks ? body.paperPicks[id] ?? {} : undefined), cashCents: cryptoSpendableCents(balance), roundCap, spotThen: id === LATE50_ID ? body.spotThen : undefined, late50Paper: id === LATE50_ID ? body.late50Paper : undefined }] : [];
           }), ...botLive];
           const promoP = promos.reduce<Promise<string[]>>((prev, T) => prev.then(async (acc) => {
-            const r = await looseTest(creds, Date.now(), open.map((o) => ({ coin: o.coin.coin, market: o.market })), aboveFloor && !blocked, sidesHeld, T, heldCounts).catch((e: unknown) => [`${T.tag} live test error: ${message(e)}`]);
+            const r = await looseTest(creds, Date.now(), open.map((o) => ({ coin: o.coin.coin, market: o.market })), aboveFloor && (!blocked || (T.tag === HOURFAV_ID && hfSmall)), sidesHeld, T, heldCounts).catch((e: unknown) => [`${T.tag} live test error: ${message(e)}`]);
             return r ? [...acc, ...r] : acc;
           }), fav80P.catch(() => null).then(() => [] as string[]));
           // Hourly70 live test (Dec 17, $0.25 at :30 on the hourly ladder), held to the close; never blocks the bot.
