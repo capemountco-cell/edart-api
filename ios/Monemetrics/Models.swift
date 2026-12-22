@@ -30,6 +30,30 @@ struct Feed: Codable, Equatable {
     /// Dec 17 (the owner: "update the paper trading app side ... it needs to operate like live trading"): each paper rule's
     /// own $3 account, its open bet and its bets, newest first (from the server, settled on Kalshi's results).
     var paperRules: [PaperRule]? = nil
+    /// Dec 22, 2026 (the owner, 2 AM, Hour fav's bets riding: "why can't I see the bets"): every real bet still open at
+    /// Kalshi, any rule, so History lists it before it settles (from the server).
+    var openBets: [OpenBet]? = nil
+}
+
+/// A real bet still open at Kalshi (no result yet): the side held, what it cost, and our side's price right now.
+struct OpenBet: Codable, Equatable, Hashable, Identifiable {
+    var ticker: String
+    /// "yes" (up) or "no" (down).
+    var side: String
+    var contracts: Double
+    var costCents: Double
+    var priceCents: Double?
+    var openedAt: Date?
+    var closeTime: Date?
+    /// The market's price for our side right now (%): its chance of winning.
+    var winNowPct: Double?
+    var id: String { ticker }
+
+    /// The bet as a trade with no result yet, so History names its rule the same way as a settled bet.
+    func asTrade(now: Date) -> Trade {
+        Trade(ticker: ticker, side: side == "yes" ? "up" : "down", contracts: contracts, boughtAtCents: priceCents ?? 0,
+              costCents: costCents, profitCents: 0, openedAt: openedAt ?? now, closedAt: closeTime ?? now, how: "open")
+    }
 }
 
 /// One paper rule's account: $1 bets (or what's left under $1), settled on Kalshi's results. Paper only: nothing is sent.
@@ -383,5 +407,6 @@ extension Feed {
         bot = try? c.decodeIfPresent(BotStatus.self, forKey: .bot)
         skipped = (try? c.decodeIfPresent([Lossy<SkippedHour>].self, forKey: .skipped))?.compactMap(\.value)
         paperRules = (try? c.decodeIfPresent([Lossy<PaperRule>].self, forKey: .paperRules))?.compactMap(\.value)
+        openBets = (try? c.decodeIfPresent([Lossy<OpenBet>].self, forKey: .openBets))?.compactMap(\.value)
     }
 }
