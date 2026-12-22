@@ -69,6 +69,7 @@ const Body = z.object({
   /** Each open HYPE round's coin price in the tick log 60 s ago (monemetrics.tick_body): ticker -> price. HYPE Late50's own
    * picks compare with it, as paper does. */
   spotThen: z.record(z.string().max(80), z.number().positive()).optional(),
+  btcOpen: z.record(z.string().max(80), z.object({ spot: z.number(), skip: z.boolean() })).optional(),
   late50Paper: z.object({ ms: z.number(), bets: z.array(z.object({ result: z.string().nullish(), profitCents: z.number().nullish(), stakeCents: z.number().nullish(), closeTime: z.string().nullish() })).max(200) }).optional(),
 });
 
@@ -514,7 +515,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
             // Hour fav (Dec 20, 2026): one live rule across every coin, $0.25 flat, $3 day stop (loose15.ts HOURFAV).
             if (id === HOURFAV_ID) return [{ ...hourfavCfg(ms, body.paperPicks?.[id] ?? {}), cashCents: cryptoSpendableCents(balance), roundCap }];
             // BTC 73-80 (Dec 21, 2026 9:40 PM PT, the owner): Bitcoin only, $0.25 flat, $3 day stop (loose15.ts BTC7380).
-            if (id === BTC7380_ID) return [{ ...btc7380Cfg(ms, body.paperPicks?.[id] ?? {}), cashCents: cryptoSpendableCents(balance), roundCap }];
+            if (id === BTC7380_ID) return [{ ...btc7380Cfg(ms, body.paperPicks?.[id] ?? {}), cashCents: cryptoSpendableCents(balance), roundCap, btcOpen: body.btcOpen }];
             const d = PAPER_ONLY.has(id) ? undefined : PROMOTABLE.find((x) => x.id === id);
             // With the timer's paperPicks (Dec 18 5:35 PM PT), each rule buys only the rounds and sides its paper copy picked.
             return d ? [{ ...promotedCfg(d, ms, body.paperPicks ? body.paperPicks[id] ?? {} : undefined), cashCents: cryptoSpendableCents(balance), roundCap, spotThen: id === LATE50_ID ? body.spotThen : undefined, late50Paper: id === LATE50_ID ? body.late50Paper : undefined }] : [];

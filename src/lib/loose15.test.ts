@@ -758,3 +758,21 @@ describe("BTC 73-80 $0.25 real test (Dec 21, 2026 9:40 PM PT)", () => {
     expect(ruleOfFill(fill("KXBTC15M-26DEC220515-15", "2026-12-22T10:08:00Z", "no", "0.77"))).toBe("hourfav");
   });
 });
+
+describe("BTC 73-80 picks its own rounds on live prices (Dec 21, 2026 10:05 PM PT)", () => {
+  it("buys the side Bitcoin is past the round's first price on, at 73-80% with 5-10 min left; passes like paper at 60-72%", async () => {
+    const { btc7380OwnSide, ownPicks, btc7380Cfg } = await import("./loose15");
+    const m = (ticker: string, secondsLeft: number, upAsk: number, downAsk: number) => ({ ticker, secondsLeft, upAsk, downAsk });
+    const open = { spot: 100_000, skip: false };
+    expect(btc7380OwnSide(m("KXBTC15M-A", 420, 24, 77), open, 99_900)).toBe("no");
+    expect(btc7380OwnSide(m("KXBTC15M-A", 420, 77, 24), open, 100_100)).toBe("yes");
+    expect(btc7380OwnSide(m("KXBTC15M-A", 420, 85, 16), open, 100_100)).toBeUndefined(); // over 80%: wait
+    expect(btc7380OwnSide(m("KXBTC15M-A", 250, 77, 24), open, 100_100)).toBeUndefined(); // under 5 min left
+    expect(btc7380OwnSide(m("KXBTC15M-B", 420, 24, 77), { spot: 100_000, skip: true }, 99_900)).toBeUndefined(); // paper passed
+    expect(btc7380OwnSide(m("KXBTC15M-C", 420, 68, 33), open, 100_100)).toBeUndefined(); // first look at 68%: passes
+    expect(btc7380OwnSide(m("KXBTC15M-C", 400, 76, 25), open, 100_100)).toBeUndefined(); // and stays passed, like paper
+    expect(btc7380OwnSide(m("KXBTC15M-A", 420, 77, 24), undefined, 100_100)).toBeUndefined(); // no first price sent
+    expect(ownPicks({ ...btc7380Cfg(0, {}), btcOpen: {} })).toBe(true);
+    expect(ownPicks(btc7380Cfg(0, {}))).toBe(false);
+  });
+});
