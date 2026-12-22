@@ -430,7 +430,7 @@ describe("Hour fav steps on its last 10 real bets", () => {
   });
   const T = true, F = false;
   const level = (ws: { fill: object; st: object }[], now = Date.parse("2026-12-31T00:00:00Z")) =>
-    hourfavLevel(ws.map((w) => w.fill) as never, ws.map((w) => w.st) as never, now).level;
+    hourfavLevel(ws.map((w) => w.fill) as never, ws.map((w) => w.st) as never, now, undefined, undefined, Infinity).level;
   it("starts at $1; steps are $0.25, $1, $5", () => {
     expect(level([])).toBe(1);
     expect(HOURFAV_STEPS.map((s) => [s.cents, s.dayStopCents])).toEqual([[25, 300], [100, 1200], [500, 3500], [1000, 3500], [1500, 5000], [2500, 9000], [5000, 17500], [10000, 35000]]);
@@ -642,13 +642,13 @@ describe("Hour fav fills Kalshi filled cheaper than 70%", () => {
 import { hourfavMaxLevel } from "./loose15";
 describe("Hour fav's ladder to $100 (Dec 21)", () => {
   it("steps above $10 only when their day stop is under a third of the account", () => {
-    expect(hourfavMaxLevel(undefined)).toBe(3);
-    expect(hourfavMaxLevel(10_000)).toBe(3); // $100: $10
+    expect(hourfavMaxLevel(undefined)).toBe(4); // Dec 21 5:20 PM PT: $15 allowed at any size (the owner)
+    expect(hourfavMaxLevel(10_000)).toBe(4); // $100: $15 (the owner's call)
     expect(hourfavMaxLevel(15_001)).toBe(4); // $15 needs over $150
     expect(hourfavMaxLevel(27_001)).toBe(5); // $25 needs over $270
     expect(hourfavMaxLevel(52_501)).toBe(6); // $50 needs over $525
     expect(hourfavMaxLevel(105_001)).toBe(7); // $100 needs over $1,050
-    expect(hourfavMaxLevel(15_000)).toBe(3);
+    expect(hourfavMaxLevel(15_000)).toBe(4); // $15 is now the free step
   });
   it("a capped level stays capped", () => {
     expect(hourfavLevel([], [], Date.UTC(2026, 11, 31), 6, 4).level).toBe(4);
@@ -722,5 +722,15 @@ describe("round cap", () => {
     expect(roundCapExempt("hourfav")).toBe(true);
     expect(roundCapExempt("hype_late50")).toBe(false);
     expect(roundCapExempt(undefined)).toBe(false);
+  });
+});
+
+describe("Hour fav moved to $15 (Dec 21, 2026 5:20 PM PT)", () => {
+  it("is at the $15 step from the 2 AM window, whatever the walk before", async () => {
+    const { hourfavLevel, HOURFAV_STEPS } = await import("./loose15");
+    const lvl = hourfavLevel([] as never, [] as never, Date.parse("2026-12-22T09:55:00Z"), 3).level;
+    expect(HOURFAV_STEPS[lvl]!.cents).toBe(1500);
+    expect(HOURFAV_STEPS[lvl]!.dayStopCents).toBe(5000);
+    expect(hourfavLevel([] as never, [] as never, Date.parse("2026-12-21T23:00:00Z"), 3).level).toBe(3);
   });
 });

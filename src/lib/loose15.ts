@@ -200,8 +200,16 @@ export const HOURFAV_STEPS = [
   { cents: 5000, dayStopCents: 17500 },
   { cents: 10000, dayStopCents: 35000 },
 ] as const;
-/** The last step the owner approved without an account-size check ($10, Dec 21 6:50 AM PT). */
-export const HOURFAV_FREE_LEVEL = 3;
+/** The last step the owner approved without an account-size check ($10, Dec 21 6:50 AM PT; $15 from Dec 21 5:20 PM PT,
+ * the owner: "Move it to $15"). */
+export const HOURFAV_FREE_LEVEL = 4;
+/**
+ * Dec 21, 2026 5:20 PM PT (the owner: "Move it to $15", after a replay from about $127 at 3% worse fills: $10 reaches $300
+ * 98% of the time (2% fall under $30 first); $15 sits between that and $25's 80% / 20%). From the 2 AM PT window Hour fav
+ * starts at $15 ($50 day stop); after each finished window its last 10 real bets still step it up or down as before.
+ */
+export const HOURFAV_SET_FROM = Date.parse("2026-12-22T01:20:00Z");
+export const HOURFAV_SET_LEVEL = 4;
 /** The highest step Hour fav may reach with this account worth: above $10, a step's day stop must be under a third of it. */
 export function hourfavMaxLevel(worthCents: number | undefined): number {
   if (worthCents === undefined || !Number.isFinite(worthCents)) return HOURFAV_FREE_LEVEL;
@@ -219,7 +227,7 @@ export const HOURFAV_TREND_N = 10;
 /** Dec 20, 2026 11:55 AM PT (the owner: "Start Hour fav at $1 from 4 PM"): Hour fav starts at the $1 step ($12 day stop). */
 export const HOURFAV_START_LEVEL = 1;
 /** Hour fav's step (index into HOURFAV_STEPS) from its own real buys and Kalshi's results; only finished windows count. */
-export function hourfavLevel(allFills: Fill[], settlements: Settlement[], nowMs: number, start: number = HOURFAV_START_LEVEL, maxLevel: number = HOURFAV_STEPS.length - 1): { level: number; windows: number; totalCents: number; lastNetCents: number; lastN: number } {
+export function hourfavLevel(allFills: Fill[], settlements: Settlement[], nowMs: number, start: number = HOURFAV_START_LEVEL, maxLevel: number = HOURFAV_STEPS.length - 1, setFrom: number = HOURFAV_SET_FROM): { level: number; windows: number; totalCents: number; lastNetCents: number; lastN: number } {
   const own = allFills.filter((f) => isBuyFill(f) && ruleOfFill(f) === HOURFAV_ID);
   const cost = new Map<string, number>();
   const got = new Map<string, { yes: number; no: number }>();
@@ -249,7 +257,9 @@ export function hourfavLevel(allFills: Fill[], settlements: Settlement[], nowMs:
   }
   let level = start, total = 0, n = 0, lastNet = 0, lastN = 0;
   const bets: number[] = [];
+  let set = false;
   for (const [hour, w] of [...windows].sort((a, b) => a[0] - b[0])) {
+    if (!set && hour >= setFrom) { level = HOURFAV_SET_LEVEL; set = true; }
     if (!w.done || nowMs < hour + 50 * 60_000) continue;
     n++;
     for (const b of w.bets.sort((x, y) => x.close - y.close || x.tk.localeCompare(y.tk))) { bets.push(b.net); total += b.net; }
@@ -259,6 +269,7 @@ export function hourfavLevel(allFills: Fill[], settlements: Settlement[], nowMs:
     if (lastN < HOURFAV_TREND_N) continue;
     level = lastNet > 0 ? Math.min(HOURFAV_STEPS.length - 1, maxLevel, level + 1) : Math.max(0, level - 1);
   }
+  if (!set && nowMs >= setFrom) level = HOURFAV_SET_LEVEL;
   // A smaller account than the step needs (hourfavMaxLevel) holds it lower, also when the account shrinks after a step up.
   level = Math.min(level, Math.max(0, maxLevel));
   return { level, windows: n, totalCents: total, lastNetCents: lastNet, lastN };
