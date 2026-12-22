@@ -323,6 +323,44 @@ export function hourfavLevel(allFills: Fill[], settlements: Settlement[], nowMs:
 }
 let hfCache: { ms: number; fills: Fill[]; setts: Settlement[] } | null = null;
 
+/** Each settled real bet's net (cents) of one rule, oldest first, from Kalshi's fills and settlements. */
+export function ruleBetNets(allFills: Fill[], settlements: Settlement[], id: string): number[] {
+  const cost = new Map<string, number>();
+  const got = new Map<string, { yes: number; no: number }>();
+  for (const f of allFills) {
+    if (!isBuyFill(f) || ruleOfFill(f) !== id) continue;
+    const tk = f.ticker ?? f.market_ticker ?? "";
+    const price = Number(f.outcome_side === "no" ? f.no_price_dollars : f.yes_price_dollars);
+    cost.set(tk, (cost.get(tk) ?? 0) + Number(f.count_fp ?? 0) * price * 100 + Number(f.fee_cost ?? 0) * 100);
+    const w = got.get(tk) ?? { yes: 0, no: 0 };
+    w[f.outcome_side === "no" ? "no" : "yes"] += Number(f.count_fp ?? 0);
+    got.set(tk, w);
+  }
+  const sett = new Map(settlements.map((x) => [x.ticker ?? "", x]));
+  const out: { close: number; net: number }[] = [];
+  for (const [tk, c] of cost) {
+    const st = sett.get(tk);
+    if (!st) continue;
+    const g = got.get(tk)!;
+    const back = st.market_result === "yes" ? g.yes * 100 : st.market_result === "no" ? g.no * 100 : Number(st.revenue ?? 0);
+    out.push({ close: closeMsOfTicker(tk) ?? 0, net: back - c });
+  }
+  return out.sort((a, b) => a.close - b.close).map((x) => x.net);
+}
+/**
+ * Dec 22, 2026 8:30 AM PT (the owner: "Then if they do well put it at $1"): HYPE Mid50 and Fav80 start at $0.25 ($3 day
+ * stop) and move to $1 ($12 day stop) once their last FLAT_STEP_N settled real bets are ahead; back to $0.25 whenever
+ * those fall behind. Nothing above $1 without a replay and the owner's yes.
+ */
+export const FLAT_STEP_IDS = new Set(["hype_mid50", "fav80"]);
+export const FLAT_STEP_N = 10;
+export const FLAT_STEP_UP = { cents: 100, dayStopCents: 1200 } as const;
+export function flatStep(nets: number[], base: { cents: number; dayStopCents: number }, n = FLAT_STEP_N): { cents: number; dayStopCents: number } {
+  const last = nets.slice(-n);
+  return last.length >= n && last.reduce((a, b) => a + b, 0) > 0 ? { ...FLAT_STEP_UP } : { ...base };
+}
+const stepCache = new Map<string, { ms: number; fills: Fill[]; setts: Settlement[] }>();
+
 /**
  * Dec 20, 2026 2:05 PM PT (the owner: "Yes and then go from $1 to $5 and then $10 and then $15"): HYPE Late50 on real money.
  * It follows its paper picks (HYPE 50-55%, 2-5 min left, HYPE moving its way), may join a round HYPE Mid50 already holds
@@ -451,7 +489,7 @@ async function late50PaperBets(nowMs: number, fromBody?: { ms: number; bets: Pap
  * last 20 ahead +$8.72 (last 15 +$1.11). Each rule has its own number. The paper record is read straight from the price
  * log (paper15_rule_s, the same picks as the app's paper accounts, which stop once their $3 runs out) and Kalshi's results.
  */
-export const TREND_N: Record<string, number> = { hype_mid50: 10, sol_late60: 10, bnb_late50: 20 };
+export const TREND_N: Record<string, number> = { hype_mid50: 10, fav80: 10, sol_late60: 10, bnb_late50: 20 };
 /** Rules the bot runs on real money itself (outside the promotion job), live from the given time. */
 export const BOT_LIVE: Record<string, number> = { sol_late60: Date.parse("2026-12-21T01:05:00Z"), bnb_late50: Date.parse("2026-12-21T01:05:00Z") };
 export function paperTrend(bets: PaperBet[], n: number): { ok: boolean; netPerDollar: number; n: number } {
@@ -611,7 +649,11 @@ export const PROMO_QUARTER = new Set<string>([]);
 // Dec 21, 2026 6:15 AM PT (the owner: "Yes stop those four, keep Hour fav"): HYPE Mid50, HYPE Late50, SOL Late60 and BNB
 // Late50 go to paper only (real money since the $5 change: 3 of 13 won, -$40.83 together with BNB's 4:45 AM loss). Hour fav
 // is the only real-money rule; a rule here never buys for real, whether the timer promotes it or the bot runs it (BOT_LIVE).
-export const PAPER_ONLY = new Set<string>(["hype_early55", "xrp_late60", "zec_mid50", "eth_late55", "fav72", "bnb_late65", "late60", "doge_mid50", "fav80", "bnb_fav85", "bnb_late50", "hype_mid50", "sol_late60"]);
+export const PAPER_ONLY = new Set<string>(["hype_early55", "xrp_late60", "zec_mid50", "eth_late55", "fav72", "bnb_late65", "late60", "doge_mid50", "bnb_fav85", "bnb_late50", "sol_late60"]);
+// Dec 22, 2026 8:20 AM PT (the owner: "Yes" to HYPE Mid50 and Fav80 back on real money): both bet a flat $0.25, $3 day stop
+// each (PROMO_FLAT), from Las Vegas midnight Dec 23 (PROMO_FLAT_FROM), only while their last 10 paper bets are ahead
+// (TREND_N). Paper then: HYPE Mid50 last 100 bets 64 won, +16c per $1 (last 10: 9 won); Fav80 last 99 bets 87 won, +7c per
+// $1 (last 30: 29 won). Moving up needs about 20 real bets that track paper, a replay and the owner's yes.
 // Dec 20, 2026 12:40 PM PT (the owner: "Move bnb late50 back to paper"): BNB Late50 off real money again.
 // Dec 20, 2026 12:20 PM PT (the owner: "Just BNB Late50 at $0.25 then"): BNB Late50 back on real money at a flat $0.25 a bet,
 // $3 day stop (PROMO_FLAT). Replay at $0.25 since Nov 29 (Kalshi results): 500 bets, 53% won at 53%, -$4.95 (-$9.47 with
@@ -636,13 +678,14 @@ export const ALWAYS_LIVE = new Set<string>(["hype_late50"]);
 // $25 day stop each (HYPE Late50 held at its $5 step, LATE50_MIN_LEVEL/LATE50_MAX_LEVEL). Replay Nov 29-Dec 20 of the live
 // rules with their trend gates, fills 2c worse, at $10: +$50.10 a day average, worst day -$45.65, worst drop -$187; $5 is
 // half. $10 waits until the account is big enough that a -$190 drop costs under a third of it.
-export const PROMO_FLAT: Record<string, { cents: number; dayStopCents: number }> = { hype_mid50: { cents: 500, dayStopCents: 2500 }, sol_late60: { cents: 500, dayStopCents: 2500 }, bnb_late50: { cents: 500, dayStopCents: 2500 } };
+export const PROMO_FLAT: Record<string, { cents: number; dayStopCents: number }> = { hype_mid50: { cents: 25, dayStopCents: 300 }, fav80: { cents: 25, dayStopCents: 300 }, sol_late60: { cents: 500, dayStopCents: 2500 }, bnb_late50: { cents: 500, dayStopCents: 2500 } };
 /** When each PROMO_FLAT rule started at its flat size (its day stop counts from here, or Las Vegas midnight if later). */
-export const PROMO_FLAT_FROM: Record<string, number> = { hype_mid50: Date.parse("2026-12-20T18:20:00Z"), sol_late60: BOT_LIVE["sol_late60"]!, bnb_late50: BOT_LIVE["bnb_late50"]! };
+export const PROMO_FLAT_FROM: Record<string, number> = { hype_mid50: Date.parse("2026-12-23T08:00:00Z"), fav80: Date.parse("2026-12-23T08:00:00Z"), sol_late60: BOT_LIVE["sol_late60"]!, bnb_late50: BOT_LIVE["bnb_late50"]! };
 export const PROMO_FIVE = new Set<string>(["hype_early55", "hype_late50", "zec_mid50", "hype_mid50"]);
 /** Dec 20, 2026 4:15 AM PT (the owner: "Yes do it all"): one real bet per round on these coins. Once any rule holds a
  * round, the other live rules on that coin skip it (either side), so two rules never stack their losses. */
-export const ONE_BET_PER_ROUND = ["KXHYPE15M-"] as const;
+// Dec 22, 2026: Bitcoin too, now that BTC 73-80 and Fav80 both bet its rounds for real (one of them per round).
+export const ONE_BET_PER_ROUND = ["KXHYPE15M-", "KXBTC15M-"] as const;
 /** Dec 20, 2026 2:05 PM PT: HYPE Late50 may join a HYPE round another rule holds, on the same side only (the side check
  * in looseTest still skips the other side). */
 export const LATE50_JOINS_SAME_SIDE = true;
@@ -719,7 +762,7 @@ export function ruleOfFill(f: Fill): string {
     && price >= HOURFAV_FILL_LO && price <= HOURFAV.hi + 1 && hourfavRound(tk)) return HOURFAV_ID;
   // BTC 73-80 (live from Dec 21, 2026 9:50 PM PT): Bitcoin outside Hour fav's hours with 5-10 min left, filled at 62-81%.
   if (tk.startsWith("KXBTC15M-") && Number.isFinite(at) && at >= BTC7380_FROM && left !== null && left >= BTC7380.smin - 20
-    && left <= BTC7380.smax + 1 && price >= HOURFAV_FILL_LO && price <= BTC7380.hi + 1 && !hourfavRound(tk)) return BTC7380_ID;
+    && left <= BTC7380.smax + 1 && price >= HOURFAV_FILL_LO && price <= BTC7380.hi && !hourfavRound(tk)) return BTC7380_ID;
   // Fav72 (live from Dec 19 4:25 PM PT): Bitcoin at 72-79% with about 9 min left. The older Bitcoin tests have all ended.
   if (tk.startsWith("KXBTC15M-") && left !== null && left >= 500 && left <= 561 && price >= 72 && price <= 80) return "fav72";
   if (tk.startsWith("KXBTC15M-")) return left !== null && left > 605 ? "early50" : fillRule(f);
@@ -1165,6 +1208,19 @@ export async function looseTest(
       promo = { cents: HOURFAV_SMALL_CENTS, dayStopCents: promo.dayStopCents };
     }
   }
+  if (promo && T.tag !== undefined && FLAT_STEP_IDS.has(T.tag)) {
+    const from = Math.floor((PROMO_FLAT_FROM[T.tag] ?? nowMs) / 1000);
+    let c = stepCache.get(T.tag);
+    if (!c || nowMs - c.ms >= 30_000) {
+      const [f, s] = await Promise.all([
+        readAll<Fill>(creds, `/portfolio/fills?min_ts=${from}&limit=200`, "fills"),
+        readAll<Settlement>(creds, `/portfolio/settlements?min_ts=${from}&limit=200`, "settlements"),
+      ]);
+      c = { ms: nowMs, fills: f, setts: s };
+      stepCache.set(T.tag, c);
+    }
+    promo = flatStep(ruleBetNets(c.fills, c.setts, T.tag), promo);
+  }
   if (T.tag === LATE50_ID) {
     if (!l50Cache || nowMs - l50Cache.ms >= 30_000) {
       const from = Math.floor(LATE50_FROM / 1000);
@@ -1245,6 +1301,8 @@ export async function looseTest(
       continue;
     }
     if (T.tag === BTC7380_ID && hourfavRound(p.market.ticker)) continue;
+    // Fav80 stays out of Hour fav's rounds (its 81-85% fills there would read as Hour fav's).
+    if (T.tag === "fav80" && hourfavRound(p.market.ticker)) continue;
     if (T.promoted && !(LATE50_JOINS_SAME_SIDE && T.tag === LATE50_ID) && roundTaken(p.market.ticker, anyBought, heldTickers)) {
       out.push(`${L}: skipped ${p.market.ticker}, another rule already bet this round (one bet per round)`);
       continue;
