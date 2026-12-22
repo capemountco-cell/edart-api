@@ -771,6 +771,9 @@ describe("BTC 73-80 picks its own rounds on live prices (Dec 21, 2026 10:05 PM P
     expect(btc7380OwnSide(m("KXBTC15M-B", 420, 24, 77), { spot: 100_000, skip: true }, 99_900)).toBeUndefined(); // paper passed
     expect(btc7380OwnSide(m("KXBTC15M-C", 420, 68, 33), open, 100_100)).toBeUndefined(); // first look at 68%: passes
     expect(btc7380OwnSide(m("KXBTC15M-C", 400, 76, 25), open, 100_100)).toBeUndefined(); // and stays passed, like paper
+    const { btc7380PassedLines } = await import("./loose15");
+    expect(btc7380PassedLines()).toEqual(["skipped KXBTC15M-C, its first look was Up at 68% (under 73%), so the rule passes on this round"]);
+    expect(btc7380PassedLines()).toEqual([]);
     expect(btc7380OwnSide(m("KXBTC15M-A", 420, 77, 24), undefined, 100_100)).toBeUndefined(); // no first price sent
     expect(ownPicks({ ...btc7380Cfg(0, {}), btcOpen: {} })).toBe(true);
     expect(ownPicks(btc7380Cfg(0, {}))).toBe(false);
