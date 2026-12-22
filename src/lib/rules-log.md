@@ -1071,3 +1071,4 @@ safety stop and $5 floor stay on.
 - Dec 21 5:20 PM PT: size change (the owner: "Move it to $15"). Hour fav starts at the $15 step ($50 day stop) from the 2 AM PT window, allowed at any account size; its last 10 real bets still step it up or down after each window. Replay from about $127 (3% worse fills): $10 reaches $300 98% of the time, $25 80% (20% fall under $30 first).
 - Dec 21 5:25 PM PT: app. Paper's Live setup replays Hour fav at $15 ($50 day stop), matching real money.
 - Dec 21 6:20 PM PT: app text. The Now tab's Hour fav and HYPE Late50 cards describe the real setup ($15 / $50 stop; $0.25 test / $3 stop, waits on paper while its last 15 paper bets are behind).
+- Dec 21 6:50 PM PT: app. HYPE Late50's card counts real bets from its $0.25 test (8:35 AM PT Dec 21); it had counted the old $5 rule's 1:30 AM loss (-$4.79).

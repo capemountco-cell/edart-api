@@ -132,6 +132,8 @@ enum Analytics {
         c.timeZone = TimeZone(identifier: "UTC")!
         return c.component(.hour, from: d)
     }
+    /// When HYPE Late50's $0.25 real test started (src/lib/loose15.ts LATE50_TEST, Dec 21, 2026 8:35 AM PT).
+    static let late50TestSince = Date(timeIntervalSince1970: 1_797_870_900)
     static func fifteenRule(_ t: Trade) -> String? {
         guard let close = closeOfTicker(t.ticker) else { return nil }
         let left = close.timeIntervalSince(t.openedAt)
@@ -227,7 +229,9 @@ enum Analytics {
         // also fixed rules here (the same id twice). A promoted rule with a fixed rule's id is skipped, and ids never trap.
         let fixedIds = Set(out.map { $0.rule.id })
         let promos = promoted.filter { $0.liveSince != nil && !fixedIds.contains($0.id) }.sorted { $0.liveSince! < $1.liveSince! }
-        out += promos.map { LiveRuleDay(rule: .promoted($0), since: $0.liveSince) }
+        // Dec 21, 2026 6:45 PM PT (the owner, on HYPE Late50's card showing -$5.12, 2 of 6): its 1:30 AM $4.79 loss was the
+        // old $5 rule, before the $0.25 real test started (8:35 AM PT). The card counts from the test's start.
+        out += promos.map { LiveRuleDay(rule: .promoted($0), since: $0.id == "hype_late50" ? max($0.liveSince!, late50TestSince) : $0.liveSince) }
         let index = Dictionary(out.enumerated().map { ($0.element.rule.id, $0.offset) }, uniquingKeysWith: { first, _ in first })
         var be: [Int: [Double]] = [:]
         func add(_ i: Int, _ t: Trade, fifteen: Bool) {
