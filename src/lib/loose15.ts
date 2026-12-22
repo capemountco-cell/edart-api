@@ -838,7 +838,8 @@ export const PROMOTED_LIVE_PRICE = { lo: 50, hi: 60 } as const;
  * rules buy only their own price range; the 50-60% range applies to the other promoted rules.
  */
 export function liveSkipsPrice(tag: string | undefined, priceCents: number): boolean {
-  if (tag === "fav72" || tag === HOURFAV_ID || tag === BTC7380_ID || (tag !== undefined && BOT_LIVE[tag] !== undefined)) return false;
+  // Dec 22, 2026 (bug): Fav80 buys at 81-85% by design, and this 50-60% range skipped its first live pick ("84% is outside").
+  if (tag === "fav72" || tag === "fav80" || tag === HOURFAV_ID || tag === BTC7380_ID || (tag !== undefined && BOT_LIVE[tag] !== undefined)) return false;
   return promotedSkipsPrice(priceCents);
 }
 export function promotedSkipsPrice(priceCents: number): boolean {
