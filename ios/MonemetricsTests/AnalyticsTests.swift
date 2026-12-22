@@ -54,6 +54,22 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(again.rules, f.rules)
     }
 
+    func testOpenBetsDecodeAndNameTheirRule() throws {
+        // Dec 22, 2026 2 AM PT: Hour fav's HYPE Up bet at 86%, 9 min before the 2:00 AM round closed (10:00Z).
+        let json = """
+        {"generatedAt":"2026-12-22T09:58:00Z","balanceCents":0,"floorCents":500,"openPositions":1,"trades":[],
+         "rules":{"series":"KXBTCD","calmMaxWidthPct":0.55,"fraction":0.25,"maxCents":5000,"jumpyCents":100},
+         "openBets":[{"ticker":"KXHYPE15M-26DEC220500-00","side":"yes","contracts":17.44,"costCents":1500,"priceCents":86,
+                      "openedAt":"2026-12-22T09:50:37Z","closeTime":"2026-12-22T10:00:00Z","winNowPct":91},
+                     {"ticker":"bad"}]}
+        """
+        let f = try FeedDecoding.decoder().decode(Feed.self, from: Data(json.utf8))
+        XCTAssertEqual(f.openBets?.count, 1)
+        let b = try XCTUnwrap(f.openBets?.first)
+        XCTAssertEqual(b.winNowPct, 91)
+        XCTAssertEqual(Analytics.fifteenName(b.asTrade(now: d("2026-12-22T09:58:00Z"))), "Hour fav")
+    }
+
     func testDecodesFeedWithoutOptionalRules() throws {
         let json = """
         {"generatedAt":"2026-12-06T21:47:53Z","balanceCents":0,"floorCents":500,"openPositions":0,"trades":[],

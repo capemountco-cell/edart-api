@@ -74,10 +74,35 @@ function widthAtBuy(w: number | null, msLeft: number): number | null {
 }
 
 const problems: string[] = [];
+// Dec 21 (the owner: "Paper isn't looking great why?"): every feed load asked Kalshi for ~150 single markets at once (each
+// paper hourly bet's result), so Kalshi answered 429 and whole coin lists dropped out of the paper cards. Kalshi calls now go
+// 6 at a time, a 429 is retried twice after a pause, and a settled market's result (which never changes) is kept between loads.
+let kalshiBusy = 0;
+const kalshiWait: (() => void)[] = [];
+async function kalshiSlot<T>(f: () => Promise<T>): Promise<T> {
+  if (kalshiBusy >= 6) await new Promise<void>((res) => kalshiWait.push(res));
+  kalshiBusy++;
+  try { return await f(); } finally { kalshiBusy--; kalshiWait.shift()?.(); }
+}
+const settledResult = new Map<string, string>();
+async function marketResult(ticker: string): Promise<string | undefined> {
+  const hit = settledResult.get(ticker);
+  if (hit) return hit;
+  const d = await json<{ market?: { result?: string } }>(`${KALSHI}/markets/${encodeURIComponent(ticker)}`);
+  const res = d?.market?.result;
+  if (res === "yes" || res === "no") settledResult.set(ticker, res);
+  return res;
+}
 async function json<T>(url: string): Promise<T | null> {
   try {
     const bot = url.startsWith(BOT) && DIAG ? { "x-edart-diag-token": DIAG } : {};
-    const r = await fetch(url, { headers: { ...UA, ...bot, Accept: "application/json" }, signal: AbortSignal.timeout(25000) });
+    const go = () => fetch(url, { headers: { ...UA, ...bot, Accept: "application/json" }, signal: AbortSignal.timeout(25000) });
+    const k = url.startsWith(KALSHI);
+    let r = k ? await kalshiSlot(go) : await go();
+    for (let i = 0; k && r.status === 429 && i < 2; i++) {
+      await new Promise((res) => setTimeout(res, 800 * (i + 1)));
+      r = await kalshiSlot(go);
+    }
     if (!r.ok) { problems.push(`${new URL(url).pathname}: HTTP ${r.status}`); return null; }
     return (await r.json()) as T;
   } catch (e) {
@@ -92,8 +117,7 @@ async function heldResults(trades: Trade[], series: string): Promise<Map<string,
   const sold = trades.filter((t) => t.how === "sold" && t.ticker.startsWith(series)).slice(-20);
   const out = new Map<string, number>();
   await Promise.all(sold.map(async (t) => {
-    const d = await json<{ market?: { result?: string } }>(`${KALSHI}/markets/${encodeURIComponent(t.ticker)}`);
-    const res = d?.market?.result;
+    const res = await marketResult(t.ticker);
     if (res !== "yes" && res !== "no") return;
     const won = (res === "yes") === (t.side === "up" || t.side === "yes");
     out.set(`${t.ticker}|${t.openedAt}`, Math.round((won ? t.contracts * 100 : 0) - t.costCents));
@@ -318,8 +342,7 @@ function paperOf(verdicts: string[]): Omit<Paper, "result" | "profitCents"> | nu
   return null;
 }
 async function settlePaper(p: Omit<Paper, "result" | "profitCents">): Promise<Paper> {
-  const d = await json<{ market?: { result?: string } }>(`${KALSHI}/markets/${encodeURIComponent(p.ticker)}`);
-  const res = d?.market?.result;
+  const res = await marketResult(p.ticker);
   if (res !== "yes" && res !== "no") return { ...p, result: null, profitCents: null };
   const won = (res === "yes") === (p.side === "above");
   return { ...p, result: won ? "won" : "lost", profitCents: won ? Math.round(p.stakeCents * (100 - p.priceCents) / p.priceCents) : -p.stakeCents };
@@ -510,6 +533,34 @@ function inPlay(positions: unknown[], series: string): { ticker: string; side: s
       priceCents: cost > 0 ? Math.round(cost / Math.abs(n)) : null, closeTime: new Date(top.getTime() + 3600e3).toISOString() };
   }
   return null;
+}
+
+// Dec 22, 2026 2 AM PT (the owner, Hour fav's three $15 bets riding: "why can't I see the bets"): every real bet still
+// open at Kalshi (any coin, any rule), so the app's History lists them before they settle. From the bot's Kalshi positions
+// and fills; each market's close time and our side's price right now come from Kalshi.
+async function openBets(positions: unknown[], fills: unknown[]): Promise<{ ticker: string; side: string; contracts: number; costCents: number; priceCents: number | null; openedAt: string | null; closeTime: string | null; winNowPct: number | null }[]> {
+  const out: { ticker: string; side: string; contracts: number; costCents: number; priceCents: number | null; openedAt: string | null; closeTime: string | null; winNowPct: number | null }[] = [];
+  const firstFill = new Map<string, string>();
+  for (const f of fills as { ticker?: string; created_time?: string }[]) {
+    if (!f?.ticker || !f.created_time) continue;
+    const had = firstFill.get(f.ticker);
+    if (!had || Date.parse(f.created_time) < Date.parse(had)) firstFill.set(f.ticker, f.created_time);
+  }
+  for (const raw of (positions as { ticker?: string; position_fp?: string | number; position?: number; market_exposure_dollars?: string | number }[]).slice(0, 20)) {
+    if (!raw?.ticker) continue;
+    const n = Number(raw.position_fp ?? raw.position ?? 0);
+    if (!Number.isFinite(n) || n === 0) continue;
+    const cost = Math.round(Number(raw.market_exposure_dollars ?? 0) * 100);
+    const d = await json<{ market?: Market & { close_time?: string; last_price_dollars?: string; status?: string } }>(`${KALSHI}/markets/${encodeURIComponent(raw.ticker)}`);
+    const m = d?.market;
+    if (m?.close_time && Date.parse(m.close_time) < Date.now() - 30 * 60e3) continue; // settled, waiting on Kalshi's books
+    const b = cents(m?.yes_bid_dollars), a = cents(m?.yes_ask_dollars);
+    const yes = b !== null && a !== null && a > 0 ? (b + a) / 2 : cents(m?.last_price_dollars);
+    const ours = yes === null ? null : n > 0 ? yes : 100 - yes;
+    out.push({ ticker: raw.ticker, side: n > 0 ? "yes" : "no", contracts: Math.abs(n), costCents: cost, priceCents: cost > 0 ? Math.round(cost / Math.abs(n)) : null,
+      openedAt: firstFill.get(raw.ticker) ?? null, closeTime: m?.close_time ?? null, winNowPct: ours === null ? null : Math.max(0, Math.min(100, Math.round(ours))) });
+  }
+  return out;
 }
 
 // Dec 9 5 PM PT (the owner: "actually show a % in confidence in winning ... could be up arrow"): after the buy, the
@@ -829,8 +880,7 @@ async function paperRules(): Promise<PaperRule[] | null> {
   }
   const hourlyRes = new Map<string, string | undefined>();
   await Promise.all(saved.filter((s) => (s.rule === "hourly70" || s.rule === "money_maker" || s.rule === "hourly85") && Date.parse(s.close_time) <= Date.now()).map(async (s) => {
-    const d = await json<{ market?: { result?: string } }>(`${KALSHI}/markets/${encodeURIComponent(s.ticker)}`);
-    hourlyRes.set(s.ticker, d?.market?.result);
+    hourlyRes.set(s.ticker, await marketResult(s.ticker));
   }));
   const raw: Record<string, { ticker: string; side: "yes" | "no"; label: string; priceCents: number; placedAt: string; closeTime: string; res?: string }[]> = { looser: [], fav72: [], strict: [], hourly70: [], money_maker: [], hourly85: [], band55: [], ...Object.fromEntries([...momRules, ...researchRules].map((r) => [r.id, []])) };
   const upDown = (s: "yes" | "no") => s === "yes" ? "Up" : "Down";
@@ -1111,7 +1161,7 @@ Deno.serve(async (req) => {
     try { return await setOverride(req); } catch (e) { return out({ error: String(e).slice(0, 200) }, 500); }
   }
   const [act, health, hours, widths, override, bot] = await Promise.all([
-    json<{ balanceCents?: number; history?: { trades?: Trade[] }; positions?: unknown[] }>(`${BOT}/api/kalshi/activity?historyDays=${RATE_DAYS()}`),
+    json<{ balanceCents?: number; history?: { trades?: Trade[] }; positions?: unknown[]; fills?: unknown[] }>(`${BOT}/api/kalshi/activity?historyDays=${RATE_DAYS()}`),
     json<{ rules?: Record<string, any> }>(`${BOT}/api/health`),
     hourNow(),
     hourWidths(),
@@ -1174,6 +1224,7 @@ Deno.serve(async (req) => {
     skipped: hc.skipped,
     paperRules: paper,
     inPlay: await winChance(withOneTap(inPlay(act.positions ?? [], hf.series ?? "KXBTCD"), widths)),
+    openBets: await openBets(act.positions ?? [], act.fills ?? []).catch(() => []),
     override,
     oneTapReady: pinNow().length >= 6,
     pushReady: apnsReady(),

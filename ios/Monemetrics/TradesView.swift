@@ -142,6 +142,9 @@ struct BetsView: View {
                         ForEach(hours) { h in SkippedRow(hour: h) }.padding(.horizontal, 20)
                     }
                 } else {
+                if filter == nil && ruleFilter == nil, let open = model.feed?.openBets, !open.isEmpty {
+                    OpenNowSection(bets: open, now: model.now)
+                }
                 if shown.isEmpty {
                     Text(model.feed == nil ? "Loading…" : (filter == nil ? "No bets in the last 8 days." : "No \(filter!.name) bets in the last 8 days."))
                         .font(.subheadline).foregroundStyle(Theme.muted).padding(20)
@@ -228,6 +231,70 @@ struct SkippedRow: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(time), no bet")
         .accessibilityValue(why)
+    }
+}
+
+/// Dec 22, 2026 (the owner, 2 AM: "why can't I see the bets"): real bets still open at Kalshi, at the top of History
+/// until they settle and join the day's list.
+struct OpenNowSection: View {
+    var bets: [OpenBet]
+    var now: Date
+
+    var body: some View {
+        let riding = bets.reduce(0) { $0 + $1.costCents }
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 6) {
+                Text("OPEN NOW").font(.footnote.weight(.bold)).tracking(0.6).foregroundStyle(Theme.muted)
+                Text("·").font(.footnote.weight(.bold)).foregroundStyle(Theme.muted).accessibilityHidden(true)
+                Text("\(Format.stake(riding.rounded())) riding").font(.footnote.weight(.bold)).monospacedDigit().foregroundStyle(Theme.waitText)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.bottom, 6)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+            ForEach(bets.sorted { ($0.openedAt ?? now) > ($1.openedAt ?? now) }) { b in OpenBetRow(bet: b, now: now) }
+        }
+        .padding(.horizontal, 20).padding(.top, 20)
+    }
+}
+
+struct OpenBetRow: View {
+    var bet: OpenBet
+    var now: Date
+
+    private var trade: Trade { bet.asTrade(now: now) }
+    private var name: String { Analytics.fifteenName(trade) ?? "Live bet" }
+    private var subtitle: String {
+        let s = BetRow.subtitle(trade, isMoneyMaker: false)
+        return bet.closeTime.map { "\(s) · closes \(Format.time($0))" } ?? s
+    }
+    private var chance: String { bet.winNowPct.map { "\(Int($0.rounded()))% to win" } ?? "Open" }
+    private var chanceColor: Color { bet.winNowPct.map { $0 >= 50 ? Theme.upText : Theme.downText } ?? Theme.waitText }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Circle().fill(Theme.waitText).frame(width: 10, height: 10).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 8) {
+                    Text(Format.time(trade.openedAt)).font(.body.weight(.bold)).foregroundStyle(Theme.text)
+                        .lineLimit(1).fixedSize()
+                    Text(name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.light)
+                        .lineLimit(1).fixedSize()
+                }
+                Text(subtitle).font(.footnote).foregroundStyle(Theme.muted).lineLimit(2)
+            }
+            Spacer(minLength: 8)
+            VStack(alignment: .trailing, spacing: 3) {
+                Text(chance).font(.body.weight(.bold)).monospacedDigit().foregroundStyle(chanceColor)
+                Text("bet \(Format.stake(bet.costCents.rounded()))").font(.footnote).foregroundStyle(Theme.muted)
+            }
+        }
+        .padding(.vertical, 14)
+        .frame(minHeight: 44)
+        .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(Format.time(trade.openedAt)), \(name), open, \(chance)")
+        .accessibilityValue(subtitle)
     }
 }
 
