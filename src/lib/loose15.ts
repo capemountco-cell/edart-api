@@ -355,9 +355,32 @@ export function ruleBetNets(allFills: Fill[], settlements: Settlement[], id: str
 export const FLAT_STEP_IDS = new Set(["hype_mid50", "fav80"]);
 export const FLAT_STEP_N = 10;
 export const FLAT_STEP_UP = { cents: 100, dayStopCents: 1200 } as const;
+/**
+ * Dec 22, 2026 8:50 AM PT (the owner: "Yes" to a $25 pot at 10% a bet, aiming "Turn $25 into $100"): once a rule's first
+ * FLAT_STEP_N real bets (or any later run of FLAT_STEP_N in a row) are ahead, it bets from a $25 pot: 10% of the pot each
+ * bet (the pot grows with its wins and shrinks with its losses), day stop 20% of the pot. If the pot falls to half ($12.50)
+ * it goes back to $0.25 for good, until the owner says otherwise. Replay of the last 100 paper picks, fills 2c worse:
+ * HYPE Mid50 $25 -> $57.25 (worst drop about half), Fav80 $25 -> $37.62 (about a third).
+ */
+export const FLAT_POT = { startCents: 2500, frac: 0.1, dayStopFrac: 0.2, floorCents: 1250, minBetCents: 25 } as const;
+export function flatPot(nets: number[], n = FLAT_STEP_N): { started: number; potCents: number; broke: boolean } | null {
+  let start = -1;
+  for (let k = n; k <= nets.length; k++) if (nets.slice(k - n, k).reduce((a, b) => a + b, 0) > 0) { start = k; break; }
+  if (start < 0) return null;
+  let pot: number = FLAT_POT.startCents;
+  for (const x of nets.slice(start)) {
+    pot += x;
+    if (pot <= FLAT_POT.floorCents) return { started: start, potCents: pot, broke: true };
+  }
+  return { started: start, potCents: pot, broke: false };
+}
 export function flatStep(nets: number[], base: { cents: number; dayStopCents: number }, n = FLAT_STEP_N): { cents: number; dayStopCents: number } {
-  const last = nets.slice(-n);
-  return last.length >= n && last.reduce((a, b) => a + b, 0) > 0 ? { ...FLAT_STEP_UP } : { ...base };
+  const pot = flatPot(nets, n);
+  if (!pot || pot.broke) return { ...base };
+  return {
+    cents: Math.max(FLAT_POT.minBetCents, Math.round(pot.potCents * FLAT_POT.frac)),
+    dayStopCents: Math.round(pot.potCents * FLAT_POT.dayStopFrac),
+  };
 }
 const stepCache = new Map<string, { ms: number; fills: Fill[]; setts: Settlement[] }>();
 
