@@ -109,7 +109,7 @@ export const FAV80 = {
   dayStopCents: 100,
 } as const;
 
-export type TestCfg = { since: number; until: number; series: string; fromCents: number; toCents: number; minSecondsLeft: number; maxSecondsLeft: number; betCents: number; smallBetCents: number; dropAfterCents: number; dayStopCents: number; label?: string; raiseAfterMs?: number; tag?: string; momS?: number; product?: string; promoted?: boolean; cashCents?: number; paperSides?: Record<string, "yes" | "no"> | undefined; roundCap?: RoundCap; spotThen?: Record<string, number> | undefined; late50Paper?: { ms: number; bets: PaperBet[] } | undefined };
+export type TestCfg = { since: number; until: number; series: string; fromCents: number; toCents: number; minSecondsLeft: number; maxSecondsLeft: number; betCents: number; smallBetCents: number; dropAfterCents: number; dayStopCents: number; label?: string; raiseAfterMs?: number; tag?: string; momS?: number; product?: string; promoted?: boolean; cashCents?: number; paperSides?: Record<string, "yes" | "no"> | undefined; roundCap?: RoundCap; spotThen?: Record<string, number> | undefined; late50Paper?: { ms: number; bets: PaperBet[] } | undefined; btcOpen?: Record<string, { spot: number; skip: boolean }> | undefined };
 
 /**
  * AUTO-PROMOTED PAPER RULES (the owner, Dec 18 1:25 PM PT: "Any that has 3 wins should automatically go live at $0.25 bets
@@ -473,6 +473,26 @@ async function kalshiSettled(series: string, minCloseSec: number): Promise<Settl
   return null;
 }
 
+/**
+ * Dec 21, 2026 10:05 PM PT (the hourly order check): BTC 73-80's first pick (Down at 76%, 9:50:09 PM PT) reached the live
+ * copy 23 s later, when the ask was 85%+, so it was never bought. Since Dec 19, only 36 of 92 such picks were still at
+ * 73-80% 20 s after paper took them. Like HYPE Late50, the live copy now runs paper's rule itself on the 2-second prices
+ * before paper's pick arrives: the timer sends each open Bitcoin round's first logged price (btcOpen) and whether paper
+ * already passed on the round (its first 60-80% tick was under 73%). The side Bitcoin is past that price on, priced
+ * 73-80% with 5-10 min left, is bought; a first look at 60-72% passes on the round, the same as paper.
+ */
+const b7Passed = new Set<string>();
+export function btc7380OwnSide(m: Pick<ZecMarket, "ticker" | "secondsLeft" | "upAsk" | "downAsk">, open: { spot: number; skip: boolean } | undefined, spot: number | null): "yes" | "no" | undefined {
+  if (!open || open.skip || b7Passed.has(m.ticker) || spot === null || !(spot > 0) || !(open.spot > 0) || spot === open.spot) return undefined;
+  if (m.secondsLeft < BTC7380.smin || m.secondsLeft > BTC7380.smax) return undefined;
+  const side = spot > open.spot ? "yes" : "no";
+  const ask = side === "yes" ? m.upAsk : m.downAsk;
+  if (ask == null) return undefined;
+  const p = Math.ceil(ask);
+  if (p >= 60 && p < BTC7380.lo) { b7Passed.add(m.ticker); return undefined; }
+  return p >= BTC7380.lo && p <= BTC7380.hi ? side : undefined;
+}
+
 export function btc7380Cfg(sinceMs: number, paperSides?: Record<string, "yes" | "no">): TestCfg {
   // Live only on rounds the timer picked: with no picks sent, no bets.
   return { paperSides: paperSides ?? {}, label: `${BTC7380_ID} live test`, tag: BTC7380_ID, promoted: true, since: Math.max(sinceMs, BTC7380_FROM), until: PROMO_UNTIL,
@@ -818,8 +838,8 @@ export function loosePick(m: Pick<ZecMarket, "secondsLeft" | "upAsk" | "downAsk"
 
 /** HYPE Late50's live copy may act on paper's rule itself before paper's pick arrives (see looseTest). */
 export const LATE50_OWN_PICK = true;
-export function ownPicks(t: Pick<TestCfg, "tag" | "momS" | "spotThen">): boolean {
-  return LATE50_OWN_PICK && t.tag === LATE50_ID && t.momS !== undefined && t.spotThen !== undefined;
+export function ownPicks(t: Pick<TestCfg, "tag" | "momS" | "spotThen" | "btcOpen">): boolean {
+  return (LATE50_OWN_PICK && t.tag === LATE50_ID && t.momS !== undefined && t.spotThen !== undefined) || (t.tag === BTC7380_ID && t.btcOpen !== undefined);
 }
 
 const missedSaid = new Set<string>();
@@ -1022,6 +1042,9 @@ export async function looseTest(
   const lead = (T.momS ?? 0) + 30;
   if (T.promoted && T.momS !== undefined && T.product && markets.some((x) => x.market.ticker.startsWith(T.series) && x.market.secondsLeft >= T.minSecondsLeft && x.market.secondsLeft <= T.maxSecondsLeft + lead))
     await coinbaseSpotSigma(T.product, nowMs).catch(() => null);
+  const b7Spot = T.tag === BTC7380_ID && T.btcOpen && markets.some((x) => x.market.ticker.startsWith(T.series) && x.market.secondsLeft >= BTC7380.smin && x.market.secondsLeft <= BTC7380.smax)
+    ? ((await coinbaseSpotSigma("BTC-USD", nowMs).then((x) => x.spot).catch(() => null)) ?? (await spotFallback("BTC-USD", nowMs).catch(() => null)))
+    : null;
   const picks = markets
     .filter((x) => x.market.ticker.startsWith(T.series) && (T.tag !== undefined || !heldTickers.has(x.market.ticker)))
     // Dec 18 5:35 PM PT (the owner: "Do both", after BNB Late50's live copy bought Down at 5:10:28 PM while its paper copy
@@ -1034,7 +1057,15 @@ export async function looseTest(
     // arrives (same band, window, 60 s momentum, Up first when both sides are in the band); once paper has picked, it
     // follows that side as before.
     .filter((x) => !T.paperSides || T.paperSides[x.market.ticker] !== undefined || ownPicks(T))
-    .map((x) => ({ ...x, pick: loosePick(x.market, T, T.paperSides?.[x.market.ticker]) }))
+    .map((x) => {
+      const paper = T.paperSides?.[x.market.ticker];
+      // BTC 73-80's own pick (no paper pick yet): only the side its rule names, never loosePick's either-side default.
+      if (T.tag === BTC7380_ID && paper === undefined) {
+        const want = btc7380OwnSide(x.market, T.btcOpen?.[x.market.ticker], b7Spot);
+        return { ...x, pick: want ? loosePick(x.market, T, want) : null };
+      }
+      return { ...x, pick: loosePick(x.market, T, paper) };
+    })
     .filter((x) => x.pick);
   // Dec 21, 2026 (the hourly order check: HYPE Late50's paper copy took Down at 55% at 10:40:09 AM PT, the ask was 65% four
   // seconds later, and the live copy skipped it without a word): say once per round why a paper pick was not bought.
