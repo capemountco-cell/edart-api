@@ -865,3 +865,11 @@ describe("HYPE Mid50 and Fav80 small bets through the 20% stop (Dec 22, 2026)", 
     expect(m.FLAT_STEP_IDS.has("hype_mid50") && m.FLAT_STEP_IDS.has("fav80")).toBe(true);
   });
 });
+
+describe("Fav80 buys its own 81-85% range (Dec 22, 2026 bug)", () => {
+  it("is not skipped by the 50-60% range", async () => {
+    const { liveSkipsPrice } = await import("./loose15");
+    expect(liveSkipsPrice("fav80", 84)).toBe(false);
+    expect(liveSkipsPrice("hype_mid50", 56)).toBe(false);
+  });
+});
