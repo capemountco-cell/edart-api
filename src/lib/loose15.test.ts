@@ -776,3 +776,10 @@ describe("BTC 73-80 picks its own rounds on live prices (Dec 21, 2026 10:05 PM P
     expect(ownPicks(btc7380Cfg(0, {}))).toBe(false);
   });
 });
+
+describe("BTC 73-80 reaches Kalshi (Dec 21, 2026 10:50 PM PT)", () => {
+  it("is not held as paper: every live rule's tag passes paperOnly", async () => {
+    const { BTC7380_ID, LATE50_ID } = await import("./loose15");
+    for (const tag of [BTC7380_ID, LATE50_ID, "hourfav"]) expect(paperOnly({ action: "buy" }, tag, { paperResearch: true })).toBe(false);
+  });
+});
