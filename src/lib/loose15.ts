@@ -221,6 +221,19 @@ export const HOURFAV_FREE_LEVEL = 4;
  */
 export const HOURFAV_SET_FROM = Date.parse("2026-12-22T01:20:00Z");
 export const HOURFAV_SET_LEVEL = 4;
+/**
+ * Dec 22, 2026 2:55 AM PT (the owner: "Yes, one bet per round at $10", after the 2 AM window lost $26.53, two Down bets on
+ * coins that moved together in the 2:30 round): from the 4 PM PT window Hour fav is at the $10 step ($35 day stop); after
+ * each finished window its last 10 real bets step it up or down as before. With it, one bet per round (HOURFAV_ONE_PER_ROUND).
+ */
+export const HOURFAV_SET2_FROM = Date.parse("2026-12-22T11:00:00Z");
+export const HOURFAV_SET2_LEVEL = 3;
+/**
+ * Dec 22, 2026 2:55 AM PT (the owner: "Yes, one bet per round at $10"): Hour fav buys only the first coin to qualify in each
+ * round, not every coin. Replay of its 15 rounds since Dec 20 (118 paper picks, $15 a bet, no day stop): every coin 91 of
+ * 118 won, +$49, worst round -$94 (Dec 22 2 AM window -$116); first coin per round 13 of 15 won, +$25, worst round -$15.
+ */
+export const HOURFAV_ONE_PER_ROUND = true;
 /** The highest step Hour fav may reach with this account worth: above $10, a step's day stop must be under a third of it. */
 export function hourfavMaxLevel(worthCents: number | undefined): number {
   if (worthCents === undefined || !Number.isFinite(worthCents)) return HOURFAV_FREE_LEVEL;
@@ -268,9 +281,11 @@ export function hourfavLevel(allFills: Fill[], settlements: Settlement[], nowMs:
   }
   let level = start, total = 0, n = 0, lastNet = 0, lastN = 0;
   const bets: number[] = [];
-  let set = false;
+  // The owner's set points (HOURFAV_SET_FROM, HOURFAV_SET2_FROM), in time order; setFrom = Infinity turns them all off.
+  const sets = setFrom === Infinity ? [] : [{ from: setFrom, level: HOURFAV_SET_LEVEL }, { from: HOURFAV_SET2_FROM, level: HOURFAV_SET2_LEVEL }];
+  let si = 0;
   for (const [hour, w] of [...windows].sort((a, b) => a[0] - b[0])) {
-    if (!set && hour >= setFrom) { level = HOURFAV_SET_LEVEL; set = true; }
+    while (si < sets.length && hour >= sets[si]!.from) level = sets[si++]!.level;
     if (!w.done || nowMs < hour + 50 * 60_000) continue;
     n++;
     for (const b of w.bets.sort((x, y) => x.close - y.close || x.tk.localeCompare(y.tk))) { bets.push(b.net); total += b.net; }
@@ -280,7 +295,7 @@ export function hourfavLevel(allFills: Fill[], settlements: Settlement[], nowMs:
     if (lastN < HOURFAV_TREND_N) continue;
     level = lastNet > 0 ? Math.min(HOURFAV_STEPS.length - 1, maxLevel, level + 1) : Math.max(0, level - 1);
   }
-  if (!set && nowMs >= setFrom) level = HOURFAV_SET_LEVEL;
+  while (si < sets.length && nowMs >= sets[si]!.from) level = sets[si++]!.level;
   // A smaller account than the step needs (hourfavMaxLevel) holds it lower, also when the account shrinks after a step up.
   level = Math.min(level, Math.max(0, maxLevel));
   return { level, windows: n, totalCents: total, lastNetCents: lastNet, lastN };
@@ -1192,9 +1207,15 @@ export async function looseTest(
   const thenSpot = T.momS !== undefined ? priceNear(product, nowMs - T.momS * 1000, 15_000) : null;
   const out: string[] = [];
   const anyBought = new Set(buys.map((f) => f.ticker ?? f.market_ticker ?? ""));
+  // Hour fav: one bet per round across every coin (HOURFAV_ONE_PER_ROUND); rounds it already holds a fill in are done.
+  const hfRounds = new Set(T.tag === HOURFAV_ID ? ownFills(buys, T).map((f) => roundOf(f.ticker ?? f.market_ticker ?? "")) : []);
   for (const p of fresh) {
     if (bought.has(p.market.ticker)) continue;
     if (T.tag === HOURFAV_ID && !hourfavRound(p.market.ticker)) continue;
+    if (T.tag === HOURFAV_ID && HOURFAV_ONE_PER_ROUND && hfRounds.has(roundOf(p.market.ticker))) {
+      out.push(`${L}: skipped ${p.market.ticker}, Hour fav already bet this round (one bet per round)`);
+      continue;
+    }
     if (T.tag === BTC7380_ID && hourfavRound(p.market.ticker)) continue;
     if (T.promoted && !(LATE50_JOINS_SAME_SIDE && T.tag === LATE50_ID) && roundTaken(p.market.ticker, anyBought, heldTickers)) {
       out.push(`${L}: skipped ${p.market.ticker}, another rule already bet this round (one bet per round)`);
@@ -1280,6 +1301,7 @@ export async function looseTest(
     }
     if (placed.filled > 0) {
       T.roundCap?.heldByRound.set(round, used + placed.filled * order.priceCents);
+      hfRounds.add(round);
       hfRoom -= placed.filled * order.priceCents + 1;
       if (T.roundCap?.dayRoom) T.roundCap.dayRoom.cents -= placed.filled * order.priceCents;
       markHighBuy(order.ticker, order.outcome === "yes" ? "up" : "down", nowMs);
