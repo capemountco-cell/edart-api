@@ -234,6 +234,15 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(r[5].rule.name, "Early50")
         XCTAssertTrue(r[5].rule.promoted)
         XCTAssertEqual(r[5].allRounds, 1)
+        // Dec 21, 2026: HYPE Late50's card counted the old $5 rule's 1:30 AM PT loss; it counts from the $0.25 test (8:35 AM PT).
+        let oldLoss = trade("2026-12-21T09:26:32Z", -479, ticker: "KXHYPE15M-26DEC210430-30", price: 49)
+        let testWin = trade("2026-12-22T01:25:21Z", 19, ticker: "KXHYPE15M-26DEC212030-30", price: 55)
+        XCTAssertEqual([oldLoss, testWin].map { Analytics.fifteenRule($0) }, ["hype_late50", "hype_late50"])
+        let l50 = PaperRule(id: "hype_late50", name: "HYPE Late50", what: "HYPE 50–55%", startCents: 300, startedAt: d("2026-12-19T00:00:00Z"),
+                            balanceCents: 1786, wins: 0, losses: 0, bust: false, open: nil, bets: [], liveSince: d("2026-12-20T00:00:00Z"))
+        let card = Analytics.liveRules([oldLoss, testWin], series: "KXBTCD", since: d("2026-12-21T08:00:00Z"), promoted: [l50]).first { $0.rule.id == "hype_late50" }
+        XCTAssertEqual(card?.bets, 1)
+        XCTAssertEqual(card?.profitCents, 19)
     }
 
     func testDecodesOneTapOnTradesAndInPlay() throws {
