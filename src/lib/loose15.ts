@@ -163,6 +163,17 @@ export const HOURFAV_ID = "hourfav";
 export const HOURFAV = { lo: 70, hi: 89, smin: 120, smax: 600, closeHoursUtc: [0, 10], betCents: 25, dayStopCents: 300 } as const;
 /** Fills from this time on that fit Hour fav's window are Hour fav's (older ones keep the rule they had). */
 export const HOURFAV_FROM = Date.parse("2026-12-20T16:30:00Z");
+/**
+ * Dec 21, 2026 9:40 PM PT (the owner: "Start the $0.25 real test on 73-80% now", then "73-80% has been the stronger part
+ * ... let's focus on this"): BTC 73-80, Bitcoin only. Its picks come from the timer (monemetrics.refresh_paper_live_picks,
+ * rule btc7380): each round's first tick with 5-10 min left where Bitcoin is past the round's first logged price and that
+ * side's ask is 60-80%, picked only when that ask is 73-80%. Rounds in Hour fav's hours are Hour fav's. Flat $0.25, $3
+ * day stop (open bets counted as lost). Forward paper, Dec 17-21 (settled from the last ticks): 104 bets, 84% won at
+ * about 77%, +6.9c per $1 after fees.
+ */
+export const BTC7380_ID = "btc7380";
+export const BTC7380 = { lo: 73, hi: 80, smin: 300, smax: 600, betCents: 25, dayStopCents: 300 } as const;
+export const BTC7380_FROM = Date.parse("2026-12-22T05:50:00Z");
 const COIN_PRODUCTS: Record<string, string> = { KXBTC15M: "BTC-USD", KXETH15M: "ETH-USD", KXSOL15M: "SOL-USD", KXXRP15M: "XRP-USD", KXDOGE15M: "DOGE-USD", KXBNB15M: "BNB-USD", KXHYPE15M: "HYPE-USD", KXZEC15M: "ZEC-USD", KXNEAR15M: "NEAR-USD" };
 export function productOfTicker(ticker: string): string | null {
   return COIN_PRODUCTS[ticker.split("-")[0] ?? ""] ?? null;
@@ -462,6 +473,13 @@ async function kalshiSettled(series: string, minCloseSec: number): Promise<Settl
   return null;
 }
 
+export function btc7380Cfg(sinceMs: number, paperSides?: Record<string, "yes" | "no">): TestCfg {
+  // Live only on rounds the timer picked: with no picks sent, no bets.
+  return { paperSides: paperSides ?? {}, label: `${BTC7380_ID} live test`, tag: BTC7380_ID, promoted: true, since: Math.max(sinceMs, BTC7380_FROM), until: PROMO_UNTIL,
+    series: "KXBTC15M-", product: "BTC-USD", fromCents: BTC7380.lo, toCents: BTC7380.hi, minSecondsLeft: BTC7380.smin, maxSecondsLeft: BTC7380.smax,
+    betCents: BTC7380.betCents, smallBetCents: BTC7380.betCents, dropAfterCents: 1_000_000, dayStopCents: BTC7380.dayStopCents };
+}
+
 export function hourfavCfg(sinceMs: number, paperSides?: Record<string, "yes" | "no">): TestCfg {
   // Live only on rounds its paper account picked: with no picks sent, no bets.
   return { paperSides: paperSides ?? {}, label: `${HOURFAV_ID} live test`, tag: HOURFAV_ID, promoted: true, since: sinceMs, until: PROMO_UNTIL, series: "KX",
@@ -588,6 +606,7 @@ export const PROMO_DAY_STOP_CENTS = 2000;
 export function promoBet(rounds: number, totalCents: number, id?: string, lostToday = false, winStreak = 0): { cents: number; dayStopCents: number } {
   void rounds; void totalCents; void lostToday;
   if (id === HOURFAV_ID) return { cents: HOURFAV.betCents, dayStopCents: HOURFAV.dayStopCents };
+  if (id === BTC7380_ID) return { cents: BTC7380.betCents, dayStopCents: BTC7380.dayStopCents };
   if (id && PROMO_FLAT[id]) return { ...PROMO_FLAT[id]! };
   let cents: number = PROMO_LADDER[0].cents;
   for (const st of PROMO_LADDER) if (winStreak >= st.wins) cents = st.cents;
@@ -635,6 +654,9 @@ export function ruleOfFill(f: Fill): string {
   // buys at 70%+ for real then (the others buy only at 50-60%).
   if (Number.isFinite(at) && at >= HOURFAV_FROM && left !== null && left >= HOURFAV.smin - 20 && left <= HOURFAV.smax + 1
     && price >= HOURFAV_FILL_LO && price <= HOURFAV.hi + 1 && hourfavRound(tk)) return HOURFAV_ID;
+  // BTC 73-80 (live from Dec 21, 2026 9:50 PM PT): Bitcoin outside Hour fav's hours with 5-10 min left, filled at 62-81%.
+  if (tk.startsWith("KXBTC15M-") && Number.isFinite(at) && at >= BTC7380_FROM && left !== null && left >= BTC7380.smin - 20
+    && left <= BTC7380.smax + 1 && price >= HOURFAV_FILL_LO && price <= BTC7380.hi + 1 && !hourfavRound(tk)) return BTC7380_ID;
   // Fav72 (live from Dec 19 4:25 PM PT): Bitcoin at 72-79% with about 9 min left. The older Bitcoin tests have all ended.
   if (tk.startsWith("KXBTC15M-") && left !== null && left >= 500 && left <= 561 && price >= 72 && price <= 80) return "fav72";
   if (tk.startsWith("KXBTC15M-")) return left !== null && left > 605 ? "early50" : fillRule(f);
@@ -686,7 +708,7 @@ export const PROMOTED_LIVE_PRICE = { lo: 50, hi: 60 } as const;
  * rules buy only their own price range; the 50-60% range applies to the other promoted rules.
  */
 export function liveSkipsPrice(tag: string | undefined, priceCents: number): boolean {
-  if (tag === "fav72" || tag === HOURFAV_ID || (tag !== undefined && BOT_LIVE[tag] !== undefined)) return false;
+  if (tag === "fav72" || tag === HOURFAV_ID || tag === BTC7380_ID || (tag !== undefined && BOT_LIVE[tag] !== undefined)) return false;
   return promotedSkipsPrice(priceCents);
 }
 export function promotedSkipsPrice(priceCents: number): boolean {
@@ -1048,7 +1070,7 @@ export async function looseTest(
   // A flat rule's day counts only from its own flat start (PROMO_FLAT_FROM), so losses at an older, bigger size that same
   // day can't hold it at its new, smaller day stop (HYPE Mid50 sat at "down 15.45" from a 4 AM $15 loss after its 10:20 AM
   // restart at $1).
-  const ownFrom = T.tag === LATE50_ID ? LATE50_TEST_FROM : (PROMO_FLAT_FROM[T.tag ?? ""] ?? 0);
+  const ownFrom = T.tag === LATE50_ID ? LATE50_TEST_FROM : T.tag === BTC7380_ID ? BTC7380_FROM : (PROMO_FLAT_FROM[T.tag ?? ""] ?? 0);
   const run = runNet(cache.fills, setts, Math.max(testSince, pacificMidnightSec(nowMs), Math.floor(ownFrom / 1000)), T);
   let promo = T.promoted ? promoBet(run.rounds, run.total, T.tag, run.lostToday, run.winStreak) : null;
   // Hour fav's step reads every real fill since it went live (the shared read covers only since yesterday).
@@ -1088,7 +1110,7 @@ export async function looseTest(
     if (!tr.ok) return [`${L}: waiting on paper, its last ${tr.n} paper bets are ${tr.netPerDollar >= 0 ? "+" : ""}${tr.netPerDollar.toFixed(2)} per $1 (needs ${trendN}, ahead)`];
   }
   // Flat or stepped bets (Hour fav, HYPE Late50, PROMO_FLAT): the day stop is exactly the rule's own, never grown with cash.
-  const fixedSize = T.tag === HOURFAV_ID || T.tag === LATE50_ID || (T.tag !== undefined && PROMO_FLAT[T.tag] !== undefined);
+  const fixedSize = T.tag === HOURFAV_ID || T.tag === LATE50_ID || T.tag === BTC7380_ID || (T.tag !== undefined && PROMO_FLAT[T.tag] !== undefined);
   // Dec 18 9:00 PM PT (the owner: "too many that have 0 wins and 1 loss, keep that tight so the $ grows"): a 15-minute rule
   // that is down on the day (Las Vegas time) stops betting real money until midnight.
   // Dec 18 10:25 PM PT (the owner: "Remove that rule"): the down-on-the-day stop above is gone; the day stop below stays.
@@ -1135,6 +1157,7 @@ export async function looseTest(
   for (const p of fresh) {
     if (bought.has(p.market.ticker)) continue;
     if (T.tag === HOURFAV_ID && !hourfavRound(p.market.ticker)) continue;
+    if (T.tag === BTC7380_ID && hourfavRound(p.market.ticker)) continue;
     if (T.promoted && !(LATE50_JOINS_SAME_SIDE && T.tag === LATE50_ID) && roundTaken(p.market.ticker, anyBought, heldTickers)) {
       out.push(`${L}: skipped ${p.market.ticker}, another rule already bet this round (one bet per round)`);
       continue;

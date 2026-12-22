@@ -734,3 +734,27 @@ describe("Hour fav moved to $15 (Dec 21, 2026 5:20 PM PT)", () => {
     expect(hourfavLevel([] as never, [] as never, Date.parse("2026-12-21T23:00:00Z"), 3).level).toBe(3);
   });
 });
+
+import { BTC7380_ID, btc7380Cfg } from "./loose15";
+describe("BTC 73-80 $0.25 real test (Dec 21, 2026 9:40 PM PT)", () => {
+  const fill = (ticker: string, at: string, side: "yes" | "no", price: string) =>
+    ({ ticker, action: "buy", outcome_side: side, count_fp: "1", yes_price_dollars: side === "yes" ? price : "0.5", no_price_dollars: side === "no" ? price : "0.5", created_time: at });
+  it("bets $0.25 flat with a $3 day stop, only on the timer's Bitcoin picks at 73-80% with 5-10 min left", async () => {
+    const { promoBet, loosePick } = await import("./loose15");
+    expect(promoBet(0, 0, BTC7380_ID)).toEqual({ cents: 25, dayStopCents: 300 });
+    const T = btc7380Cfg(0, { "KXBTC15M-26DEC220215-15": "no" });
+    expect(T.series).toBe("KXBTC15M-");
+    expect(T.since).toBe(Date.parse("2026-12-22T05:50:00Z"));
+    expect(loosePick({ secondsLeft: 420, upAsk: 24, downAsk: 77 }, T, "no")).toEqual({ outcome: "no", priceCents: 77 });
+    expect(loosePick({ secondsLeft: 420, upAsk: 30, downAsk: 71 }, T, "no")).toBeNull(); // under 73%
+    expect(loosePick({ secondsLeft: 250, upAsk: 24, downAsk: 77 }, T, "no")).toBeNull(); // under 5 min left
+    expect(liveSkipsPrice(BTC7380_ID, 77)).toBe(false); // not held to the 50-60% range
+  });
+  it("its fills are its own outside Hour fav's hours, Hour fav's inside them", async () => {
+    const { ruleOfFill } = await import("./loose15");
+    // KXBTC15M-26DEC220215-15 closes 07:15Z (11:15 PM PT): 7 min left at 07:08Z.
+    expect(ruleOfFill(fill("KXBTC15M-26DEC220215-15", "2026-12-22T07:08:00Z", "no", "0.77"))).toBe(BTC7380_ID);
+    // KXBTC15M-26DEC220515-15 closes 10:15Z (2:15 AM PT), Hour fav's hour.
+    expect(ruleOfFill(fill("KXBTC15M-26DEC220515-15", "2026-12-22T10:08:00Z", "no", "0.77"))).toBe("hourfav");
+  });
+});

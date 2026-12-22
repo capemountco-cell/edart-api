@@ -1072,3 +1072,4 @@ safety stop and $5 floor stay on.
 - Dec 21 5:25 PM PT: app. Paper's Live setup replays Hour fav at $15 ($50 day stop), matching real money.
 - Dec 21 6:20 PM PT: app text. The Now tab's Hour fav and HYPE Late50 cards describe the real setup ($15 / $50 stop; $0.25 test / $3 stop, waits on paper while its last 15 paper bets are behind).
 - Dec 21 6:50 PM PT: app. HYPE Late50's card counts real bets from its $0.25 test (8:35 AM PT Dec 21); it had counted the old $5 rule's 1:30 AM loss (-$4.79).
+- Dec 21 9:50 PM PT: new real-money rule (the owner: "Start the $0.25 real test on 73-80% now", "let's focus on this"). BTC 73-80: Bitcoin 15-min rounds outside Hour fav's hours, 5-10 min left, Bitcoin past the round's first price and that side at 73-80% (timer picks, monemetrics.refresh_paper_live_picks). $0.25 flat, $3 day stop with open bets counted as lost. Forward paper Dec 17-21: 104 bets, 84% won, +6.9c per $1 after fees.

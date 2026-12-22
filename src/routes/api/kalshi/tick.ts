@@ -23,7 +23,7 @@ import { balanceCents, bestBidSince, cryptoSpendableCents, COINS, credentialsFro
 import { liveResearchCents, paperOnly, RULES } from "@/lib/rules";
 import { hourlyTest, hourlyFavStep, hourlyFavSellEarly, untilLossLookbackDays, isHourlyFavPosition, closeFavStep, isCloseFavPosition, mergeTrades, modelEdgeStep, isModelEdgePosition } from "@/lib/hourly";
 import { fadeTest, isFadePosition } from "@/lib/fade";
-import { ALL_RULES_DAY_STOP, allRulesDayStop, dayRoomCents, dayStopProfitCents, roundOf, BAND55, FAV80, LATE60, looseTest, pacificMidnightSec, PAPER_ONLY, PROMOTABLE, promotedCfg, HOURFAV_ID, hourfavCfg, BOT_LIVE, LATE50_ID, allRulesDayStopOff } from "@/lib/loose15";
+import { ALL_RULES_DAY_STOP, allRulesDayStop, dayRoomCents, dayStopProfitCents, roundOf, BAND55, FAV80, LATE60, looseTest, pacificMidnightSec, PAPER_ONLY, PROMOTABLE, promotedCfg, HOURFAV_ID, hourfavCfg, BTC7380_ID, btc7380Cfg, BOT_LIVE, LATE50_ID, allRulesDayStopOff } from "@/lib/loose15";
 import { hourly70Step, isHourly70Position } from "@/lib/hourly70";
 import { loadCutTimers, saveCutTimers } from "@/lib/cuttimer";
 import { bounceBetCents, breaker, breakerState, noteOrder, sellWithinHeld, withinSizeCap } from "@/lib/guards";
@@ -513,6 +513,8 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           const promos = [...Object.entries(fromRunner ? body.promoted ?? {} : {}).filter(([id]) => BOT_LIVE[id] === undefined).flatMap(([id, ms]) => {
             // Hour fav (Dec 20, 2026): one live rule across every coin, $0.25 flat, $3 day stop (loose15.ts HOURFAV).
             if (id === HOURFAV_ID) return [{ ...hourfavCfg(ms, body.paperPicks?.[id] ?? {}), cashCents: cryptoSpendableCents(balance), roundCap }];
+            // BTC 73-80 (Dec 21, 2026 9:40 PM PT, the owner): Bitcoin only, $0.25 flat, $3 day stop (loose15.ts BTC7380).
+            if (id === BTC7380_ID) return [{ ...btc7380Cfg(ms, body.paperPicks?.[id] ?? {}), cashCents: cryptoSpendableCents(balance), roundCap }];
             const d = PAPER_ONLY.has(id) ? undefined : PROMOTABLE.find((x) => x.id === id);
             // With the timer's paperPicks (Dec 18 5:35 PM PT), each rule buys only the rounds and sides its paper copy picked.
             return d ? [{ ...promotedCfg(d, ms, body.paperPicks ? body.paperPicks[id] ?? {} : undefined), cashCents: cryptoSpendableCents(balance), roundCap, spotThen: id === LATE50_ID ? body.spotThen : undefined, late50Paper: id === LATE50_ID ? body.late50Paper : undefined }] : [];
