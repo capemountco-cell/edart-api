@@ -1076,3 +1076,4 @@ safety stop and $5 floor stay on.
 - Dec 21 9:55 PM PT: app. History names BTC 73-80's real bets (Bitcoin outside Hour fav's hours, 5-10 min left, 62-81%) instead of Fav72 / Band55.
 - Dec 21 10:15 PM PT: bug fix. BTC 73-80's first pick (Down at 76%, 9:50 PM) reached the live copy 23 s late at 85%+ and was never bought; since Dec 19 only 36 of 92 picks were still at 73-80% 20 s later. Its live copy now runs paper's rule itself on 2-second prices (the timer's btcOpen: each round's first logged price and whether paper passed), like HYPE Late50.
 - Dec 21 10:55 PM PT: bug fix. BTC 73-80's 10:20 PM buy (Up at 76%) was held as paper: btc7380 was missing from rules.ts PROMOTED_TAGS (paperOnly). Added, with a test that every live rule's tag passes.
+- Dec 21 11:50 PM PT: log fix. BTC 73-80's own pick now logs when it passes on a round (first look at 60-72%, as paper's rule does); its 10:35 PM pass left no line.
