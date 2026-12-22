@@ -791,9 +791,9 @@ struct MoneyMakersSection: View {
     }
 
     static let sizing: [String: String] = [
-        "hourfav": "$1 a bet → $5 after 3 winning windows · a losing window steps it down ($1 → $0.25) · day stop $12 ($35 at $5, $3 at $0.25)",
+        "hourfav": "$15 a bet ($50 day stop) in the 4 PM and 2 AM windows · after each window its last 10 real bets step it up ($25 once the account is over $270) or down ($10)",
         "bnb_late50": "Flat $0.25 a bet · $3 day stop · a live read at the smallest size",
-        "hype_late50": "$1 a bet → $5 → $10 → $15, each after 15 real bets while ahead · a losing day steps it down · day stop $10 / $25 / $50 / $75 · never bets against HYPE Mid50",
+        "hype_late50": "$0.25 test bets ($3 day stop) on its paper picks · bets only while its last 15 paper bets are ahead, else it waits on paper · moving to $1 needs about 20 real bets that track paper and your yes",
         "hype_mid50": "Flat $1 a bet · $10 day stop · $5 only on your yes, after about 100 real bets",
     ]
 
