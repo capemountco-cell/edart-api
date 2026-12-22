@@ -838,12 +838,22 @@ describe("HYPE Mid50 and Fav80 back on real money at $0.25 (Dec 22, 2026)", () =
   });
 });
 
+describe("HYPE Mid50 and Fav80 $25 pot (Dec 22, 2026)", () => {
+  it("10% of the pot, pot moves with results, back to $0.25 at half", async () => {
+    const { flatStep } = await import("./loose15");
+    const base = { cents: 25, dayStopCents: 300 };
+    const first = [5, 5, 5, 5, 5, 5, 5, 5, 5, 5];
+    expect(flatStep([...first, 500], base)).toEqual({ cents: 300, dayStopCents: 600 }); // pot $30
+    expect(flatStep([...first, -1300], base)).toEqual(base); // pot $12 -> broke
+    expect(flatStep([...first, -1300, 5000], base)).toEqual(base); // stays at $0.25 once broke
+  });
+});
 describe("HYPE Mid50 and Fav80 move to $1 when they do well (Dec 22, 2026)", () => {
   it("$1 ($12 stop) once the last 10 real bets are ahead; $0.25 otherwise", async () => {
     const { flatStep } = await import("./loose15");
     const base = { cents: 25, dayStopCents: 300 };
     expect(flatStep([5, 5, 5, -25, 5, 5, 5, 5, 5], base)).toEqual(base); // only 9 bets
-    expect(flatStep([5, 5, 5, -25, 5, 5, 5, 5, 5, 5], base)).toEqual({ cents: 100, dayStopCents: 1200 }); // +20c
+    expect(flatStep([5, 5, 5, -25, 5, 5, 5, 5, 5, 5], base)).toEqual({ cents: 250, dayStopCents: 500 }); // $25 pot
     expect(flatStep([5, 5, 5, -25, -25, 5, 5, 5, 5, 5], base)).toEqual(base); // behind
   });
 });
