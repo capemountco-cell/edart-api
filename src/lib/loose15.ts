@@ -717,6 +717,16 @@ export function dayRoomCents(dayProfitCents: number, worthNowCents: number, open
   const start = worthNowCents - dayProfitCents;
   return Math.max(0, Math.floor(frac * start + dayProfitCents - openCents));
 }
+/**
+ * Dec 21, 2026 4:58 PM PT (the owner: "Yes remove it"): Hour fav is no longer held by the 20% round cap. Replay of today's
+ * 4:15-4:45 PM rounds: the 16 bets the cap blocked won 11, about +$4.87 at paper's prices (about break-even after fees
+ * and real fills). Hour fav's own day stop still counts open bets as lost, so a round can't put more than that at risk.
+ * Its bets still count toward the cap for any other rule. Set to false to restore.
+ */
+export const HOURFAV_NO_ROUND_CAP = true;
+export function roundCapExempt(tag: string | undefined): boolean {
+  return HOURFAV_NO_ROUND_CAP && tag === HOURFAV_ID;
+}
 export type RoundCap = { worthCents: number; heldByRound: Map<string, number>; dayRoom?: { cents: number } };
 /** The round a 15-minute ticker belongs to (its close, e.g. "26DEC191600"); every coin's round shares it. */
 export function roundOf(ticker: string): string {
@@ -1160,7 +1170,7 @@ export async function looseTest(
     }
     const round = roundOf(p.market.ticker);
     const used = T.roundCap?.heldByRound.get(round) ?? 0;
-    const capped = T.roundCap ? roundCapBetCents(betCents, T.roundCap.worthCents, used) : betCents;
+    const capped = T.roundCap && !roundCapExempt(T.tag) ? roundCapBetCents(betCents, T.roundCap.worthCents, used) : betCents;
     if (capped < 100 && capped < betCents) {
       out.push(`${L}: skipped ${p.market.ticker}, $${(used / 100).toFixed(2)} already rides on this round (${Math.round(ROUND_CAP * 100)}% cap)`);
       continue;

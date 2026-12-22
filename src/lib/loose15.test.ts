@@ -715,3 +715,12 @@ describe("HYPE Late50 paper record from the tick body", () => {
     expect(late50BodyBets(undefined, 1_000_000)).toBeNull();
   });
 });
+
+import { roundCapExempt } from "./loose15";
+describe("round cap", () => {
+  it("no longer holds Hour fav; other rules still capped", () => {
+    expect(roundCapExempt("hourfav")).toBe(true);
+    expect(roundCapExempt("hype_late50")).toBe(false);
+    expect(roundCapExempt(undefined)).toBe(false);
+  });
+});
