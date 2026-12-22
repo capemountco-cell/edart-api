@@ -353,6 +353,7 @@ export function ruleBetNets(allFills: Fill[], settlements: Settlement[], id: str
  * those fall behind. Nothing above $1 without a replay and the owner's yes.
  */
 export const FLAT_STEP_IDS = new Set(["hype_mid50", "fav80"]);
+export const FLAT_SMALL_CENTS = 25;
 export const FLAT_STEP_N = 10;
 export const FLAT_STEP_UP = { cents: 100, dayStopCents: 1200 } as const;
 /**
@@ -703,7 +704,7 @@ export const ALWAYS_LIVE = new Set<string>(["hype_late50"]);
 // half. $10 waits until the account is big enough that a -$190 drop costs under a third of it.
 export const PROMO_FLAT: Record<string, { cents: number; dayStopCents: number }> = { hype_mid50: { cents: 25, dayStopCents: 300 }, fav80: { cents: 25, dayStopCents: 300 }, sol_late60: { cents: 500, dayStopCents: 2500 }, bnb_late50: { cents: 500, dayStopCents: 2500 } };
 /** When each PROMO_FLAT rule started at its flat size (its day stop counts from here, or Las Vegas midnight if later). */
-export const PROMO_FLAT_FROM: Record<string, number> = { hype_mid50: Date.parse("2026-12-23T08:00:00Z"), fav80: Date.parse("2026-12-23T08:00:00Z"), sol_late60: BOT_LIVE["sol_late60"]!, bnb_late50: BOT_LIVE["bnb_late50"]! };
+export const PROMO_FLAT_FROM: Record<string, number> = { hype_mid50: Date.parse("2026-12-22T17:30:00Z"), fav80: Date.parse("2026-12-22T17:30:00Z"), sol_late60: BOT_LIVE["sol_late60"]!, bnb_late50: BOT_LIVE["bnb_late50"]! };
 export const PROMO_FIVE = new Set<string>(["hype_early55", "hype_late50", "zec_mid50", "hype_mid50"]);
 /** Dec 20, 2026 4:15 AM PT (the owner: "Yes do it all"): one real bet per round on these coins. Once any rule holds a
  * round, the other live rules on that coin skip it (either side), so two rules never stack their losses. */
@@ -1243,6 +1244,9 @@ export async function looseTest(
       stepCache.set(T.tag, c);
     }
     promo = flatStep(ruleBetNets(c.fills, c.setts, T.tag), promo);
+    // Dec 22, 2026 9:20 AM PT (the owner: "I only want to do this for $0.25 bets to get data"): while the 20% account day
+    // stop holds, HYPE Mid50 and Fav80 still bet, at $0.25 only (their own $3 day stop), to gather real fills.
+    if (T.smallMode) promo = { cents: FLAT_SMALL_CENTS, dayStopCents: 300 };
   }
   if (T.tag === LATE50_ID) {
     if (!l50Cache || nowMs - l50Cache.ms >= 30_000) {
