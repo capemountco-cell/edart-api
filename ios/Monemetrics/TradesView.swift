@@ -35,8 +35,10 @@ struct BetsView: View {
         model.trades.filter { ruleId($0) != nil }.sorted { $0.closedAt > $1.closedAt }
     }
 
+    /// Every real trade counts toward today's line (it read -$13.51 while the account was down $21.12 today, because
+    /// trades no rule matched were left out).
     private var todayLive: (cents: Double, won: Int, bets: Int) {
-        let mine = allLive.filter { Analytics.calendar.isDate($0.closedAt, inSameDayAs: model.now) }
+        let mine = model.trades.filter { Analytics.calendar.isDate($0.closedAt, inSameDayAs: model.now) }
         return (mine.reduce(0) { $0 + $1.profitCents }, mine.filter(\.won).count, mine.count)
     }
 
@@ -46,6 +48,7 @@ struct BetsView: View {
         case "hourly70": return Theme.waitText
         case "late60": return Color(red: 0.75, green: 0.55, blue: 1.0)
         case "fav80": return Color(red: 0.35, green: 0.85, blue: 0.85)
+        case "hourfav": return Theme.upText
         case "band55": return Color(red: 0.424, green: 0.706, blue: 1.0)
         case nil: return Theme.muted
         default: return Color(red: 1.0, green: 0.62, blue: 0.35)

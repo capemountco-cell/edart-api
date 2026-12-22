@@ -314,7 +314,7 @@ struct PaperView: View {
     }
 
     private var footnote: String {
-        "What real money bets now, run on the amount in Start with (\(startAuto ? "the real account, updated as it changes; type 0 to follow it again" : "your amount; type 0 to follow the real account")): Hour fav in its 4 PM and 2 AM windows at \(betCents > 0 ? Format.stake(betCents) : "$10") ($35 day stop), and HYPE Late50 at \(betCents > 0 ? Format.stake(betCents) : "$0.25") ($3 day stop) while its last 15 paper bets are ahead. Kalshi's fee included. Not replayed: the line checks at the moment of buying, and order fills. The other rules are paper only."
+        "What real money bets now, run on the amount in Start with (\(startAuto ? "the real account, updated as it changes; type 0 to follow it again" : "your amount; type 0 to follow the real account")): Hour fav in its 4 PM and 2 AM windows at \(betCents > 0 ? Format.stake(betCents) : "$10") ($35 day stop), and HYPE Late50 at \(betCents > 0 ? Format.stake(betCents) : "$0.25") ($3 day stop) while its last 15 paper bets are ahead\(betCents > 0 ? " (your bet amount; real money bets Hour fav $10 and HYPE Late50 $0.25)" : ""). Kalshi's fee included. Not replayed: the line checks at the moment of buying, and order fills. The other rules are paper only."
     }
 
     private func save() {
