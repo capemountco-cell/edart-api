@@ -23,7 +23,7 @@ import { balanceCents, bestBidSince, cryptoSpendableCents, COINS, credentialsFro
 import { liveResearchCents, paperOnly, RULES } from "@/lib/rules";
 import { hourlyTest, hourlyFavStep, hourlyFavSellEarly, untilLossLookbackDays, isHourlyFavPosition, closeFavStep, isCloseFavPosition, mergeTrades, modelEdgeStep, isModelEdgePosition } from "@/lib/hourly";
 import { fadeTest, isFadePosition } from "@/lib/fade";
-import { type TestCfg, PROMO_FLAT_FROM, ALL_RULES_DAY_STOP, allRulesDayStop, dayRoomCents, dayStopProfitCents, roundOf, BAND55, FAV80, LATE60, looseTest, pacificMidnightSec, PAPER_ONLY, PROMOTABLE, promotedCfg, HOURFAV_ID, hourfavCfg, BTC7380_ID, btc7380Cfg, BOT_LIVE, LATE50_ID, allRulesDayStopOff } from "@/lib/loose15";
+import { type TestCfg, PROMO_FLAT_FROM, FLAT_STEP_IDS, ALL_RULES_DAY_STOP, allRulesDayStop, dayRoomCents, dayStopProfitCents, roundOf, BAND55, FAV80, LATE60, looseTest, pacificMidnightSec, PAPER_ONLY, PROMOTABLE, promotedCfg, HOURFAV_ID, hourfavCfg, BTC7380_ID, btc7380Cfg, BOT_LIVE, LATE50_ID, allRulesDayStopOff } from "@/lib/loose15";
 import { hourly70Step, isHourly70Position } from "@/lib/hourly70";
 import { loadCutTimers, saveCutTimers } from "@/lib/cuttimer";
 import { bounceBetCents, breaker, breakerState, noteOrder, sellWithinHeld, withinSizeCap } from "@/lib/guards";
@@ -523,10 +523,10 @@ export const Route = createFileRoute("/api/kalshi/tick")({
             // A flat rule bets only from its flat start (PROMO_FLAT_FROM), e.g. HYPE Mid50 and Fav80 from midnight Dec 23.
             const d = PAPER_ONLY.has(id) || Date.now() < (PROMO_FLAT_FROM[id] ?? 0) ? undefined : PROMOTABLE.find((x) => x.id === id);
             // With the timer's paperPicks (Dec 18 5:35 PM PT), each rule buys only the rounds and sides its paper copy picked.
-            return d ? [{ ...promotedCfg(d, ms, body.paperPicks ? body.paperPicks[id] ?? {} : undefined), cashCents: cryptoSpendableCents(balance), roundCap, spotThen: id === LATE50_ID ? body.spotThen : undefined, late50Paper: id === LATE50_ID ? body.late50Paper : undefined }] : [];
+            return d ? [{ ...promotedCfg(d, ms, body.paperPicks ? body.paperPicks[id] ?? {} : undefined), cashCents: cryptoSpendableCents(balance), roundCap, smallMode: FLAT_STEP_IDS.has(id) && hfSmall, spotThen: id === LATE50_ID ? body.spotThen : undefined, late50Paper: id === LATE50_ID ? body.late50Paper : undefined }] : [];
           }), ...botLive];
           const promoP = promos.reduce<Promise<string[]>>((prev, T) => prev.then(async (acc) => {
-            const r = await looseTest(creds, Date.now(), open.map((o) => ({ coin: o.coin.coin, market: o.market })), aboveFloor && (!blocked || (T.tag === HOURFAV_ID && hfSmall)), sidesHeld, T, heldCounts).catch((e: unknown) => [`${T.tag} live test error: ${message(e)}`]);
+            const r = await looseTest(creds, Date.now(), open.map((o) => ({ coin: o.coin.coin, market: o.market })), aboveFloor && (!blocked || (hfSmall && (T.tag === HOURFAV_ID || (T.tag !== undefined && FLAT_STEP_IDS.has(T.tag))))), sidesHeld, T, heldCounts).catch((e: unknown) => [`${T.tag} live test error: ${message(e)}`]);
             return r ? [...acc, ...r] : acc;
           }), fav80P.catch(() => null).then(() => [] as string[]));
           // Hourly70 live test (Dec 17, $0.25 at :30 on the hourly ladder), held to the close; never blocks the bot.

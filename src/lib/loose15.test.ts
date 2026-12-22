@@ -572,7 +572,7 @@ import { PROMO_FLAT_FROM, PROMO_FLAT as PF } from "./loose15";
 describe("flat rules' day stop counts from their flat start", () => {
   it("every flat rule has a start; HYPE Mid50's is Dec 20 10:20 AM PT", () => {
     expect(Object.keys(PROMO_FLAT_FROM).sort()).toEqual(Object.keys(PF).sort());
-    expect(PROMO_FLAT_FROM["hype_mid50"]).toBe(Date.parse("2026-12-23T08:00:00Z")); // Dec 22: back at $0.25 from midnight
+    expect(PROMO_FLAT_FROM["hype_mid50"]).toBe(Date.parse("2026-12-22T17:30:00Z")); // Dec 22: back at $0.25 from 9:30 AM PT
   });
 });
 
@@ -820,12 +820,12 @@ describe("Hour fav small bets after the 20% stop, paper decides (Dec 22, 2026)",
 });
 
 describe("HYPE Mid50 and Fav80 back on real money at $0.25 (Dec 22, 2026)", () => {
-  it("flat $0.25, $3 day stop, from Las Vegas midnight Dec 23, last-10 trend gate, one bet per Bitcoin round", async () => {
+  it("flat $0.25, $3 day stop, from 9:30 AM PT Dec 22, last-10 trend gate, one bet per Bitcoin round", async () => {
     const m = await import("./loose15");
     for (const id of ["hype_mid50", "fav80"]) {
       expect(m.PAPER_ONLY.has(id)).toBe(false);
       expect(m.PROMO_FLAT[id]).toEqual({ cents: 25, dayStopCents: 300 });
-      expect(m.PROMO_FLAT_FROM[id]).toBe(Date.parse("2026-12-23T08:00:00Z"));
+      expect(m.PROMO_FLAT_FROM[id]).toBe(Date.parse("2026-12-22T17:30:00Z"));
       expect(m.TREND_N[id]).toBe(10);
     }
     expect(m.roundTaken("KXBTC15M-26DEC231515-15", new Set(["KXBTC15M-26DEC231515-15"]), new Set())).toBe(true);
@@ -855,5 +855,13 @@ describe("HYPE Mid50 and Fav80 move to $1 when they do well (Dec 22, 2026)", () 
     expect(flatStep([5, 5, 5, -25, 5, 5, 5, 5, 5], base)).toEqual(base); // only 9 bets
     expect(flatStep([5, 5, 5, -25, 5, 5, 5, 5, 5, 5], base)).toEqual({ cents: 250, dayStopCents: 500 }); // $25 pot
     expect(flatStep([5, 5, 5, -25, -25, 5, 5, 5, 5, 5], base)).toEqual(base); // behind
+  });
+});
+
+describe("HYPE Mid50 and Fav80 small bets through the 20% stop (Dec 22, 2026)", () => {
+  it("bets only $0.25 then", async () => {
+    const m = await import("./loose15");
+    expect(m.FLAT_SMALL_CENTS).toBe(25);
+    expect(m.FLAT_STEP_IDS.has("hype_mid50") && m.FLAT_STEP_IDS.has("fav80")).toBe(true);
   });
 });
