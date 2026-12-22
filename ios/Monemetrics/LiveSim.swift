@@ -23,18 +23,18 @@ enum LiveSim {
     static let liveIDs: Set<String> = ["hourfav", "hype_late50"]
     static let floorCents = 100.0, late50TrendN = 15
 
-    /// What real money bets on a live rule now: Hour fav's step ($10 from Dec 21 4 PM PT), HYPE Late50's $0.25 test.
+    /// What real money bets on a live rule now: Hour fav's step ($15 from the Dec 22 2 AM PT window), HYPE Late50's $0.25 test.
     static func realBetCents(_ id: String) -> Double {
         switch id {
-        case "hourfav": return 1000
+        case "hourfav": return 1500
         case "hype_late50": return 25
         default: return 0
         }
     }
-    /// Each live rule's day stop at its real bet (Hour fav $35 at $10, HYPE Late50 $3), scaled with the Bet button.
+    /// Each live rule's day stop at its real bet (Hour fav $50 at $15, HYPE Late50 $3), scaled with the Bet button.
     static func dayStopCents(_ id: String, bet: Double) -> Double {
         let real = realBetCents(id)
-        let stop: Double = id == "hourfav" ? 3500 : 300
+        let stop: Double = id == "hourfav" ? 5000 : 300
         return real > 0 ? stop * bet / real : stop
     }
     /// The bet the paper copies use: the amount the owner set (over 0), else real money's.
