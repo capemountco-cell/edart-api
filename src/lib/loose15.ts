@@ -109,7 +109,7 @@ export const FAV80 = {
   dayStopCents: 100,
 } as const;
 
-export type TestCfg = { since: number; until: number; series: string; fromCents: number; toCents: number; minSecondsLeft: number; maxSecondsLeft: number; betCents: number; smallBetCents: number; dropAfterCents: number; dayStopCents: number; label?: string; raiseAfterMs?: number; tag?: string; momS?: number; product?: string; promoted?: boolean; cashCents?: number; paperSides?: Record<string, "yes" | "no"> | undefined; roundCap?: RoundCap; spotThen?: Record<string, number> | undefined };
+export type TestCfg = { since: number; until: number; series: string; fromCents: number; toCents: number; minSecondsLeft: number; maxSecondsLeft: number; betCents: number; smallBetCents: number; dropAfterCents: number; dayStopCents: number; label?: string; raiseAfterMs?: number; tag?: string; momS?: number; product?: string; promoted?: boolean; cashCents?: number; paperSides?: Record<string, "yes" | "no"> | undefined; roundCap?: RoundCap; spotThen?: Record<string, number> | undefined; late50Paper?: { ms: number; bets: PaperBet[] } | undefined };
 
 /**
  * AUTO-PROMOTED PAPER RULES (the owner, Dec 18 1:25 PM PT: "Any that has 3 wins should automatically go live at $0.25 bets
@@ -340,7 +340,7 @@ let l50Cache: { ms: number; fills: Fill[]; setts: Settlement[] } | null = null;
  * the 276 bets it would have waited out: -$7.68. The paper record is the app feed's HYPE Late50 account (Kalshi results).
  */
 export const LATE50_TREND_N = 15;
-export type PaperBet = { result?: string | null; profitCents?: number | null; stakeCents?: number | null; closeTime?: string | null };
+export type PaperBet = { result?: string | null | undefined; profitCents?: number | null | undefined; stakeCents?: number | null | undefined; closeTime?: string | null | undefined };
 export function late50Trend(bets: PaperBet[]): { ok: boolean; netPerDollar: number; n: number } {
   const done = bets
     .filter((b) => (b.result === "won" || b.result === "lost") && typeof b.profitCents === "number" && Number(b.stakeCents) > 0)
@@ -369,11 +369,20 @@ async function readLate50Paper(nowMs: number): Promise<PaperBet[] | null> {
     return null;
   }
 }
-async function late50PaperBets(nowMs: number): Promise<PaperBet[] | null> {
+// Dec 21, 2026 4:10 PM PT: a fresh server copy still waited up to 15 s on the feed (3:40 PM), slowing ticks so the price
+// log missed 70 s. The timer now hands the record over in the tick body (monemetrics.late50_paper, read once a minute);
+// the feed is only a fallback, and a tick never waits more than 2 s for it.
+export function late50BodyBets(p: { ms: number; bets: PaperBet[] } | undefined, nowMs: number): PaperBet[] | null {
+  return p && Array.isArray(p.bets) && nowMs - p.ms < 15 * 60_000 ? p.bets : null;
+}
+async function late50PaperBets(nowMs: number, fromBody?: { ms: number; bets: PaperBet[] }): Promise<PaperBet[] | null> {
+  const body = late50BodyBets(fromBody, nowMs);
+  if (body) return body;
   const age = trendCache ? nowMs - trendCache.ms : Infinity;
   if (age >= 60_000 && !trendLoading) trendLoading = readLate50Paper(nowMs).finally(() => { trendLoading = null; });
   if (trendCache && age < 15 * 60_000) return trendCache.bets;
-  return trendLoading ? await trendLoading : null;
+  if (!trendLoading) return null;
+  return Promise.race([trendLoading, new Promise<null>((r) => setTimeout(() => r(null), 2_000))]);
 }
 
 /**
@@ -1043,7 +1052,7 @@ export async function looseTest(
     }
     promo = { ...LATE50_TEST };
     // Trend rule: real money only while its last 15 paper bets are ahead. No paper record (feed down) means no bet.
-    const pb = await late50PaperBets(nowMs);
+    const pb = await late50PaperBets(nowMs, T.late50Paper);
     if (!pb) return [`${L}: waiting, its paper record couldn't be read`];
     const tr = late50Trend(pb);
     if (!tr.ok) return [`${L}: waiting on paper, its last ${tr.n} paper bets are ${tr.netPerDollar >= 0 ? "+" : ""}${tr.netPerDollar.toFixed(2)} per $1 (needs to be ahead)`];

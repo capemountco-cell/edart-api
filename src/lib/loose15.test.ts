@@ -705,3 +705,13 @@ describe("20% day stop lifted for Dec 21 only", () => {
     expect(allRulesDayStopOff(Date.parse("2026-12-22T08:00:00Z"))).toBe(false);
   });
 });
+
+import { late50BodyBets } from "./loose15";
+describe("HYPE Late50 paper record from the tick body", () => {
+  const bets = [{ result: "won", profitCents: 80, stakeCents: 100, closeTime: "2026-12-21T22:15:00Z" }];
+  it("uses a fresh record and ignores a stale or missing one", () => {
+    expect(late50BodyBets({ ms: 1_000_000, bets }, 1_000_000 + 60_000)).toEqual(bets);
+    expect(late50BodyBets({ ms: 1_000_000, bets }, 1_000_000 + 15 * 60_000)).toBeNull();
+    expect(late50BodyBets(undefined, 1_000_000)).toBeNull();
+  });
+});
