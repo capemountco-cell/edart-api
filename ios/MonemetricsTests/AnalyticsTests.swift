@@ -934,9 +934,9 @@ final class AnalyticsTests: XCTestCase {
         let l50 = rule("hype_late50", early + [bet("HYPE", close: t0.addingTimeInterval(900), true)])
         let other = rule("fav72", [bet("SOL", close: t0, true, price: 75)])
         let run = LiveSim.run([hf, l50, other], since: t0.addingTimeInterval(-1000), startCents: 20_000, now: t0.addingTimeInterval(9000))
-        // Hour fav at 00:00 UTC ($10: 12.5 contracts at 80c + 14c fee), not the 02:00 round; HYPE Late50 $0.25 (0.5 at 50c + 1c fee); no Fav72.
+        // Hour fav at 00:00 UTC ($15: 18.75 contracts at 80c + 21c fee), not the 02:00 round; HYPE Late50 $0.25 (0.5 at 50c + 1c fee); no Fav72.
         XCTAssertEqual(run.bets.map(\.rule).sorted(), ["hourfav", "hype_late50"])
-        XCTAssertEqual(run.bets.first { $0.rule == "hourfav" }?.profitCents ?? 0, 1250 - 1014, accuracy: 0.001)
+        XCTAssertEqual(run.bets.first { $0.rule == "hourfav" }?.profitCents ?? 0, 1875 - 1521, accuracy: 0.001)
         XCTAssertEqual(run.bets.first { $0.rule == "hype_late50" }?.profitCents ?? 0, 50 - 26, accuracy: 0.001)
         // HYPE Late50 behind on its last 15: no real bet.
         let behind = rule("hype_late50", (0..<15).map { bet("HYPE", close: t0.addingTimeInterval(Double(-900 * (16 - $0))), $0 < 5) } + [bet("HYPE", close: t0.addingTimeInterval(900), true)])
