@@ -651,7 +651,7 @@ describe("Hour fav's ladder to $100 (Dec 21)", () => {
     expect(hourfavMaxLevel(15_000)).toBe(4); // $15 is now the free step
   });
   it("a capped level stays capped", () => {
-    expect(hourfavLevel([], [], Date.UTC(2026, 11, 31), 6, 4).level).toBe(4);
+    expect(hourfavLevel([], [], Date.UTC(2026, 11, 31), 6, 4, Infinity).level).toBe(4);
   });
 });
 
@@ -784,5 +784,20 @@ describe("BTC 73-80 reaches Kalshi (Dec 21, 2026 10:50 PM PT)", () => {
   it("is not held as paper: every live rule's tag passes paperOnly", async () => {
     const { BTC7380_ID, LATE50_ID } = await import("./loose15");
     for (const tag of [BTC7380_ID, LATE50_ID, "hourfav"]) expect(paperOnly({ action: "buy" }, tag, { paperResearch: true })).toBe(false);
+  });
+});
+
+describe("Hour fav one bet per round at $10 (Dec 22, 2026 2:55 AM PT)", () => {
+  it("is at the $10 step ($35 day stop) from after the 2 AM window; $15 during it", async () => {
+    const { hourfavLevel, HOURFAV_STEPS } = await import("./loose15");
+    const lvl = hourfavLevel([] as never, [] as never, Date.parse("2026-12-22T23:50:00Z"), 3).level;
+    expect(HOURFAV_STEPS[lvl]).toEqual({ cents: 1000, dayStopCents: 3500 });
+    expect(HOURFAV_STEPS[hourfavLevel([] as never, [] as never, Date.parse("2026-12-22T10:30:00Z"), 3).level]!.cents).toBe(1500);
+  });
+  it("is on, and every coin's round in one close time is the same round", async () => {
+    const { HOURFAV_ONE_PER_ROUND, roundOf } = await import("./loose15");
+    expect(HOURFAV_ONE_PER_ROUND).toBe(true);
+    expect(roundOf("KXXRP15M-26DEC220530-30")).toBe(roundOf("KXBTC15M-26DEC220530-30"));
+    expect(roundOf("KXXRP15M-26DEC220530-30")).not.toBe(roundOf("KXXRP15M-26DEC220545-45"));
   });
 });
