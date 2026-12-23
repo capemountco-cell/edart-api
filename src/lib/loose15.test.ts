@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { allRulesDayStop, dayRoomCents, dayStopProfitCents, roundCapBetCents, roundOf, dayNetCents, promotedSkipsPrice, tooNearLine, LOOSE15, looseBetCents, looseCount, loosePick, pacificMidnightSec, runNet } from "./loose15";
 import { paperOnly } from "./rules";
+import * as L from "./loose15";
 
 describe("looser 15-minute test", () => {
   it("buys the side priced 65-72c with 5-10 min left, and nothing else", () => {
@@ -938,5 +939,38 @@ describe("Hour fav record restarts at the $1 set point (Dec 23, 2026, the owner)
     const lvl = hourfavLevel(fills as never, setts as never, Date.parse("2026-12-23T14:00:00Z"));
     expect(HOURFAV_STEPS[lvl.level]!.cents).toBe(100);
     expect(lvl.lastN).toBe(7);
+  });
+});
+
+describe("9-11 AM $2.50 size test (Dec 23)", () => {
+  const at = (iso: string) => Date.parse(iso);
+  it("bets $2.50 for the three rules only inside 9-11 AM Las Vegas time", () => {
+    expect(L.sizeTestBet("btc7380", at("2026-12-23T17:00:00Z"), 0)).toEqual({ cents: 250, dayStopCents: 1000 });
+    expect(L.sizeTestBet("fav80", at("2026-12-23T18:59:00Z"), 0)?.cents).toBe(250);
+    expect(L.sizeTestBet("hype_late50", at("2026-12-23T18:00:00Z"), 0)?.cents).toBe(250);
+    expect(L.sizeTestBet("hype_mid50", at("2026-12-23T18:00:00Z"), 0)).toBeNull();
+    expect(L.sizeTestBet("btc7380", at("2026-12-23T16:59:59Z"), 0)).toBeNull();
+    expect(L.sizeTestBet("btc7380", at("2026-12-23T19:00:00Z"), 0)).toBeNull();
+  });
+  it("stops once the next bet could take the test past $10 down", () => {
+    expect(L.sizeTestBet("btc7380", at("2026-12-23T18:00:00Z"), -750)?.cents).toBe(250);
+    expect(L.sizeTestBet("btc7380", at("2026-12-23T18:00:00Z"), -751)).toBeNull();
+  });
+  it("counts the test's day from its start, then from its end", () => {
+    expect(L.sizeTestDayFrom("fav80", at("2026-12-23T18:00:00Z"), 0)).toBe(at("2026-12-23T17:00:00Z"));
+    expect(L.sizeTestDayFrom("fav80", at("2026-12-23T20:00:00Z"), 0)).toBe(at("2026-12-23T19:00:00Z"));
+    expect(L.sizeTestDayFrom("fav80", at("2026-12-23T16:00:00Z"), 5)).toBe(5);
+    expect(L.sizeTestDayFrom("hype_mid50", at("2026-12-23T18:00:00Z"), 5)).toBe(5);
+  });
+  it("nets the test's fills, open bets as lost", () => {
+    const f = (ticker: string, side: string, n: string, px: string, t: string) => ({ ticker, action: "buy", outcome_side: side, book_side: side === "no" ? "ask" : "bid", count_fp: n, yes_price_dollars: side === "yes" ? px : undefined, no_price_dollars: side === "no" ? px : undefined, fee_cost: "0.01", created_time: t });
+    // BTC 73-80 style fill (Bitcoin, 6 min left, 76%): won; another open
+    const fills = [f("KXBTC15M-26DEC231215-15", "yes", "3.28", "0.76", "2026-12-23T17:09:00Z"), f("KXBTC15M-26DEC231230-30", "no", "3.28", "0.76", "2026-12-23T17:24:00Z"), f("KXBTC15M-26DEC231145-45", "yes", "3.28", "0.76", "2026-12-23T16:39:00Z")];
+    const setts = [{ ticker: "KXBTC15M-26DEC231215-15", market_result: "yes" }, { ticker: "KXBTC15M-26DEC231145-45", market_result: "no" }];
+    const ids = fills.map((x) => L.ruleOfFill(x as never));
+    expect(L.sizeTestRule(ids[0]) && L.sizeTestRule(ids[1])).toBe(true);
+    const net = L.sizeTestNet(fills as never, setts as never);
+    const exp = ids.slice(0, 2).reduce((n, id, i) => (L.sizeTestRule(id) ? n + (i === 0 ? Math.round(3.28 * 24 - 1) : -Math.round(3.28 * 76 + 1)) : n), 0);
+    expect(net).toBeCloseTo(exp, -1);
   });
 });

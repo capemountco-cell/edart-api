@@ -413,6 +413,41 @@ const stepCache = new Map<string, { ms: number; fills: Fill[]; setts: Settlement
  * ahead; a losing day (Las Vegas time) drops one step. Day stops (open bets counted as lost): $10 / $25 / $50 / $75.
  */
 export const LATE50_ID = "hype_late50";
+/**
+ * Dec 23, 2026 7:45 AM PT (the owner: "could we test that out ... for a single hour or two, what would the risk be on $?",
+ * then "Yes run the replay and start at 9"): from 9 to 11 AM Las Vegas time today, BTC 73-80, Fav80 and HYPE Late50 bet
+ * $2.50 instead of $0.25. Test stop: once their test bets together (open bets counted as lost, the next bet included)
+ * would be $10 down, they go back to $0.25. Replay, $2.50 a bet with Kalshi's fee, on picks after each rule was chosen
+ * (227 bets, Dec 19-23): +$57.90 (+$39.44 with fills 2c worse); 2-hour windows median +$0.86 to +$1.41, worst -$8.07,
+ * none reached the $10 stop. Not while the 20% account day stop holds (small mode).
+ */
+export const SIZE_TEST = { from: Date.parse("2026-12-23T17:00:00Z"), until: Date.parse("2026-12-23T19:00:00Z"), cents: 250, stopCents: 1000, ids: ["btc7380", "fav80", "hype_late50"] } as const;
+export function sizeTestRule(tag: string | undefined): boolean { return tag !== undefined && (SIZE_TEST.ids as readonly string[]).includes(tag); }
+/** The size test's net so far in cents: its rules' buys since the test began, settled ones at their result, open ones as lost. */
+export function sizeTestNet(allFills: Fill[], settlements: Settlement[], fromMs = SIZE_TEST.from): number {
+  const sett = new Map(settlements.map((x) => [x.ticker ?? "", x]));
+  let net = 0;
+  for (const f of allFills) {
+    if (!isBuyFill(f) || !(Date.parse(f.created_time ?? "") >= fromMs) || !sizeTestRule(ruleOfFill(f))) continue;
+    const tk = f.ticker ?? f.market_ticker ?? "";
+    const n = Number(f.count_fp ?? 0);
+    net -= n * Number(f.outcome_side === "no" ? f.no_price_dollars : f.yes_price_dollars) * 100 + Number(f.fee_cost ?? 0) * 100;
+    const st = sett.get(tk);
+    if (st && st.market_result === (f.outcome_side === "no" ? "no" : "yes")) net += n * 100;
+  }
+  return Math.round(net);
+}
+/** The test bet for a rule now, or null (outside the window, not a test rule, or the test stop reached). */
+export function sizeTestBet(tag: string | undefined, nowMs: number, testNetCents: number): { cents: number; dayStopCents: number } | null {
+  if (!sizeTestRule(tag) || nowMs < SIZE_TEST.from || nowMs >= SIZE_TEST.until) return null;
+  if (testNetCents - SIZE_TEST.cents < -SIZE_TEST.stopCents) return null;
+  return { cents: SIZE_TEST.cents, dayStopCents: SIZE_TEST.stopCents };
+}
+/** A test rule's day counts from the test's start during it, and from its end after it (that day), so test losses don't hold it at $0.25's $3 stop. */
+export function sizeTestDayFrom(tag: string | undefined, nowMs: number, ownFrom: number): number {
+  if (!sizeTestRule(tag) || nowMs < SIZE_TEST.from) return ownFrom;
+  return Math.max(ownFrom, nowMs < SIZE_TEST.until ? SIZE_TEST.from : SIZE_TEST.until);
+}
 export const LATE50_STEPS = [
   { cents: 100, dayStopCents: 1000 },
   { cents: 500, dayStopCents: 2500 },
@@ -1247,7 +1282,8 @@ export async function looseTest(
   // A flat rule's day counts only from its own flat start (PROMO_FLAT_FROM), so losses at an older, bigger size that same
   // day can't hold it at its new, smaller day stop (HYPE Mid50 sat at "down 15.45" from a 4 AM $15 loss after its 10:20 AM
   // restart at $1).
-  const ownFrom = T.tag === LATE50_ID ? LATE50_TEST_FROM : T.tag === BTC7380_ID ? BTC7380_FROM : (PROMO_FLAT_FROM[T.tag ?? ""] ?? 0);
+  const ownFrom0 = T.tag === LATE50_ID ? LATE50_TEST_FROM : T.tag === BTC7380_ID ? BTC7380_FROM : (PROMO_FLAT_FROM[T.tag ?? ""] ?? 0);
+  const ownFrom = sizeTestDayFrom(T.tag, nowMs, ownFrom0);
   const run = runNet(cache.fills, setts, Math.max(testSince, pacificMidnightSec(nowMs), Math.floor(ownFrom / 1000)), T);
   let promo = T.promoted ? promoBet(run.rounds, run.total, T.tag, run.lostToday, run.winStreak) : null;
   // Hour fav's step reads every real fill since it went live (the shared read covers only since yesterday).
@@ -1299,6 +1335,13 @@ export async function looseTest(
     if (!pb) return [`${L}: waiting, its paper record couldn't be read`];
     const tr = late50Trend(pb);
     if (!tr.ok) return [`${L}: waiting on paper, its last ${tr.n} paper bets are ${tr.netPerDollar >= 0 ? "+" : ""}${tr.netPerDollar.toFixed(2)} per $1 (needs to be ahead)`];
+  }
+  // The 9-11 AM $2.50 size test (SIZE_TEST), never in small mode.
+  if (promo && !T.smallMode && sizeTestRule(T.tag) && nowMs >= SIZE_TEST.from && nowMs < SIZE_TEST.until) {
+    const tn = sizeTestNet(cache.fills, cache.setts);
+    const tb = sizeTestBet(T.tag, nowMs, tn);
+    if (tb) promo = { cents: Math.max(promo.cents, tb.cents), dayStopCents: Math.max(promo.dayStopCents, tb.dayStopCents) };
+    else promo = { cents: FLAT_SMALL_CENTS, dayStopCents: SIZE_TEST.stopCents + 300 };
   }
   // Each rule's own trend gate (TREND_N): real money only while its last N paper bets are ahead.
   const trendN = T.tag !== undefined && T.tag !== LATE50_ID ? TREND_N[T.tag] : undefined;
