@@ -636,6 +636,31 @@ const b7Passed = new Set<string>();
 /** Rounds BTC 73-80's own pick passed on (first look at 60-72%), each to be named once in the bot's log. */
 const b7PassedNew: string[] = [];
 export function btc7380PassedLines(): string[] { return b7PassedNew.splice(0); }
+/**
+ * Dec 23, 2026 10:40 AM PT (the hourly order check): one server copy passed on KXBTC15M-26DEC231345-45 (its first look:
+ * Down at 70%), and 3 s later another copy, whose own first look came later at 73%, sent a $2.50 buy for it (unfilled).
+ * Each copy kept its passed rounds in its own memory. Now the copies share them (best effort, like the fills read): a
+ * round any copy passed on is passed for all.
+ */
+export function btc7380MergePassed(tickers: readonly string[]): void { for (const t of tickers) b7Passed.add(t); }
+export function btc7380PassedList(): string[] { return [...b7Passed].slice(-60); }
+const B7_PASS_KEY = "https://edart-loose15-reads.internal/b7passed";
+async function b7SharedPassed(): Promise<string[]> {
+  try {
+    const r = await sharedStore()?.match(new Request(B7_PASS_KEY));
+    const v = r ? ((await r.json()) as unknown) : [];
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+async function b7SharePassed(): Promise<void> {
+  try {
+    await sharedStore()?.put(new Request(B7_PASS_KEY), new Response(JSON.stringify(btc7380PassedList()), { headers: { "cache-control": "max-age=3600" } }));
+  } catch {
+    /* this copy's own memory still works */
+  }
+}
 export function btc7380OwnSide(m: Pick<ZecMarket, "ticker" | "secondsLeft" | "upAsk" | "downAsk">, open: { spot: number; skip: boolean } | undefined, spot: number | null): "yes" | "no" | undefined {
   if (!open || open.skip || b7Passed.has(m.ticker) || spot === null || !(spot > 0) || !(open.spot > 0) || spot === open.spot) return undefined;
   if (m.secondsLeft < BTC7380.smin || m.secondsLeft > BTC7380.smax) return undefined;
@@ -1226,6 +1251,8 @@ export async function looseTest(
   const b7Spot = T.tag === BTC7380_ID && T.btcOpen && markets.some((x) => x.market.ticker.startsWith(T.series) && x.market.secondsLeft >= BTC7380.smin && x.market.secondsLeft <= BTC7380.smax)
     ? ((await coinbaseSpotSigma("BTC-USD", nowMs).then((x) => x.spot).catch(() => null)) ?? (await spotFallback("BTC-USD", nowMs).catch(() => null)))
     : null;
+  if (b7Spot !== null) btc7380MergePassed(await b7SharedPassed());
+  const b7Before = b7Spot !== null ? b7Passed.size : 0;
   const picks = markets
     .filter((x) => x.market.ticker.startsWith(T.series) && (T.tag !== undefined || !heldTickers.has(x.market.ticker)))
     // Dec 18 5:35 PM PT (the owner: "Do both", after BNB Late50's live copy bought Down at 5:10:28 PM while its paper copy
@@ -1250,6 +1277,7 @@ export async function looseTest(
     .filter((x) => x.pick);
   // Dec 21, 2026 (the hourly order check: HYPE Late50's paper copy took Down at 55% at 10:40:09 AM PT, the ask was 65% four
   // seconds later, and the live copy skipped it without a word): say once per round why a paper pick was not bought.
+  if (b7Spot !== null && b7Passed.size > b7Before) await b7SharePassed();
   const missed = [...(T.tag === BTC7380_ID ? btc7380PassedLines() : []), ...(T.paperSides ? missedPaperPicks(markets, T, picks.map((x) => x.market.ticker)) : [])];
   if (!picks.length) return missed.length ? missed.map((m) => `${L}: ${m}`) : null;
   if (!okToBuy) return [`${L}: buys are paused (safety stop or balance floor)`];

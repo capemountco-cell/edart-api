@@ -974,3 +974,14 @@ describe("9-11 AM $2.50 size test (Dec 23)", () => {
     expect(net).toBeCloseTo(exp, -1);
   });
 });
+
+describe("BTC 73-80 shares rounds it passed on (Dec 23)", () => {
+  it("a round another server copy passed on is not bought", () => {
+    const m = { ticker: "KXBTC15M-26DEC991345-45", secondsLeft: 400, upAsk: 30, downAsk: 74 };
+    const open = { spot: 100, skip: false };
+    expect(L.btc7380OwnSide(m, open, 99)).toBe("no");
+    L.btc7380MergePassed(["KXBTC15M-26DEC991345-45"]);
+    expect(L.btc7380OwnSide(m, open, 99)).toBeUndefined();
+    expect(L.btc7380PassedList()).toContain("KXBTC15M-26DEC991345-45");
+  });
+});
