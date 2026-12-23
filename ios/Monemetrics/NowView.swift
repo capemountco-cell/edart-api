@@ -163,7 +163,7 @@ struct NowView: View {
             // Dec 16 (the owner, /design: "more balanced ... the graph"): the chart sits inside the same 20-point margins as
             // every other element instead of running edge to edge, and shorter, so This hour and its button fit above the fold.
             // Dec 23 (the owner, /design): the 7-day balance line is replaced by the last 24 hours as bars, one per hour.
-            HourlyBars(hours: model.hourly).padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 4)
+            HourlyBars(hours: model.hourBars).padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 4)
         }
         // Dec 15 (the owner: "remove the 1d 1 week icons & the default graph should display 1 week performance").
     }

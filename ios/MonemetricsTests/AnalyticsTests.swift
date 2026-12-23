@@ -987,7 +987,7 @@ extension AnalyticsTests {
                       trade("2026-12-23T17:20:00Z", -254, closed: "2026-12-23T17:45:00Z"),
                       trade("2026-12-23T18:00:00Z", 20, closed: "2026-12-23T18:15:00Z"),
                       trade("2026-12-22T17:00:00Z", 99, closed: "2026-12-22T17:30:00Z")]
-        let h = Analytics.hourly(trades, now: now)
+        let h = Analytics.hourBars(trades, now: now)
         XCTAssertEqual(h.count, 24)
         XCTAssertEqual(h.last?.start, d("2026-12-23T18:00:00Z"))
         XCTAssertEqual(h.last?.bets, 1)

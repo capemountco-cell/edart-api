@@ -509,7 +509,7 @@ enum Analytics {
         var id: Date { start }
     }
 
-    static func hourly(_ trades: [Trade], now: Date, hours: Int = 24) -> [HourBar] {
+    static func hourBars(_ trades: [Trade], now: Date, hours: Int = 24) -> [HourBar] {
         let cur = calendar.dateInterval(of: .hour, for: now)?.start ?? now
         var out = (0..<hours).map { HourBar(start: cur.addingTimeInterval(Double($0 - hours + 1) * 3600)) }
         guard let first = out.first?.start else { return out }
