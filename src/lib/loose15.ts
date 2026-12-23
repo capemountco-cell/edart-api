@@ -1145,6 +1145,10 @@ const tried = new Map<string, number>();
  * tries on that market that Kalshi shows as filled nothing.
  */
 export const HOURFAV_RETRIES = 6;
+/** The order key of a live buy: per coin, except Hour fav's, which is per round (one Hour fav order per round across every bot copy). */
+export function hourfavRoundKey(label: string, tag: string | undefined, ticker: string): string {
+  return tag === HOURFAV_ID && HOURFAV_ONE_PER_ROUND ? `${label}|round|${roundOf(ticker)}` : `${label}|${ticker}`;
+}
 export function retryKey(base: string, unfilledIds: Set<string>, max = HOURFAV_RETRIES): string | null {
   for (let n = 0; n <= max; n++) {
     const k = n === 0 ? base : `${base}|r${n}`;
@@ -1152,9 +1156,9 @@ export function retryKey(base: string, unfilledIds: Set<string>, max = HOURFAV_R
   }
   return null;
 }
-async function unfilledOrderIds(creds: KalshiCredentials, ticker: string, sinceSec: number): Promise<Set<string> | null> {
+async function unfilledOrderIds(creds: KalshiCredentials, ticker: string | undefined, sinceSec: number): Promise<Set<string> | null> {
   try {
-    const r = await kalshi<{ orders?: { client_order_id?: string; fill_count_fp?: string; status?: string }[] }>(creds, "GET", `/portfolio/orders?ticker=${encodeURIComponent(ticker)}&min_ts=${sinceSec}&limit=200`);
+    const r = await kalshi<{ orders?: { client_order_id?: string; fill_count_fp?: string; status?: string }[] }>(creds, "GET", `/portfolio/orders?${ticker ? `ticker=${encodeURIComponent(ticker)}&` : ""}min_ts=${sinceSec}&limit=200`);
     return new Set((r.orders ?? []).filter((o) => Number(o.fill_count_fp ?? 0) === 0 && o.status !== "resting").map((o) => o.client_order_id ?? ""));
   } catch {
     return null;
@@ -1423,11 +1427,14 @@ export async function looseTest(
     if (count <= 0) continue;
     const order: Order = { ticker: p.market.ticker, outcome: p.pick!.outcome, action: "buy", count, priceCents: p.pick!.priceCents };
     // One order per test per round, across every bot copy (roundOrderId); Hour fav may retry an unfilled one (retryKey).
-    let onceKey = `${L}|${order.ticker}`;
+    // Dec 23, 2026 2:15 AM PT (bug): bot copies ticking at the same moment each bought a different coin for Hour fav in one
+    // round (BTC, SOL and XRP at 2:15; ETH and BTC at 2:30), since each copy's fill list didn't yet show the others' buys.
+    // Hour fav's order id now names the round, not the coin, so Kalshi takes only one Hour fav order per round (and try).
+    let onceKey = hourfavRoundKey(L, T.tag, order.ticker);
     // Dec 20, 2026 5:50 PM PT (bug): every live rule, not only Hour fav, retries an unfilled buy with a fresh order id
     // (HYPE Mid50 and Late50's $5 buys went unfilled and every retry got "409 order already exists").
     if (T.promoted) {
-      const ids = await unfilledOrderIds(creds, order.ticker, Math.floor(nowMs / 1000) - 1200);
+      const ids = await unfilledOrderIds(creds, T.tag === HOURFAV_ID && HOURFAV_ONE_PER_ROUND ? undefined : order.ticker, Math.floor(nowMs / 1000) - 1200);
       const k = ids ? retryKey(onceKey, ids) : onceKey;
       if (k === null) { out.push(`${L}: skipped ${order.ticker}, ${HOURFAV_RETRIES + 1} tries filled nothing`); continue; }
       onceKey = k;
