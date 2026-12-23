@@ -173,13 +173,13 @@ import { promoBet, promotedCfg, PROMOTABLE, ruleOfFill } from "./loose15";
 
 describe("promoted rules at $2 (Dec 19 7:40 AM PT)", () => {
   it("every promoted rule starts at $5 with a $20 day stop", () => {
-    expect(promoBet(2, 35, "zec_mid50")).toEqual({ cents: 500, dayStopCents: 2000 });
-    // Dec 20, 2026 4:10 AM PT (the owner: "Yes"): the winners bet $25, back to $15 after the day's first real loss.
-    expect(promoBet(2, 35, "doge_mid50")).toEqual({ cents: 500, dayStopCents: 2000 });
+    // Dec 23, 2026: the auto ladder starts every paper rule at $0.25 ($3 stop).
+    expect(promoBet(2, 35, "zec_mid50")).toEqual({ cents: 25, dayStopCents: 300 });
+    expect(promoBet(2, 35, "doge_mid50")).toEqual({ cents: 25, dayStopCents: 300 });
     expect(promoBet(2, 35, "fav72")).toEqual({ cents: 500, dayStopCents: 2000 });
     expect(promoBet(2, 35, "fav72", true)).toEqual({ cents: 500, dayStopCents: 2000 });
-    expect(promoBet(2, 35, "doge_mid50", true)).toEqual({ cents: 500, dayStopCents: 2000 });
-    expect(promoBet(2, 35, "xrp_late60", true)).toEqual({ cents: 500, dayStopCents: 2000 });
+    expect(promoBet(2, 35, "doge_mid50", true)).toEqual({ cents: 25, dayStopCents: 300 });
+    expect(promoBet(2, 35, "xrp_late60", true)).toEqual({ cents: 25, dayStopCents: 300 });
     expect(promoBet(0, 0)).toEqual({ cents: 500, dayStopCents: 2000 });
   });
 });
@@ -322,10 +322,10 @@ describe("HYPE Mid50 and Late50 at $1 (Dec 19 4:25 PM PT)", () => {
   it("bets $5 with a $20 day stop", async () => {
     const { promoBet } = await import("./loose15");
     expect(promoBet(0, 0, "hype_mid50", true, 9)).toEqual({ cents: 25, dayStopCents: 300 }); // Dec 22: flat $0.25
-    expect(promoBet(0, 0, "hype_early55")).toEqual({ cents: 500, dayStopCents: 2000 });
+    expect(promoBet(0, 0, "hype_early55")).toEqual({ cents: 25, dayStopCents: 300 });
     expect(promoBet(0, 0, "hype_late50")).toEqual({ cents: 500, dayStopCents: 2000 });
     expect(promoBet(100, 600, "hype_late50")).toEqual({ cents: 500, dayStopCents: 2000 });
-    expect(promoBet(0, 0, "eth_late55").cents).toBe(500);
+    expect(promoBet(0, 0, "eth_late55").cents).toBe(25);
   });
 });
 
@@ -359,18 +359,15 @@ describe("one HYPE bet per round (Dec 20, 2026 4:15 AM PT)", () => {
 import { PAPER_ONLY } from "./loose15";
 describe("PAPER_ONLY", () => {
   it("keeps the three HYPE rules off real money", () => {
-    expect([...PAPER_ONLY].sort()).toEqual(["bnb_fav85", "bnb_late65", "doge_mid50", "eth_late55", "fav72", "hype_early55", "late60", "sol_late60", "xrp_late60", "zec_mid50"]);
+    expect([...PAPER_ONLY]).toEqual([]); // Dec 23: the auto ladder's paper gates decide instead
   });
 });
 
 
 describe("$5 start, step up on wins (Dec 20, 2026 7:00 AM PT)", () => {
   it("bets $5, $10 after 3 wins in a row, $15 after 6, back to $5 after a loss", () => {
-    expect(promoBet(0, 0, "eth_late55", false, 0).cents).toBe(500);
-    expect(promoBet(0, 0, "eth_late55", false, 2).cents).toBe(500);
-    expect(promoBet(0, 0, "eth_late55", false, 3).cents).toBe(1000);
-    expect(promoBet(0, 0, "eth_late55", false, 6).cents).toBe(1500);
-    expect(promoBet(0, 0, "eth_late55", false, 20).cents).toBe(1500);
+    // Dec 23: auto-ladder rules are flat $0.25 here; pot-size steps come from flatStep, not win streaks.
+    expect(promoBet(0, 0, "eth_late55", false, 6).cents).toBe(25);
     expect(promoBet(0, 0, "fav72", false, 9).cents).toBe(2500);
     expect(promoBet(0, 0, "fav72", true, 0)).toEqual({ cents: 500, dayStopCents: 2000 });
   });
@@ -528,13 +525,13 @@ import { BOT_LIVE, TREND_N, paperTrend, paperProfitCents, PROMO_FLAT } from "./l
 describe("each rule's own trend gate (Dec 20, 2026)", () => {
   const b = (i: number, won: boolean, price = 55) => ({ result: won ? "won" : "lost", profitCents: paperProfitCents(price, won), stakeCents: 100, closeTime: new Date(Date.UTC(2026, 11, 20, 0, i * 15)).toISOString() });
   it("HYPE Mid50 last 10, SOL Late60 last 10, BNB Late50 last 20", () => {
-    expect(TREND_N).toEqual({ hype_mid50: 10, fav80: 10, sol_late60: 10, bnb_late50: 20 });
+    for (const id of ["hype_mid50", "fav80", "sol_late60", "bnb_late50", "eth_late55", "doge_mid50"]) expect(TREND_N[id]).toBe(20);
   });
   it("SOL Late60 and BNB Late50 bet a flat $5 ($25 stop), are known rules, and start at 5:05 PM PT", () => {
     for (const id of Object.keys(BOT_LIVE)) {
-      expect(PROMO_FLAT[id]).toEqual(id === "bnb_late50" ? { cents: 25, dayStopCents: 300 } : { cents: 500, dayStopCents: 2500 });
+      expect(PROMO_FLAT[id]).toEqual({ cents: 25, dayStopCents: 300 });
       expect(PROMOTABLE.some((d) => d.id === id)).toBe(true);
-      expect(BOT_LIVE[id]).toBe(Date.parse("2026-12-21T01:05:00Z"));
+      expect(BOT_LIVE[id]).toBe(id === "bnb_late50" ? Date.parse("2026-12-21T01:05:00Z") : Date.parse("2026-12-23T23:00:00Z"));
     }
   });
   it("paper profit per $1: a 55% win pays about +$0.79, a loss costs about $1.03", () => {
@@ -580,7 +577,7 @@ describe("flat rules' day stop counts from their flat start", () => {
 import { LATE50_MIN_LEVEL, LATE50_MAX_LEVEL } from "./loose15";
 describe("$5 bets (Dec 20, 2026 5:40 PM PT)", () => {
   it("HYPE Mid50, SOL Late60, BNB Late50 flat $5 with a $25 stop; HYPE Late50 held at its $5 step", () => {
-    expect(PF["sol_late60"]).toEqual({ cents: 500, dayStopCents: 2500 });
+    expect(PF["sol_late60"]).toEqual({ cents: 25, dayStopCents: 300 }); // Dec 23: auto ladder
     expect(PF["bnb_late50"]).toEqual({ cents: 25, dayStopCents: 300 }); // Dec 23: back on real money at $0.25
     expect(LATE50_STEPS[LATE50_MIN_LEVEL]).toEqual({ cents: 500, dayStopCents: 2500 });
     expect(LATE50_MAX_LEVEL).toBe(LATE50_MIN_LEVEL);
@@ -623,7 +620,7 @@ describe("Down (NO) buys, as Kalshi reports them", () => {
 
 describe("Dec 21: real money is Hour fav and HYPE Late50 at $0.25", () => {
   it("HYPE Mid50, HYPE Late50, SOL Late60 and BNB Late50 are paper only", () => {
-    expect(PAPER_ONLY.has("sol_late60")).toBe(true);
+    expect(PAPER_ONLY.has("sol_late60")).toBe(false); // Dec 23: auto ladder
     expect(PAPER_ONLY.has("bnb_late50")).toBe(false); // Dec 23: back on real money at $0.25, paper-gated
     expect(PAPER_ONLY.has(HF)).toBe(false);
   });
@@ -828,7 +825,7 @@ describe("HYPE Mid50 and Fav80 back on real money at $0.25 (Dec 22, 2026)", () =
       expect(m.PAPER_ONLY.has(id)).toBe(false);
       expect(m.PROMO_FLAT[id]).toEqual({ cents: 25, dayStopCents: 300 });
       expect(m.PROMO_FLAT_FROM[id]).toBe(Date.parse("2026-12-22T17:30:00Z"));
-      expect(m.TREND_N[id]).toBe(10);
+      expect(m.TREND_N[id]).toBe(20); // Dec 23: last 20, as every rule
     }
     expect(m.roundTaken("KXBTC15M-26DEC231515-15", new Set(["KXBTC15M-26DEC231515-15"]), new Set())).toBe(true);
   });
@@ -999,7 +996,20 @@ describe("HYPE Mid50 big bets need the last 20 paper bets ahead (Dec 23)", () =>
     const bets = Array.from({ length: 20 }, (_, i) => bet(i % 4 !== 0, i));
     expect(L.bigBetGate("hype_mid50", { cents: 285, dayStopCents: 570 }, bets)).toBeNull();
     const bad = Array.from({ length: 20 }, (_, i) => bet(false, i));
-    expect(L.bigBetGate("fav80", { cents: 250, dayStopCents: 500 }, bad)).toBeNull();
+    expect(L.bigBetGate("btc7380", { cents: 250, dayStopCents: 500 }, bad)).toBeNull();
     expect(L.bigBetGate("hype_mid50", { cents: 25, dayStopCents: 300 }, bad)).toBeNull();
+  });
+});
+
+describe("auto ladder for every paper rule (Dec 23)", () => {
+  it("covers the coin rules but not Hour fav, BTC 73-80, HYPE Late50, HYPE Mid50, Fav80 or Fav72", () => {
+    for (const id of ["eth_late55", "doge_mid50", "xrp_late60", "bnb_fav85", "sol_late60", "hype_early55", "early50"]) {
+      expect(L.AUTO_IDS).toContain(id);
+      expect(L.BOT_LIVE[id]).toBe(L.AUTO_FROM);
+      expect(L.PROMO_FLAT[id]).toEqual({ cents: 25, dayStopCents: 300 });
+      expect(L.FLAT_STEP_IDS.has(id)).toBe(true);
+      expect(L.BIG_BET_N[id]).toBe(20);
+    }
+    for (const id of ["hourfav", "btc7380", "hype_late50", "hype_mid50", "fav80", "fav72"]) expect(L.AUTO_IDS).not.toContain(id);
   });
 });
