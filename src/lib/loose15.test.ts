@@ -359,7 +359,7 @@ describe("one HYPE bet per round (Dec 20, 2026 4:15 AM PT)", () => {
 import { PAPER_ONLY } from "./loose15";
 describe("PAPER_ONLY", () => {
   it("keeps the three HYPE rules off real money", () => {
-    expect([...PAPER_ONLY].sort()).toEqual(["bnb_fav85", "bnb_late50", "bnb_late65", "doge_mid50", "eth_late55", "fav72", "hype_early55", "late60", "sol_late60", "xrp_late60", "zec_mid50"]);
+    expect([...PAPER_ONLY].sort()).toEqual(["bnb_fav85", "bnb_late65", "doge_mid50", "eth_late55", "fav72", "hype_early55", "late60", "sol_late60", "xrp_late60", "zec_mid50"]);
   });
 });
 
@@ -532,7 +532,7 @@ describe("each rule's own trend gate (Dec 20, 2026)", () => {
   });
   it("SOL Late60 and BNB Late50 bet a flat $5 ($25 stop), are known rules, and start at 5:05 PM PT", () => {
     for (const id of Object.keys(BOT_LIVE)) {
-      expect(PROMO_FLAT[id]).toEqual({ cents: 500, dayStopCents: 2500 });
+      expect(PROMO_FLAT[id]).toEqual(id === "bnb_late50" ? { cents: 25, dayStopCents: 300 } : { cents: 500, dayStopCents: 2500 });
       expect(PROMOTABLE.some((d) => d.id === id)).toBe(true);
       expect(BOT_LIVE[id]).toBe(Date.parse("2026-12-21T01:05:00Z"));
     }
@@ -580,7 +580,8 @@ describe("flat rules' day stop counts from their flat start", () => {
 import { LATE50_MIN_LEVEL, LATE50_MAX_LEVEL } from "./loose15";
 describe("$5 bets (Dec 20, 2026 5:40 PM PT)", () => {
   it("HYPE Mid50, SOL Late60, BNB Late50 flat $5 with a $25 stop; HYPE Late50 held at its $5 step", () => {
-    for (const id of ["sol_late60", "bnb_late50"]) expect(PF[id]).toEqual({ cents: 500, dayStopCents: 2500 });
+    expect(PF["sol_late60"]).toEqual({ cents: 500, dayStopCents: 2500 });
+    expect(PF["bnb_late50"]).toEqual({ cents: 25, dayStopCents: 300 }); // Dec 23: back on real money at $0.25
     expect(LATE50_STEPS[LATE50_MIN_LEVEL]).toEqual({ cents: 500, dayStopCents: 2500 });
     expect(LATE50_MAX_LEVEL).toBe(LATE50_MIN_LEVEL);
   });
@@ -622,8 +623,8 @@ describe("Down (NO) buys, as Kalshi reports them", () => {
 
 describe("Dec 21: real money is Hour fav and HYPE Late50 at $0.25", () => {
   it("HYPE Mid50, HYPE Late50, SOL Late60 and BNB Late50 are paper only", () => {
-    for (const id of ["sol_late60", "bnb_late50"]) expect(PAPER_ONLY.has(id)).toBe(true);
-    for (const id of Object.keys(BOT_LIVE)) expect(PAPER_ONLY.has(id)).toBe(true);
+    expect(PAPER_ONLY.has("sol_late60")).toBe(true);
+    expect(PAPER_ONLY.has("bnb_late50")).toBe(false); // Dec 23: back on real money at $0.25, paper-gated
     expect(PAPER_ONLY.has(HF)).toBe(false);
   });
 });
@@ -983,5 +984,22 @@ describe("BTC 73-80 shares rounds it passed on (Dec 23)", () => {
     L.btc7380MergePassed(["KXBTC15M-26DEC991345-45"]);
     expect(L.btc7380OwnSide(m, open, 99)).toBeUndefined();
     expect(L.btc7380PassedList()).toContain("KXBTC15M-26DEC991345-45");
+  });
+});
+
+describe("HYPE Mid50 big bets need the last 20 paper bets ahead (Dec 23)", () => {
+  const bet = (won: boolean, i: number) => ({ result: won ? "won" : "lost", profitCents: won ? 90 : -100, stakeCents: 100, closeTime: new Date(Date.parse("2026-12-23T00:00:00Z") + i * 900_000).toISOString() }) as unknown as L.PaperBet;
+  it("drops a pot-size bet to $0.25 when the last 20 are behind though the last 10 are ahead", () => {
+    const bets = [...Array.from({ length: 10 }, (_, i) => bet(false, i)), ...Array.from({ length: 10 }, (_, i) => bet(i % 3 !== 0, 10 + i))];
+    expect(L.paperTrend(bets, 10).ok).toBe(true);
+    const g = L.bigBetGate("hype_mid50", { cents: 285, dayStopCents: 570 }, bets);
+    expect(g?.promo).toEqual({ cents: 25, dayStopCents: 300 });
+  });
+  it("keeps the pot size when the last 20 are ahead, and leaves other rules and $0.25 bets alone", () => {
+    const bets = Array.from({ length: 20 }, (_, i) => bet(i % 4 !== 0, i));
+    expect(L.bigBetGate("hype_mid50", { cents: 285, dayStopCents: 570 }, bets)).toBeNull();
+    const bad = Array.from({ length: 20 }, (_, i) => bet(false, i));
+    expect(L.bigBetGate("fav80", { cents: 250, dayStopCents: 500 }, bad)).toBeNull();
+    expect(L.bigBetGate("hype_mid50", { cents: 25, dayStopCents: 300 }, bad)).toBeNull();
   });
 });
