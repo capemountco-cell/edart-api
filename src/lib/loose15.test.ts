@@ -911,3 +911,14 @@ describe("paper picks that reach the live copy late (Dec 22, 2026 bug)", () => {
     expect(lines[0]).toMatch(/arrived with \d+ s left, after its window/);
   });
 });
+
+describe("Hour fav one order per round across bot copies (Dec 23, 2026 bug)", () => {
+  it("gives every coin of a round the same order id, and other rules one per coin", async () => {
+    const { hourfavRoundKey, HOURFAV_ID } = await import("./loose15");
+    const { roundOrderId } = await import("./apitrade");
+    const a = roundOrderId(hourfavRoundKey("hourfav live test", HOURFAV_ID, "KXBTC15M-26DEC230515-15"));
+    expect(roundOrderId(hourfavRoundKey("hourfav live test", HOURFAV_ID, "KXSOL15M-26DEC230515-15"))).toBe(a);
+    expect(roundOrderId(hourfavRoundKey("hourfav live test", HOURFAV_ID, "KXSOL15M-26DEC230530-30"))).not.toBe(a);
+    expect(hourfavRoundKey("fav80 live test", "fav80", "KXBTC15M-26DEC230515-15")).toBe("fav80 live test|KXBTC15M-26DEC230515-15");
+  });
+});
