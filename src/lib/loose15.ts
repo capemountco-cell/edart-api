@@ -948,8 +948,16 @@ export function band55BetCents(nowMs: number, totalCents: number, t = BAND55): n
 }
 
 /** The side to buy, if any: the one whose ask sits in the band, with the round in the 5-10 minute window. */
+/**
+ * Dec 22, 2026 9:40 PM PT (bug): paper's pick reaches the live copy 10-20 s after paper made it. Fav80's 9:37 PM pick (82%,
+ * 7.7 min left) and BTC 73-80's 6:24 PM pick (76%, 5.3 min left) arrived after their windows had closed, and the live copies
+ * neither bought nor said why. A live copy following a paper pick may still buy it for PAPER_PICK_GRACE_S seconds past the
+ * window's end (still only paper's side, only in its band).
+ */
+export const PAPER_PICK_GRACE_S = 30;
 export function loosePick(m: Pick<ZecMarket, "secondsLeft" | "upAsk" | "downAsk">, t: TestCfg = LOOSE15, want?: "yes" | "no"): { outcome: "yes" | "no"; priceCents: number } | null {
-  if (m.secondsLeft < t.minSecondsLeft || m.secondsLeft > t.maxSecondsLeft) return null;
+  const minLeft = want !== undefined && t.paperSides ? t.minSecondsLeft - PAPER_PICK_GRACE_S : t.minSecondsLeft;
+  if (m.secondsLeft < minLeft || m.secondsLeft > t.maxSecondsLeft) return null;
   const inBand = (x: number | null) => x != null && Math.ceil(x) >= t.fromCents && Math.ceil(x) <= t.toCents;
   // A promoted rule following its paper pick buys only that side, and only while its ask is still in the band.
   if (want === "yes") return inBand(m.upAsk) ? { outcome: "yes", priceCents: Math.ceil(m.upAsk!) } : null;
@@ -971,13 +979,18 @@ export function missedPaperPicks(markets: { market: Pick<ZecMarket, "ticker" | "
   const out: string[] = [];
   for (const { market: m } of markets) {
     const want = t.paperSides?.[m.ticker];
-    if (!want || buyable.includes(m.ticker) || m.secondsLeft < t.minSecondsLeft || m.secondsLeft > t.maxSecondsLeft) continue;
+    if (!want || buyable.includes(m.ticker) || m.secondsLeft > t.maxSecondsLeft) continue;
+    // A pick that reached the live copy after its window (and grace) closed is named too, so no paper pick goes unexplained.
+    const late = m.secondsLeft < t.minSecondsLeft - PAPER_PICK_GRACE_S;
+    if (m.secondsLeft < t.minSecondsLeft && !late) continue;
     const k = `${t.tag ?? t.label}|${m.ticker}`;
     if (missedSaid.has(k)) continue;
     missedSaid.add(k);
     if (missedSaid.size > 500) missedSaid.delete(missedSaid.values().next().value as string);
     const ask = want === "yes" ? m.upAsk : m.downAsk;
-    out.push(`skipped ${m.ticker}, paper took ${want === "yes" ? "Up" : "Down"} but its ask is ${ask == null ? "missing" : `${Math.ceil(ask)}%`} now (band ${t.fromCents}-${t.toCents}%)`);
+    out.push(late
+      ? `skipped ${m.ticker}, paper's ${want === "yes" ? "Up" : "Down"} pick arrived with ${Math.round(m.secondsLeft)} s left, after its window`
+      : `skipped ${m.ticker}, paper took ${want === "yes" ? "Up" : "Down"} but its ask is ${ask == null ? "missing" : `${Math.ceil(ask)}%`} now (band ${t.fromCents}-${t.toCents}%)`);
   }
   return out;
 }
