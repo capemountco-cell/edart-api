@@ -980,4 +980,22 @@ extension AnalyticsTests {
         XCTAssertEqual(min(Analytics.maxBetCents, max(1, (25_934 * 0.20).rounded(.down))), 500)
         XCTAssertEqual(min(Analytics.maxBetCents, max(1, (300 * 0.20).rounded(.down))), 60)
     }
+
+    func testHourlyBarsBucketByClockHourEndingNow() {
+        let now = d("2026-12-23T18:20:00Z")
+        let trades = [trade("2026-12-23T17:00:00Z", 67, closed: "2026-12-23T17:15:00Z"),
+                      trade("2026-12-23T17:20:00Z", -254, closed: "2026-12-23T17:45:00Z"),
+                      trade("2026-12-23T18:00:00Z", 20, closed: "2026-12-23T18:15:00Z"),
+                      trade("2026-12-22T17:00:00Z", 99, closed: "2026-12-22T17:30:00Z")]
+        let h = Analytics.hourly(trades, now: now)
+        XCTAssertEqual(h.count, 24)
+        XCTAssertEqual(h.last?.start, d("2026-12-23T18:00:00Z"))
+        XCTAssertEqual(h.last?.bets, 1)
+        XCTAssertEqual(h[22].bets, 2)
+        XCTAssertEqual(h[22].wins, 1)
+        XCTAssertEqual(h[22].profitCents, -187, accuracy: 0.01)
+        XCTAssertEqual(h.reduce(0) { $0 + $1.bets }, 3)
+        XCTAssertEqual(HourlyBars.barHeight(h[0], top: 2.54), 0)
+        XCTAssertEqual(HourlyBars.barHeight(h[23], top: 2.54), 0.2, accuracy: 0.001)
+    }
 }
