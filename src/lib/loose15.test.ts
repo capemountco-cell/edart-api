@@ -891,10 +891,10 @@ describe("Hour fav at $1 from the 2 AM window Dec 23 (the owner: \"Yes set Hour 
     expect(HOURFAV_STEPS[lvl]).toEqual({ cents: 100, dayStopCents: 1200 });
     expect(HOURFAV_STEPS[hourfavLevel([] as never, [] as never, Date.parse("2026-12-23T08:00:00Z")).level]!.cents).toBe(1000);
   });
-  it("goes straight back to $10 once its last 10 real bets are ahead; behind, down to $0.25", async () => {
+  it("steps to $5 once its last 10 real bets since the $1 restart are ahead; behind, down to $0.25", async () => {
     const { hourfavLevel, HOURFAV_STEPS } = await import("./loose15");
     const up = window(true), down = window(false);
-    expect(HOURFAV_STEPS[hourfavLevel(up.fills as never, up.setts as never, Date.parse("2026-12-23T11:50:00Z")).level]!.cents).toBe(1000);
+    expect(HOURFAV_STEPS[hourfavLevel(up.fills as never, up.setts as never, Date.parse("2026-12-23T11:50:00Z")).level]!.cents).toBe(500);
     expect(HOURFAV_STEPS[hourfavLevel(down.fills as never, down.setts as never, Date.parse("2026-12-23T11:50:00Z")).level]!.cents).toBe(25);
   });
 });
@@ -920,5 +920,23 @@ describe("Hour fav one order per round across bot copies (Dec 23, 2026 bug)", ()
     expect(roundOrderId(hourfavRoundKey("hourfav live test", HOURFAV_ID, "KXSOL15M-26DEC230515-15"))).toBe(a);
     expect(roundOrderId(hourfavRoundKey("hourfav live test", HOURFAV_ID, "KXSOL15M-26DEC230530-30"))).not.toBe(a);
     expect(hourfavRoundKey("fav80 live test", "fav80", "KXBTC15M-26DEC230515-15")).toBe("fav80 live test|KXBTC15M-26DEC230515-15");
+  });
+});
+
+describe("Hour fav record restarts at the $1 set point (Dec 23, 2026, the owner)", () => {
+  it("ignores bets before 2 AM Dec 23 and holds at $1 with fewer than 10 bets since", async () => {
+    const { hourfavLevel, HOURFAV_STEPS } = await import("./loose15");
+    const fills: Record<string, string>[] = [], setts: Record<string, string | number>[] = [];
+    const add = (tk: string, t: string, won: boolean, price: string, count: string, st: string) => {
+      fills.push({ ticker: tk, created_time: t, action: "buy", outcome_side: "yes", book_side: "bid", count_fp: count, yes_price_dollars: price, no_price_dollars: (1 - Number(price)).toFixed(2), fee_cost: "0.01" });
+      setts.push({ ticker: tk, market_result: won ? "yes" : "no", revenue: won ? Number(count) * 100 : 0, settled_time: st });
+    };
+    // Dec 22 2 AM PT: big $15 losses before the restart.
+    for (const c of ["BTC", "XRP", "ZEC"]) add(`KX${c}15M-26DEC220530-30`, "2026-12-22T10:22:00Z", false, "0.80", "18", "2026-12-22T10:30:03Z");
+    // Dec 23 2 AM PT: 7 $1 bets, all won.
+    ["0500-00", "0515-15", "0515-15", "0515-15", "0530-30", "0530-30", "0545-45"].forEach((r, i) => add(`KX${["SOL", "BTC", "XRP", "ETH", "BNB", "DOGE", "NEAR"][i]}15M-26DEC23${r}`, new Date(Date.parse("2026-12-23T09:55:00Z") + Number(r.slice(2, 4)) * 60_000).toISOString(), true, "0.78", "1.28", "2026-12-23T10:45:03Z"));
+    const lvl = hourfavLevel(fills as never, setts as never, Date.parse("2026-12-23T14:00:00Z"));
+    expect(HOURFAV_STEPS[lvl.level]!.cents).toBe(100);
+    expect(lvl.lastN).toBe(7);
   });
 });
