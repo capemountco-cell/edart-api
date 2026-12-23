@@ -819,6 +819,44 @@ function paperProfit(stakeCents: number, priceCents: number, won: boolean): numb
   return Math.round((c * (100 - priceCents) - fee) * 100) / 100;
 }
 
+/**
+ * Dec 23, 2026 6:45 AM PT (the owner: "Why is it taking so long to update again"): the feed took 11-13 s because every load
+ * recomputed ~28 paper rules from the tick log (about 3 s each, some hitting the database's 8 s limit). The app's feed now
+ * reads the last computed paper rules from public.app_paper_cache and recomputes them in the background once they are
+ * PAPER_FRESH_MS old, so the phone gets its answer in a couple of seconds and the paper cards are at most a refresh behind.
+ */
+const PAPER_FRESH_MS = 45_000;
+const PAPER_STALE_MS = 30 * 60_000;
+let paperBusy: Promise<PaperRule[] | null> | null = null;
+function paperRefresh(): Promise<PaperRule[] | null> {
+  paperBusy ??= (async () => {
+    try {
+      const p = await paperRules().catch(() => null);
+      if (p && p.length) {
+        await fetch(`${SB_URL}/rest/v1/app_paper_cache?on_conflict=id`, { method: "POST", headers: { ...sbHeaders(), "Content-Type": "application/json", Prefer: "resolution=merge-duplicates" },
+          body: JSON.stringify({ id: 1, body: p, made_at: new Date().toISOString() }), signal: AbortSignal.timeout(10000) }).catch(() => {});
+      }
+      return p;
+    } finally { paperBusy = null; }
+  })();
+  return paperBusy;
+}
+async function paperCached(): Promise<PaperRule[] | null> {
+  if (!SB_URL || !SB_KEY) return null;
+  const rows = await fetch(`${SB_URL}/rest/v1/app_paper_cache?id=eq.1&select=body,made_at`, { headers: sbHeaders(), signal: AbortSignal.timeout(5000) })
+    .then((r) => r.ok ? r.json() : []).catch(() => []) as { body: PaperRule[]; made_at: string }[];
+  const c = rows[0];
+  const age = c ? Date.now() - Date.parse(c.made_at) : Infinity;
+  if (c && age < PAPER_FRESH_MS) return c.body;
+  if (c && age < PAPER_STALE_MS) {
+    const bg = paperRefresh();
+    // deno-lint-ignore no-explicit-any
+    (globalThis as any).EdgeRuntime?.waitUntil?.(bg);
+    return c.body;
+  }
+  return await paperRefresh();
+}
+
 async function paperRules(): Promise<PaperRule[] | null> {
   if (!SB_URL || !SB_KEY) return null;
   const since15 = "2026-12-17T16:00:00Z";
@@ -1173,7 +1211,7 @@ Deno.serve(async (req) => {
   const hf = r.hourlyFav ?? {};
   const u = hf.untilLoss ?? {};
   const allTrades = act.history?.trades ?? [];
-  const [hc, paper] = await Promise.all([hourChanges(widths), paperRules().catch(() => null)]);
+  const [hc, paper] = await Promise.all([hourChanges(widths), paperCached().catch(() => null)]);
   const held = await heldResults(allTrades.filter((t) => t.openedAt >= new Date(Date.now() - 8 * 86400e3).toISOString()), hf.series ?? "KXBTCD");
   // The app gets the last 8 days of trades as before; the longer history only feeds the win rates.
   const recent = new Date(Date.now() - 8 * 86400e3).toISOString();
