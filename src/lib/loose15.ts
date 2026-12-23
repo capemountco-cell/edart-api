@@ -229,6 +229,15 @@ export const HOURFAV_SET_LEVEL = 4;
 export const HOURFAV_SET2_FROM = Date.parse("2026-12-22T11:00:00Z");
 export const HOURFAV_SET2_LEVEL = 3;
 /**
+ * Dec 22, 2026 6:10 PM PT (the owner: "Yes set Hour fav to $1 for 2am", after paper's one-bet-per-round Hour fav was behind
+ * over its last 8 rounds and $10 a round would have made about $0 to -$17 in the 4 PM window): from the 2 AM PT window Dec 23
+ * Hour fav is at the $1 step ($12 day stop). Once its last 10 real bets are ahead at the end of a window it goes straight
+ * back to $10 (HOURFAV_SET3_RETURN); behind, it steps down to $0.25 as before.
+ */
+export const HOURFAV_SET3_FROM = Date.parse("2026-12-23T09:00:00Z");
+export const HOURFAV_SET3_LEVEL = 1;
+export const HOURFAV_SET3_RETURN = 3;
+/**
  * Dec 22, 2026 2:55 AM PT (the owner: "Yes, one bet per round at $10"): Hour fav buys only the first coin to qualify in each
  * round, not every coin. Replay of its 15 rounds since Dec 20 (118 paper picks, $15 a bet, no day stop): every coin 91 of
  * 118 won, +$49, worst round -$94 (Dec 22 2 AM window -$116); first coin per round 13 of 15 won, +$25, worst round -$15.
@@ -303,10 +312,11 @@ export function hourfavLevel(allFills: Fill[], settlements: Settlement[], nowMs:
   let level = start, total = 0, n = 0, lastNet = 0, lastN = 0;
   const bets: number[] = [];
   // The owner's set points (HOURFAV_SET_FROM, HOURFAV_SET2_FROM), in time order; setFrom = Infinity turns them all off.
-  const sets = setFrom === Infinity ? [] : [{ from: setFrom, level: HOURFAV_SET_LEVEL }, { from: HOURFAV_SET2_FROM, level: HOURFAV_SET2_LEVEL }];
-  let si = 0;
+  const sets = setFrom === Infinity ? [] : [{ from: setFrom, level: HOURFAV_SET_LEVEL, ret: 0 }, { from: HOURFAV_SET2_FROM, level: HOURFAV_SET2_LEVEL, ret: 0 }, { from: HOURFAV_SET3_FROM, level: HOURFAV_SET3_LEVEL, ret: HOURFAV_SET3_RETURN }];
+  let si = 0, ret = 0;
+  const applySet = () => { level = sets[si]!.level; ret = sets[si]!.ret; si++; };
   for (const [hour, w] of [...windows].sort((a, b) => a[0] - b[0])) {
-    while (si < sets.length && hour >= sets[si]!.from) level = sets[si++]!.level;
+    while (si < sets.length && hour >= sets[si]!.from) applySet();
     if (!w.done || nowMs < hour + 50 * 60_000) continue;
     n++;
     for (const b of w.bets.sort((x, y) => x.close - y.close || x.tk.localeCompare(y.tk))) { bets.push(b.net); total += b.net; }
@@ -314,9 +324,11 @@ export function hourfavLevel(allFills: Fill[], settlements: Settlement[], nowMs:
     lastN = last.length;
     lastNet = last.reduce((a, b) => a + b, 0);
     if (lastN < HOURFAV_TREND_N) continue;
-    level = lastNet > 0 ? Math.min(HOURFAV_STEPS.length - 1, maxLevel, level + 1) : Math.max(0, level - 1);
+    const up = ret > level ? ret : level + 1; // the owner's set point may jump straight back up once (HOURFAV_SET3_RETURN)
+    level = lastNet > 0 ? Math.min(HOURFAV_STEPS.length - 1, maxLevel, up) : Math.max(0, level - 1);
+    ret = 0;
   }
-  while (si < sets.length && nowMs >= sets[si]!.from) level = sets[si++]!.level;
+  while (si < sets.length && nowMs >= sets[si]!.from) applySet();
   // A smaller account than the step needs (hourfavMaxLevel) holds it lower, also when the account shrinks after a step up.
   level = Math.min(level, Math.max(0, maxLevel));
   return { level, windows: n, totalCents: total, lastNetCents: lastNet, lastN };

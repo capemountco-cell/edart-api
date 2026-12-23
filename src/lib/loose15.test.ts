@@ -873,3 +873,28 @@ describe("Fav80 buys its own 81-85% range (Dec 22, 2026 bug)", () => {
     expect(liveSkipsPrice("hype_mid50", 56)).toBe(false);
   });
 });
+
+describe("Hour fav at $1 from the 2 AM window Dec 23 (the owner: \"Yes set Hour fav to $1 for 2am\")", () => {
+  const window = (won: boolean) => {
+    const fills: Record<string, string>[] = [];
+    const setts: Record<string, string | number>[] = [];
+    const tks = ["BNB", "BTC", "DOGE", "ETH", "HYPE", "NEAR", "SOL", "XRP", "ZEC"].map((c) => `KX${c}15M-26DEC230545-45`);
+    for (const tk of ["KXETH15M-26DEC230530-30", ...tks]) {
+      fills.push({ ticker: tk, created_time: tk.endsWith("30-30") ? "2026-12-23T10:22:30Z" : "2026-12-23T10:35:23Z", action: "sell", outcome_side: "no", book_side: "ask", count_fp: "1.2", yes_price_dollars: "0.18", no_price_dollars: "0.82", fee_cost: "0.01" });
+      setts.push({ ticker: tk, market_result: won ? "no" : "yes", revenue: won ? 120 : 0, settled_time: tk.endsWith("30-30") ? "2026-12-23T10:30:03Z" : "2026-12-23T10:45:03Z" });
+    }
+    return { fills, setts };
+  };
+  it("bets $1 ($12 day stop) in the 2 AM window", async () => {
+    const { hourfavLevel, HOURFAV_STEPS } = await import("./loose15");
+    const lvl = hourfavLevel([] as never, [] as never, Date.parse("2026-12-23T09:55:00Z")).level;
+    expect(HOURFAV_STEPS[lvl]).toEqual({ cents: 100, dayStopCents: 1200 });
+    expect(HOURFAV_STEPS[hourfavLevel([] as never, [] as never, Date.parse("2026-12-23T08:00:00Z")).level]!.cents).toBe(1000);
+  });
+  it("goes straight back to $10 once its last 10 real bets are ahead; behind, down to $0.25", async () => {
+    const { hourfavLevel, HOURFAV_STEPS } = await import("./loose15");
+    const up = window(true), down = window(false);
+    expect(HOURFAV_STEPS[hourfavLevel(up.fills as never, up.setts as never, Date.parse("2026-12-23T11:50:00Z")).level]!.cents).toBe(1000);
+    expect(HOURFAV_STEPS[hourfavLevel(down.fills as never, down.setts as never, Date.parse("2026-12-23T11:50:00Z")).level]!.cents).toBe(25);
+  });
+});
