@@ -103,6 +103,7 @@ final class AppModel {
     var runningToday: [Analytics.Point] { Analytics.runningToday(trades, now: now) }
     var runningYesterday: [Analytics.Point] { Analytics.runningYesterday(trades, now: now) }
     var runningWeek: [Analytics.Point] { Analytics.runningWeek(trades, now: now) }
+    var hourBars: [Analytics.HourBar] { Analytics.hourBars(trades, now: now) }
     var dailyRates: [Analytics.DayRate] { Analytics.dailyRates(trades, series: series, now: now) }
     var liveHourMix: Analytics.LiveHourMix? {
         guard let f = feed else { return nil }

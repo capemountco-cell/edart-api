@@ -499,6 +499,30 @@ enum Analytics {
         }
     }
 
+    /// Dec 23 (the owner, /design: replace the balance line with "a vertical bar chart of the past 24 hours ... per hour"):
+    /// one bar per Las Vegas clock hour, the last one being the hour now, from every live bet that settled in it.
+    struct HourBar: Equatable, Identifiable {
+        var start: Date
+        var bets = 0
+        var wins = 0
+        var profitCents = 0.0
+        var id: Date { start }
+    }
+
+    static func hourBars(_ trades: [Trade], now: Date, hours: Int = 24) -> [HourBar] {
+        let cur = calendar.dateInterval(of: .hour, for: now)?.start ?? now
+        var out = (0..<hours).map { HourBar(start: cur.addingTimeInterval(Double($0 - hours + 1) * 3600)) }
+        guard let first = out.first?.start else { return out }
+        for t in trades where t.closedAt >= first {
+            let i = Int(t.closedAt.timeIntervalSince(first) / 3600)
+            guard out.indices.contains(i) else { continue }
+            out[i].bets += 1
+            if t.won { out[i].wins += 1 }
+            out[i].profitCents += t.profitCents
+        }
+        return out
+    }
+
     struct DayRate: Equatable, Identifiable {
         var start: Date
         var bets: Int
