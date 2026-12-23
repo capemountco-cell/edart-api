@@ -1084,3 +1084,4 @@ safety stop and $5 floor stay on.
 - Dec 22, 2026 8:50 AM PT (the owner: "Yes" to a $25 pot at 10% a bet): HYPE Mid50 and Fav80, once 10 real bets in a row are ahead, bet 10% of a $25 pot (day stop 20% of the pot); back to $0.25 for good if the pot falls to $12.50. Replaces the $1 step.
 - Dec 22, 2026 9:20 AM PT (the owner: "I only want to do this for $0.25 bets to get data"): HYPE Mid50 and Fav80 start now (9:30 AM PT) instead of midnight, and while the 20% account day stop holds they bet $0.25 only ($3 day stop each).
 - Dec 22, 2026 11:05 AM PT (bug): Fav80's first live pick (84%) was skipped by the 50-60% range meant for the older promoted rules; Fav80 now buys its own 81-85% range.
+- Dec 22, 2026 6:10 PM PT (the owner: "Yes set Hour fav to $1 for 2am"): Hour fav starts the Dec 23 2 AM PT window at $1 ($12 day stop); once its last 10 real bets are ahead after a window it goes straight back to $10, behind it steps down to $0.25.
