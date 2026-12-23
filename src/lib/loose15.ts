@@ -567,6 +567,24 @@ async function late50PaperBets(nowMs: number, fromBody?: { ms: number; bets: Pap
  * log (paper15_rule_s, the same picks as the app's paper accounts, which stop once their $3 runs out) and Kalshi's results.
  */
 export const TREND_N: Record<string, number> = { hype_mid50: 10, fav80: 10, sol_late60: 10, bnb_late50: 20 };
+/**
+ * Dec 23, 2026 2:45 PM PT (the owner: "HYPE Mid50: drop it to $0.25 now. It goes back to pot-size bets only once its last 20
+ * paper bets are ahead again, not just the last 10" ... "Yes let's do that"), after three pot-size losses in a row (-$8.32).
+ * A rule listed here bets more than $0.25 only while its last BIG_BET_N[id] paper bets are ahead; otherwise $0.25 ($3 stop).
+ * Replay of HYPE Mid50's last 80 paper bets at $2.50 (Kalshi's fee counted): last-10 gate alone -$6.81 (worst run -$22.63),
+ * with the last-20 gate for the big size +$0.77 (worst run -$15.05); with fills 2c worse -$10.70 vs -$3.00.
+ */
+export const BIG_BET_N: Record<string, number> = { hype_mid50: 20, bnb_late50: 20 };
+export function bigBetGate(tag: string | undefined, promo: { cents: number; dayStopCents: number }, bets: PaperBet[]): { promo: { cents: number; dayStopCents: number }; line: string } | null {
+  const n = tag !== undefined ? BIG_BET_N[tag] : undefined;
+  if (n === undefined || promo.cents <= FLAT_SMALL_CENTS) return null;
+  const tr = paperTrend(bets, n);
+  if (tr.ok) return null;
+  return {
+    promo: { cents: FLAT_SMALL_CENTS, dayStopCents: Math.min(promo.dayStopCents, 300) },
+    line: `${tag}: betting $0.25, its last ${tr.n} paper bets are ${tr.netPerDollar >= 0 ? "+" : ""}${tr.netPerDollar.toFixed(2)} per $1 (bigger bets need the last ${n} ahead)`,
+  };
+}
 /** Rules the bot runs on real money itself (outside the promotion job), live from the given time. */
 export const BOT_LIVE: Record<string, number> = { sol_late60: Date.parse("2026-12-21T01:05:00Z"), bnb_late50: Date.parse("2026-12-21T01:05:00Z") };
 export function paperTrend(bets: PaperBet[], n: number): { ok: boolean; netPerDollar: number; n: number } {
@@ -751,7 +769,11 @@ export const PROMO_QUARTER = new Set<string>([]);
 // Dec 21, 2026 6:15 AM PT (the owner: "Yes stop those four, keep Hour fav"): HYPE Mid50, HYPE Late50, SOL Late60 and BNB
 // Late50 go to paper only (real money since the $5 change: 3 of 13 won, -$40.83 together with BNB's 4:45 AM loss). Hour fav
 // is the only real-money rule; a rule here never buys for real, whether the timer promotes it or the bot runs it (BOT_LIVE).
-export const PAPER_ONLY = new Set<string>(["hype_early55", "xrp_late60", "zec_mid50", "eth_late55", "fav72", "bnb_late65", "late60", "doge_mid50", "bnb_fav85", "bnb_late50", "sol_late60"]);
+export const PAPER_ONLY = new Set<string>(["hype_early55", "xrp_late60", "zec_mid50", "eth_late55", "fav72", "bnb_late65", "late60", "doge_mid50", "bnb_fav85", "sol_late60"]);
+// Dec 23, 2026 2:50 PM PT (the owner: "Can't we put these to $0.25 and then raise them as we do as they perform on paper"):
+// BNB Late50 back on real money at $0.25 ($3 day stop) while its last 20 paper bets are ahead (TREND_N); it moves to pot-size
+// bets only once its last 10 real bets are ahead (flatStep) AND its last 20 paper bets are ahead (BIG_BET_N). Its record
+// restarts now (PROMO_FLAT_FROM), so the Dec 20-21 $5 losses don't count. Paper then: last 20 +$6.66 per $1, today 7 of 12.
 // Dec 22, 2026 8:20 AM PT (the owner: "Yes" to HYPE Mid50 and Fav80 back on real money): both bet a flat $0.25, $3 day stop
 // each (PROMO_FLAT), from Las Vegas midnight Dec 23 (PROMO_FLAT_FROM), only while their last 10 paper bets are ahead
 // (TREND_N). Paper then: HYPE Mid50 last 100 bets 64 won, +16c per $1 (last 10: 9 won); Fav80 last 99 bets 87 won, +7c per
@@ -780,9 +802,9 @@ export const ALWAYS_LIVE = new Set<string>(["hype_late50"]);
 // $25 day stop each (HYPE Late50 held at its $5 step, LATE50_MIN_LEVEL/LATE50_MAX_LEVEL). Replay Nov 29-Dec 20 of the live
 // rules with their trend gates, fills 2c worse, at $10: +$50.10 a day average, worst day -$45.65, worst drop -$187; $5 is
 // half. $10 waits until the account is big enough that a -$190 drop costs under a third of it.
-export const PROMO_FLAT: Record<string, { cents: number; dayStopCents: number }> = { hype_mid50: { cents: 25, dayStopCents: 300 }, fav80: { cents: 25, dayStopCents: 300 }, sol_late60: { cents: 500, dayStopCents: 2500 }, bnb_late50: { cents: 500, dayStopCents: 2500 } };
+export const PROMO_FLAT: Record<string, { cents: number; dayStopCents: number }> = { hype_mid50: { cents: 25, dayStopCents: 300 }, fav80: { cents: 25, dayStopCents: 300 }, sol_late60: { cents: 500, dayStopCents: 2500 }, bnb_late50: { cents: 25, dayStopCents: 300 } };
 /** When each PROMO_FLAT rule started at its flat size (its day stop counts from here, or Las Vegas midnight if later). */
-export const PROMO_FLAT_FROM: Record<string, number> = { hype_mid50: Date.parse("2026-12-22T17:30:00Z"), fav80: Date.parse("2026-12-22T17:30:00Z"), sol_late60: BOT_LIVE["sol_late60"]!, bnb_late50: BOT_LIVE["bnb_late50"]! };
+export const PROMO_FLAT_FROM: Record<string, number> = { hype_mid50: Date.parse("2026-12-22T17:30:00Z"), fav80: Date.parse("2026-12-22T17:30:00Z"), sol_late60: BOT_LIVE["sol_late60"]!, bnb_late50: Date.parse("2026-12-23T22:50:00Z") };
 export const PROMO_FIVE = new Set<string>(["hype_early55", "hype_late50", "zec_mid50", "hype_mid50"]);
 /** Dec 20, 2026 4:15 AM PT (the owner: "Yes do it all"): one real bet per round on these coins. Once any rule holds a
  * round, the other live rules on that coin skip it (either side), so two rules never stack their losses. */
@@ -1379,6 +1401,8 @@ export async function looseTest(
     if (!pb) return [`${L}: waiting, its paper record couldn't be read`];
     const tr = paperTrend(pb, trendN);
     if (!tr.ok) return [`${L}: waiting on paper, its last ${tr.n} paper bets are ${tr.netPerDollar >= 0 ? "+" : ""}${tr.netPerDollar.toFixed(2)} per $1 (needs ${trendN}, ahead)`];
+    const big = promo ? bigBetGate(T.tag, promo, pb) : null;
+    if (big) promo = big.promo;
   }
   // Flat or stepped bets (Hour fav, HYPE Late50, PROMO_FLAT): the day stop is exactly the rule's own, never grown with cash.
   const fixedSize = T.tag === HOURFAV_ID || T.tag === LATE50_ID || T.tag === BTC7380_ID || (T.tag !== undefined && PROMO_FLAT[T.tag] !== undefined);
