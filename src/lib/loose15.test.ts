@@ -898,3 +898,16 @@ describe("Hour fav at $1 from the 2 AM window Dec 23 (the owner: \"Yes set Hour 
     expect(HOURFAV_STEPS[hourfavLevel(down.fills as never, down.setts as never, Date.parse("2026-12-23T11:50:00Z")).level]!.cents).toBe(25);
   });
 });
+
+describe("paper picks that reach the live copy late (Dec 22, 2026 bug)", () => {
+  it("still buys paper's side for 30 s past the window, in band; names a pick that arrives later", async () => {
+    const { loosePick, missedPaperPicks, btc7380Cfg, PAPER_PICK_GRACE_S } = await import("./loose15");
+    const T = btc7380Cfg(0, { "KXBTC15M-26DEC230045-45": "no" });
+    const m = { ticker: "KXBTC15M-26DEC230045-45", secondsLeft: T.minSecondsLeft - 15, upAsk: 25, downAsk: 76 };
+    expect(loosePick(m, T, "no")).toEqual({ outcome: "no", priceCents: 76 });
+    expect(loosePick(m, T)).toBeNull();
+    expect(loosePick({ ...m, secondsLeft: T.minSecondsLeft - PAPER_PICK_GRACE_S - 1 }, T, "no")).toBeNull();
+    const lines = missedPaperPicks([{ market: { ...m, secondsLeft: T.minSecondsLeft - PAPER_PICK_GRACE_S - 5 } }], T, []);
+    expect(lines[0]).toMatch(/arrived with \d+ s left, after its window/);
+  });
+});
