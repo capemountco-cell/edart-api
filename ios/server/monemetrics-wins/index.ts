@@ -10,6 +10,8 @@ const BOT = "https://edart-api.lovable.app";
 const SB_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SB_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const TOPIC = "com.monemetrics.app";
+// The bot's activity endpoint needs the diag token (the same function secret monemetrics-app sends).
+const DIAG = Deno.env.get("EDART_DIAG_TOKEN") ?? "";
 const out = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
 async function rpc<T>(name: string, args: Record<string, unknown>): Promise<T> {
@@ -66,7 +68,7 @@ Deno.serve(async (req) => {
   const now = Date.now();
   // The 15-minute round that closed most recently (at least 1 minute ago), and the window (prev close, that close].
   const close = Math.floor((now - 60_000) / 900_000) * 900_000;
-  const r = await fetch(`${BOT}/api/kalshi/activity?historyDays=1`, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(25000) }).catch(() => null);
+  const r = await fetch(`${BOT}/api/kalshi/activity?historyDays=1`, { headers: { Accept: "application/json", ...(DIAG ? { "x-edart-diag-token": DIAG } : {}) }, signal: AbortSignal.timeout(25000) }).catch(() => null);
   if (!r?.ok) return out({ error: `activity: ${r?.status ?? "no answer"}` }, 502);
   const trades = ((await r.json()) as { history?: { trades?: Trade[] } }).history?.trades ?? [];
   const inRound = trades.filter((t) => { const c = Date.parse(t.closedAt); return c > close - 900_000 && c <= close; });
