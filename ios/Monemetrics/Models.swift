@@ -85,6 +85,17 @@ struct PaperRule: Codable, Equatable, Hashable, Identifiable {
     var liveSince: Date? = nil
     /// Dec 19, 2026: whether the bot can put this rule live (nil from an older server: LiveSim.promotableIDs decides).
     var promotable: Bool? = nil
+    /// Dec 24, 2026 (the owner: "how far along is paper from going live"): a rule's standing on the bot's stricter paper
+    /// test, from the monemetrics-strict function. Real money ($0.25) only while it has needBets+ settled paper bets in 7
+    /// days and both its last needBets (lastNet) and its whole week (weekNet) are ahead, per $1 bet, each price + 2c with
+    /// Kalshi's fee counted.
+    struct Strict: Codable, Equatable, Hashable {
+        var ok: Bool
+        var bets: Int
+        var needBets: Int
+        var lastNet: Double
+        var weekNet: Double
+    }
 }
 
 /// An hour the bot placed no trade in, and why (from its buy-window log).

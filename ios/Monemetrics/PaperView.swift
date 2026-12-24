@@ -62,6 +62,7 @@ struct PaperView: View {
             PaperHeader(updated: model.feed?.generatedAt)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
+                    GoingLiveCard(rules: model.feed?.paperRules ?? [])
                     copyView
                     PaperRulesView(rules: model.feed?.paperRules ?? [], now: model.now, startCents: startCents, betCents: betCents)
                 }
