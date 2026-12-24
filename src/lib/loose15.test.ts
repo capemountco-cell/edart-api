@@ -1128,3 +1128,14 @@ describe("Fav72 at $1 (Dec 24, 2026, the owner: \"let's put $1 on this\")", () =
     expect(quarterCents(undefined)).toBe(25);
   });
 });
+
+describe("live rules pay up to 2c (Dec 24, 2026, the owner: \"Yes\")", () => {
+  it("sets the four live rules' limit at the ask + 2c, capped at 99c; others stay at the ask", async () => {
+    const { payUpLimitCents } = await import("./loose15");
+    expect(payUpLimitCents({ promoted: 1, tag: "hype_mid60" }, 60)).toBe(62);
+    expect(payUpLimitCents({ promoted: 1, tag: "fav72" }, 79)).toBe(81);
+    expect(payUpLimitCents({ promoted: 1, tag: "hype_mid50" }, 98)).toBe(99);
+    expect(payUpLimitCents({ promoted: 1, tag: "fav80" }, 82)).toBe(82);
+    expect(payUpLimitCents({ tag: "hype_late50" }, 53)).toBe(53);
+  });
+});
