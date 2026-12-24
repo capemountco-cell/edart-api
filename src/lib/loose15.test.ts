@@ -525,7 +525,7 @@ import { BOT_LIVE, TREND_N, paperTrend, paperProfitCents, PROMO_FLAT } from "./l
 describe("each rule's own trend gate (Dec 20, 2026)", () => {
   const b = (i: number, won: boolean, price = 55) => ({ result: won ? "won" : "lost", profitCents: paperProfitCents(price, won), stakeCents: 100, closeTime: new Date(Date.UTC(2026, 11, 20, 0, i * 15)).toISOString() });
   it("HYPE Mid50 last 10, SOL Late60 last 10, BNB Late50 last 20", () => {
-    for (const id of ["hype_mid50", "fav80", "sol_late60", "bnb_late50", "eth_late55", "doge_mid50"]) expect(TREND_N[id]).toBe(20);
+    for (const id of ["hype_mid50", "fav80", "sol_late60", "bnb_late50", "eth_late55", "doge_mid50"]) expect(TREND_N[id]).toBe(100); // Dec 24: longer record decides on/off
   });
   it("SOL Late60 and BNB Late50 bet a flat $5 ($25 stop), are known rules, and start at 5:05 PM PT", () => {
     for (const id of Object.keys(BOT_LIVE)) {
@@ -825,7 +825,7 @@ describe("HYPE Mid50 and Fav80 back on real money at $0.25 (Dec 22, 2026)", () =
       expect(m.PAPER_ONLY.has(id)).toBe(false);
       expect(m.PROMO_FLAT[id]).toEqual({ cents: 25, dayStopCents: 300 });
       expect(m.PROMO_FLAT_FROM[id]).toBe(Date.parse("2026-12-22T17:30:00Z"));
-      expect(m.TREND_N[id]).toBe(20); // Dec 23: last 20, as every rule
+      expect(m.TREND_N[id]).toBe(100); // Dec 24: longer record
     }
     expect(m.roundTaken("KXBTC15M-26DEC231515-15", new Set(["KXBTC15M-26DEC231515-15"]), new Set())).toBe(true);
   });
@@ -1011,5 +1011,15 @@ describe("auto ladder for every paper rule (Dec 23)", () => {
       expect(L.BIG_BET_N[id]).toBe(20);
     }
     for (const id of ["hourfav", "btc7380", "hype_late50", "hype_mid50", "fav80", "fav72"]) expect(L.AUTO_IDS).not.toContain(id);
+  });
+});
+
+describe("longer paper record decides on/off (Dec 24)", () => {
+  const bet = (won: boolean, i: number) => ({ result: won ? "won" : "lost", profitCents: won ? 90 : -100, stakeCents: 100, closeTime: new Date(Date.parse("2026-12-20T00:00:00Z") + i * 900_000).toISOString() }) as unknown as L.PaperBet;
+  it("keeps a rule on through a cold patch when its last 100 are ahead, and needs 40 bets", () => {
+    const bets = [...Array.from({ length: 70 }, (_, i) => bet(i % 3 !== 0, i)), ...Array.from({ length: 20 }, (_, i) => bet(i % 3 === 0, 70 + i))];
+    expect(L.paperTrend(bets, 20).ok).toBe(false); // cold last 20
+    expect(L.paperTrend(bets, 100, L.TREND_MIN).ok).toBe(true); // still on
+    expect(L.paperTrend(bets.slice(0, 30), 100, L.TREND_MIN).ok).toBe(false); // too few bets
   });
 });
