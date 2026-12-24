@@ -543,7 +543,7 @@ let l50Cache: { ms: number; fills: Fill[]; setts: Settlement[] } | null = null;
  * the 276 bets it would have waited out: -$7.68. The paper record is the app feed's HYPE Late50 account (Kalshi results).
  */
 export const LATE50_TREND_N = 15;
-export type PaperBet = { result?: string | null | undefined; profitCents?: number | null | undefined; stakeCents?: number | null | undefined; closeTime?: string | null | undefined };
+export type PaperBet = { result?: string | null | undefined; profitCents?: number | null | undefined; stakeCents?: number | null | undefined; closeTime?: string | null | undefined; priceCents?: number | null | undefined };
 export function late50Trend(bets: PaperBet[]): { ok: boolean; netPerDollar: number; n: number } {
   const done = bets
     .filter((b) => (b.result === "won" || b.result === "lost") && typeof b.profitCents === "number" && Number(b.stakeCents) > 0)
@@ -656,7 +656,7 @@ async function rulePaperBets(d: PromoDef, nowMs: number): Promise<PaperBet[] | n
         const m = res.get(p.ticker);
         if (!m || (m.result !== "yes" && m.result !== "no") || (p.side !== "yes" && p.side !== "no")) return [];
         const won = m.result === p.side;
-        return [{ result: won ? "won" : "lost", profitCents: paperProfitCents(Number(p.price), won), stakeCents: 100, closeTime: m.close_time ?? null }];
+        return [{ result: won ? "won" : "lost", profitCents: paperProfitCents(Number(p.price), won), stakeCents: 100, closeTime: m.close_time ?? null, priceCents: Number(p.price) }];
       });
     }
   } catch {
@@ -808,7 +808,9 @@ export const PROMO_QUARTER = new Set<string>([]);
 // Dec 23, 2026 3:05 PM PT: the auto ladder (AUTO_IDS) replaces the hand-kept paper-only list; paper gates decide now.
 // Dec 24, 2026 4:20 AM PT (the owner: "Yes" to every rule at $0.25 and turning off the real-money losers): HYPE Mid50
 // (-$2.99 on Dec 23), Early50 Bitcoin (-$1.21) and SOL Early50 (-$0.53) go to paper only.
-export const PAPER_ONLY = new Set<string>(["hype_mid50", "early50", "sol_early50"]);
+// Dec 24, 2026 7:20 AM PT (the owner: "switch to the stricter test"): the stricter paper test (STRICT_TEST) decides for every
+// rule now, so no rule is held on paper by hand.
+export const PAPER_ONLY = new Set<string>();
 /**
  * Dec 24, 2026 4:20 AM PT (the owner: "Should we lower the bet amount?" then "Yes"): after the safety stop tripped, every
  * real-money rule bets $0.25 ($3 day stop at most), Hour fav included: no pot-size bets, no Hour fav steps, no growing with
@@ -820,6 +822,35 @@ export const PAPER_ONLY = new Set<string>(["hype_mid50", "early50", "sol_early50
  */
 export const REAL_MONEY_OFF = true;
 export const REAL_MONEY_OFF_LINE = "paper only: no real-money buys until rules win again (the owner, Dec 24)";
+/**
+ * Dec 24, 2026 7:20 AM PT (the owner: "Yes run the replay and switch to the stricter test", "Let's start winning again"):
+ * the old check (last 100 paper bets ahead at paper's own prices) let rules through that lost with real money, because real
+ * fills cost 0.5-3c more than paper's price. A rule now bets real money ($0.25, QUARTER_ONLY) only while BOTH its last
+ * STRICT_N settled paper bets AND its whole 7-day paper record are ahead with STRICT_ADD_CENTS added to every price and
+ * Kalshi's fee counted, and it has at least STRICT_N bets. Replay (7 days of each rule's paper picks, Kalshi results):
+ * passing now HYPE Mid50 (last 100 +$9.20 per $1, both halves of the week ahead), HYPE Late50 (+$2.76) and BNB Late50
+ * (+$0.94); Early50 (+$10.44 last 100 but behind over the week), SOL Early50, DOGE Late60, Fav80, BTC 73-80 and the
+ * rest wait on paper. Rules with no 15-minute paper record (Hour fav, BTC 73-80) wait. Other real-money steps stay off
+ * (REAL_MONEY_OFF).
+ */
+export const STRICT_TEST = true;
+export const STRICT_N = 100;
+export const STRICT_ADD_CENTS = 2;
+/** Net per $1 of a paper bet at priceCents + STRICT_ADD_CENTS, Kalshi's fee counted. */
+export function strictNet(priceCents: number, won: boolean): number {
+  const q = Math.min(99, priceCents + STRICT_ADD_CENTS);
+  const fee = (7 * (100 - q)) / 100;
+  return (won ? (100 * (100 - q)) / q - fee : -100 - fee) / 100;
+}
+export function strictPaperTest(bets: PaperBet[]): { ok: boolean; n: number; lastNet: number; allNet: number } {
+  const done = bets
+    .filter((b) => (b.result === "won" || b.result === "lost") && Number(b.priceCents) > 0)
+    .sort((a, b) => Date.parse(a.closeTime ?? "") - Date.parse(b.closeTime ?? ""));
+  const sum = (arr: PaperBet[]) => arr.reduce((t, b) => t + strictNet(Number(b.priceCents), b.result === "won"), 0);
+  const lastNet = Math.round(sum(done.slice(-STRICT_N)) * 100) / 100;
+  const allNet = Math.round(sum(done) * 100) / 100;
+  return { ok: done.length >= STRICT_N && lastNet > 0 && allNet > 0, n: done.length, lastNet, allNet };
+}
 export const QUARTER_ONLY = true;
 /** Each rule's day (and day stop) counts from here, so losses at the old sizes earlier today don't hold it. */
 export const QUARTER_FROM = Date.parse("2026-12-24T12:20:00Z");
@@ -1468,7 +1499,7 @@ export async function looseTest(
     const pb = await late50PaperBets(nowMs, T.late50Paper);
     if (!pb) return [`${L}: waiting, its paper record couldn't be read`];
     const tr = late50Trend(pb);
-    if (!tr.ok) return [`${L}: waiting on paper, its last ${tr.n} paper bets are ${tr.netPerDollar >= 0 ? "+" : ""}${tr.netPerDollar.toFixed(2)} per $1 (needs to be ahead)`];
+    if (!STRICT_TEST && !tr.ok) return [`${L}: waiting on paper, its last ${tr.n} paper bets are ${tr.netPerDollar >= 0 ? "+" : ""}${tr.netPerDollar.toFixed(2)} per $1 (needs to be ahead)`];
   }
   // The 9-11 AM $2.50 size test (SIZE_TEST), never in small mode.
   if (promo && !T.smallMode && sizeTestRule(T.tag) && nowMs >= SIZE_TEST.from && nowMs < SIZE_TEST.until) {
@@ -1484,9 +1515,19 @@ export async function looseTest(
     const pb = def ? await rulePaperBets(def, nowMs) : null;
     if (!pb) return [`${L}: waiting, its paper record couldn't be read`];
     const tr = paperTrend(pb, trendN, Math.min(trendN, TREND_MIN));
-    if (!tr.ok) return [`${L}: waiting on paper, its last ${tr.n} paper bets are ${tr.netPerDollar >= 0 ? "+" : ""}${tr.netPerDollar.toFixed(2)} per $1 (needs ${trendN}, ahead)`];
+    if (!STRICT_TEST && !tr.ok) return [`${L}: waiting on paper, its last ${tr.n} paper bets are ${tr.netPerDollar >= 0 ? "+" : ""}${tr.netPerDollar.toFixed(2)} per $1 (needs ${trendN}, ahead)`];
     const big = promo ? bigBetGate(T.tag, promo, pb) : null;
     if (big) promo = big.promo;
+  }
+  // The stricter paper test (STRICT_TEST): every rule, whatever path brought it here.
+  if (STRICT_TEST) {
+    const def = PROMOTABLE.find((x) => x.id === T.tag);
+    if (!def) return [`${L}: waiting on paper, no paper record for the stricter test`];
+    const pb = await rulePaperBets(def, nowMs);
+    if (!pb) return [`${L}: waiting, its paper record couldn't be read`];
+    const st = strictPaperTest(pb);
+    const f = (x: number) => `${x >= 0 ? "+" : ""}${x.toFixed(2)}`;
+    if (!st.ok) return [`${L}: waiting on paper (stricter test): last ${Math.min(st.n, STRICT_N)} paper bets ${f(st.lastNet)} per $1, 7 days ${f(st.allNet)}, at real prices (needs ${STRICT_N}+, both ahead)`];
   }
   if (QUARTER_ONLY && promo) promo = { cents: QUARTER_CENTS, dayStopCents: Math.min(promo.dayStopCents, QUARTER_DAY_STOP_CENTS) };
   // Flat or stepped bets (Hour fav, HYPE Late50, PROMO_FLAT): the day stop is exactly the rule's own, never grown with cash.

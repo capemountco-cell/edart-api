@@ -23,7 +23,7 @@ import { balanceCents, bestBidSince, cryptoSpendableCents, COINS, credentialsFro
 import { liveResearchCents, paperOnly, RULES } from "@/lib/rules";
 import { hourlyTest, hourlyFavStep, hourlyFavSellEarly, untilLossLookbackDays, isHourlyFavPosition, closeFavStep, isCloseFavPosition, mergeTrades, modelEdgeStep, isModelEdgePosition } from "@/lib/hourly";
 import { fadeTest, isFadePosition } from "@/lib/fade";
-import { type TestCfg, PROMO_FLAT_FROM, FLAT_STEP_IDS, ALL_RULES_DAY_STOP, allRulesDayStop, dayRoomCents, dayStopProfitCents, roundOf, BAND55, FAV80, LATE60, looseTest, pacificMidnightSec, PAPER_ONLY, PROMOTABLE, promotedCfg, HOURFAV_ID, hourfavCfg, BTC7380_ID, btc7380Cfg, BOT_LIVE, LATE50_ID, allRulesDayStopOff, REAL_MONEY_OFF, REAL_MONEY_OFF_LINE } from "@/lib/loose15";
+import { type TestCfg, PROMO_FLAT_FROM, FLAT_STEP_IDS, ALL_RULES_DAY_STOP, allRulesDayStop, dayRoomCents, dayStopProfitCents, roundOf, BAND55, FAV80, LATE60, looseTest, pacificMidnightSec, PAPER_ONLY, PROMOTABLE, promotedCfg, HOURFAV_ID, hourfavCfg, BTC7380_ID, btc7380Cfg, BOT_LIVE, LATE50_ID, allRulesDayStopOff, REAL_MONEY_OFF, REAL_MONEY_OFF_LINE, STRICT_TEST } from "@/lib/loose15";
 import { hourly70Step, isHourly70Position } from "@/lib/hourly70";
 import { loadCutTimers, saveCutTimers } from "@/lib/cuttimer";
 import { bounceBetCents, breaker, breakerState, noteOrder, sellWithinHeld, withinSizeCap } from "@/lib/guards";
@@ -283,6 +283,9 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           if (!blocked && fromRunner) blocked = breakerState(breaker, Date.now()).blocked;
           // Dec 22, 2026 (the owner: "Let paper decide if 4pm happens at a small bet size"): with only the 20% day stop in
           // the way (no breaker, above the floor), Hour fav may still place $0.25 bets while paper is ahead (loose15.ts).
+          // Dec 24, 2026 (the owner: "switch to the stricter test"): with real money off elsewhere, the 15-minute rules may still
+          // buy ($0.25) once they pass the stricter paper test (loose15.ts STRICT_TEST, checked inside looseTest).
+          const strictOnly = blocked === REAL_MONEY_OFF_LINE && STRICT_TEST;
           const hfSmall = !!blocked && blocked.startsWith("day stop:") && !(fromRunner && breakerState(breaker, Date.now()).blocked);
           // Buys and spending for the daily limits, from Kalshi's own fills.
           const day = { buys: ledger.buys, spentCents: ledger.spentCents };
@@ -487,22 +490,22 @@ export const Route = createFileRoute("/api/kalshi/tick")({
             : Promise.resolve(null);
           // Looser 15-minute live test (Dec 17): its own capped Bitcoin bets, held to the close; never blocks the bot.
           const looseP = fromRunner
-            ? looseTest(creds, Date.now(), open.map((o) => ({ coin: o.coin.coin, market: o.market })), aboveFloor && !blocked, new Set(held0.map(([t]) => t))).catch((e: unknown) => [`looser 15-min test error: ${message(e)}`])
+            ? looseTest(creds, Date.now(), open.map((o) => ({ coin: o.coin.coin, market: o.market })), aboveFloor && (!blocked || strictOnly), new Set(held0.map(([t]) => t))).catch((e: unknown) => [`looser 15-min test error: ${message(e)}`])
             : Promise.resolve(null);
           // Band55 15-minute live test (Dec 18): $0.25 a round, $1 after its first hour while ahead; never blocks the bot.
           // Runs after the looser test (ended) so the two never place on the same round.
           const band55P = fromRunner
-            ? looseP.then(() => looseTest(creds, Date.now(), open.map((o) => ({ coin: o.coin.coin, market: o.market })), aboveFloor && !blocked, new Set(held0.map(([t]) => t)), BAND55)).catch((e: unknown) => [`band55 15-min test error: ${message(e)}`])
+            ? looseP.then(() => looseTest(creds, Date.now(), open.map((o) => ({ coin: o.coin.coin, market: o.market })), aboveFloor && (!blocked || strictOnly), new Set(held0.map(([t]) => t)), BAND55)).catch((e: unknown) => [`band55 15-min test error: ${message(e)}`])
             : Promise.resolve(null);
           // Late60 and Fav80 15-minute live tests (Dec 18 12:10 PM PT, $0.25 a round), after Band55 so a round's buys never
           // race; they may join a round another rule holds only on the same side. Never block the bot.
           const sidesHeld = new Set(held0.filter(([, p]) => p.side !== "none").map(([t, p]) => `${t}|${p.side === "up" ? "yes" : "no"}`));
           const heldCounts = new Map(held0.filter(([, p]) => p.side !== "none").map(([t, p]) => [`${t}|${p.side === "up" ? "yes" : "no"}`, p.contracts] as [string, number]));
           const late60P = fromRunner
-            ? band55P.catch(() => null).then(() => looseTest(creds, Date.now(), open.map((o) => ({ coin: o.coin.coin, market: o.market })), aboveFloor && !blocked, sidesHeld, LATE60, heldCounts)).catch((e: unknown) => [`late60 15-min test error: ${message(e)}`])
+            ? band55P.catch(() => null).then(() => looseTest(creds, Date.now(), open.map((o) => ({ coin: o.coin.coin, market: o.market })), aboveFloor && (!blocked || strictOnly), sidesHeld, LATE60, heldCounts)).catch((e: unknown) => [`late60 15-min test error: ${message(e)}`])
             : Promise.resolve(null);
           const fav80P = fromRunner
-            ? late60P.catch(() => null).then(() => looseTest(creds, Date.now(), open.map((o) => ({ coin: o.coin.coin, market: o.market })), aboveFloor && !blocked, sidesHeld, FAV80, heldCounts)).catch((e: unknown) => [`fav80 15-min test error: ${message(e)}`])
+            ? late60P.catch(() => null).then(() => looseTest(creds, Date.now(), open.map((o) => ({ coin: o.coin.coin, market: o.market })), aboveFloor && (!blocked || strictOnly), sidesHeld, FAV80, heldCounts)).catch((e: unknown) => [`fav80 15-min test error: ${message(e)}`])
             : Promise.resolve(null);
           // Auto-promoted paper rules (Dec 18 1:25 PM PT, the owner: "Any that has 3 wins should automatically go live at $0.25"):
           // one after another, after Fav80, on the same terms (one bet per round, never against a held side). Never block the bot.
@@ -528,7 +531,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
             return d ? [{ ...promotedCfg(d, ms, body.paperPicks ? body.paperPicks[id] ?? {} : undefined), cashCents: cryptoSpendableCents(balance), roundCap, smallMode: FLAT_STEP_IDS.has(id) && hfSmall, spotThen: id === LATE50_ID ? body.spotThen : undefined, late50Paper: id === LATE50_ID ? body.late50Paper : undefined }] : [];
           }), ...botLive];
           const promoP = promos.reduce<Promise<string[]>>((prev, T) => prev.then(async (acc) => {
-            const r = await looseTest(creds, Date.now(), open.map((o) => ({ coin: o.coin.coin, market: o.market })), aboveFloor && (!blocked || (hfSmall && (T.tag === HOURFAV_ID || (T.tag !== undefined && FLAT_STEP_IDS.has(T.tag))))), sidesHeld, T, heldCounts).catch((e: unknown) => [`${T.tag} live test error: ${message(e)}`]);
+            const r = await looseTest(creds, Date.now(), open.map((o) => ({ coin: o.coin.coin, market: o.market })), aboveFloor && (!blocked || strictOnly || (hfSmall && (T.tag === HOURFAV_ID || (T.tag !== undefined && FLAT_STEP_IDS.has(T.tag))))), sidesHeld, T, heldCounts).catch((e: unknown) => [`${T.tag} live test error: ${message(e)}`]);
             return r ? [...acc, ...r] : acc;
           }), fav80P.catch(() => null).then(() => [] as string[]));
           // Hourly70 live test (Dec 17, $0.25 at :30 on the hourly ladder), held to the close; never blocks the bot.
