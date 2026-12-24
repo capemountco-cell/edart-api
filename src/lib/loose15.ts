@@ -580,7 +580,12 @@ async function late50PaperBets(nowMs: number, fromBody?: { ms: number; bets: Pap
  * last 20 ahead +$8.72 (last 15 +$1.11). Each rule has its own number. The paper record is read straight from the price
  * log (paper15_rule_s, the same picks as the app's paper accounts, which stop once their $3 runs out) and Kalshi's results.
  */
-export const TREND_N: Record<string, number> = { hype_mid50: 20, fav80: 20, ...Object.fromEntries(AUTO_IDS.map((id) => [id, 20])) };
+// Dec 24, 2026 (the owner: "Yes", after a replay showed the last-20 on/off switch benched good rules in cold patches: about
+// 650 paper bets of 12 coin rules, fee counted, fills 2c worse: always $0.25 +$3.38, last-20 switch +$1.05, longer record
+// switch +$4.30; longer record to bet + $2.50 when the last 20 are ahead +$42.48): whether a rule bets at all is decided by
+// its LONGER paper record (last 100 bets, at least TREND_MIN of them); the last 20 decide only the bigger size (BIG_BET_N).
+export const TREND_MIN = 40;
+export const TREND_N: Record<string, number> = { hype_mid50: 100, fav80: 100, ...Object.fromEntries(AUTO_IDS.map((id) => [id, 100])) };
 /**
  * Dec 23, 2026 2:45 PM PT (the owner: "HYPE Mid50: drop it to $0.25 now. It goes back to pot-size bets only once its last 20
  * paper bets are ahead again, not just the last 10" ... "Yes let's do that"), after three pot-size losses in a row (-$8.32).
@@ -601,13 +606,13 @@ export function bigBetGate(tag: string | undefined, promo: { cents: number; dayS
 }
 /** Rules the bot runs on real money itself (outside the promotion job), live from the given time. */
 export const BOT_LIVE: Record<string, number> = { ...Object.fromEntries(AUTO_IDS.map((id) => [id, AUTO_FROM])), bnb_late50: Date.parse("2026-12-21T01:05:00Z") };
-export function paperTrend(bets: PaperBet[], n: number): { ok: boolean; netPerDollar: number; n: number } {
+export function paperTrend(bets: PaperBet[], n: number, min = n): { ok: boolean; netPerDollar: number; n: number } {
   const done = bets
     .filter((b) => (b.result === "won" || b.result === "lost") && typeof b.profitCents === "number" && Number(b.stakeCents) > 0)
     .sort((a, b) => Date.parse(a.closeTime ?? "") - Date.parse(b.closeTime ?? ""))
     .slice(-n);
   const net = done.reduce((t, b) => t + (b.profitCents as number) / Number(b.stakeCents), 0);
-  return { ok: done.length >= n && net > 0, netPerDollar: Math.round(net * 100) / 100, n: done.length };
+  return { ok: done.length >= min && net > 0, netPerDollar: Math.round(net * 100) / 100, n: done.length };
 }
 /** A $1 paper bet at priceCents: won pays (100-P)/P less Kalshi's fee, lost costs the stake plus the fee. */
 export function paperProfitCents(priceCents: number, won: boolean): number {
@@ -620,7 +625,8 @@ async function rulePaperBets(d: PromoDef, nowMs: number): Promise<PaperBet[] | n
   if (c && nowMs - c.ms < 60_000) return c.bets;
   let bets: PaperBet[] | null = null;
   try {
-    const since = new Date(nowMs - 3 * 86_400_000).toISOString();
+    // 7 days, so the longer record (TREND_N, up to 100 bets) has enough history (Dec 24).
+    const since = new Date(nowMs - 7 * 86_400_000).toISOString();
     const sb = "https://owmjaetntlnugtaelvkr.supabase.co/rest/v1/rpc/paper15_rule_s";
     const [picks, mk] = await Promise.all([
       fetch(sb, { method: "POST", headers: { apikey: FEED_KEY, Authorization: `Bearer ${FEED_KEY}`, "Content-Type": "application/json" }, signal: AbortSignal.timeout(15_000),
@@ -1415,7 +1421,7 @@ export async function looseTest(
     const def = PROMOTABLE.find((x) => x.id === T.tag);
     const pb = def ? await rulePaperBets(def, nowMs) : null;
     if (!pb) return [`${L}: waiting, its paper record couldn't be read`];
-    const tr = paperTrend(pb, trendN);
+    const tr = paperTrend(pb, trendN, Math.min(trendN, TREND_MIN));
     if (!tr.ok) return [`${L}: waiting on paper, its last ${tr.n} paper bets are ${tr.netPerDollar >= 0 ? "+" : ""}${tr.netPerDollar.toFixed(2)} per $1 (needs ${trendN}, ahead)`];
     const big = promo ? bigBetGate(T.tag, promo, pb) : null;
     if (big) promo = big.promo;
