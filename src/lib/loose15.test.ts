@@ -1031,3 +1031,17 @@ describe("Hour fav $5 from the Dec 23 4 PM window (owner)", () => {
     expect(L.HOURFAV_STEPS[L.HOURFAV_CAP_LEVEL]!.cents).toBe(500);
   });
 });
+
+describe("Hour fav tops up a short fill (Dec 23 4:35 PM bug)", () => {
+  it("owes the rest of a $5 bet on the same side only, below 80%, up to the cap", () => {
+    expect(L.hourfavTopUpCents({ cents: 73, side: "yes", n: 1 }, "yes", 500)).toBe(427);
+    expect(L.hourfavTopUpCents({ cents: 73, side: "yes", n: 1 }, "no", 500)).toBe(0);
+    expect(L.hourfavTopUpCents({ cents: 450, side: "yes", n: 1 }, "yes", 500)).toBe(0);
+    expect(L.hourfavTopUpCents({ cents: 73, side: "yes", n: L.HOURFAV_TOPUPS + 1 }, "yes", 500)).toBe(0);
+    expect(L.hourfavTopUpCents(undefined, "yes", 500)).toBe(0);
+  });
+  it("adds up its own fills per ticker", () => {
+    const h = L.hourfavHeld([{ ticker: "KXZEC15M-26DEC231930-30", outcome_side: "yes", yes_price_dollars: "0.72", count_fp: "1.02" } as unknown as Parameters<typeof L.hourfavHeld>[0][number]]);
+    expect(Math.round(h.get("KXZEC15M-26DEC231930-30")!.cents)).toBe(73);
+  });
+});
