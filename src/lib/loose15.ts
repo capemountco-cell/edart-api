@@ -866,6 +866,15 @@ export const QUARTER_ONLY = true;
 export const QUARTER_FROM = Date.parse("2026-12-24T12:20:00Z");
 export const QUARTER_CENTS = 25;
 export const QUARTER_DAY_STOP_CENTS = 300;
+/**
+ * Dec 24, 2026 11:30 AM PT (the owner: "let's put $1 on this and see what happens", on Fav72): Fav72 bets $1 instead of
+ * $0.25, $3 day stop (three losses). Replay then (7 days, $5 a bet): 37 bets, 81% won at 76%, +$9 (+$4 with fills 2c
+ * worse); the week before 9 bets, +$6 2c worse. It still bets only while it passes the stricter paper test (STRICT_MIN).
+ */
+export const QUARTER_SIZE: Record<string, { cents: number; dayStopCents: number }> = { fav72: { cents: 100, dayStopCents: 300 } };
+export function quarterCents(tag: string | undefined): number {
+  return QUARTER_SIZE[tag ?? ""]?.cents ?? QUARTER_CENTS;
+}
 // Dec 23, 2026 2:50 PM PT (the owner: "Can't we put these to $0.25 and then raise them as we do as they perform on paper"):
 // BNB Late50 back on real money at $0.25 ($3 day stop) while its last 20 paper bets are ahead (TREND_N); it moves to pot-size
 // bets only once its last 10 real bets are ahead (flatStep) AND its last 20 paper bets are ahead (BIG_BET_N). Its record
@@ -1539,9 +1548,9 @@ export async function looseTest(
     const f = (x: number) => `${x >= 0 ? "+" : ""}${x.toFixed(2)}`;
     if (!st.ok) return [`${L}: waiting on paper (stricter test): last ${Math.min(st.n, STRICT_N)} paper bets ${f(st.lastNet)} per $1, 7 days ${f(st.allNet)}, at real prices (needs ${STRICT_MIN[T.tag ?? ""] ?? STRICT_N}+, both ahead)`];
   }
-  if (QUARTER_ONLY && promo) promo = { cents: QUARTER_CENTS, dayStopCents: Math.min(promo.dayStopCents, QUARTER_DAY_STOP_CENTS) };
+  if (QUARTER_ONLY && promo) promo = QUARTER_SIZE[T.tag ?? ""] ?? { cents: QUARTER_CENTS, dayStopCents: Math.min(promo.dayStopCents, QUARTER_DAY_STOP_CENTS) };
   // Flat or stepped bets (Hour fav, HYPE Late50, PROMO_FLAT): the day stop is exactly the rule's own, never grown with cash.
-  const fixedSize = T.tag === HOURFAV_ID || T.tag === LATE50_ID || T.tag === BTC7380_ID || (T.tag !== undefined && PROMO_FLAT[T.tag] !== undefined);
+  const fixedSize = T.tag === HOURFAV_ID || T.tag === LATE50_ID || T.tag === BTC7380_ID || (T.tag !== undefined && PROMO_FLAT[T.tag] !== undefined) || (QUARTER_ONLY && QUARTER_SIZE[T.tag ?? ""] !== undefined);
   // Dec 18 9:00 PM PT (the owner: "too many that have 0 wins and 1 loss, keep that tight so the $ grows"): a 15-minute rule
   // that is down on the day (Las Vegas time) stops betting real money until midnight.
   // Dec 18 10:25 PM PT (the owner: "Remove that rule"): the down-on-the-day stop above is gone; the day stop below stays.
@@ -1560,7 +1569,7 @@ export async function looseTest(
   // Hour fav is a flat $0.25 (no day brake, no ladder).
   const betRaw = fixedSize && promo ? Math.min(promo.cents, Math.max(0, (T.cashCents ?? promo.cents + 10) - 10))
     : promo && T.cashCents !== undefined ? Math.min(grown, Math.max(0, T.cashCents - 10)) : brake.cents;
-  const betCents = QUARTER_ONLY ? Math.min(QUARTER_CENTS, betRaw) : betRaw;
+  const betCents = QUARTER_ONLY ? Math.min(quarterCents(T.tag), betRaw) : betRaw;
   if (promo && betCents < 25) return [`${L}: not enough free cash for a bet`];
   // One bet per round: a round already bought today (by this test; by any, for the older tests) is skipped. Late60 and
   // Fav80 may join a round another rule holds, but only on the same side (a buy of the other side would cancel it out).
