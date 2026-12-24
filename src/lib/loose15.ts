@@ -244,6 +244,15 @@ export const HOURFAV_SET3_LEVEL = 1;
  */
 export const HOURFAV_SET3_RETURN = 2;
 /**
+ * Dec 23, 2026 4:10 PM PT (the owner: "Actually lets for only now move it to $5 and if it does we'll move it to $10-$15"):
+ * from the 4 PM PT window Hour fav is at the $5 step ($35 day stop). Its record since 2 AM PT keeps counting; at the end of a
+ * window its last 10 real bets behind step it down as before, but it does NOT step above $5 on its own (HOURFAV_CAP_LEVEL):
+ * $10-$15 waits on the owner.
+ */
+export const HOURFAV_SET4_FROM = Date.parse("2026-12-24T00:00:00Z");
+export const HOURFAV_SET4_LEVEL = 2;
+export const HOURFAV_CAP_LEVEL = 2;
+/**
  * Dec 22, 2026 2:55 AM PT (the owner: "Yes, one bet per round at $10"): Hour fav buys only the first coin to qualify in each
  * round, not every coin. Replay of its 15 rounds since Dec 20 (118 paper picks, $15 a bet, no day stop): every coin 91 of
  * 118 won, +$49, worst round -$94 (Dec 22 2 AM window -$116); first coin per round 13 of 15 won, +$25, worst round -$15.
@@ -318,7 +327,7 @@ export function hourfavLevel(allFills: Fill[], settlements: Settlement[], nowMs:
   let level = start, total = 0, n = 0, lastNet = 0, lastN = 0;
   const bets: number[] = [];
   // The owner's set points (HOURFAV_SET_FROM, HOURFAV_SET2_FROM), in time order; setFrom = Infinity turns them all off.
-  const sets = setFrom === Infinity ? [] : [{ from: setFrom, level: HOURFAV_SET_LEVEL, ret: 0 }, { from: HOURFAV_SET2_FROM, level: HOURFAV_SET2_LEVEL, ret: 0 }, { from: HOURFAV_SET3_FROM, level: HOURFAV_SET3_LEVEL, ret: HOURFAV_SET3_RETURN, fresh: true }];
+  const sets = setFrom === Infinity ? [] : [{ from: setFrom, level: HOURFAV_SET_LEVEL, ret: 0 }, { from: HOURFAV_SET2_FROM, level: HOURFAV_SET2_LEVEL, ret: 0 }, { from: HOURFAV_SET3_FROM, level: HOURFAV_SET3_LEVEL, ret: HOURFAV_SET3_RETURN, fresh: true }, { from: HOURFAV_SET4_FROM, level: HOURFAV_SET4_LEVEL, ret: 0 }];
   let si = 0, ret = 0;
   const applySet = () => { const st = sets[si]! as { level: number; ret: number; fresh?: boolean }; level = st.level; ret = st.ret; if (st.fresh) bets.length = 0; si++; };
   for (const [hour, w] of [...windows].sort((a, b) => a[0] - b[0])) {
@@ -1366,7 +1375,7 @@ export async function looseTest(
       ]);
       hfCache = { ms: nowMs, fills: f, setts: s };
     }
-    promo = HOURFAV_STEPS[hourfavLevel(hfCache.fills, hfCache.setts, nowMs, HOURFAV_START_LEVEL, hourfavMaxLevel(T.roundCap?.worthCents)).level]!;
+    promo = HOURFAV_STEPS[hourfavLevel(hfCache.fills, hfCache.setts, nowMs, HOURFAV_START_LEVEL, Math.min(HOURFAV_CAP_LEVEL, hourfavMaxLevel(T.roundCap?.worthCents))).level]!;
     if (T.smallMode) {
       const hp = T.hourfavPaper && Array.isArray(T.hourfavPaper.bets) && nowMs - T.hourfavPaper.ms < 15 * 60_000 ? T.hourfavPaper.bets : null;
       if (!hp) return [`${L}: 20% day stop reached; small bets wait, paper's record couldn't be read`];

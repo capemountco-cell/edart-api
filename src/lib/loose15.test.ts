@@ -1023,3 +1023,11 @@ describe("longer paper record decides on/off (Dec 24)", () => {
     expect(L.paperTrend(bets.slice(0, 30), 100, L.TREND_MIN).ok).toBe(false); // too few bets
   });
 });
+
+describe("Hour fav $5 from the Dec 23 4 PM window (owner)", () => {
+  it("is at $5 once the set point passes, and the cap holds it at $5", () => {
+    expect(L.HOURFAV_STEPS[L.hourfavLevel([], [], Date.parse("2026-12-24T00:12:00Z")).level]!.cents).toBe(500);
+    expect(L.hourfavLevel([], [], Date.parse("2026-12-23T23:00:00Z")).level).toBe(1);
+    expect(L.HOURFAV_STEPS[L.HOURFAV_CAP_LEVEL]!.cents).toBe(500);
+  });
+});
