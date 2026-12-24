@@ -1070,3 +1070,11 @@ describe("every rule at $0.25 after the safety stop (Dec 24, 2026, the owner)", 
     for (const id of ["hype_mid50", "early50", "sol_early50"]) expect(m.PAPER_ONLY.has(id)).toBe(true);
   });
 });
+
+describe("no real money until rules win again (Dec 24, 2026, the owner)", () => {
+  it("turns every real-money buy off", async () => {
+    const m = await import("./loose15");
+    expect(m.REAL_MONEY_OFF).toBe(true);
+    expect(m.REAL_MONEY_OFF_LINE.startsWith("day stop:")).toBe(false); // so Hour fav's small mode can't bypass it
+  });
+});

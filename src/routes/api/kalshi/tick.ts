@@ -23,7 +23,7 @@ import { balanceCents, bestBidSince, cryptoSpendableCents, COINS, credentialsFro
 import { liveResearchCents, paperOnly, RULES } from "@/lib/rules";
 import { hourlyTest, hourlyFavStep, hourlyFavSellEarly, untilLossLookbackDays, isHourlyFavPosition, closeFavStep, isCloseFavPosition, mergeTrades, modelEdgeStep, isModelEdgePosition } from "@/lib/hourly";
 import { fadeTest, isFadePosition } from "@/lib/fade";
-import { type TestCfg, PROMO_FLAT_FROM, FLAT_STEP_IDS, ALL_RULES_DAY_STOP, allRulesDayStop, dayRoomCents, dayStopProfitCents, roundOf, BAND55, FAV80, LATE60, looseTest, pacificMidnightSec, PAPER_ONLY, PROMOTABLE, promotedCfg, HOURFAV_ID, hourfavCfg, BTC7380_ID, btc7380Cfg, BOT_LIVE, LATE50_ID, allRulesDayStopOff } from "@/lib/loose15";
+import { type TestCfg, PROMO_FLAT_FROM, FLAT_STEP_IDS, ALL_RULES_DAY_STOP, allRulesDayStop, dayRoomCents, dayStopProfitCents, roundOf, BAND55, FAV80, LATE60, looseTest, pacificMidnightSec, PAPER_ONLY, PROMOTABLE, promotedCfg, HOURFAV_ID, hourfavCfg, BTC7380_ID, btc7380Cfg, BOT_LIVE, LATE50_ID, allRulesDayStopOff, REAL_MONEY_OFF, REAL_MONEY_OFF_LINE } from "@/lib/loose15";
 import { hourly70Step, isHourly70Position } from "@/lib/hourly70";
 import { loadCutTimers, saveCutTimers } from "@/lib/cuttimer";
 import { bounceBetCents, breaker, breakerState, noteOrder, sellWithinHeld, withinSizeCap } from "@/lib/guards";
@@ -227,6 +227,8 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           // The balance floor (the user's: keep the $25 they borrowed): no new buys once cash plus open positions'
           // cost is under the floor. Sales and loss cuts go on; buys resume by themselves once it's back above.
           let aboveFloor = true;
+          // Dec 24, 2026 (the owner: "let's not put real $ in until we start to win again"): every buy is off (loose15.ts REAL_MONEY_OFF).
+          if (!blocked && REAL_MONEY_OFF) blocked = REAL_MONEY_OFF_LINE;
           if (!blocked && RULES.balanceFloor) {
             const heldCents = [...held.values()].reduce((s, p) => s + (p.costCents ?? p.contracts * p.entryCents), 0);
             if (balance + heldCents < RULES.balanceFloor.cents) aboveFloor = false;
