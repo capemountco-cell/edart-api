@@ -867,6 +867,18 @@ export function strictPaperTest(bets: PaperBet[], min = STRICT_N): { ok: boolean
 export const QUARTER_ONLY = true;
 /** Each rule's day (and day stop) counts from here, so losses at the old sizes earlier today don't hold it. */
 export const QUARTER_FROM = Date.parse("2026-12-24T12:20:00Z");
+/**
+ * Dec 24, 2026 3:25 PM PT (the owner: "Yes", to letting the live rules pay up to 2c above the price on screen): since noon
+ * every unfilled live buy would have won (Fav72 x3, HYPE Mid60 x1) while filled ones went 3-3; an order at exactly the
+ * shown ask misses whenever the price ticks up, which happens most when the bet is about to win. The order's limit is
+ * the ask + 2c (Kalshi fills at the best ask at or below it); the stake stays within the bet (counted at the limit).
+ * The stricter paper test already scores every paper bet at price + 2c.
+ */
+export const PAY_UP_CENTS = 2;
+export const PAY_UP_IDS = new Set<string>(["hype_mid50", "hype_late50", "fav72", "hype_mid60"]);
+export function payUpLimitCents(T: { promoted?: unknown; tag?: string }, askCents: number): number {
+  return T.promoted && PAY_UP_IDS.has(T.tag ?? "") ? Math.min(99, askCents + PAY_UP_CENTS) : askCents;
+}
 export const QUARTER_CENTS = 25;
 export const QUARTER_DAY_STOP_CENTS = 300;
 /**
@@ -1680,9 +1692,10 @@ export async function looseTest(
       continue;
     }
     tried.set(key(p.market.ticker), nowMs);
-    const count = looseCount(p.pick!.priceCents, betHere);
+    const limitCents = payUpLimitCents(T, p.pick!.priceCents);
+    const count = looseCount(limitCents, betHere);
     if (count <= 0) continue;
-    const order: Order = { ticker: p.market.ticker, outcome: p.pick!.outcome, action: "buy", count, priceCents: p.pick!.priceCents };
+    const order: Order = { ticker: p.market.ticker, outcome: p.pick!.outcome, action: "buy", count, priceCents: limitCents };
     // One order per test per round, across every bot copy (roundOrderId); Hour fav may retry an unfilled one (retryKey).
     // Dec 23, 2026 2:15 AM PT (bug): bot copies ticking at the same moment each bought a different coin for Hour fav in one
     // round (BTC, SOL and XRP at 2:15; ETH and BTC at 2:30), since each copy's fill list didn't yet show the others' buys.
@@ -1713,7 +1726,7 @@ export async function looseTest(
       await sharedDrop();
     }
     if (topUp) { const h = hfHeld.get(order.ticker)!; hfHeld.set(order.ticker, { ...h, cents: h.cents + placed.filled * order.priceCents, n: h.n + 1 }); }
-    out.push(`${L}: ${topUp ? "TOP-UP " : ""}BUY ${p.coin} ${order.outcome === "yes" ? "Up" : "Down"} at ${order.priceCents}c (${order.ticker}), $${(betHere / 100).toFixed(2)}, filled ${placed.filled}, holding to the close${brake.note}`);
+    out.push(`${L}: ${topUp ? "TOP-UP " : ""}BUY ${p.coin} ${order.outcome === "yes" ? "Up" : "Down"} at ${p.pick!.priceCents}c${order.priceCents > p.pick!.priceCents ? ` (pays up to ${order.priceCents}c)` : ""} (${order.ticker}), $${(betHere / 100).toFixed(2)}, filled ${placed.filled}, holding to the close${brake.note}`);
   }
   return out.length ? out : null;
 }
