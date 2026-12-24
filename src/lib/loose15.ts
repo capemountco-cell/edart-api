@@ -1267,6 +1267,34 @@ export const HOURFAV_RETRIES = 6;
 export function hourfavRoundKey(label: string, tag: string | undefined, ticker: string): string {
   return tag === HOURFAV_ID && HOURFAV_ONE_PER_ROUND ? `${label}|round|${roundOf(ticker)}` : `${label}|${ticker}`;
 }
+/**
+ * Dec 23, 2026 4:35 PM PT (bug): Hour fav's first $5 buy (4:30 PM round, ZEC Up at 72%) filled only 1.02 contracts (about
+ * $0.73): its order is immediate-or-cancel at the ask, and ZEC had about 1 contract offered there. The round then counted as
+ * bet, so the rest was never bought. Hour fav now tops up a short fill on the SAME coin and side in that round (never a
+ * second coin) while the price is still in its band, up to HOURFAV_TOPUPS more orders, each with its own round order id.
+ */
+export const HOURFAV_TOPUPS = 4;
+export type HeldHF = { cents: number; side: "yes" | "no"; n: number };
+/** Hour fav's cost so far (cents) per ticker and side, from its own fills. */
+export function hourfavHeld(fills: Fill[]): Map<string, HeldHF> {
+  const m = new Map<string, HeldHF>();
+  for (const f of fills) {
+    const tk = f.ticker ?? f.market_ticker ?? "";
+    const side = f.outcome_side === "no" ? "no" : "yes";
+    const price = Number(side === "no" ? f.no_price_dollars : f.yes_price_dollars);
+    const h = m.get(tk) ?? { cents: 0, side, n: 0 };
+    h.cents += Number(f.count_fp ?? 0) * price * 100;
+    h.n++;
+    m.set(tk, h);
+  }
+  return m;
+}
+/** The top-up still owed on a short Hour fav fill (cents), or 0: only below 80% of the bet, same side, under the cap. */
+export function hourfavTopUpCents(held: HeldHF | undefined, outcome: "yes" | "no", betCents: number): number {
+  if (!held || held.side !== outcome || held.n > HOURFAV_TOPUPS) return 0;
+  const owed = Math.floor(betCents - held.cents);
+  return held.cents < 0.8 * betCents && owed >= 25 ? owed : 0;
+}
 export function retryKey(base: string, unfilledIds: Set<string>, max = HOURFAV_RETRIES): string | null {
   for (let n = 0; n <= max; n++) {
     const k = n === 0 ? base : `${base}|r${n}`;
@@ -1482,10 +1510,13 @@ export async function looseTest(
   const anyBought = new Set(buys.map((f) => f.ticker ?? f.market_ticker ?? ""));
   // Hour fav: one bet per round across every coin (HOURFAV_ONE_PER_ROUND); rounds it already holds a fill in are done.
   const hfRounds = new Set(T.tag === HOURFAV_ID ? ownFills(buys, T).map((f) => roundOf(f.ticker ?? f.market_ticker ?? "")) : []);
+  const hfHeld = T.tag === HOURFAV_ID ? hourfavHeld(ownFills(buys, T)) : new Map<string, HeldHF>();
   for (const p of fresh) {
-    if (bought.has(p.market.ticker)) continue;
+    // A short Hour fav fill on this same coin and side is topped up (HOURFAV_TOPUPS), never a second coin.
+    const topUp = T.tag === HOURFAV_ID && p.pick ? hourfavTopUpCents(hfHeld.get(p.market.ticker), p.pick.outcome, betCents) : 0;
+    if (bought.has(p.market.ticker) && !topUp) continue;
     if (T.tag === HOURFAV_ID && !hourfavRound(p.market.ticker)) continue;
-    if (T.tag === HOURFAV_ID && HOURFAV_ONE_PER_ROUND && hfRounds.has(roundOf(p.market.ticker))) {
+    if (T.tag === HOURFAV_ID && HOURFAV_ONE_PER_ROUND && hfRounds.has(roundOf(p.market.ticker)) && !topUp) {
       out.push(`${L}: skipped ${p.market.ticker}, Hour fav already bet this round (one bet per round)`);
       continue;
     }
@@ -1494,7 +1525,7 @@ export async function looseTest(
     if (T.tag === "fav80" && hourfavRound(p.market.ticker)) continue;
     // Auto-ladder rules stay out of Hour fav's rounds, so their fills are never counted as Hour fav's (ruleOfFill).
     if (T.tag !== undefined && AUTO_IDS.includes(T.tag) && hourfavRound(p.market.ticker)) continue;
-    if (T.promoted && !(LATE50_JOINS_SAME_SIDE && T.tag === LATE50_ID) && roundTaken(p.market.ticker, anyBought, heldTickers)) {
+    if (T.promoted && !topUp && !(LATE50_JOINS_SAME_SIDE && T.tag === LATE50_ID) && roundTaken(p.market.ticker, anyBought, heldTickers)) {
       out.push(`${L}: skipped ${p.market.ticker}, another rule already bet this round (one bet per round)`);
       continue;
     }
@@ -1503,7 +1534,7 @@ export async function looseTest(
     // Dec 18 12:27 PM PT: Late60 bought the same round twice, 43 s apart (Kalshi's fill list lagged on the second look).
     // The account's position is read fresh every step: holding more of this side than the other tests' fills explain
     // means this test already bought it.
-    if (T.tag && heldCounts && alreadyHeld(heldCounts.get(`${p.market.ticker}|${p.pick!.outcome}`) ?? 0, buys, p.market.ticker, p.pick!.outcome, T)) continue;
+    if (T.tag && !topUp && heldCounts && alreadyHeld(heldCounts.get(`${p.market.ticker}|${p.pick!.outcome}`) ?? 0, buys, p.market.ticker, p.pick!.outcome, T)) continue;
     if (T.momS !== undefined && !T.paperSides && !movedItsWay(p.pick!.outcome, nowSpot, thenSpot)) continue;
     // Dec 21, 2026 1:40 PM PT: HYPE Late50's own pick bought Up at 52% while HYPE was 0.005 under its price 60 s before in
     // the tick log, so paper's rule (which reads the tick log) skipped that round: the live copy's 60 s look-back came from
@@ -1547,7 +1578,7 @@ export async function looseTest(
     }
     // Small bets after the 20% stop (HOURFAV_SMALL_CENTS) are outside the account's day room by the owner's choice.
     const room = T.smallMode ? Infinity : T.roundCap?.dayRoom?.cents ?? Infinity;
-    const betHere = Math.min(capped, room);
+    const betHere = Math.min(topUp ? Math.min(topUp, capped) : capped, room);
     if (betHere < 100 && betHere < capped) {
       out.push(`${L}: skipped ${p.market.ticker}, only $${(Math.max(0, room) / 100).toFixed(2)} left under today's ${Math.round(ALL_RULES_DAY_STOP * 100)}% stop with open bets counted as lost`);
       continue;
@@ -1564,7 +1595,7 @@ export async function looseTest(
     // Dec 23, 2026 2:15 AM PT (bug): bot copies ticking at the same moment each bought a different coin for Hour fav in one
     // round (BTC, SOL and XRP at 2:15; ETH and BTC at 2:30), since each copy's fill list didn't yet show the others' buys.
     // Hour fav's order id now names the round, not the coin, so Kalshi takes only one Hour fav order per round (and try).
-    let onceKey = hourfavRoundKey(L, T.tag, order.ticker);
+    let onceKey = hourfavRoundKey(L, T.tag, order.ticker) + (topUp ? `|top${hfHeld.get(order.ticker)!.n}` : "");
     // Dec 20, 2026 5:50 PM PT (bug): every live rule, not only Hour fav, retries an unfilled buy with a fresh order id
     // (HYPE Mid50 and Late50's $5 buys went unfilled and every retry got "409 order already exists").
     if (T.promoted) {
@@ -1589,7 +1620,8 @@ export async function looseTest(
       cache = null; // read the new fill next time
       await sharedDrop();
     }
-    out.push(`${L}: BUY ${p.coin} ${order.outcome === "yes" ? "Up" : "Down"} at ${order.priceCents}c (${order.ticker}), $${(betHere / 100).toFixed(2)}, filled ${placed.filled}, holding to the close${brake.note}`);
+    if (topUp) { const h = hfHeld.get(order.ticker)!; hfHeld.set(order.ticker, { ...h, cents: h.cents + placed.filled * order.priceCents, n: h.n + 1 }); }
+    out.push(`${L}: ${topUp ? "TOP-UP " : ""}BUY ${p.coin} ${order.outcome === "yes" ? "Up" : "Down"} at ${order.priceCents}c (${order.ticker}), $${(betHere / 100).toFixed(2)}, filled ${placed.filled}, holding to the close${brake.note}`);
   }
   return out.length ? out : null;
 }
