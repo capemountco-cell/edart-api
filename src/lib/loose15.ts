@@ -814,6 +814,12 @@ export const PAPER_ONLY = new Set<string>(["hype_mid50", "early50", "sol_early50
  * real-money rule bets $0.25 ($3 day stop at most), Hour fav included: no pot-size bets, no Hour fav steps, no growing with
  * cash. A rule moves up only after 100 real $0.25 bets that are ahead after fees, a replay and the owner's yes.
  */
+/**
+ * Dec 24, 2026 6:10 AM PT (the owner: "let's not put real $ in until we start to win again"): no new real-money buys from
+ * any rule; paper keeps running. Sales and open bets go on. Set false (with the owner's yes) to put rules back on real money.
+ */
+export const REAL_MONEY_OFF = true;
+export const REAL_MONEY_OFF_LINE = "paper only: no real-money buys until rules win again (the owner, Dec 24)";
 export const QUARTER_ONLY = true;
 /** Each rule's day (and day stop) counts from here, so losses at the old sizes earlier today don't hold it. */
 export const QUARTER_FROM = Date.parse("2026-12-24T12:20:00Z");
