@@ -382,8 +382,11 @@ let lastFundAt = 0;
  */
 export async function fundCryptoShard(creds: KalshiCredentials, nowMs = Date.now(), force = false): Promise<{ from: number; to: number; cents: number }[] | null> {
   // force: Kalshi keeps refusing orders (the breaker): read the balance afresh and try now.
+  // Dec 24, 2026 1:05 AM PT (bug): from midnight every step forced a fresh balance read (the breaker's tryFix), each
+  // retried 4 times on 429, so Kalshi kept refusing and every step failed for over an hour. A forced read now waits its
+  // 30 s too.
+  if (nowMs - lastFundAt < 30_000) return null;
   if (force) balanceCache = null;
-  else if (nowMs - lastFundAt < 30_000) return null;
   try {
     await balanceCents(creds, nowMs, true);
   } catch (e) {
@@ -442,9 +445,22 @@ async function sharedBalance(nowMs: number, maxAgeMs: number): Promise<BalanceRe
 }
 
 /** fresh: skip the copy shared between server copies (moving cash between shards needs today's breakdown). */
+/** Dec 24, 2026 (bug): after a 429 this copy asks Kalshi for the balance again only after BALANCE_BACKOFF_MS, and a
+ * balance read up to BALANCE_STALE_MS old stands in meanwhile (it only sizes bets and checks the floor). */
+export const BALANCE_BACKOFF_MS = 5_000;
+export const BALANCE_STALE_MS = 30 * 60_000;
+let balanceBackoffUntil = 0;
+async function staleBalance(nowMs: number): Promise<BalanceRead | null> {
+  return (lastGoodBalance && nowMs - lastGoodBalance.at < BALANCE_STALE_MS ? lastGoodBalance : null) ?? (await sharedBalance(nowMs, BALANCE_STALE_MS));
+}
 export async function balanceCents(creds: KalshiCredentials, nowMs = Date.now(), fresh = false): Promise<number> {
   if (balanceCache && nowMs - balanceCache.at < BALANCE_TTL_MS) return balanceCache.cents;
   if (balanceInFlight) return balanceInFlight;
+  if (nowMs < balanceBackoffUntil) {
+    const old = fresh ? null : await staleBalance(nowMs);
+    if (old) return old.cents;
+    throw new KalshiError("Kalshi answered 429: too many requests (balance read backing off)", 429);
+  }
   balanceInFlight = (async () => {
     const shared = fresh ? null : await sharedBalance(nowMs, SHARED_BALANCE_MS);
     if (shared) {
@@ -456,14 +472,15 @@ export async function balanceCents(creds: KalshiCredentials, nowMs = Date.now(),
       balanceCache = { at: nowMs, cents: r.balance, breakdown: r.balance_breakdown ?? [] };
       lastGoodBalance = balanceCache;
       try {
-        await sharedCache()?.put(new Request(BALANCE_KEY), new Response(JSON.stringify(balanceCache), { headers: { "cache-control": "max-age=60" } }));
+        await sharedCache()?.put(new Request(BALANCE_KEY), new Response(JSON.stringify(balanceCache), { headers: { "cache-control": "max-age=1800" } }));
       } catch {
         /* this copy's cache still works */
       }
       return r.balance;
     } catch (e) {
+      if (e instanceof KalshiError && e.status === 429) balanceBackoffUntil = nowMs + BALANCE_BACKOFF_MS + Math.random() * 2_000;
       if (fresh || !(e instanceof KalshiError) || e.status !== 429) throw e;
-      const recent = (lastGoodBalance && nowMs - lastGoodBalance.at < 60_000 ? lastGoodBalance : null) ?? (await sharedBalance(nowMs, 60_000));
+      const recent = await staleBalance(nowMs);
       if (!recent) throw e;
       balanceCache = recent;
       return recent.cents;

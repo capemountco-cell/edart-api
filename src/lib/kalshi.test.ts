@@ -164,3 +164,11 @@ describe("buyOrderId", () => {
     expect(roundOrderId(`band55|${T}`).length).toBeLessThan(40);
   });
 });
+
+describe("balance read backs off after a 429 (Dec 24 1:05 AM bug)", () => {
+  it("waits seconds, not steps, and lets a read up to 30 min old stand in", async () => {
+    const k = await import("./kalshi");
+    expect(k.BALANCE_BACKOFF_MS).toBeGreaterThanOrEqual(5_000);
+    expect(k.BALANCE_STALE_MS).toBe(30 * 60_000);
+  });
+});
