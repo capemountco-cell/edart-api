@@ -358,8 +358,8 @@ describe("one HYPE bet per round (Dec 20, 2026 4:15 AM PT)", () => {
 
 import { PAPER_ONLY } from "./loose15";
 describe("PAPER_ONLY", () => {
-  it("keeps the three HYPE rules off real money", () => {
-    expect([...PAPER_ONLY]).toEqual(["hype_mid50", "early50", "sol_early50"]); // Dec 24: the owner turned off the real-money losers
+  it("holds no rule on paper by hand: the stricter paper test decides", () => {
+    expect([...PAPER_ONLY]).toEqual([]); // Dec 24 7:20 AM PT: the owner switched to the stricter test
   });
 });
 
@@ -822,7 +822,7 @@ describe("HYPE Mid50 and Fav80 back on real money at $0.25 (Dec 22, 2026)", () =
   it("flat $0.25, $3 day stop, from 9:30 AM PT Dec 22, last-10 trend gate, one bet per Bitcoin round", async () => {
     const m = await import("./loose15");
     for (const id of ["hype_mid50", "fav80"]) {
-      expect(m.PAPER_ONLY.has(id)).toBe(id === "hype_mid50"); // Dec 24: HYPE Mid50 off real money
+      expect(m.PAPER_ONLY.has(id)).toBe(false); // Dec 24: the stricter paper test decides
       expect(m.PROMO_FLAT[id]).toEqual({ cents: 25, dayStopCents: 300 });
       expect(m.PROMO_FLAT_FROM[id]).toBe(Date.parse("2026-12-22T17:30:00Z"));
       expect(m.TREND_N[id]).toBe(100); // Dec 24: longer record
@@ -1067,7 +1067,6 @@ describe("every rule at $0.25 after the safety stop (Dec 24, 2026, the owner)", 
     expect(m.QUARTER_CENTS).toBe(25);
     expect(m.QUARTER_DAY_STOP_CENTS).toBe(300);
     expect(m.QUARTER_FROM).toBe(Date.parse("2026-12-24T12:20:00Z"));
-    for (const id of ["hype_mid50", "early50", "sol_early50"]) expect(m.PAPER_ONLY.has(id)).toBe(true);
   });
 });
 
@@ -1076,5 +1075,30 @@ describe("no real money until rules win again (Dec 24, 2026, the owner)", () => 
     const m = await import("./loose15");
     expect(m.REAL_MONEY_OFF).toBe(true);
     expect(m.REAL_MONEY_OFF_LINE.startsWith("day stop:")).toBe(false); // so Hour fav's small mode can't bypass it
+  });
+});
+
+describe("the stricter paper test (Dec 24, 2026, the owner: \"switch to the stricter test\")", () => {
+  it("scores paper at price + 2c with Kalshi's fee and needs 100+ bets, last 100 and the week both ahead", async () => {
+    const { strictNet, strictPaperTest, STRICT_TEST, STRICT_N, STRICT_ADD_CENTS } = await import("./loose15");
+    expect(STRICT_TEST).toBe(true);
+    expect(STRICT_N).toBe(100);
+    expect(STRICT_ADD_CENTS).toBe(2);
+    // A win at 48% is scored at 50%: +$1 per $1 less the fee (7% x 50 x 50 / 50 = 3.5c).
+    expect(strictNet(48, true)).toBeCloseTo(0.965);
+    expect(strictNet(48, false)).toBeCloseTo(-1.035);
+    const bet = (i: number, won: boolean, price = 73) => ({ result: won ? "won" : "lost", priceCents: price, closeTime: new Date(Date.UTC(2026, 11, 20) + i * 900_000).toISOString() });
+    // 100 bets at 73% (scored 75%) winning 80%: ahead.
+    const good = Array.from({ length: 100 }, (_, i) => bet(i, i % 5 !== 0));
+    expect(strictPaperTest(good).ok).toBe(true);
+    // Winning 75% at 73%: ahead at paper's price, behind once 2c and the fee are added.
+    const even = Array.from({ length: 100 }, (_, i) => bet(i, i % 4 !== 0));
+    expect(strictPaperTest(even).ok).toBe(false);
+    expect(strictPaperTest(good.slice(1)).ok).toBe(false); // fewer than 100
+    // Last 100 ahead but the week behind: waits.
+    const badStart = Array.from({ length: 60 }, (_, i) => bet(i - 60, false));
+    expect(strictPaperTest([...badStart, ...good]).ok).toBe(false);
+    // A bet with no price (the app feed's older records) doesn't count.
+    expect(strictPaperTest(good.map((b) => ({ ...b, priceCents: undefined }))).n).toBe(0);
   });
 });
