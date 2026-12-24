@@ -35,6 +35,7 @@ const STRICT_DEFS = [
   { id: "eth_fav55", series: "KXETH15M", lo: 55, hi: 60, smin: 450, smax: 599, mom: 120 },
   { id: "eth_late55", series: "KXETH15M", lo: 55, hi: 75, smin: 180, smax: 299, mom: 60 },
   { id: "hype_mid50", series: "KXHYPE15M", lo: 50, hi: 60, smin: 300, smax: 449, mom: 60 },
+  { id: "hype_mid60", series: "KXHYPE15M", lo: 60, hi: 65, smin: 300, smax: 449, mom: 60 },
   { id: "hype_late50", series: "KXHYPE15M", lo: 50, hi: 55, smin: 120, smax: 299, mom: 60 },
   { id: "hype_early55", series: "KXHYPE15M", lo: 55, hi: 60, smin: 600, smax: 869, mom: 120 },
   { id: "bnb_late65", series: "KXBNB15M", lo: 65, hi: 70, smin: 120, smax: 299, mom: 120 },

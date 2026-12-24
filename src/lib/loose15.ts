@@ -131,6 +131,9 @@ export const PROMOTABLE: PromoDef[] = [
   { id: "eth_fav55", series: "KXETH15M", product: "ETH-USD", lo: 55, hi: 60, smin: 450, smax: 599, mom: 120 },
   { id: "eth_late55", series: "KXETH15M", product: "ETH-USD", lo: 55, hi: 75, smin: 180, smax: 299, mom: 60 },
   { id: "hype_mid50", series: "KXHYPE15M", product: "HYPE-USD", lo: 50, hi: 60, smin: 300, smax: 449, mom: 60 },
+  // Dec 24, 2026 12:10 PM PT (the owner: "Yes raise it to $1"): HYPE search, both weeks ahead at fills 2c worse with fees
+  // (Dec 10-17: 220 bets, 69% won, +$9.88 per $1; Dec 17-24: 228 bets, 69% won, +$12.16). $1 flat (QUARTER_SIZE).
+  { id: "hype_mid60", series: "KXHYPE15M", product: "HYPE-USD", lo: 60, hi: 65, smin: 300, smax: 449, mom: 60 },
   { id: "hype_late50", series: "KXHYPE15M", product: "HYPE-USD", lo: 50, hi: 55, smin: 120, smax: 299, mom: 60 },
   { id: "hype_early55", series: "KXHYPE15M", product: "HYPE-USD", lo: 55, hi: 60, smin: 600, smax: 869, mom: 120 },
   { id: "bnb_late65", series: "KXBNB15M", product: "BNB-USD", lo: 65, hi: 70, smin: 120, smax: 299, mom: 120 },
@@ -871,7 +874,8 @@ export const QUARTER_DAY_STOP_CENTS = 300;
  * $0.25, $3 day stop (three losses). Replay then (7 days, $5 a bet): 37 bets, 81% won at 76%, +$9 (+$4 with fills 2c
  * worse); the week before 9 bets, +$6 2c worse. It still bets only while it passes the stricter paper test (STRICT_MIN).
  */
-export const QUARTER_SIZE: Record<string, { cents: number; dayStopCents: number }> = { fav72: { cents: 100, dayStopCents: 300 } };
+// Dec 24, 2026 12:10 PM PT (the owner: "Yes raise it to $1"): HYPE Mid60 also bets a fixed $1, $3 day stop.
+export const QUARTER_SIZE: Record<string, { cents: number; dayStopCents: number }> = { fav72: { cents: 100, dayStopCents: 300 }, hype_mid60: { cents: 100, dayStopCents: 300 } };
 export function quarterCents(tag: string | undefined): number {
   return QUARTER_SIZE[tag ?? ""]?.cents ?? QUARTER_CENTS;
 }
