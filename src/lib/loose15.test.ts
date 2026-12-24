@@ -359,7 +359,7 @@ describe("one HYPE bet per round (Dec 20, 2026 4:15 AM PT)", () => {
 import { PAPER_ONLY } from "./loose15";
 describe("PAPER_ONLY", () => {
   it("keeps the three HYPE rules off real money", () => {
-    expect([...PAPER_ONLY]).toEqual([]); // Dec 23: the auto ladder's paper gates decide instead
+    expect([...PAPER_ONLY]).toEqual(["hype_mid50", "early50", "sol_early50"]); // Dec 24: the owner turned off the real-money losers
   });
 });
 
@@ -822,7 +822,7 @@ describe("HYPE Mid50 and Fav80 back on real money at $0.25 (Dec 22, 2026)", () =
   it("flat $0.25, $3 day stop, from 9:30 AM PT Dec 22, last-10 trend gate, one bet per Bitcoin round", async () => {
     const m = await import("./loose15");
     for (const id of ["hype_mid50", "fav80"]) {
-      expect(m.PAPER_ONLY.has(id)).toBe(false);
+      expect(m.PAPER_ONLY.has(id)).toBe(id === "hype_mid50"); // Dec 24: HYPE Mid50 off real money
       expect(m.PROMO_FLAT[id]).toEqual({ cents: 25, dayStopCents: 300 });
       expect(m.PROMO_FLAT_FROM[id]).toBe(Date.parse("2026-12-22T17:30:00Z"));
       expect(m.TREND_N[id]).toBe(100); // Dec 24: longer record
@@ -1057,5 +1057,16 @@ describe("Hour fav kept at $5 for the Dec 24 4 PM window (the owner)", () => {
     }
     const at = (iso: string) => HOURFAV_STEPS[hourfavLevel(fills as never, setts as never, Date.parse(iso)).level]!.cents;
     expect(at("2026-12-24T23:50:00Z")).toBe(500);
+  });
+});
+
+describe("every rule at $0.25 after the safety stop (Dec 24, 2026, the owner)", () => {
+  it("caps bets at $0.25 and day stops at $3, counting each day from the change", async () => {
+    const m = await import("./loose15");
+    expect(m.QUARTER_ONLY).toBe(true);
+    expect(m.QUARTER_CENTS).toBe(25);
+    expect(m.QUARTER_DAY_STOP_CENTS).toBe(300);
+    expect(m.QUARTER_FROM).toBe(Date.parse("2026-12-24T12:20:00Z"));
+    for (const id of ["hype_mid50", "early50", "sol_early50"]) expect(m.PAPER_ONLY.has(id)).toBe(true);
   });
 });
