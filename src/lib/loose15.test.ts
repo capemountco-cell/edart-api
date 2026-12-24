@@ -529,9 +529,10 @@ describe("each rule's own trend gate (Dec 20, 2026)", () => {
   });
   it("SOL Late60 and BNB Late50 bet a flat $5 ($25 stop), are known rules, and start at 5:05 PM PT", () => {
     for (const id of Object.keys(BOT_LIVE)) {
-      expect(PROMO_FLAT[id]).toEqual({ cents: 25, dayStopCents: 300 });
+      // Fav72 (Dec 24) keeps its own ladder underneath; QUARTER_ONLY holds it at $0.25 with a $3 day stop.
+      if (id !== "fav72") expect(PROMO_FLAT[id]).toEqual({ cents: 25, dayStopCents: 300 });
       expect(PROMOTABLE.some((d) => d.id === id)).toBe(true);
-      expect(BOT_LIVE[id]).toBe(id === "bnb_late50" ? Date.parse("2026-12-21T01:05:00Z") : Date.parse("2026-12-23T23:00:00Z"));
+      expect(BOT_LIVE[id]).toBe(id === "bnb_late50" ? Date.parse("2026-12-21T01:05:00Z") : id === "fav72" ? Date.parse("2026-12-24T19:15:00Z") : Date.parse("2026-12-23T23:00:00Z"));
     }
   });
   it("paper profit per $1: a 55% win pays about +$0.79, a loss costs about $1.03", () => {
@@ -1100,5 +1101,19 @@ describe("the stricter paper test (Dec 24, 2026, the owner: \"switch to the stri
     expect(strictPaperTest([...badStart, ...good]).ok).toBe(false);
     // A bet with no price (the app feed's older records) doesn't count.
     expect(strictPaperTest(good.map((b) => ({ ...b, priceCents: undefined }))).n).toBe(0);
+  });
+});
+
+describe("Fav72 live at $0.25 with 30+ paper bets (Dec 24, 2026, the owner)", () => {
+  it("lowers only Fav72's bet count and runs it from 11:15 AM PT", async () => {
+    const { STRICT_MIN, strictPaperTest, BOT_LIVE, FAV72_LIVE_FROM } = await import("./loose15");
+    expect(STRICT_MIN).toEqual({ fav72: 30 });
+    expect(BOT_LIVE["fav72"]).toBe(FAV72_LIVE_FROM);
+    expect(FAV72_LIVE_FROM).toBe(Date.parse("2026-12-24T19:15:00Z"));
+    const bet = (i: number, won: boolean) => ({ result: won ? "won" : "lost", priceCents: 74, closeTime: new Date(Date.UTC(2026, 11, 20) + i * 900_000).toISOString() });
+    const b = Array.from({ length: 37 }, (_, i) => bet(i, i % 6 !== 0)); // 83% won at 74% (scored 76%)
+    expect(strictPaperTest(b).ok).toBe(false); // under 100
+    expect(strictPaperTest(b, 30).ok).toBe(true);
+    expect(strictPaperTest(b.slice(0, 29), 30).ok).toBe(false);
   });
 });

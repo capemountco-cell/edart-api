@@ -621,7 +621,10 @@ export function bigBetGate(tag: string | undefined, promo: { cents: number; dayS
   };
 }
 /** Rules the bot runs on real money itself (outside the promotion job), live from the given time. */
-export const BOT_LIVE: Record<string, number> = { ...Object.fromEntries(AUTO_IDS.map((id) => [id, AUTO_FROM])), bnb_late50: Date.parse("2026-12-21T01:05:00Z") };
+// Dec 24, 2026 11:10 AM PT (the owner: Fav72 live at $0.25, STRICT_MIN): the bot runs it itself from now on. Its window
+// sits inside BTC 73-80's (AUTO_SKIP), but BTC 73-80 has no paper record for the stricter test, so it isn't buying.
+export const FAV72_LIVE_FROM = Date.parse("2026-12-24T19:15:00Z");
+export const BOT_LIVE: Record<string, number> = { ...Object.fromEntries(AUTO_IDS.map((id) => [id, AUTO_FROM])), bnb_late50: Date.parse("2026-12-21T01:05:00Z"), fav72: FAV72_LIVE_FROM };
 export function paperTrend(bets: PaperBet[], n: number, min = n): { ok: boolean; netPerDollar: number; n: number } {
   const done = bets
     .filter((b) => (b.result === "won" || b.result === "lost") && typeof b.profitCents === "number" && Number(b.stakeCents) > 0)
@@ -842,14 +845,21 @@ export function strictNet(priceCents: number, won: boolean): number {
   const fee = (7 * (100 - q)) / 100;
   return (won ? (100 * (100 - q)) / q - fee : -100 - fee) / 100;
 }
-export function strictPaperTest(bets: PaperBet[]): { ok: boolean; n: number; lastNet: number; allNet: number } {
+/**
+ * Dec 24, 2026 11:10 AM PT (the owner: "What about [Fav72] can we go live with this at $0.25"): Fav72 bets rarely (about 5
+ * a day), so it goes live at $0.25 with 30+ paper bets instead of 100; both its records must still be ahead at price + 2c
+ * with the fee. Replay then (7 days, $5 a bet): 37 bets, 81% won at 76%, +$9 (+$4 with fills 2c worse); the week before
+ * 9 bets, +$6 2c worse.
+ */
+export const STRICT_MIN: Record<string, number> = { fav72: 30 };
+export function strictPaperTest(bets: PaperBet[], min = STRICT_N): { ok: boolean; n: number; lastNet: number; allNet: number } {
   const done = bets
     .filter((b) => (b.result === "won" || b.result === "lost") && Number(b.priceCents) > 0)
     .sort((a, b) => Date.parse(a.closeTime ?? "") - Date.parse(b.closeTime ?? ""));
   const sum = (arr: PaperBet[]) => arr.reduce((t, b) => t + strictNet(Number(b.priceCents), b.result === "won"), 0);
   const lastNet = Math.round(sum(done.slice(-STRICT_N)) * 100) / 100;
   const allNet = Math.round(sum(done) * 100) / 100;
-  return { ok: done.length >= STRICT_N && lastNet > 0 && allNet > 0, n: done.length, lastNet, allNet };
+  return { ok: done.length >= min && lastNet > 0 && allNet > 0, n: done.length, lastNet, allNet };
 }
 export const QUARTER_ONLY = true;
 /** Each rule's day (and day stop) counts from here, so losses at the old sizes earlier today don't hold it. */
@@ -1525,9 +1535,9 @@ export async function looseTest(
     if (!def) return [`${L}: waiting on paper, no paper record for the stricter test`];
     const pb = await rulePaperBets(def, nowMs);
     if (!pb) return [`${L}: waiting, its paper record couldn't be read`];
-    const st = strictPaperTest(pb);
+    const st = strictPaperTest(pb, STRICT_MIN[T.tag ?? ""] ?? STRICT_N);
     const f = (x: number) => `${x >= 0 ? "+" : ""}${x.toFixed(2)}`;
-    if (!st.ok) return [`${L}: waiting on paper (stricter test): last ${Math.min(st.n, STRICT_N)} paper bets ${f(st.lastNet)} per $1, 7 days ${f(st.allNet)}, at real prices (needs ${STRICT_N}+, both ahead)`];
+    if (!st.ok) return [`${L}: waiting on paper (stricter test): last ${Math.min(st.n, STRICT_N)} paper bets ${f(st.lastNet)} per $1, 7 days ${f(st.allNet)}, at real prices (needs ${STRICT_MIN[T.tag ?? ""] ?? STRICT_N}+, both ahead)`];
   }
   if (QUARTER_ONLY && promo) promo = { cents: QUARTER_CENTS, dayStopCents: Math.min(promo.dayStopCents, QUARTER_DAY_STOP_CENTS) };
   // Flat or stepped bets (Hour fav, HYPE Late50, PROMO_FLAT): the day stop is exactly the rule's own, never grown with cash.
