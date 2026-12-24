@@ -1045,3 +1045,17 @@ describe("Hour fav tops up a short fill (Dec 23 4:35 PM bug)", () => {
     expect(Math.round(h.get("KXZEC15M-26DEC231930-30")!.cents)).toBe(73);
   });
 });
+
+describe("Hour fav kept at $5 for the Dec 24 4 PM window (the owner)", () => {
+  it("bets $5 from 3:30 PM PT Dec 24 even after a losing 2 AM window", async () => {
+    const { hourfavLevel, HOURFAV_STEPS } = await import("./loose15");
+    const fills: unknown[] = [], setts: unknown[] = [];
+    for (const r of ["15-15", "30-30", "45-45"]) {
+      const tk = `KXZEC15M-26DEC2405${r}`;
+      fills.push({ ticker: tk, created_time: "2026-12-24T10:35:00Z", action: "sell", outcome_side: "no", book_side: "ask", count_fp: "5.7", yes_price_dollars: "0.12", no_price_dollars: "0.88", fee_cost: "0.03" });
+      setts.push({ ticker: tk, market_result: "yes", revenue: 0, settled_time: "2026-12-24T10:46:00Z" });
+    }
+    const at = (iso: string) => HOURFAV_STEPS[hourfavLevel(fills as never, setts as never, Date.parse(iso)).level]!.cents;
+    expect(at("2026-12-24T23:50:00Z")).toBe(500);
+  });
+});

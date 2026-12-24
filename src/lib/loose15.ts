@@ -253,6 +253,13 @@ export const HOURFAV_SET4_FROM = Date.parse("2026-12-24T00:00:00Z");
 export const HOURFAV_SET4_LEVEL = 2;
 export const HOURFAV_CAP_LEVEL = 2;
 /**
+ * Dec 24, 2026 3:10 AM PT (the owner: "Keep Hour fav at $5 for the 4 PM window"): after the 2 AM window lost ($5.04 on ZEC
+ * at 2:45), Hour fav is set back to the $5 step from 3:30 PM PT Dec 24, so the 4 PM window bets $5 whatever its last 10 say.
+ * The end-of-window steps (down when behind, never above $5) go on from there.
+ */
+export const HOURFAV_SET5_FROM = Date.parse("2026-12-24T23:30:00Z");
+export const HOURFAV_SET5_LEVEL = 2;
+/**
  * Dec 22, 2026 2:55 AM PT (the owner: "Yes, one bet per round at $10"): Hour fav buys only the first coin to qualify in each
  * round, not every coin. Replay of its 15 rounds since Dec 20 (118 paper picks, $15 a bet, no day stop): every coin 91 of
  * 118 won, +$49, worst round -$94 (Dec 22 2 AM window -$116); first coin per round 13 of 15 won, +$25, worst round -$15.
@@ -327,7 +334,7 @@ export function hourfavLevel(allFills: Fill[], settlements: Settlement[], nowMs:
   let level = start, total = 0, n = 0, lastNet = 0, lastN = 0;
   const bets: number[] = [];
   // The owner's set points (HOURFAV_SET_FROM, HOURFAV_SET2_FROM), in time order; setFrom = Infinity turns them all off.
-  const sets = setFrom === Infinity ? [] : [{ from: setFrom, level: HOURFAV_SET_LEVEL, ret: 0 }, { from: HOURFAV_SET2_FROM, level: HOURFAV_SET2_LEVEL, ret: 0 }, { from: HOURFAV_SET3_FROM, level: HOURFAV_SET3_LEVEL, ret: HOURFAV_SET3_RETURN, fresh: true }, { from: HOURFAV_SET4_FROM, level: HOURFAV_SET4_LEVEL, ret: 0 }];
+  const sets = setFrom === Infinity ? [] : [{ from: setFrom, level: HOURFAV_SET_LEVEL, ret: 0 }, { from: HOURFAV_SET2_FROM, level: HOURFAV_SET2_LEVEL, ret: 0 }, { from: HOURFAV_SET3_FROM, level: HOURFAV_SET3_LEVEL, ret: HOURFAV_SET3_RETURN, fresh: true }, { from: HOURFAV_SET4_FROM, level: HOURFAV_SET4_LEVEL, ret: 0 }, { from: HOURFAV_SET5_FROM, level: HOURFAV_SET5_LEVEL, ret: 0 }];
   let si = 0, ret = 0;
   const applySet = () => { const st = sets[si]! as { level: number; ret: number; fresh?: boolean }; level = st.level; ret = st.ret; if (st.fresh) bets.length = 0; si++; };
   for (const [hour, w] of [...windows].sort((a, b) => a[0] - b[0])) {
