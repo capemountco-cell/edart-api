@@ -52,6 +52,8 @@ const STRICT_DEFS = [
 ];
 type StrictStanding = { ok: boolean; bets: number; needBets: number; lastNet: number; weekNet: number };
 const STRICT_N = 100;
+// Dec 24, 2026 (the owner: Fav72 live at $0.25): loose15.ts STRICT_MIN.
+const STRICT_MIN: Record<string, number> = { fav72: 30 };
 let strictCache: { ms: number; map: Map<string, StrictStanding> } | null = null;
 function strictNet(price: number, won: boolean): number {
   const q = Math.min(99, price + 2);
@@ -85,7 +87,8 @@ async function strictStandings(): Promise<Map<string, StrictStanding>> {
     const done = picks.filter((p) => results.has(p.ticker) && (p.side === "yes" || p.side === "no")).sort((a, z) => a.ts.localeCompare(z.ts));
     const net = (arr: typeof done) => Math.round(arr.reduce((t, p) => t + strictNet(Number(p.price), results.get(p.ticker) === p.side), 0) * 100) / 100;
     const lastNet = net(done.slice(-STRICT_N)), weekNet = net(done);
-    map.set(d.id, { ok: done.length >= STRICT_N && lastNet > 0 && weekNet > 0, bets: done.length, needBets: STRICT_N, lastNet, weekNet });
+    const need = STRICT_MIN[d.id] ?? STRICT_N;
+    map.set(d.id, { ok: done.length >= need && lastNet > 0 && weekNet > 0, bets: done.length, needBets: need, lastNet, weekNet });
   };
   await Promise.all([work(), work(), work(), work()]);
   if (map.size === STRICT_DEFS.length) strictCache = { ms: Date.now(), map };
