@@ -1117,3 +1117,13 @@ describe("Fav72 live at $0.25 with 30+ paper bets (Dec 24, 2026, the owner)", ()
     expect(strictPaperTest(b.slice(0, 29), 30).ok).toBe(false);
   });
 });
+
+describe("Fav72 at $1 (Dec 24, 2026, the owner: \"let's put $1 on this\")", () => {
+  it("bets $1 with a $3 day stop; every other rule stays at $0.25", async () => {
+    const { QUARTER_SIZE, quarterCents } = await import("./loose15");
+    expect(QUARTER_SIZE).toEqual({ fav72: { cents: 100, dayStopCents: 300 } });
+    expect(quarterCents("fav72")).toBe(100);
+    expect(quarterCents("hype_mid50")).toBe(25);
+    expect(quarterCents(undefined)).toBe(25);
+  });
+});
