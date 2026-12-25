@@ -26,7 +26,8 @@ function b64url(b: ArrayBuffer | string): string {
   return btoa(bin).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
 }
 async function apnsJwt(): Promise<string> {
-  const pem = (Deno.env.get("APNS_KEY_P8") ?? "").split("\n").filter((l) => !l.startsWith("-----")).join("").replace(/\s/g, "");
+  // The secret may hold real line breaks or literal "\n" pairs: drop the BEGIN/END lines and all whitespace either way.
+  const pem = (Deno.env.get("APNS_KEY_P8") ?? "").replace(/\\n/g, "\n").replace(/-----[A-Z ]+-----/g, "").replace(/\s/g, "");
   const der = Uint8Array.from(atob(pem), (c) => c.charCodeAt(0));
   const key = await crypto.subtle.importKey("pkcs8", der, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
   const head = b64url(JSON.stringify({ alg: "ES256", kid: Deno.env.get("APNS_KEY_ID") }));
@@ -52,7 +53,7 @@ async function pushAll(title: string, body: string): Promise<{ sent: number; fai
   return { sent, failed };
 }
 
-type Trade = { ticker: string; side?: string; costCents: number; profitCents: number; boughtAtCents?: number; closedAt: string };
+type Trade = { ticker: string; openedAt?: string; side?: string; costCents: number; profitCents: number; boughtAtCents?: number; closedAt: string };
 const COIN: Record<string, string> = { KXBTC15M: "Bitcoin", KXETH15M: "ETH", KXHYPE15M: "HYPE", KXBNB15M: "BNB", KXSOL15M: "SOL", KXXRP15M: "XRP", KXDOGE15M: "DOGE", KXZEC15M: "ZEC" };
 const money = (c: number) => `${c < 0 ? "-" : "+"}$${(Math.abs(c) / 100).toFixed(2)}`;
 const vegas = (ms: number) => new Date(ms).toLocaleTimeString("en-US", { timeZone: "America/Los_Angeles", hour: "numeric", minute: "2-digit" });
@@ -65,14 +66,29 @@ Deno.serve(async (req) => {
   const given = req.headers.get("x-job-token") ?? "";
   const ok = given.length >= 32 && await rpc<boolean>("check_job_token", { p_token: given }).catch(() => false);
   if (!ok) return out({ error: "forbidden" }, 403);
+  // ?probe=1 only signs Apple's token, to check the push key without a win to push.
+  if (new URL(req.url).searchParams.get("probe")) {
+    try { await apnsJwt(); return out({ ok: true, key: "ok" }); } catch (e) {
+      // Shape only, never the key: lengths, whether the PEM header is there, and the decoded size (an Apple .p8 is ~138 bytes).
+      const raw = Deno.env.get("APNS_KEY_P8") ?? "";
+      const body = raw.replace(/\\n/g, "\n").replace(/-----[A-Z ]+-----/g, "").replace(/\s/g, "");
+      let bytes = -1; try { bytes = atob(body).length; } catch { /* not base64 */ }
+      return out({ ok: false, key: String(e).slice(0, 80), rawLen: raw.length, header: raw.includes("BEGIN PRIVATE KEY"), ec: raw.includes("BEGIN EC"), lines: raw.split("\n").length, bodyLen: body.length, bytes, idLen: (Deno.env.get("APNS_KEY_ID") ?? "").length });
+    }
+  }
   const now = Date.now();
-  // The 15-minute round that closed most recently (at least 1 minute ago), and the window (prev close, that close].
+  // Dec 24, 2026 5:10 PM PT: a fixed 15-minute window missed a win Kalshi settled a few minutes late. Now every real trade
+  // closed in the last 20 minutes is looked at, and claim_win_push (a row per trade in monemetrics.win_pushes) lets each
+  // win through once. Runs every 15 minutes, so a trade is seen at least once even if it settles up to 5 minutes late.
   const close = Math.floor((now - 60_000) / 900_000) * 900_000;
   const r = await fetch(`${BOT}/api/kalshi/activity?historyDays=1`, { headers: { Accept: "application/json", ...(DIAG ? { "x-edart-diag-token": DIAG } : {}) }, signal: AbortSignal.timeout(25000) }).catch(() => null);
   if (!r?.ok) return out({ error: `activity: ${r?.status ?? "no answer"}` }, 502);
   const trades = ((await r.json()) as { history?: { trades?: Trade[] } }).history?.trades ?? [];
-  const inRound = trades.filter((t) => { const c = Date.parse(t.closedAt); return c > close - 900_000 && c <= close; });
-  const wins = inRound.filter((t) => t.profitCents > 0);
+  const inRound = trades.filter((t) => { const c = Date.parse(t.closedAt); return c > now - 20 * 60_000 && c <= now; });
+  const wins: Trade[] = [];
+  for (const t of inRound.filter((x) => x.profitCents > 0)) {
+    if (await rpc<boolean>("claim_win_push", { p_key: `${t.ticker}|${t.side ?? ""}|${t.closedAt}` }).catch(() => false)) wins.push(t);
+  }
   if (!wins.length) return out({ ok: true, close: new Date(close).toISOString(), settled: inRound.length, wins: 0 });
   const today = trades.filter((t) => Date.parse(t.closedAt) >= vegasMidnight(now)).reduce((s, t) => s + t.profitCents, 0);
   const won = wins.reduce((s, t) => s + t.profitCents, 0);
@@ -82,7 +98,7 @@ Deno.serve(async (req) => {
     const at = t.boughtAtCents ? ` at ${Math.round(t.boughtAtCents)}%` : "";
     return `${coin} ${side}${at}, $${(t.costCents / 100).toFixed(2)} bet ${money(t.profitCents)}`.replace(/\s+/g, " ");
   });
-  const title = `Win ${money(won)} · ${vegas(close)} round`;
+  const title = `Win ${money(won)} · ${vegas(Math.max(...wins.map((t) => Date.parse(t.closedAt))))} round`;
   const body = `${lines.join("; ")} · today ${money(today)}`;
   const p = await pushAll(title, body);
   return out({ ok: true, title, body, ...p });
