@@ -518,7 +518,7 @@ export const Route = createFileRoute("/api/kalshi/tick")({
           // Dec 21, 2026 (the owner: "Yes stop those four"): a PAPER_ONLY rule never runs here either.
           const botLive = Object.entries(fromRunner ? BOT_LIVE : {}).filter(([id]) => !PAPER_ONLY.has(id)).flatMap(([id, ms]) => {
             const d = PROMOTABLE.find((x) => x.id === id);
-            return d && Date.now() >= ms ? [{ ...promotedCfg(d, ms, undefined), cashCents: cryptoSpendableCents(balance), roundCap }] : [];
+            return d && Date.now() >= ms ? [{ ...promotedCfg(d, ms, undefined), cashCents: cryptoSpendableCents(balance), roundCap, against: id === "hype_mid60" ? body.paperPicks?.["hype_mid50"] ?? {} : undefined }] : [];
           });
           const promos = [...Object.entries(fromRunner ? body.promoted ?? {} : {}).filter(([id]) => BOT_LIVE[id] === undefined).flatMap(([id, ms]): TestCfg[] => {
             // Hour fav (Dec 20, 2026): one live rule across every coin, $0.25 flat, $3 day stop (loose15.ts HOURFAV).

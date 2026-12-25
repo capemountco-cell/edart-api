@@ -109,7 +109,7 @@ export const FAV80 = {
   dayStopCents: 100,
 } as const;
 
-export type TestCfg = { since: number; until: number; series: string; fromCents: number; toCents: number; minSecondsLeft: number; maxSecondsLeft: number; betCents: number; smallBetCents: number; dropAfterCents: number; dayStopCents: number; label?: string; raiseAfterMs?: number; tag?: string; momS?: number; product?: string; promoted?: boolean; cashCents?: number; paperSides?: Record<string, "yes" | "no"> | undefined; roundCap?: RoundCap; spotThen?: Record<string, number> | undefined; late50Paper?: { ms: number; bets: PaperBet[] } | undefined; hourfavPaper?: { ms: number; bets: HourfavPaperBet[] } | undefined; smallMode?: boolean; btcOpen?: Record<string, { spot: number; skip: boolean }> | undefined };
+export type TestCfg = { since: number; until: number; series: string; fromCents: number; toCents: number; minSecondsLeft: number; maxSecondsLeft: number; betCents: number; smallBetCents: number; dropAfterCents: number; dayStopCents: number; label?: string; raiseAfterMs?: number; tag?: string; momS?: number; product?: string; promoted?: boolean; cashCents?: number; paperSides?: Record<string, "yes" | "no"> | undefined; roundCap?: RoundCap; spotThen?: Record<string, number> | undefined; late50Paper?: { ms: number; bets: PaperBet[] } | undefined; hourfavPaper?: { ms: number; bets: HourfavPaperBet[] } | undefined; smallMode?: boolean; btcOpen?: Record<string, { spot: number; skip: boolean }> | undefined; against?: Record<string, "yes" | "no"> | undefined };
 
 /**
  * AUTO-PROMOTED PAPER RULES (the owner, Dec 18 1:25 PM PT: "Any that has 3 wins should automatically go live at $0.25 bets
@@ -874,6 +874,10 @@ export const QUARTER_FROM = Date.parse("2026-12-24T12:20:00Z");
  * the ask + 2c (Kalshi fills at the best ask at or below it); the stake stays within the bet (counted at the limit).
  * The stricter paper test already scores every paper bet at price + 2c.
  */
+/** HYPE Mid60 never buys the side opposite HYPE Mid50's paper pick for the same round (T.against, the timer's picks). */
+export function againstMid50(tag: string | undefined, mid50Side: "yes" | "no" | undefined, side: "yes" | "no"): boolean {
+  return tag === "hype_mid60" && mid50Side !== undefined && mid50Side !== side;
+}
 export const PAY_UP_CENTS = 2;
 export const PAY_UP_IDS = new Set<string>(["hype_mid50", "hype_late50", "fav72", "hype_mid60"]);
 export function payUpLimitCents(T: { promoted?: unknown; tag?: string }, askCents: number): number {
@@ -1635,6 +1639,12 @@ export async function looseTest(
     }
     const other = p.pick!.outcome === "yes" ? "no" : "yes";
     if (T.tag && (sides.get(p.market.ticker)?.has(other) || heldTickers.has(`${p.market.ticker}|${other}`))) continue;
+    // Dec 24, 2026 4:10 PM PT (the owner: "Stop mid60 from betting against mid50", "don't wait for more data"): at 2:15 and
+    // 3:30 PM HYPE Mid60 bought Down while HYPE Mid50's paper copy had picked Up in the same round, and Up won both.
+    if (againstMid50(T.tag, T.against?.[p.market.ticker], p.pick!.outcome)) {
+      out.push(`${L}: skipped ${p.market.ticker}, HYPE Mid50 picked the other side`);
+      continue;
+    }
     // Dec 18 12:27 PM PT: Late60 bought the same round twice, 43 s apart (Kalshi's fill list lagged on the second look).
     // The account's position is read fresh every step: holding more of this side than the other tests' fills explain
     // means this test already bought it.
