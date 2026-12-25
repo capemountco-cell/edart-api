@@ -1166,3 +1166,11 @@ describe("real-money stop (Dec 24, 2026, the owner: do this automatically)", () 
     expect(realStop([r(-102, 0)], 100, Array(20).fill(win)).stopped).toBe(false);
   });
 });
+
+describe("Fav72 fills at the pay-up price count as Fav72's (Dec 24, 2026)", () => {
+  it("an 81c fill with 9 min left is Fav72's", async () => {
+    const { ruleOfFill } = await import("./loose15");
+    const f = { ticker: "KXBTC15M-26DEC242145-45", created_time: "2026-12-25T02:36:16Z", outcome_side: "yes", yes_price_dollars: "0.8100", no_price_dollars: "0.1900" };
+    expect(ruleOfFill(f as never)).toBe("fav72");
+  });
+});
