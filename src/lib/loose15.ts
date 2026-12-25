@@ -826,6 +826,34 @@ export const PAPER_ONLY = new Set<string>(["hype_mid60"]);
  * rule). It goes back to real money only after REAL_STOP_PAPER_N paper bets settled after its last real bet are ahead at
  * real prices (2c added, Kalshi's fee counted).
  */
+/**
+ * Dec 24, 2026 5:40 PM PT (the owner: "Yes put the trend plan on all three"): HYPE rules run in streaks (2 weeks of paper,
+ * prices 2c worse, fees counted: after a loss HYPE Mid50 won 55% vs 69% after a win; Early55 49% vs 65%). The trend plan
+ * skips the round after the rule's last settled paper bet lost and bets double after 3 paper wins in a row. Replay, per $1:
+ * Mid50 +$21.61 -> +$40.40 (both weeks better), Late50 +$11.47 -> +$17.23, Early55 -$20.65 -> +$17.24. Not for Fav72 (it
+ * won the round after every one of its 8 paper losses). The stricter paper test judges these rules as the plan plays them.
+ */
+export const TREND_PLAN = new Set<string>(["hype_mid50", "hype_late50", "hype_early55"]);
+const settledPaper = (bets: PaperBet[], beforeMs = Infinity) => bets
+  .filter((b) => (b.result === "won" || b.result === "lost") && Date.parse(b.closeTime ?? "") <= beforeMs)
+  .sort((a, b) => Date.parse(a.closeTime ?? "") - Date.parse(b.closeTime ?? ""));
+/** 0 (skip), 1 or 2: the trend plan's size for the next bet, from the paper bets settled by beforeMs. */
+export function trendPlanSize(bets: PaperBet[], beforeMs: number): 0 | 1 | 2 {
+  const done = settledPaper(bets, beforeMs);
+  if (done.length && done[done.length - 1]!.result === "lost") return 0;
+  return done.length >= 3 && done.slice(-3).every((b) => b.result === "won") ? 2 : 1;
+}
+/** The paper record as the trend plan plays it: skipped bets dropped, doubled bets counted twice. */
+export function trendPlanBets(bets: PaperBet[]): PaperBet[] {
+  const done = settledPaper(bets);
+  const out: PaperBet[] = [];
+  done.forEach((b, i) => {
+    const prev = done.slice(Math.max(0, i - 3), i);
+    const size = prev.length && prev[prev.length - 1]!.result === "lost" ? 0 : prev.length === 3 && prev.every((x) => x.result === "won") ? 2 : 1;
+    for (let k = 0; k < size; k++) out.push(b);
+  });
+  return out;
+}
 export const REAL_STOP_N = 10;
 export const REAL_STOP_PAPER_N = 20;
 export function realStop(recent: { sec: number; net: number }[], betCents: number, paper: PaperBet[]): { stopped: boolean; net: number; paperN: number; paperNet: number } {
@@ -1587,16 +1615,21 @@ export async function looseTest(
     if (!def) return [`${L}: waiting on paper, no paper record for the stricter test`];
     const pb = await rulePaperBets(def, nowMs);
     if (!pb) return [`${L}: waiting, its paper record couldn't be read`];
-    const st = strictPaperTest(pb, STRICT_MIN[T.tag ?? ""] ?? STRICT_N);
+    const st = strictPaperTest(TREND_PLAN.has(T.tag ?? "") ? trendPlanBets(pb) : pb, STRICT_MIN[T.tag ?? ""] ?? STRICT_N);
     const f = (x: number) => `${x >= 0 ? "+" : ""}${x.toFixed(2)}`;
     if (!st.ok) return [`${L}: waiting on paper (stricter test): last ${Math.min(st.n, STRICT_N)} paper bets ${f(st.lastNet)} per $1, 7 days ${f(st.allNet)}, at real prices (needs ${STRICT_MIN[T.tag ?? ""] ?? STRICT_N}+, both ahead)`];
   }
   if (QUARTER_ONLY && promo) promo = QUARTER_SIZE[T.tag ?? ""] ?? { cents: QUARTER_CENTS, dayStopCents: Math.min(promo.dayStopCents, QUARTER_DAY_STOP_CENTS) };
   // The real-money stop (realStop): a rule whose recent real bets lost a bet's worth goes back to paper by itself.
+  let trendMult = 1;
   if (promo && T.promoted) {
     const def = PROMOTABLE.find((x) => x.id === T.tag);
     const pb = def ? await rulePaperBets(def, nowMs) : null;
     const rs = realStop(run.recent, promo.cents, pb ?? []);
+    if (TREND_PLAN.has(T.tag ?? "")) {
+      trendMult = pb ? trendPlanSize(pb, nowMs) : 1;
+      if (trendMult === 0) return [`${L}: trend plan: skipping this round, its last paper bet lost`];
+    }
     if (rs.stopped) return [`${L}: back on paper, its last real bets are ${(rs.net / 100).toFixed(2)} (stop at -${(promo.cents / 100).toFixed(2)}); real money again after ${REAL_STOP_PAPER_N} paper bets ahead (${rs.paperN} so far, ${rs.paperNet >= 0 ? "+" : ""}${rs.paperNet.toFixed(2)} per $1)`];
   }
   // Flat or stepped bets (Hour fav, HYPE Late50, PROMO_FLAT): the day stop is exactly the rule's own, never grown with cash.
@@ -1619,7 +1652,9 @@ export async function looseTest(
   // Hour fav is a flat $0.25 (no day brake, no ladder).
   const betRaw = fixedSize && promo ? Math.min(promo.cents, Math.max(0, (T.cashCents ?? promo.cents + 10) - 10))
     : promo && T.cashCents !== undefined ? Math.min(grown, Math.max(0, T.cashCents - 10)) : brake.cents;
-  const betCents = QUARTER_ONLY ? Math.min(quarterCents(T.tag), betRaw) : betRaw;
+  const betCents0 = QUARTER_ONLY ? Math.min(quarterCents(T.tag), betRaw) : betRaw;
+  // The trend plan doubles after 3 paper wins in a row ($0.50), never past the free cash.
+  const betCents = trendMult === 2 ? Math.min(2 * betCents0, Math.max(0, (T.cashCents ?? 2 * betCents0 + 10) - 10)) : betCents0;
   if (promo && betCents < 25) return [`${L}: not enough free cash for a bet`];
   // One bet per round: a round already bought today (by this test; by any, for the older tests) is skipped. Late60 and
   // Fav80 may join a round another rule holds, but only on the same side (a buy of the other side would cancel it out).
