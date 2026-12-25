@@ -816,7 +816,27 @@ export const PROMO_QUARTER = new Set<string>([]);
 // (-$2.99 on Dec 23), Early50 Bitcoin (-$1.21) and SOL Early50 (-$0.53) go to paper only.
 // Dec 24, 2026 7:20 AM PT (the owner: "switch to the stricter test"): the stricter paper test (STRICT_TEST) decides for every
 // rule now, so no rule is held on paper by hand.
-export const PAPER_ONLY = new Set<string>();
+// Dec 24, 2026 5:30 PM PT (the owner: "Yes don't ask do this automatically next time"): HYPE Mid60 to paper only (its first
+// 4 real $1 bets: 1 won, -$2.40). The real-money stop (realStop) below now does this by itself for every rule.
+export const PAPER_ONLY = new Set<string>(["hype_mid60"]);
+/**
+ * Dec 24, 2026 5:30 PM PT (the owner: "do this automatically next time I was sleeping", "don't wait until it starts to lose
+ * $2 considering bet size were low"): a live rule stops betting real money, without asking, as soon as its last
+ * REAL_STOP_N real bets (since QUARTER_FROM) are down by one bet's worth or more ($1 for a $1 rule, $0.25 for a $0.25
+ * rule). It goes back to real money only after REAL_STOP_PAPER_N paper bets settled after its last real bet are ahead at
+ * real prices (2c added, Kalshi's fee counted).
+ */
+export const REAL_STOP_N = 10;
+export const REAL_STOP_PAPER_N = 20;
+export function realStop(recent: { sec: number; net: number }[], betCents: number, paper: PaperBet[]): { stopped: boolean; net: number; paperN: number; paperNet: number } {
+  const last = recent.filter((r) => r.sec * 1000 >= QUARTER_FROM).slice(-REAL_STOP_N);
+  const net = Math.round(last.reduce((t, r) => t + r.net, 0));
+  if (!last.length || net > -betCents) return { stopped: false, net, paperN: 0, paperNet: 0 };
+  const after = last[last.length - 1]!.sec * 1000;
+  const since = paper.filter((b) => (b.result === "won" || b.result === "lost") && Number(b.priceCents) > 0 && Date.parse(b.closeTime ?? "") > after);
+  const paperNet = Math.round(since.reduce((t, b) => t + strictNet(Number(b.priceCents), b.result === "won"), 0) * 100) / 100;
+  return { stopped: !(since.length >= REAL_STOP_PAPER_N && paperNet > 0), net, paperN: since.length, paperNet };
+}
 /**
  * Dec 24, 2026 4:20 AM PT (the owner: "Should we lower the bet amount?" then "Yes"): after the safety stop tripped, every
  * real-money rule bets $0.25 ($3 day stop at most), Hour fav included: no pot-size bets, no Hour fav steps, no growing with
@@ -1256,7 +1276,7 @@ export function dayNetCents(fills: Fill[], settlements: Settlement[], series = L
  * The test's real results since it went live: settled Bitcoin 15-minute rounds in time order. `day` is the net of rounds
  * settled since dayStartSec; `dropped` is true once the running net has ever been down dropAfterCents (then it stays $0.25).
  */
-export function runNet(allFills: Fill[], settlements: Settlement[], dayStartSec: number, t: TestCfg = LOOSE15): { total: number; day: number; dropped: boolean; rounds: number; lostToday: boolean; winStreak: number } {
+export function runNet(allFills: Fill[], settlements: Settlement[], dayStartSec: number, t: TestCfg = LOOSE15): { total: number; day: number; dropped: boolean; rounds: number; lostToday: boolean; winStreak: number; recent: { sec: number; net: number }[] } {
   const fills = ownFills(allFills, t);
   const cost = new Map<string, number>();
   // What each round pays this test back: its own contracts on the winning side ($1 each). Without the result, Kalshi's
@@ -1283,11 +1303,13 @@ export function runNet(allFills: Fill[], settlements: Settlement[], dayStartSec:
   let dropped = false;
   let lostToday = false;
   let winStreak = 0;
+  const recent: { sec: number; net: number }[] = [];
   for (const s of done) {
     const w = won.get(s.ticker!)!;
     const back = s.market_result === "yes" ? w.yes * 100 : s.market_result === "no" ? w.no * 100 : Number(s.revenue ?? 0);
     const n = back - cost.get(s.ticker!)!;
     total += n;
+    recent.push({ sec: Date.parse(s.settled_time ?? "") / 1000, net: n });
     if (Date.parse(s.settled_time ?? "") / 1000 >= dayStartSec) {
       day += n;
       if (n < 0) lostToday = true;
@@ -1295,7 +1317,7 @@ export function runNet(allFills: Fill[], settlements: Settlement[], dayStartSec:
     }
     if (total <= -t.dropAfterCents) dropped = true;
   }
-  return { total, day, dropped, rounds: done.length, lostToday, winStreak };
+  return { total, day, dropped, rounds: done.length, lostToday, winStreak, recent };
 }
 
 /** The bet size now: $1 until the test has been down $1, then $0.25. */
@@ -1560,6 +1582,7 @@ export async function looseTest(
   }
   // The stricter paper test (STRICT_TEST): every rule, whatever path brought it here.
   if (STRICT_TEST) {
+    if (PAPER_ONLY.has(T.tag ?? "")) return [`${L}: paper only (the owner, Dec 24): its real bets lost`];
     const def = PROMOTABLE.find((x) => x.id === T.tag);
     if (!def) return [`${L}: waiting on paper, no paper record for the stricter test`];
     const pb = await rulePaperBets(def, nowMs);
@@ -1569,6 +1592,13 @@ export async function looseTest(
     if (!st.ok) return [`${L}: waiting on paper (stricter test): last ${Math.min(st.n, STRICT_N)} paper bets ${f(st.lastNet)} per $1, 7 days ${f(st.allNet)}, at real prices (needs ${STRICT_MIN[T.tag ?? ""] ?? STRICT_N}+, both ahead)`];
   }
   if (QUARTER_ONLY && promo) promo = QUARTER_SIZE[T.tag ?? ""] ?? { cents: QUARTER_CENTS, dayStopCents: Math.min(promo.dayStopCents, QUARTER_DAY_STOP_CENTS) };
+  // The real-money stop (realStop): a rule whose recent real bets lost a bet's worth goes back to paper by itself.
+  if (promo && T.promoted) {
+    const def = PROMOTABLE.find((x) => x.id === T.tag);
+    const pb = def ? await rulePaperBets(def, nowMs) : null;
+    const rs = realStop(run.recent, promo.cents, pb ?? []);
+    if (rs.stopped) return [`${L}: back on paper, its last real bets are ${(rs.net / 100).toFixed(2)} (stop at -${(promo.cents / 100).toFixed(2)}); real money again after ${REAL_STOP_PAPER_N} paper bets ahead (${rs.paperN} so far, ${rs.paperNet >= 0 ? "+" : ""}${rs.paperNet.toFixed(2)} per $1)`];
+  }
   // Flat or stepped bets (Hour fav, HYPE Late50, PROMO_FLAT): the day stop is exactly the rule's own, never grown with cash.
   const fixedSize = T.tag === HOURFAV_ID || T.tag === LATE50_ID || T.tag === BTC7380_ID || (T.tag !== undefined && PROMO_FLAT[T.tag] !== undefined) || (QUARTER_ONLY && QUARTER_SIZE[T.tag ?? ""] !== undefined);
   // Dec 18 9:00 PM PT (the owner: "too many that have 0 wins and 1 loss, keep that tight so the $ grows"): a 15-minute rule
