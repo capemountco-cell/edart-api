@@ -1115,3 +1115,4 @@ safety stop and $5 floor stay on.
 - Dec 24, 2026 7:05 PM PT: Fav72 fills at up to 81c (the 2c pay-up) now count as Fav72's, so the real-money stop sees its losses (it missed the 6:45 PM $1 loss filled at 81c).
 - Dec 24, 2026 9:10 PM PT (the owner: "Let's stop the loss please"): ALL_PAPER: no rule buys with real money; paper keeps running.
 - Dec 25, 2026 7:10 AM PT (the owner: "Yes"): ALL_PAPER off, the automatic paper-to-real system decides again; every rule at $0.25 (QUARTER_SIZE empty: Fav72 back from $1); HYPE Mid60 stays paper only.
+- Dec 25, 2026 8:15 AM PT: PROMO_UNTIL renewed to midnight Jan 7, 2027 PT; its first end (midnight Dec 24 PT) had silently stopped every live rule.

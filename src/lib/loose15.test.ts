@@ -1196,3 +1196,9 @@ describe("real money stopped (Dec 24, 2026 9:10 PM PT, the owner: stop the loss)
     expect((await import("./loose15")).ALL_PAPER).toBe(false);
   });
 });
+
+describe("live rules window (Dec 25, 2026: the first end silently stopped every live rule)", () => {
+  it("PROMO_UNTIL is renewed to midnight Jan 7, 2027 PT", async () => {
+    expect((await import("./loose15")).PROMO_UNTIL).toBe(Date.parse("2027-01-08T08:00:00Z"));
+  });
+});

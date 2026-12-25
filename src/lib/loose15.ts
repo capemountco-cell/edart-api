@@ -121,7 +121,9 @@ export type TestCfg = { since: number; until: number; series: string; fromCents:
  * Not here: Band55, Late60, Fav80 and Hourly70 (live already) and Fav72 (its 72-79% at 9 min left is inside live Band55).
  * BTC Early50 starts at 610 s left (not 600) so its fills never mix with Band55's (5-10 min left).
  */
-export const PROMO_UNTIL = Date.parse("2026-12-25T08:00:00Z");
+// Dec 25, 2026 8:15 AM PT: renewed for two weeks. The first end (midnight Dec 24 PT) silently stopped every live rule just
+// after the owner said "Yes" to turning the automatic system back on (PR #840); the hourly check names this date before it ends.
+export const PROMO_UNTIL = Date.parse("2027-01-08T08:00:00Z");
 export const PROMO_LIFT_ROUNDS = 20;
 type PromoDef = { id: string; series: string; product: string; lo: number; hi: number; smin: number; smax: number; mom: number };
 export const PROMOTABLE: PromoDef[] = [
