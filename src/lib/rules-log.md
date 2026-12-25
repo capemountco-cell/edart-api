@@ -1113,3 +1113,4 @@ safety stop and $5 floor stay on.
 - Dec 24, 2026 5:30 PM PT (the owner: "Yes don't ask do this automatically next time"): HYPE Mid60 to paper only (PAPER_ONLY, now enforced); new real-money stop (realStop): a live rule goes back to paper by itself once its last 10 real bets are down a bet's worth, and returns after 20 paper bets ahead at real prices.
 - Dec 24, 2026 5:40 PM PT (the owner: "Yes put the trend plan on all three"): HYPE Mid50, Late50 and Early55 skip the round after a paper loss and bet double ($0.50) after 3 paper wins in a row; the stricter test judges them as the plan plays them.
 - Dec 24, 2026 7:05 PM PT: Fav72 fills at up to 81c (the 2c pay-up) now count as Fav72's, so the real-money stop sees its losses (it missed the 6:45 PM $1 loss filled at 81c).
+- Dec 24, 2026 9:10 PM PT (the owner: "Let's stop the loss please"): ALL_PAPER: no rule buys with real money; paper keeps running.
