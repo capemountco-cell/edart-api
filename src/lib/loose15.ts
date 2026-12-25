@@ -819,6 +819,9 @@ export const PROMO_QUARTER = new Set<string>([]);
 // Dec 24, 2026 5:30 PM PT (the owner: "Yes don't ask do this automatically next time"): HYPE Mid60 to paper only (its first
 // 4 real $1 bets: 1 won, -$2.40). The real-money stop (realStop) below now does this by itself for every rule.
 export const PAPER_ONLY = new Set<string>(["hype_mid60"]);
+/** Dec 24, 2026 9:10 PM PT (the owner: "Let's stop the loss please", the day at -$11.52): no rule buys with real money;
+ * paper keeps running. Set false only with the owner's yes. */
+export const ALL_PAPER = true;
 /**
  * Dec 24, 2026 5:30 PM PT (the owner: "do this automatically next time I was sleeping", "don't wait until it starts to lose
  * $2 considering bet size were low"): a live rule stops betting real money, without asking, as soon as its last
@@ -1612,6 +1615,7 @@ export async function looseTest(
   }
   // The stricter paper test (STRICT_TEST): every rule, whatever path brought it here.
   if (STRICT_TEST) {
+    if (ALL_PAPER) return [`${L}: paper only: real money stopped (the owner, Dec 24 9:10 PM)`];
     if (PAPER_ONLY.has(T.tag ?? "")) return [`${L}: paper only (the owner, Dec 24): its real bets lost`];
     const def = PROMOTABLE.find((x) => x.id === T.tag);
     if (!def) return [`${L}: waiting on paper, no paper record for the stricter test`];

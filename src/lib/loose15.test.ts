@@ -1190,3 +1190,9 @@ describe("Fav72 fills at the pay-up price count as Fav72's (Dec 24, 2026)", () =
     expect(ruleOfFill(f as never)).toBe("fav72");
   });
 });
+
+describe("real money stopped (Dec 24, 2026 9:10 PM PT, the owner: stop the loss)", () => {
+  it("ALL_PAPER is on", async () => {
+    expect((await import("./loose15")).ALL_PAPER).toBe(true);
+  });
+});
