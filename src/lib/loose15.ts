@@ -821,7 +821,9 @@ export const PROMO_QUARTER = new Set<string>([]);
 export const PAPER_ONLY = new Set<string>(["hype_mid60"]);
 /** Dec 24, 2026 9:10 PM PT (the owner: "Let's stop the loss please", the day at -$11.52): no rule buys with real money;
  * paper keeps running. Set false only with the owner's yes. */
-export const ALL_PAPER = true;
+// Dec 25, 2026 7:10 AM PT (the owner: "Yes", to turning the automatic paper-to-real system back on, every rule at $0.25):
+// off again; the stricter paper test and the real-money stop decide, HYPE Mid60 stays PAPER_ONLY.
+export const ALL_PAPER = false;
 /**
  * Dec 24, 2026 5:30 PM PT (the owner: "do this automatically next time I was sleeping", "don't wait until it starts to lose
  * $2 considering bet size were low"): a live rule stops betting real money, without asking, as soon as its last
@@ -942,7 +944,8 @@ export const QUARTER_DAY_STOP_CENTS = 300;
  * worse); the week before 9 bets, +$6 2c worse. It still bets only while it passes the stricter paper test (STRICT_MIN).
  */
 // Dec 24, 2026 12:10 PM PT (the owner: "Yes raise it to $1"): HYPE Mid60 also bets a fixed $1, $3 day stop.
-export const QUARTER_SIZE: Record<string, { cents: number; dayStopCents: number }> = { fav72: { cents: 100, dayStopCents: 300 }, hype_mid60: { cents: 100, dayStopCents: 300 } };
+// Dec 25, 2026 7:10 AM PT (the owner: "Yes", every rule at $0.25): Fav72 and HYPE Mid60 back to $0.25 (their $1 bets lost Dec 24).
+export const QUARTER_SIZE: Record<string, { cents: number; dayStopCents: number }> = {};
 export function quarterCents(tag: string | undefined): number {
   return QUARTER_SIZE[tag ?? ""]?.cents ?? QUARTER_CENTS;
 }
