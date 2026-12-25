@@ -1167,6 +1167,22 @@ describe("real-money stop (Dec 24, 2026, the owner: do this automatically)", () 
   });
 });
 
+describe("trend plan (Dec 24, 2026, the owner: all three HYPE rules)", () => {
+  it("skips after a paper loss, doubles after 3 paper wins", async () => {
+    const { trendPlanSize, trendPlanBets, TREND_PLAN } = await import("./loose15");
+    expect([...TREND_PLAN].sort()).toEqual(["hype_early55", "hype_late50", "hype_mid50"]);
+    const b = (r: string, m: number) => ({ result: r, priceCents: 55, closeTime: new Date(Date.UTC(2026, 11, 24, 0, m)).toISOString() });
+    const now = Date.UTC(2026, 11, 24, 1);
+    expect(trendPlanSize([b("won", 0), b("lost", 15)], now)).toBe(0);
+    expect(trendPlanSize([b("won", 0), b("won", 15), b("won", 30)], now)).toBe(2);
+    expect(trendPlanSize([b("lost", 0), b("won", 15)], now)).toBe(1);
+    expect(trendPlanSize([], now)).toBe(1);
+    expect(trendPlanSize([b("won", 0), b("lost", 90)], now)).toBe(1); // settles after now: not seen yet
+    // W W W L W: sizes 1 1 1 2 0 -> 5 entries (the 4th counted twice, the 5th skipped)
+    expect(trendPlanBets([b("won", 0), b("won", 15), b("won", 30), b("lost", 45), b("won", 60)]).length).toBe(5);
+  });
+});
+
 describe("Fav72 fills at the pay-up price count as Fav72's (Dec 24, 2026)", () => {
   it("an 81c fill with 9 min left is Fav72's", async () => {
     const { ruleOfFill } = await import("./loose15");
