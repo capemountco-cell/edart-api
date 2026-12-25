@@ -1118,12 +1118,12 @@ describe("Fav72 live at $0.25 with 30+ paper bets (Dec 24, 2026, the owner)", ()
   });
 });
 
-describe("Fav72 at $1 (Dec 24, 2026, the owner: \"let's put $1 on this\")", () => {
-  it("bets $1 with a $3 day stop; every other rule stays at $0.25", async () => {
+describe("every rule at $0.25 (Dec 25, 2026, the owner: yes)", () => {
+  it("Fav72 and HYPE Mid60 back to $0.25 like the rest", async () => {
     const { QUARTER_SIZE, quarterCents } = await import("./loose15");
-    expect(QUARTER_SIZE).toEqual({ fav72: { cents: 100, dayStopCents: 300 }, hype_mid60: { cents: 100, dayStopCents: 300 } });
-    expect(quarterCents("hype_mid60")).toBe(100);
-    expect(quarterCents("fav72")).toBe(100);
+    expect(QUARTER_SIZE).toEqual({});
+    expect(quarterCents("hype_mid60")).toBe(25);
+    expect(quarterCents("fav72")).toBe(25);
     expect(quarterCents("hype_mid50")).toBe(25);
     expect(quarterCents(undefined)).toBe(25);
   });
@@ -1192,7 +1192,7 @@ describe("Fav72 fills at the pay-up price count as Fav72's (Dec 24, 2026)", () =
 });
 
 describe("real money stopped (Dec 24, 2026 9:10 PM PT, the owner: stop the loss)", () => {
-  it("ALL_PAPER is on", async () => {
-    expect((await import("./loose15")).ALL_PAPER).toBe(true);
+  it("ALL_PAPER is off again (Dec 25 7:10 AM PT, the owner: yes to the automatic system at $0.25)", async () => {
+    expect((await import("./loose15")).ALL_PAPER).toBe(false);
   });
 });

@@ -1114,3 +1114,4 @@ safety stop and $5 floor stay on.
 - Dec 24, 2026 5:40 PM PT (the owner: "Yes put the trend plan on all three"): HYPE Mid50, Late50 and Early55 skip the round after a paper loss and bet double ($0.50) after 3 paper wins in a row; the stricter test judges them as the plan plays them.
 - Dec 24, 2026 7:05 PM PT: Fav72 fills at up to 81c (the 2c pay-up) now count as Fav72's, so the real-money stop sees its losses (it missed the 6:45 PM $1 loss filled at 81c).
 - Dec 24, 2026 9:10 PM PT (the owner: "Let's stop the loss please"): ALL_PAPER: no rule buys with real money; paper keeps running.
+- Dec 25, 2026 7:10 AM PT (the owner: "Yes"): ALL_PAPER off, the automatic paper-to-real system decides again; every rule at $0.25 (QUARTER_SIZE empty: Fav72 back from $1); HYPE Mid60 stays paper only.
