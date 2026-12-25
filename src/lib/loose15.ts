@@ -1061,7 +1061,9 @@ export function ruleOfFill(f: Fill): string {
   if (tk.startsWith("KXBTC15M-") && Number.isFinite(at) && at >= BTC7380_FROM && left !== null && left >= BTC7380.smin - 20
     && left <= BTC7380.smax + 1 && price >= HOURFAV_FILL_LO && price <= BTC7380.hi && !hourfavRound(tk)) return BTC7380_ID;
   // Fav72 (live from Dec 19 4:25 PM PT): Bitcoin at 72-79% with about 9 min left. The older Bitcoin tests have all ended.
-  if (tk.startsWith("KXBTC15M-") && left !== null && left >= 500 && left <= 561 && price >= 72 && price <= 80) return "fav72";
+  // Dec 24, 2026 7:05 PM PT: with the 2c pay-up (PR #831) Fav72 fills at up to 81c; its 6:45 PM loss filled at 81c and
+  // wasn't counted as Fav72's, so the real-money stop (realStop) missed two $1 losses in a row.
+  if (tk.startsWith("KXBTC15M-") && left !== null && left >= 500 && left <= 561 && price >= 72 && price <= 79 + PAY_UP_CENTS) return "fav72";
   if (tk.startsWith("KXBTC15M-")) return left !== null && left > 605 ? "early50" : fillRule(f);
   const mine = PROMOTABLE.filter((d) => tk.startsWith(`${d.series}-`) && left !== null && left >= d.smin - 20 && left <= d.smax + 1);
   const best = mine.sort((a, b) => dist(price, a) - dist(price, b))[0];
