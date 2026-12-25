@@ -1139,3 +1139,13 @@ describe("live rules pay up to 2c (Dec 24, 2026, the owner: \"Yes\")", () => {
     expect(payUpLimitCents({ tag: "hype_late50" }, 53)).toBe(53);
   });
 });
+
+describe("HYPE Mid60 never bets against HYPE Mid50 (Dec 24, 2026, the owner)", () => {
+  it("skips only Mid60's buys opposite Mid50's pick for the round", async () => {
+    const { againstMid50 } = await import("./loose15");
+    expect(againstMid50("hype_mid60", "yes", "no")).toBe(true);
+    expect(againstMid50("hype_mid60", "yes", "yes")).toBe(false);
+    expect(againstMid50("hype_mid60", undefined, "no")).toBe(false);
+    expect(againstMid50("fav72", "yes", "no")).toBe(false);
+  });
+});
