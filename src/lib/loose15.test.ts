@@ -359,7 +359,7 @@ describe("one HYPE bet per round (Dec 20, 2026 4:15 AM PT)", () => {
 import { PAPER_ONLY } from "./loose15";
 describe("PAPER_ONLY", () => {
   it("holds no rule on paper by hand: the stricter paper test decides", () => {
-    expect([...PAPER_ONLY]).toEqual([]); // Dec 24 7:20 AM PT: the owner switched to the stricter test
+    expect([...PAPER_ONLY]).toEqual(["hype_mid60"]); // Dec 24 5:30 PM PT: Mid60 lost its first 4 real bets
   });
 });
 
@@ -1147,5 +1147,22 @@ describe("HYPE Mid60 never bets against HYPE Mid50 (Dec 24, 2026, the owner)", (
     expect(againstMid50("hype_mid60", "yes", "yes")).toBe(false);
     expect(againstMid50("hype_mid60", undefined, "no")).toBe(false);
     expect(againstMid50("fav72", "yes", "no")).toBe(false);
+  });
+});
+
+describe("real-money stop (Dec 24, 2026, the owner: do this automatically)", () => {
+  it("stops a rule down one bet's worth over its last 10 real bets, and waits for 20 paper bets ahead", async () => {
+    const { realStop, QUARTER_FROM } = await import("./loose15");
+    const t0 = QUARTER_FROM / 1000 + 3600;
+    const r = (net: number, i: number) => ({ sec: t0 + i * 900, net });
+    expect(realStop([r(65, 0), r(-102, 1), r(-101, 2)], 100, []).stopped).toBe(true); // Mid60: -1.38
+    expect(realStop([r(32, 0)], 100, []).stopped).toBe(false); // Fav72
+    expect(realStop([r(-24, 0)], 25, []).stopped).toBe(false); // -0.24 > -0.25
+    expect(realStop([r(-25, 0)], 25, []).stopped).toBe(true);
+    expect(realStop([{ sec: QUARTER_FROM / 1000 - 60, net: -500 }], 25, []).stopped).toBe(false); // before the $0.25 restart
+    const after = new Date((t0 + 3 * 900) * 1000 + 60_000).toISOString();
+    const win = { result: "won", priceCents: 60, closeTime: after };
+    expect(realStop([r(-102, 0)], 100, Array(19).fill(win)).stopped).toBe(true);
+    expect(realStop([r(-102, 0)], 100, Array(20).fill(win)).stopped).toBe(false);
   });
 });
