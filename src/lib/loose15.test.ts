@@ -359,7 +359,7 @@ describe("one HYPE bet per round (Dec 20, 2026 4:15 AM PT)", () => {
 import { PAPER_ONLY } from "./loose15";
 describe("PAPER_ONLY", () => {
   it("holds no rule on paper by hand: the stricter paper test decides", () => {
-    expect([...PAPER_ONLY]).toEqual(["hype_mid60"]); // Dec 24 5:30 PM PT: Mid60 lost its first 4 real bets
+    expect([...PAPER_ONLY]).toEqual(["hype_mid60", "fav72"]); // Mid60 lost its first 4 real bets; Fav72 -$0.51 since Dec 25
   });
 });
 

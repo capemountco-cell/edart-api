@@ -820,7 +820,9 @@ export const PROMO_QUARTER = new Set<string>([]);
 // rule now, so no rule is held on paper by hand.
 // Dec 24, 2026 5:30 PM PT (the owner: "Yes don't ask do this automatically next time"): HYPE Mid60 to paper only (its first
 // 4 real $1 bets: 1 won, -$2.40). The real-money stop (realStop) below now does this by itself for every rule.
-export const PAPER_ONLY = new Set<string>(["hype_mid60"]);
+// Dec 26, 2026 4:05 PM PT (the owner's standing rule: move a rule to paper once its real bets since 7:10 AM PT Dec 25 are
+// down $0.50): Fav72 to paper only (6 real $0.25 bets since then: 3 won, -$0.51).
+export const PAPER_ONLY = new Set<string>(["hype_mid60", "fav72"]);
 /** Dec 24, 2026 9:10 PM PT (the owner: "Let's stop the loss please", the day at -$11.52): no rule buys with real money;
  * paper keeps running. Set false only with the owner's yes. */
 // Dec 25, 2026 7:10 AM PT (the owner: "Yes", to turning the automatic paper-to-real system back on, every rule at $0.25):
