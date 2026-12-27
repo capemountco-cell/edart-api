@@ -79,7 +79,7 @@ struct GoingLiveCard: View {
                 Text(status).font(.caption.weight(.heavy).monospacedDigit()).foregroundStyle(color)
             }
             ProgressView(value: r.progress).tint(color)
-            Text("Last \(min(r.s.bets, r.s.needBets)): \(Format.money(r.s.lastNet * 100)) · week: \(Format.money(r.s.weekNet * 100)) · \(r.s.bets) bets")
+            Text("Last \(min(r.s.bets, 100)): \(Format.money(r.s.lastNet * 100)) · week: \(Format.money(r.s.weekNet * 100)) · \(r.s.bets) bets")
                 .font(.caption.monospacedDigit()).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
         }
         .accessibilityElement(children: .combine)
